@@ -128,13 +128,13 @@ def git(*args, binary=False):
     return r.stdout if binary else r.stdout.decode()
 
 
-def history(path):
-    """Every version of vesopa_server/<path> this checkout's history has had, newest first."""
-    commits = git("log", "--format=%H", "--", f"vesopa_server/{path}").split()
+def history(path, part="vesopa_server"):
+    """Every version of <part>/<path> this checkout's history has had, newest first."""
+    commits = git("log", "--format=%H", "--", f"{part}/{path}").split()
     seen, out = set(), []
     for c in commits:
         try:
-            blob = git("show", f"{c}:vesopa_server/{path}", binary=True)
+            blob = git("show", f"{c}:{part}/{path}", binary=True)
         except subprocess.CalledProcessError:
             continue
         h = hashlib.sha1(blob).hexdigest()
@@ -182,8 +182,8 @@ def patch_hunks(server, base, ours):
         failed = re.findall(r"Hunk #\d+ FAILED at \d+", r.stdout.decode(errors="replace"))
         rej = Path(t, "rej").read_bytes() if Path(t, "rej").exists() else b""
         # A failed hunk leaves the server's own version of that spot, as it is
-        # today. That is fine unless the hunk is part of Go (tap/go routes).
-        essential = bool(re.search(rb"^[+-].*\b(tap|Tap|tapPhones|/api/go|go_)\b", rej, re.M))
+        # today. That is fine unless the hunk is part of Go (tap/go routes) or Vesopa Play.
+        essential = bool(re.search(rb"^[+-].*\b(tap|Tap|tapPhones|/api/go|go_|play\w*|onPush)\b", rej, re.M))
         return ps.read_bytes(), failed, essential
 
 
@@ -208,6 +208,10 @@ def plan(app):
             continue
         # Edited on the server: merge from the git version nearest to it.
         server = remote_file(app, path)
+        # A copy edited on a Windows PC has other line ends: no line of it matches,
+        # and every change to it was skipped (server.js, 2026-12-23).
+        if b"\0" not in server[:8000] and b"\r" not in mine:
+            server = server.replace(b"\r\n", b"\n")
         if b"\0" in server[:8000] or not versions:
             (kept if path.startswith("public/") else conflicts).append(path)
             continue
@@ -403,22 +407,128 @@ def stripe_live_keys(app):
 # live back office's .env (play_alexa.js refuses every request without it). It
 # is an id, not a password: Amazon still signs every request and the server
 # checks that signature. Only changed when it differs.
-ALEXA_ID = re.compile(r"amzn1\.ask\.skill\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+ALEXA_ID = re.compile(r"amzn1\.ask\.skill\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(=(customer|kitchen|nowplaying)(:link)?)?")
+
+
+def alexa_skill_ids():
+    """The ids, each with the screen it opens (vesopa_server/src/alexa_skills.js),
+    with commas and no spaces between them. Asked before anything is changed: a
+    placeholder nobody replaced stops the deploy there."""
+    value = os.environ.get("ALEXA_SKILL_ID", "").strip()
+    if value and not all(ALEXA_ID.fullmatch(v) for v in value.split(",")):
+        raise SystemExit("! ALEXA_SKILL_ID: not every entry is an Alexa skill id, or id=customer, =kitchen or =nowplaying. Nothing changed.")
+    return value
 
 
 def alexa_skill_id(app):
-    value = os.environ.get("ALEXA_SKILL_ID", "").strip()
+    value = alexa_skill_ids()
     if not value:
         note("  ALEXA_SKILL_ID: not given; .env unchanged")
         return
-    if not ALEXA_ID.fullmatch(value):
-        raise SystemExit("! ALEXA_SKILL_ID does not look like an Alexa skill id; .env unchanged")
     now = text(f"cd {app} && grep '^ALEXA_SKILL_ID=' .env | tail -1 | cut -d= -f2-", check=False)
     if now == value:
         note(f"  ALEXA_SKILL_ID: already {value}")
         return
     set_env(app, [f"ALEXA_SKILL_ID={value}"])
     note(f"  .env: ALEXA_SKILL_ID set to {value}")
+
+
+# The secret Amazon proves itself with when a venue connects from the Alexa app
+# (src/alexa_link.js). Made on the server, once, and never printed: the owner
+# copies it from .env into the Alexa console, Account linking.
+def alexa_link_secret(app):
+    out = text(f"""cd {app} && if grep -q '^ALEXA_LINK_CLIENT_SECRET=.' .env; then echo kept; else
+  s=$(openssl rand -hex 32) && [ ${{#s}} -eq 64 ] && printf '\\nALEXA_LINK_CLIENT_SECRET=%s\\n' "$s" >> .env && echo made
+fi""")
+    note(f"  ALEXA_LINK_CLIENT_SECRET: {'made, in .env' if 'made' in out else 'already in .env'}")
+
+
+# Alexa's and Vesopa Play's own applications in Vesopa Auth, each with its logo
+# (vesopa_auth/scripts/<name>-client.js), and their client ids and secrets into
+# the back office's .env. A secret travels in a 0600 file on the server and is
+# never printed.
+def own_auth_client(app, auth, name):
+    key = f"VESOPA_AUTH_{name.upper()}_CLIENT"
+    owner = text(f"stat -c %U {auth}")
+    for file in ("lib/own-client.js", f"{name}-client.js", f"{name}-client-logo.png"):
+        sh(f"mkdir -p {auth}/scripts/lib && cat > {auth}/scripts/{file} && chown {owner}:{owner} {auth}/scripts/lib {auth}/scripts/{file}",
+           data=(REPO / "vesopa_auth" / "scripts" / file).read_bytes())
+    have = text(f"cd {app} && grep -q '^{key}_ID=.' .env && grep -q '^{key}_SECRET=.' .env && echo yes", check=False)
+    out = text(f"""set -e
+D=$(su - {owner} -s /bin/bash -c 'mktemp -d'); trap 'rm -rf "$D"' EXIT
+su - {owner} -s /bin/bash -c "cd {auth} && node scripts/{name}-client.js scripts/{name}-client-logo.png {'' if have == 'yes' else '$D/secret'}"
+if [ -f "$D/secret" ]; then
+  cd {app}
+  sed -i '/^{key}_/d' .env
+  {{ printf '\\n{key}_ID=%s\\n' "$(sed -n 1p "$D/secret")"
+     printf '{key}_SECRET=%s\\n' "$(sed -n 2p "$D/secret")"; }} >> .env
+fi""")
+    note("\n".join(f"  {line.strip()}" for line in out.splitlines() if line.startswith("  ")))
+
+
+# Vesopa's icon before the application's on auth.vesopa.com's sign-in pages
+# (owner, 2026-12-22). Merged with the server's own copies like the back
+# office's files; a conflict leaves the server's as it is. The auth app is
+# restarted only when a file changed, and put back if it does not answer.
+AUTH_PAGES = ("public/brand/go-icon.png", "views/partials/app-pair.ejs", "views/consent.ejs", "views/no-access.ejs", "views/login.ejs",
+              "views/choose.ejs", "src/routes/choose.js", "public/css/auth.css")
+
+
+def auth_pages(auth, folder):
+    owner, changed = text(f"stat -c %U {auth}"), []
+    for path in AUTH_PAGES:
+        mine = (REPO / "vesopa_auth" / path).read_bytes()
+        if text(f"test -f {auth}/{path} && echo yes", check=False) != "yes":
+            changed.append((path, mine, True))
+            continue
+        server = remote_file(auth, path)
+        if mine == server:
+            continue
+        versions = history(path, "vesopa_auth")
+        if not any(blob == server for _, blob in versions):
+            base = min(versions, key=lambda v: diff_size(v[1], server))[1]
+            mine, n = merge(server, base, mine)
+            if n:
+                note(f"  auth: {path} was edited on the server and conflicts; the sign-in pages are left as they are")
+                return
+        if mine != server:
+            changed.append((path, mine, False))
+    if not changed:
+        note("  auth: sign-in pages already up to date")
+        return
+    old = [p for p, _, is_new in changed if not is_new]
+    sh(f"cd {auth} && tar -czf {folder}/auth-pages.tgz {' '.join(old) or '--files-from /dev/null'} && chmod 600 {folder}/auth-pages.tgz")
+    for path, body, _ in changed:
+        sh(f"cat > {auth}/{path} && chown {owner}:{owner} {auth}/{path}", data=body)
+    restart = PM2.format("restart auth.vesopa.com --update-env") + " >/dev/null"
+    ok = text(f"cd {auth} && node -e \"for (const f of '{' '.join(p for p in AUTH_PAGES if p.endswith('.ejs'))}'.split(' ')) "
+              "require('ejs').compile(require('fs').readFileSync(f,'utf8'),{filename:f})\" && node --check src/routes/choose.js"
+              f" && {restart} && echo yes", check=False) == "yes"
+    for _ in range(12):
+        if ok and text("curl -s -o /dev/null -w '%{http_code}' https://auth.vesopa.com/.well-known/openid-configuration", check=False) == "200":
+            note(f"  auth: {', '.join(c[0] for c in changed)} up, restarted, answering")
+            return
+        time.sleep(5)
+    sh(f"cd {auth} && tar -xzf {folder}/auth-pages.tgz && {restart}", check=False)
+    raise SystemExit("! auth.vesopa.com did not answer with the new sign-in pages; its files are put back")
+
+
+# "Alexa Client Id" and "Alexa Client Secret" from the Alexa console (Account
+# linking), from the repository's GitHub secrets. Not needed: the id is in
+# src/alexa_amazon.js and PKCE stands in for the secret.
+def alexa_site_keys(app):
+    lines = []
+    for name in ("ALEXA_CLIENT_ID", "ALEXA_CLIENT_SECRET"):
+        value = os.environ.get(name, "").strip()
+        if value and not re.fullmatch(r"[\w.\-]{20,200}", value):
+            raise SystemExit(f"! {name} does not look like one from the Alexa console; .env unchanged")
+        if value:
+            lines.append(f"{name}={value}")
+    if len(lines) < 2:
+        note("  ALEXA_CLIENT_ID and ALEXA_CLIENT_SECRET: not in GitHub secrets; .env unchanged")
+        return
+    set_env(app, lines)
+    note("  .env: ALEXA_CLIENT_ID, ALEXA_CLIENT_SECRET set from GitHub secrets")
 
 
 def restart_and_check(domain, app, folder):
@@ -499,6 +609,7 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     if mode not in ("check", "staging", "live"):
         raise SystemExit(__doc__)
+    alexa_skill_ids()
     note(f"SSH: {'ok' if text('echo ok') == 'ok' else 'no'}")
     for m in (("staging", "live") if mode == "check" else (mode,)):
         domain, app = target(m)
@@ -540,6 +651,11 @@ def main():
             stripe_live_keys(app)
             note("== Vesopa Play Alexa skill")
             alexa_skill_id(app)
+            alexa_link_secret(app)
+            own_auth_client(app, auth, "alexa")
+            own_auth_client(app, auth, "play")
+            auth_pages(auth, folder)
+            alexa_site_keys(app)
         note("== restart")
         restart_and_check(domain, app, folder)
         if m == "live":

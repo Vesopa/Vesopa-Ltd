@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// What the till should do about a payment whose outcome is unknown.
 ///
@@ -246,12 +247,12 @@ class DojoSession {
   /// The reader's prompt, in words the clerk can act on. Observed in the
   /// sandbox: PresentCard → EnterPin → RemoveCard on a chip-and-PIN sale.
   String get prompt => switch (lastNotification) {
-    'PresentCard' => 'Ask the customer to present their card',
-    'EnterPin' => 'Customer is entering their PIN',
-    'RemoveCard' => 'Ask the customer to remove their card',
-    'PleaseWait' => 'Please wait…',
-    _ when needsSignature => 'Check the signature',
-    _ => 'Waiting for the card machine…',
+    'PresentCard' => tr('Ask the customer to present their card'),
+    'EnterPin' => tr('Customer is entering their PIN'),
+    'RemoveCard' => tr('Ask the customer to remove their card'),
+    'PleaseWait' => tr('Please wait…'),
+    _ when needsSignature => tr('Check the signature'),
+    _ => tr('Waiting for the card machine…'),
   };
 
   factory DojoSession.fromJson(Map<String, dynamic> j) {
@@ -466,7 +467,7 @@ class DojoProvider implements PaymentProvider {
   Map<String, String> get _headers => {
         // Dojo uses Basic auth with the raw key — NOT Bearer, and NOT
         // base64-encoded. Bearer is rejected with 401.
-        'Authorization': 'Basic $apiKey',
+        'Authorization': tr('Basic {0}', [apiKey]),
         'version': apiVersion,
         'Content-Type': 'application/json',
         'software-house-id': ?softwareHouseId,
@@ -475,7 +476,7 @@ class DojoProvider implements PaymentProvider {
 
   /// What the headers actually carry, for the payment screen and the log.
   String get partnerLabel =>
-      'Software house ${softwareHouseId ?? '—'} · Reseller ${resellerId ?? '—'}';
+      tr('Software house {0} · Reseller {1}', [softwareHouseId ?? '—', resellerId ?? '—']);
 
   /// Create the intent.
   ///
@@ -554,7 +555,7 @@ class DojoProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 30));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw _exception(res, 'Could not start the payment');
+      throw _exception(res, tr('Could not start the payment'));
     }
 
     final json = jsonDecode(res.body) as Map<String, dynamic>;
@@ -590,7 +591,7 @@ class DojoProvider implements PaymentProvider {
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw DojoException(
-        'Could not start card entry for this payment: ${res.body}',
+        tr('Could not start card entry for this payment: {0}', [res.body]),
       );
     }
     final json = jsonDecode(res.body) as Map<String, dynamic>;
@@ -605,7 +606,7 @@ class DojoProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 20));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw _exception(res, 'Could not read the payment');
+      throw _exception(res, tr('Could not read the payment'));
     }
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
@@ -636,7 +637,7 @@ class DojoProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 20));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw _exception(res, 'Could not list the card machines');
+      throw _exception(res, tr('Could not list the card machines'));
     }
     return (jsonDecode(res.body) as List)
         .map((t) => DojoTerminal.fromJson(t as Map<String, dynamic>))
@@ -650,8 +651,7 @@ class DojoProvider implements PaymentProvider {
   Future<String> startTerminalSession(String intentId) async {
     if (terminalId == null || softwareHouseId == null || resellerId == null) {
       throw DojoException(
-        'Card machine not configured. A terminal id, software-house-id and '
-        'reseller-id are all required for pay-at-counter.',
+        tr('Card machine not configured. A terminal id, software-house-id and reseller-id are all required for pay-at-counter.'),
       );
     }
 
@@ -670,7 +670,7 @@ class DojoProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 30));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw _exception(res, 'The card machine refused the payment');
+      throw _exception(res, tr('The card machine refused the payment'));
     }
     return (jsonDecode(res.body) as Map<String, dynamic>)['id'] as String;
   }
@@ -686,7 +686,7 @@ class DojoProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 20));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw _exception(res, 'Could not read the card machine');
+      throw _exception(res, tr('Could not read the card machine'));
     }
     return DojoSession.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
@@ -703,7 +703,7 @@ class DojoProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 20));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw _exception(res, 'Could not confirm the signature');
+      throw _exception(res, tr('Could not confirm the signature'));
     }
   }
 
@@ -768,7 +768,7 @@ class DojoProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 30));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw _exception(res, 'The refund was not accepted');
+      throw _exception(res, tr('The refund was not accepted'));
     }
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     return (body['refundId'] ?? body['id'] ?? '') as String;
@@ -789,8 +789,7 @@ class DojoProvider implements PaymentProvider {
   }) async {
     if (terminalId == null || softwareHouseId == null || resellerId == null) {
       throw DojoException(
-        'Card machine not configured. A terminal id, software-house-id and '
-        'reseller-id are all required to refund at the counter.',
+        tr('Card machine not configured. A terminal id, software-house-id and reseller-id are all required to refund at the counter.'),
       );
     }
 
@@ -817,7 +816,7 @@ class DojoProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 30));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw _exception(res, 'The card machine refused the refund');
+      throw _exception(res, tr('The card machine refused the refund'));
     }
     return (jsonDecode(res.body) as Map<String, dynamic>)['id'] as String;
   }
@@ -832,7 +831,7 @@ class DojoProvider implements PaymentProvider {
   /// tests that the till explains *why* rather than showing a generic failure.
   Future<void> setAmount(String intentId, int amountMinor) async {
     if (amountMinor <= 0) {
-      throw DojoException('A payment has to be for more than nothing.');
+      throw DojoException(tr('A payment has to be for more than nothing.'));
     }
     final res = await _client
         .post(
@@ -845,7 +844,7 @@ class DojoProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 20));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw _exception(res, 'Could not change the amount');
+      throw _exception(res, tr('Could not change the amount'));
     }
   }
 
@@ -863,7 +862,7 @@ class DojoProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 20));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw _exception(res, 'Could not record the gratuity');
+      throw _exception(res, tr('Could not record the gratuity'));
     }
   }
 
@@ -895,7 +894,7 @@ class DojoProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 30));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw _exception(res, 'Could not capture the payment');
+      throw _exception(res, tr('Could not capture the payment'));
     }
   }
 
@@ -997,7 +996,7 @@ class DojoProvider implements PaymentProvider {
           approved: false,
           amountMinor: amountMinor,
           reference: intentId,
-          message: 'Card payment $status',
+          message: tr('Card payment {0}', [status]),
         );
       }
 
@@ -1011,8 +1010,7 @@ class DojoProvider implements PaymentProvider {
       approved: false,
       amountMinor: amountMinor,
       reference: intentId,
-      message: 'Timed out waiting for the card. Check the terminal before '
-          'retrying — the payment may still have gone through.',
+      message: tr('Timed out waiting for the card. Check the terminal before retrying — the payment may still have gone through.'),
     );
   }
 
@@ -1145,14 +1143,11 @@ class DojoProvider implements PaymentProvider {
       outcome: CardOutcome.approved,
       message: answer == false
           ? (refund
-                ? 'The card machine had already accepted the signature (it '
-                      'does after 80 seconds), so the refund went through.'
-                : 'The card machine had already accepted the signature (it '
-                      'does after 80 seconds), so the payment went through. '
-                      'Refund it if the signature was wrong.')
+                ? tr('The card machine had already accepted the signature (it does after 80 seconds), so the refund went through.')
+                : tr('The card machine had already accepted the signature (it does after 80 seconds), so the payment went through. Refund it if the signature was wrong.'))
           : refund
-          ? 'Refunded £${(amountMinor / 100).toStringAsFixed(2)} to the card.'
-          : 'Approved',
+          ? tr('Refunded £{0} to the card.', [(amountMinor / 100).toStringAsFixed(2)])
+          : tr('Approved'),
       receiptLines: s?.receiptLines ?? const [],
       authCode: s?.authCode,
       cardLast4: s?.cardLast4,
@@ -1168,10 +1163,8 @@ class DojoProvider implements PaymentProvider {
       receiptLines: s.receiptLines,
       outcome: CardOutcome.signatureRejected,
       message: refund
-          ? 'The signature was rejected, so the refund was declined. Nothing '
-                'went back to the card.'
-          : 'The signature was rejected, so the payment was declined. No '
-                'money was taken.',
+          ? tr('The signature was rejected, so the refund was declined. Nothing went back to the card.')
+          : tr('The signature was rejected, so the payment was declined. No money was taken.'),
     );
 
     // The prompt is up but the machine has moved on without the clerk.
@@ -1180,17 +1173,15 @@ class DojoProvider implements PaymentProvider {
       settledTold = true;
       onSignatureSettled?.call(
         s.captured || s.signatureAccepted
-            ? 'The card machine accepted the signature by itself (it does '
-                  'after 80 seconds).'
-            : 'The card machine finished without a signature answer.',
+            ? tr('The card machine accepted the signature by itself (it does after 80 seconds).')
+            : tr('The card machine finished without a signature answer.'),
       );
     }
 
     while (DateTime.now().isBefore(deadline)) {
       if (_abandoned) {
         return unconfirmed(
-          'The till stopped waiting for the card machine. Check the $noun '
-          'status before trying again: it may have gone through.',
+          tr('The till stopped waiting for the card machine. Check the {0} status before trying again: it may have gone through.', [noun]),
         );
       }
 
@@ -1221,8 +1212,7 @@ class DojoProvider implements PaymentProvider {
       } catch (_) {
         if (DateTime.now().difference(lastHeard) > maxSilence) {
           return unconfirmed(
-            'Lost contact with the card machine. Check the $noun status '
-            'before trying again: it may have gone through.',
+            tr('Lost contact with the card machine. Check the {0} status before trying again: it may have gone through.', [noun]),
           );
         }
         await Future<void>.delayed(pollInterval);
@@ -1261,20 +1251,15 @@ class DojoProvider implements PaymentProvider {
               : PaymentUncertainty.none,
           message: expired
               ? (refund
-                    ? 'The result of the refund cannot be confirmed. Please '
-                          'check the card machine screen for the result, then '
-                          'record it as refunded, or try again.'
-                    : 'The result of the payment cannot be confirmed. Please '
-                          'check the card machine screen for the result, then '
-                          'record it as paid, or try again.')
+                    ? tr('The result of the refund cannot be confirmed. Please check the card machine screen for the result, then record it as refunded, or try again.')
+                    : tr('The result of the payment cannot be confirmed. Please check the card machine screen for the result, then record it as paid, or try again.'))
               : cancelled
               ? (cancelSent
-                    ? 'Cancelled from the till. ${refund ? 'Nothing went back.' : 'No money was taken.'}'
-                    : 'Cancelled on the card machine. ${refund ? 'Nothing went back.' : 'No money was taken.'}')
+                    ? tr('Cancelled from the till. {0}', [refund ? tr('Nothing went back.') : tr('No money was taken.')])
+                    : tr('Cancelled on the card machine. {0}', [refund ? tr('Nothing went back.') : tr('No money was taken.')]))
               : refund
-              ? 'The refund was declined. Nothing went back to the card.'
-              : 'The card was declined. No money was taken. Ask for another '
-                    'card or another way to pay.',
+              ? tr('The refund was declined. Nothing went back to the card.')
+              : tr('The card was declined. No money was taken. Ask for another card or another way to pay.'),
         );
       }
 
@@ -1329,8 +1314,7 @@ class DojoProvider implements PaymentProvider {
     // Out of time with the session unresolved. The card may still be
     // mid-flight on the reader, so this is "unknown", never a decline.
     return unconfirmed(
-      'Timed out at the card machine. Check the $noun status before trying '
-      'again: it may still have gone through.',
+      tr('Timed out at the card machine. Check the {0} status before trying again: it may still have gone through.', [noun]),
     );
   }
 
@@ -1355,20 +1339,19 @@ class DojoProvider implements PaymentProvider {
           )
           .timeout(const Duration(seconds: 20));
       if (res.statusCode >= 200 && res.statusCode < 300) {
-        return (accepted: true, message: 'Cancelling on the card machine…');
+        return (accepted: true, message: tr('Cancelling on the card machine…'));
       }
-      final e = _exception(res, 'The card machine would not cancel');
+      final e = _exception(res, tr('The card machine would not cancel'));
       return (
         accepted: false,
         message: res.statusCode == 422
-            ? 'Too late to cancel: the card is already in. Waiting for the '
-                  'result.'
+            ? tr('Too late to cancel: the card is already in. Waiting for the result.')
             : e.clerkMessage,
       );
     } catch (e) {
       return (
         accepted: false,
-        message: 'Could not reach Dojo to cancel. Waiting for the result.',
+        message: tr('Could not reach Dojo to cancel. Waiting for the result.'),
       );
     }
   }
@@ -1404,16 +1387,15 @@ class DojoProvider implements PaymentProvider {
       return DojoSettingsCheck(
         ok: false,
         message: e.statusCode == 401
-            ? 'API key is incorrect. Please check the API key.'
+            ? tr('API key is incorrect. Please check the API key.')
             : e.statusCode == 403
-            ? 'Dojo refused the software house or reseller id (HTTP 403).'
-            : 'Dojo did not accept these settings: ${e.message}',
+            ? tr('Dojo refused the software house or reseller id (HTTP 403).')
+            : tr('Dojo did not accept these settings: {0}', [e.message]),
       );
     } catch (e) {
       return DojoSettingsCheck(
         ok: false,
-        message: 'Could not reach Dojo to check the settings. Check this '
-            'till is online, then try again.',
+        message: tr('Could not reach Dojo to check the settings. Check this till is online, then try again.'),
       );
     }
     final tid = terminalId?.trim() ?? '';
@@ -1421,8 +1403,7 @@ class DojoProvider implements PaymentProvider {
       return DojoSettingsCheck(
         ok: true,
         terminals: all,
-        message: 'API key accepted. No card machine chosen, so cards will be '
-            'keyed on screen.',
+        message: tr('API key accepted. No card machine chosen, so cards will be keyed on screen.'),
       );
     }
     final match = all.where((t) => t.id == tid || t.tid == tid).firstOrNull;
@@ -1430,8 +1411,7 @@ class DojoProvider implements PaymentProvider {
       return DojoSettingsCheck(
         ok: false,
         terminals: all,
-        message: 'API key accepted, but card machine $tid is not on this '
-            'Dojo account. Choose one from the list.',
+        message: tr('API key accepted, but card machine {0} is not on this Dojo account. Choose one from the list.', [tid]),
       );
     }
     final status = match.status.toLowerCase();
@@ -1440,16 +1420,14 @@ class DojoProvider implements PaymentProvider {
         ok: false,
         terminals: all,
         terminal: match,
-        message: 'Card machine ${match.label} is ${match.status}. Switch it on '
-            'and connect it, then save again.',
+        message: tr('Card machine {0} is {1}. Switch it on and connect it, then save again.', [match.label, match.status]),
       );
     }
     return DojoSettingsCheck(
       ok: true,
       terminals: all,
       terminal: match,
-      message: 'Connected: API key accepted and card machine ${match.label} '
-          'is ${match.status.toLowerCase()}.',
+      message: tr('Connected: API key accepted and card machine {0} is {1}.', [match.label, match.status.toLowerCase()]),
     );
   }
 
@@ -1485,8 +1463,7 @@ class DojoProvider implements PaymentProvider {
             amountMinor: amountMinor,
             reference: intent.id,
             outcome: CardOutcome.cancelled,
-            message: 'Cancelled from the till before it reached the card '
-                'machine. No money was taken.',
+            message: tr('Cancelled from the till before it reached the card machine. No money was taken.'),
           );
         }
         final sessionId = await startTerminalSession(intent.id);
@@ -1504,7 +1481,7 @@ class DojoProvider implements PaymentProvider {
         amountMinor: amountMinor,
         reference: intentId,
         outcome: e.statusCode == 409 ? CardOutcome.busy : CardOutcome.failed,
-        acquirerStatus: e.statusCode == null ? null : 'HTTP ${e.statusCode}',
+        acquirerStatus: e.statusCode == null ? null : tr('HTTP {0}', [e.statusCode]),
         message: e.clerkMessage,
       );
     } catch (e) {
@@ -1518,9 +1495,7 @@ class DojoProvider implements PaymentProvider {
           reference: intentId,
           outcome: CardOutcome.unknown,
           uncertainty: PaymentUncertainty.checkTerminal,
-          message: 'Lost contact with Dojo while the payment was starting. '
-              'Check the payment status before trying again: it may have '
-              'gone through.',
+          message: tr('Lost contact with Dojo while the payment was starting. Check the payment status before trying again: it may have gone through.'),
         );
       }
       // An errored card payment is NOT a payment. Never fall back to assuming
@@ -1530,7 +1505,7 @@ class DojoProvider implements PaymentProvider {
         amountMinor: amountMinor,
         reference: intentId,
         outcome: CardOutcome.failed,
-        message: 'Could not reach Dojo: $e',
+        message: tr('Could not reach Dojo: {0}', [e]),
       );
     }
   }
@@ -1651,12 +1626,9 @@ class DojoException implements Exception {
   /// error shapes depending on the endpoint, so the message is chosen by what
   /// the situation *is* rather than by parsing all of them perfectly.
   String get clerkMessage => switch (statusCode) {
-    401 => 'API key is incorrect. Please check the API key in Settings › '
-        'Card payments.',
-    404 => 'The card machine could not be found. Check it is switched on and '
-        'connected.',
-    409 => 'The card machine is busy. Finish or cancel what is on its screen, '
-        'then try again.',
+    401 => tr('API key is incorrect. Please check the API key in Settings › Card payments.'),
+    404 => tr('The card machine could not be found. Check it is switched on and connected.'),
+    409 => tr('The card machine is busy. Finish or cancel what is on its screen, then try again.'),
     422 => message,
     _ => message,
   };

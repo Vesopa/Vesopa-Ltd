@@ -391,6 +391,7 @@ module.exports = {
   sitesFor,
   mayManage,
   isSupport,
+  everyOffice,
   supportStaff,
   atSite,
   resolveTillSite,

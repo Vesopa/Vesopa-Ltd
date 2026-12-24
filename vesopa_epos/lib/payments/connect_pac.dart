@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'connect_ws.dart';
 import 'payment_provider.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Vesopa's software house id, which Connect also takes as the installer.
 const _vesopaId = 'SL942X04';
@@ -67,25 +68,25 @@ class ConnectProgress {
   String get prompt =>
       userMessage ??
       switch (notification) {
-        'CONNECTING' || 'CONNECTION_MADE' => 'Connecting to the card machine…',
-        'REQUEST_SENT' || 'TRANSACTION_STARTED' => 'Sent to the card machine',
-        'PRESENT_CARD' => 'Ask the customer to present their card',
-        'INSERT_CARD' => 'Ask the customer to insert their card',
-        'RE_PRESENT_CARD' => 'Ask the customer to present the card again',
-        'PRESENT_ONLY_ONE_CARD' => 'Only one card at a time, please',
-        'PIN_ENTRY' => 'Customer is entering their PIN',
-        'REMOVE_CARD' => 'Ask the customer to remove their card',
-        'PLEASE_WAIT' || 'RETRYING' => 'Please wait…',
-        'SIGNATURE_VERIFICATION' => 'Check the signature',
-        'SIGNATURE_VERIFICATION_IN_PROGRESS' => 'Checking the signature…',
-        'BAD_SWIPE' => 'Bad swipe — ask them to try again',
-        'CARD_EXPIRED' => 'That card has expired',
-        'CARD_NOT_SUPPORTED' => 'That card is not accepted',
-        'CARD_ERROR' => 'The card could not be read',
-        'APPROVED' => 'Approved',
-        'DECLINED' || 'DECLINED_BY_CARD' => 'Declined',
+        'CONNECTING' || 'CONNECTION_MADE' => tr('Connecting to the card machine…'),
+        'REQUEST_SENT' || 'TRANSACTION_STARTED' => tr('Sent to the card machine'),
+        'PRESENT_CARD' => tr('Ask the customer to present their card'),
+        'INSERT_CARD' => tr('Ask the customer to insert their card'),
+        'RE_PRESENT_CARD' => tr('Ask the customer to present the card again'),
+        'PRESENT_ONLY_ONE_CARD' => tr('Only one card at a time, please'),
+        'PIN_ENTRY' => tr('Customer is entering their PIN'),
+        'REMOVE_CARD' => tr('Ask the customer to remove their card'),
+        'PLEASE_WAIT' || 'RETRYING' => tr('Please wait…'),
+        'SIGNATURE_VERIFICATION' => tr('Check the signature'),
+        'SIGNATURE_VERIFICATION_IN_PROGRESS' => tr('Checking the signature…'),
+        'BAD_SWIPE' => tr('Bad swipe — ask them to try again'),
+        'CARD_EXPIRED' => tr('That card has expired'),
+        'CARD_NOT_SUPPORTED' => tr('That card is not accepted'),
+        'CARD_ERROR' => tr('The card could not be read'),
+        'APPROVED' => tr('Approved'),
+        'DECLINED' || 'DECLINED_BY_CARD' => tr('Declined'),
         'CANCELLING' || 'ATTEMPTING_CANCEL' => 'Cancelling…',
-        _ => 'Waiting for the card machine…',
+        _ => tr('Waiting for the card machine…'),
       };
 }
 
@@ -235,12 +236,11 @@ class ConnectPacProvider implements PaymentProvider {
   Future<void> _cancelOnSocket(ConnectSocket live, String tid) async {
     try {
       await live.cancelTransaction(tid);
-      onCancelAnswered?.call(true, 'Cancelling on the card machine…');
+      onCancelAnswered?.call(true, tr('Cancelling on the card machine…'));
     } catch (e) {
       onCancelAnswered?.call(
         false,
-        'The card machine would not cancel (${e is ConnectException ? e.message : e}). '
-        'If the card is already in, wait for the result.',
+        tr('The card machine would not cancel ({0}). If the card is already in, wait for the result.', [e is ConnectException ? e.message : e]),
       );
     }
   }
@@ -252,8 +252,7 @@ class ConnectPacProvider implements PaymentProvider {
         reference: requestId,
         uncertainty: PaymentUncertainty.checkTerminal,
         message:
-            'Payment abandoned on the till. If the customer completed it, '
-            'check the card machine before charging again.',
+            tr('Payment abandoned on the till. If the customer completed it, check the card machine before charging again.'),
       );
 
   /// Whether this till can actually send a payment to a reader.
@@ -263,7 +262,7 @@ class ConnectPacProvider implements PaymentProvider {
     // Basic auth with the API key as the *password* and any username. Not a
     // bearer token — the docs are explicit, and the live host confirms it.
     'Authorization':
-        'Basic ${base64Encode(utf8.encode('epos:${apiKey.trim()}'))}',
+        tr('Basic {0}', [base64Encode(utf8.encode('epos:${apiKey.trim()}'))]),
     // Without an explicit version Connect serves v0, which does not understand
     // the partner headers below and answers 415.
     'Accept': 'application/connect.v2+json',
@@ -295,7 +294,7 @@ class ConnectPacProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 20));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ConnectException(_error(res, 'Could not list card machines'));
+      throw ConnectException(_error(res, tr('Could not list card machines')));
     }
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     return ((body['terminals'] as List?) ?? const [])
@@ -368,8 +367,7 @@ class ConnectPacProvider implements PaymentProvider {
     final tid = terminalId?.trim();
     if (tid == null || tid.isEmpty) {
       throw ConnectException(
-        'No card machine is set for this till. Add its TID in '
-        'Settings › Card payments.',
+        tr('No card machine is set for this till. Add its TID in Settings › Card payments.'),
       );
     }
 
@@ -391,7 +389,7 @@ class ConnectPacProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 30));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ConnectException(_error(res, 'The card machine refused the payment'));
+      throw ConnectException(_error(res, tr('The card machine refused the payment')));
     }
 
     // Connect answers 202 with the request id in the body; older responses put
@@ -404,8 +402,7 @@ class ConnectPacProvider implements PaymentProvider {
         res.headers['location']?.split('/').last;
     if (id == null || id.isEmpty) {
       throw ConnectException(
-        'The card machine accepted the payment but did not return a reference, '
-        'so the till cannot follow it. Check the PDQ before retrying.',
+        tr('The card machine accepted the payment but did not return a reference, so the till cannot follow it. Check the PDQ before retrying.'),
       );
     }
     return id;
@@ -421,7 +418,7 @@ class ConnectPacProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 20));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ConnectException(_error(res, 'Could not read the card machine'));
+      throw ConnectException(_error(res, tr('Could not read the card machine')));
     }
     return _decode(res.body);
   }
@@ -443,7 +440,7 @@ class ConnectPacProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 20));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ConnectException(_error(res, 'Could not confirm the signature'));
+      throw ConnectException(_error(res, tr('Could not confirm the signature')));
     }
   }
 
@@ -567,7 +564,7 @@ class ConnectPacProvider implements PaymentProvider {
       return PaymentResult(
         approved: false,
         amountMinor: amountMinor,
-        message: 'Cancelled from the till. No money was taken.',
+        message: tr('Cancelled from the till. No money was taken.'),
       );
     }
 
@@ -596,7 +593,7 @@ class ConnectPacProvider implements PaymentProvider {
         return PaymentResult(
           approved: false,
           amountMinor: amountMinor,
-          message: 'Cancelled from the till. No money was taken.',
+          message: tr('Cancelled from the till. No money was taken.'),
         );
       }
       return read;
@@ -641,7 +638,7 @@ class ConnectPacProvider implements PaymentProvider {
         amountMinor: amountMinor,
         reference: reference,
         message: body['userMessage'] as String? ??
-            'Card payment ${result.toLowerCase().replaceAll('_', ' ')}',
+            tr('Card payment {0}', [result.toLowerCase().replaceAll('_', ' ')]),
       );
     }
     // Including TIMED_OUT and anything unrecognised: neither paid nor refused.
@@ -651,8 +648,7 @@ class ConnectPacProvider implements PaymentProvider {
       reference: reference,
       uncertainty: PaymentUncertainty.checkTerminal,
       message: body['userMessage'] as String? ??
-          'The card machine did not give a final answer. Check it before '
-              'retrying — the payment may still have gone through.',
+          tr('The card machine did not give a final answer. Check it before retrying — the payment may still have gone through.'),
     );
   }
 
@@ -674,8 +670,8 @@ class ConnectPacProvider implements PaymentProvider {
         onCancelAnswered?.call(
           asked,
           asked
-              ? 'Cancelling on the card machine…'
-              : 'Could not reach the card machine to cancel. Waiting for the result.',
+              ? tr('Cancelling on the card machine…')
+              : tr('Could not reach the card machine to cancel. Waiting for the result.'),
         );
         final grace = DateTime.now().add(cancelGrace);
         if (grace.isBefore(deadline)) deadline = grace;
@@ -697,7 +693,7 @@ class ConnectPacProvider implements PaymentProvider {
             approved: false,
             amountMinor: amountMinor,
             reference: requestId,
-            message: 'Signature rejected',
+            message: tr('Signature rejected'),
           );
         }
       }
@@ -729,9 +725,9 @@ class ConnectPacProvider implements PaymentProvider {
           amountMinor: amountMinor,
           reference: requestId,
           message: cancelSent && result == 'CANCELLED'
-              ? 'Cancelled from the till. No money was taken.'
+              ? tr('Cancelled from the till. No money was taken.')
               : body['userMessage'] as String? ??
-                    'Card payment ${result.toLowerCase().replaceAll('_', ' ')}',
+                    tr('Card payment {0}', [result.toLowerCase().replaceAll('_', ' ')]),
         );
       }
       if (result == 'TIMED_OUT') return _afterTimeout(requestId, amountMinor);
@@ -778,8 +774,7 @@ class ConnectPacProvider implements PaymentProvider {
         final outcome = (duplicate['transactionResult'] as String?)?.toUpperCase();
         final total = (duplicate['amountTotal'] as num?)?.toInt();
         if (outcome != null) {
-          last = ' Its last transaction reads $outcome'
-              '${total == null ? '' : ' for ${(total / 100).toStringAsFixed(2)}'}.';
+          last = tr(' Its last transaction reads {0}{1}.', [outcome, total == null ? '' : ' for ${(total / 100).toStringAsFixed(2)}']);
         }
       } catch (_) {
         // No duplicate available; the manual check below still stands.
@@ -791,9 +786,7 @@ class ConnectPacProvider implements PaymentProvider {
         reference: requestId,
         uncertainty: PaymentUncertainty.checkTerminal,
         message:
-            'Timed out, but the card machine is still available and the payment '
-            'may have gone through.${last ?? ''} Check the machine before '
-            'charging again, and record the sale by hand if it was taken.',
+            tr('Timed out, but the card machine is still available and the payment may have gone through.{0} Check the machine before charging again, and record the sale by hand if it was taken.', [last ?? '']),
       );
     }
 
@@ -803,11 +796,7 @@ class ConnectPacProvider implements PaymentProvider {
       reference: requestId,
       uncertainty: PaymentUncertainty.terminalUnreachable,
       message:
-          'The card machine is not responding, and this payment may or may not '
-          'have been taken. Check that the PDQ is idle with nothing prompted on '
-          'its screen, that its power and network cables are connected and that '
-          'it is not in Standalone Mode. Restart it, and contact support if the '
-          'problem persists.',
+          tr('The card machine is not responding, and this payment may or may not have been taken. Check that the PDQ is idle with nothing prompted on its screen, that its power and network cables are connected and that it is not in Standalone Mode. Restart it, and contact support if the problem persists.'),
     );
   }
 
@@ -822,14 +811,14 @@ class ConnectPacProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 30));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ConnectException(_error(res, 'The card machine refused the report'));
+      throw ConnectException(_error(res, tr('The card machine refused the report')));
     }
     final body = _decode(res.body);
     final id = body['requestId'] as String? ??
         body['id'] as String? ??
         res.headers['location']?.split('/').last;
     if (id == null || id.isEmpty) {
-      throw ConnectException('The card machine did not return a report id.');
+      throw ConnectException(tr('The card machine did not return a report id.'));
     }
     return id;
   }
@@ -841,7 +830,7 @@ class ConnectPacProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 20));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ConnectException(_error(res, 'Could not read the report'));
+      throw ConnectException(_error(res, tr('Could not read the report')));
     }
     return _decode(res.body);
   }
@@ -879,7 +868,7 @@ class ConnectPacProvider implements PaymentProvider {
         .timeout(const Duration(seconds: 20));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ConnectException(_error(res, 'No duplicate available'));
+      throw ConnectException(_error(res, tr('No duplicate available')));
     }
     return _decode(res.body);
   }
@@ -1000,7 +989,7 @@ extension ConnectReports on ConnectPacProvider {
       return ConnectReportResult(
         report: report,
         finished: false,
-        message: 'No card machine is set for this till.',
+        message: tr('No card machine is set for this till.'),
       );
     }
 
@@ -1055,8 +1044,7 @@ extension ConnectReports on ConnectPacProvider {
       return ConnectReportResult(
         report: report,
         finished: false,
-        message: 'The card machine did not finish the ${report.label} report '
-            'in time. Check it before running another.',
+        message: tr('The card machine did not finish the {0} report in time. Check it before running another.', [report.label]),
       );
     } on ConnectException catch (e) {
       return ConnectReportResult(

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/theme.dart';
+import 'account_tab.dart';
 import 'home_page.dart';
 import 'orders_tab.dart';
 
@@ -39,10 +40,7 @@ class _ShellState extends State<Shell> {
             text: 'Search across every restaurant, with filters, arrives in the next build. Search on Home works now.',
           ),
           OrdersTab(),
-          _NotYet(
-            title: 'Account',
-            text: 'Sign in, saved addresses, favourites and privacy settings are coming next. You can already order as a guest.',
-          ),
+          AccountTab(),
         ],
       ),
       // Tab labels stop growing at 1.3× so four tabs always fit; the pages

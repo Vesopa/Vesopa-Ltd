@@ -6,9 +6,9 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class TapToPayMark extends StatelessWidget {
   const TapToPayMark({super.key, this.size = 22, this.color});
   final double size;
@@ -18,7 +18,7 @@ class TapToPayMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = color ?? IconTheme.of(context).color ?? DefaultTextStyle.of(context).style.color ?? Colors.white;
     return Semantics(
-      label: 'Tap to Pay',
+      label: tr('Tap to Pay'),
       child: SizedBox(width: size, height: size, child: CustomPaint(painter: _Waves(c))),
     );
   }

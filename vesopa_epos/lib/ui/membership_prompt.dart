@@ -15,13 +15,13 @@
 /// the bill, so the card genuinely cannot be used.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../data/commerce.dart';
 import '../data/customer_repository.dart';
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) => '£${(minor / 100).toStringAsFixed(2)}';
 
 String _day(DateTime d) {
@@ -29,7 +29,7 @@ String _day(DateTime d) {
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December',
   ];
-  return '${d.day} ${months[d.month - 1]} ${d.year}';
+  return '${d.day} ${tr(months[d.month - 1])} ${d.year}';
 }
 
 /// Everything the membership dialogs need about one person, whichever lookup
@@ -136,10 +136,10 @@ class ExpiredMember {
     final season = membershipRenewalDate;
     final now = DateTime.now();
     if (season != null && !season.isBefore(DateTime(now.year, now.month, now.day))) {
-      return 'runs the card to ${_day(season)}';
+      return tr('runs the card to {0}', [_day(season)]);
     }
     final months = membershipTermMonths;
-    return 'moves the card on $months month${months == 1 ? '' : 's'}';
+    return tr('moves the card on {0} month{1}', [months, months == 1 ? '' : 's']);
   }
 }
 
@@ -245,7 +245,7 @@ Future<MembershipChoice?> showExpiredMembership(
   return showDialog<MembershipChoice>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('That membership has run out'),
+      title: Text(tr('That membership has run out')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -272,12 +272,12 @@ Future<MembershipChoice?> showExpiredMembership(
                     ),
                     if (expiry != null)
                       Text(
-                        'Expired ${_day(expiry)}',
+                        tr('Expired {0}', [_day(expiry)]),
                         style: TextStyle(color: Pos.red),
                       ),
                     if (member.cardNumber != null)
                       Text(
-                        'Card ${member.cardNumber}',
+                        tr('Card {0}', [member.cardNumber]),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                   ],
@@ -288,14 +288,12 @@ Future<MembershipChoice?> showExpiredMembership(
           const SizedBox(height: 16),
           Text(
             member.membershipFeeMinor > 0
-                ? 'Renewing puts ${_money(member.membershipFeeMinor)} on this '
-                      'bill and ${member.runsToPhrase} once it is paid.'
-                : 'Renewing ${member.runsToPhrase}. No fee is set in the back '
-                      'office, so nothing is added to the bill.',
+                ? tr('Renewing puts {0} on this bill and {1} once it is paid.', [_money(member.membershipFeeMinor), member.runsToPhrase])
+                : tr('Renewing {0}. No fee is set in the back office, so nothing is added to the bill.', [member.runsToPhrase]),
           ),
           const SizedBox(height: 8),
           Text(
-            'Until it is renewed, this card cannot be used.',
+            tr('Until it is renewed, this card cannot be used.'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
@@ -304,15 +302,15 @@ Future<MembershipChoice?> showExpiredMembership(
         TextButton(
           onPressed: () =>
               Navigator.of(context).pop(MembershipChoice.notNow),
-          child: const Text('Not now'),
+          child: Text(tr('Not now')),
         ),
         FilledButton.icon(
           onPressed: () => Navigator.of(context).pop(MembershipChoice.renew),
           icon: const Icon(Icons.card_membership),
           label: Text(
             member.membershipFeeMinor > 0
-                ? 'Renew — ${_money(member.membershipFeeMinor)}'
-                : 'Renew',
+                ? tr('Renew — {0}', [_money(member.membershipFeeMinor)])
+                : tr('Renew'),
           ),
         ),
       ],
@@ -357,13 +355,12 @@ Future<void> showMemberOnBill(
                       ),
                     ),
                     Text(
-                      '${member.pointsBalance} point'
-                      '${member.pointsBalance == 1 ? '' : 's'}',
+                      tr('{0} point{1}', [member.pointsBalance, member.pointsBalance == 1 ? '' : 's']),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     if (expiry != null)
                       Text(
-                        'Member until ${_day(expiry)}',
+                        tr('Member until {0}', [_day(expiry)]),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                   ],
@@ -380,7 +377,7 @@ Future<void> showMemberOnBill(
       actions: [
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('OK'),
+          child: Text(tr('OK')),
         ),
       ],
     ),

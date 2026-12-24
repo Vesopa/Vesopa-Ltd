@@ -10,6 +10,7 @@ import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 
 import 'passcode.dart';
+import 'package:vesopa_express/l10n/tr.dart';
 
 int _int(Object? v, [int fallback = 0]) =>
     v is num ? v.toInt() : int.tryParse('$v') ?? fallback;
@@ -163,7 +164,7 @@ class KioskConfig {
     return KioskConfig(
       enabled: _bool(j['enabled']),
       kioskId: _str(kiosk['id']) ?? '',
-      kioskName: _str(kiosk['name']) ?? 'Kiosk',
+      kioskName: _str(kiosk['name']) ?? tr('Kiosk'),
       hasCardMachine: _bool(kiosk['has_card_machine']),
       venueName: _str(venue['name']) ?? '',
       logoUrl: _str(venue['logo_url']),

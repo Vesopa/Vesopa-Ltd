@@ -17,7 +17,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -29,8 +29,8 @@ import '../../config/constants.dart' show goAppVersion;
 import '../theme.dart';
 import '../tv.dart';
 import 'scan_sheet.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// What a screen was let in as, kept until the setup page has opened it there.
 const linkedModeKey = 'go_linked_mode';
 
@@ -155,15 +155,15 @@ class _LinkScreenPageState extends ConsumerState<LinkScreenPage> {
     final t = Theme.of(context).textTheme;
     final code = _code;
     final steps = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Text('Connect this screen', style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.6)),
+      Text(tr('Connect this screen'), style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.6)),
       const SizedBox(height: 10),
-      Text('Use a phone or tablet that is already signed in to your venue.', style: t.titleMedium?.copyWith(color: context.goMuted, height: 1.35)),
+      Text(tr('Use a phone or tablet that is already signed in to your venue.'), style: t.titleMedium?.copyWith(color: context.goMuted, height: 1.35)),
       const SizedBox(height: 22),
       const _Step(1, 'Point your phone\'s camera at this code and tap Open in Vesopa Go. No web page opens.'),
       const _Step(2, 'Or in Vesopa Go: Settings, Connect a screen or TV, and scan it.'),
       const _Step(3, 'Choose what this screen is for. It opens a few seconds later.'),
       const SizedBox(height: 18),
-      Text('No phone to hand? Type the code on Terminals in the back office. No Vesopa Go yet? Get it at go.vesopa.com/install.', style: t.bodyMedium?.copyWith(color: context.goMuted)),
+      Text(tr('No phone to hand? Type the code on Terminals in the back office. No Vesopa Go yet? Get it at go.vesopa.com/install.'), style: t.bodyMedium?.copyWith(color: context.goMuted)),
       if (_error != null) ...[
         const SizedBox(height: 14),
         Text(_error!, style: t.bodyMedium?.copyWith(color: Tp.danger)),
@@ -173,7 +173,7 @@ class _LinkScreenPageState extends ConsumerState<LinkScreenPage> {
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).maybePop(),
           icon: const Icon(Icons.arrow_back_rounded),
-          label: const Text('Sign in instead'),
+          label: Text(tr('Sign in instead')),
         ),
       ],
     ]);
@@ -194,10 +194,10 @@ class _LinkScreenPageState extends ConsumerState<LinkScreenPage> {
           // not open url after opening the Vesopa Go app ... use deeplink
           // url"): the camera offers Vesopa Go straight away and no browser
           // opens. Go's own scanner reads the same code.
-          QrImageView(data: qrLinkFor(code), size: 260, padding: EdgeInsets.zero, semanticsLabel: 'Code to connect this screen'),
+          QrImageView(data: qrLinkFor(code), size: 260, padding: EdgeInsets.zero, semanticsLabel: tr('Code to connect this screen')),
         const SizedBox(height: 16),
         Text(
-          _joining ? 'Connecting' : (code == null ? (_error == null ? 'Getting a code' : 'No connection') : spokenLinkCode(code)),
+          _joining ? tr('Connecting') : (code == null ? (_error == null ? tr('Getting a code') : tr('No connection')) : spokenLinkCode(code)),
           style: t.headlineMedium?.copyWith(color: Tp.ink, fontWeight: FontWeight.w900, letterSpacing: code == null ? 0 : 4, fontFeatures: Tp.tabular),
         ),
       ]),
@@ -255,11 +255,11 @@ const linkModes = <(String, String, String, IconData)>[
 
 /// From a device already in the venue: let a new screen in.
 Future<void> connectScreen(BuildContext context, WidgetRef ref) async {
-  final scanned = await scanCode(context, title: 'Connect a screen', hint: 'Scan the code on the new screen, or type it');
+  final scanned = await scanCode(context, title: tr('Connect a screen'), hint: tr('Scan the code on the new screen, or type it'));
   if (scanned == null || !context.mounted) return;
   final code = linkCodeFrom(scanned);
   if (code == null) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That is not a screen\'s code. It is eight letters and numbers.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('That is not a screen\'s code. It is eight letters and numbers.'))));
     return;
   }
   await connectScreenCode(context, ref, code);
@@ -279,7 +279,7 @@ Future<void> connectScreenCode(BuildContext context, WidgetRef ref, String code)
   }
   if (!context.mounted) return;
   if (info == null) {
-    await _connectAnswer(context, ok: false, title: 'Could not connect', words: problem ?? 'That code is not on a screen now.');
+    await _connectAnswer(context, ok: false, title: tr('Could not connect'), words: problem ?? 'That code is not on a screen now.');
     return;
   }
   final name = '${info['name'] ?? 'Screen'}';
@@ -306,15 +306,15 @@ Future<void> connectScreenCode(BuildContext context, WidgetRef ref, String code)
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Connect $name?', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-                    Text('${tv ? 'TV' : 'Screen'} · code ${spokenLinkCode(code)}', style: t.bodyMedium?.copyWith(color: sheet.goMuted)),
+                    Text(tr('Connect {0}?', [name]), style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                    Text(tr('{0} · code {1}', [tv ? 'TV' : tr('Screen'), spokenLinkCode(code)]), style: t.bodyMedium?.copyWith(color: sheet.goMuted)),
                   ]),
                 ),
               ]),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-              child: Text('What is it for?', style: t.titleSmall?.copyWith(color: sheet.goMuted)),
+              child: Text(tr('What is it for?'), style: t.titleSmall?.copyWith(color: sheet.goMuted)),
             ),
             for (final (key, label, detail, icon) in linkModes)
               // A TV is a kitchen screen or a customer display, nothing else.
@@ -339,10 +339,10 @@ Future<void> connectScreenCode(BuildContext context, WidgetRef ref, String code)
     final label = linkModes.firstWhere((m) => m.$1 == mode).$2.toLowerCase();
     await _connectAnswer(context,
         ok: true,
-        title: '$name is connected',
+        title: tr('{0} is connected', [name]),
         words: 'It opens as a $label for ${r['venue'] ?? 'your venue'} in a few seconds.');
   } on TapApiError catch (e) {
-    if (context.mounted) await _connectAnswer(context, ok: false, title: 'Could not connect $name', words: e.message);
+    if (context.mounted) await _connectAnswer(context, ok: false, title: tr('Could not connect {0}', [name]), words: e.message);
   }
 }
 
@@ -352,6 +352,6 @@ Future<void> _connectAnswer(BuildContext context, {required bool ok, required St
         icon: Icon(ok ? Icons.check_circle_rounded : Icons.error_outline_rounded, size: 48, color: ok ? Tp.green : Tp.danger),
         title: Text(title, textAlign: TextAlign.center),
         content: Text(words, textAlign: TextAlign.center),
-        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('OK')))],
       ),
     );

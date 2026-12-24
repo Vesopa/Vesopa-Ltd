@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,8 +20,8 @@ import 'dart:async';
 
 import '../data/lan/lan_service.dart';
 import '../data/xero_api.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 final xReportProvider = FutureProvider<TillReport>(
   // Who is signed on goes on the report, as it does on the reference one this
   // was matched against: a Z is a handover document, and "who took it" is half
@@ -74,7 +74,7 @@ Future<void> printTillReport(WidgetRef ref, TillReport report) async {
   // name the screen the manager has to go to.
   if (printers.deviceFor(PrintTarget.tillReport) == null) {
     throw StateError(
-      'no printer is set up for reports — Settings › Printers › X / Z report',
+      tr('no printer is set up for reports — Settings › Printers › X / Z report'),
     );
   }
 
@@ -118,8 +118,8 @@ class ReportsPage extends ConsumerWidget {
           // The title and the keys do not fit across a phone, so stack them
           // rather than let the row overflow.
           if (phone) ...[
-            const Text(
-              'End of Day',
+            Text(
+              tr('End of Day'),
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 12),
@@ -136,7 +136,7 @@ class ReportsPage extends ConsumerWidget {
                 Expanded(
                   child: OutlinedButton.icon(
                     icon: const Icon(Icons.print_outlined, size: 18),
-                    label: const Text('Print X'),
+                    label: Text(tr('Print X')),
                     onPressed: onPrintX,
                   ),
                 ),
@@ -145,7 +145,7 @@ class ReportsPage extends ConsumerWidget {
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(backgroundColor: Pos.red),
                     icon: const Icon(Icons.lock_clock, size: 18),
-                    label: const Text('Z Report'),
+                    label: Text(tr('Z Report')),
                     onPressed: () => _confirmZ(context, ref),
                   ),
                 ),
@@ -154,27 +154,27 @@ class ReportsPage extends ConsumerWidget {
           ] else
             Row(
               children: [
-                const Text(
-                  'End of Day',
+                Text(
+                  tr('End of Day'),
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
                 ),
                 const Spacer(),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.refresh),
-                  label: const Text('X Report'),
+                  label: Text(tr('X Report')),
                   onPressed: () => ref.invalidate(xReportProvider),
                 ),
                 const SizedBox(width: 12),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.print_outlined),
-                  label: const Text('Print X'),
+                  label: Text(tr('Print X')),
                   onPressed: onPrintX,
                 ),
                 const SizedBox(width: 12),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(backgroundColor: Pos.red),
                   icon: const Icon(Icons.lock_clock),
-                  label: const Text('Z Report (reset)'),
+                  label: Text(tr('Z Report (reset)')),
                   onPressed: () => _confirmZ(context, ref),
                 ),
               ],
@@ -216,10 +216,10 @@ class ReportsPage extends ConsumerWidget {
     if (!context.mounted) return;
     try {
       await printTillReport(ref, report);
-      if (context.mounted) PosMessenger.success(context, 'X report printed.');
+      if (context.mounted) PosMessenger.success(context, tr('X report printed.'));
     } catch (e) {
       if (context.mounted) {
-        PosMessenger.error(context, 'Could not print the X report: $e');
+        PosMessenger.error(context, tr('Could not print the X report: {0}', [e]));
       }
     }
   }
@@ -245,21 +245,19 @@ class ReportsPage extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Run Z Report?'),
-        content: const Text(
-          'This closes the current trading period and resets the totals. '
-          'It cannot be undone.\n\n'
-          'The report prints as soon as it has run.',
+        title: Text(tr('Run Z Report?')),
+        content: Text(
+          tr('This closes the current trading period and resets the totals. It cannot be undone.\n\nThe report prints as soon as it has run.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Pos.red),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Run Z'),
+            child: Text(tr('Run Z')),
           ),
         ],
       ),
@@ -302,7 +300,7 @@ class ReportsPage extends ConsumerWidget {
       if (!context.mounted) return;
       PosMessenger.success(
         context,
-        'Z #${z.zNumber} — ${money(z.grossMinor)} taken. Printed.',
+        tr('Z #{0} — {1} taken. Printed.', [z.zNumber, money(z.grossMinor)]),
       );
     } catch (e) {
       if (!context.mounted) return;
@@ -311,8 +309,7 @@ class ReportsPage extends ConsumerWidget {
       // the second one totals nothing.
       PosMessenger.error(
         context,
-        'Z #${z.zNumber} ran and the period is closed, but it did not print '
-        '($e). Use Reprint Z #${z.zNumber} once the printer is ready.',
+        tr('Z #{0} ran and the period is closed, but it did not print ({1}). Use Reprint Z #{2} once the printer is ready.', [z.zNumber, e, z.zNumber]),
       );
     }
   }
@@ -348,14 +345,13 @@ class _ReprintZState extends ConsumerState<_ReprintZ> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.print_outlined),
-          label: Text('Reprint Z #${z.zNumber}'),
+          label: Text(tr('Reprint Z #{0}', [z.zNumber])),
           onPressed: _busy ? null : _print,
         ),
         const SizedBox(width: 12),
         Flexible(
           child: Text(
-            '${money(z.grossMinor)} taken, closed at '
-            '${TimeOfDay.fromDateTime(z.closedAt ?? z.openedAt).format(context)}',
+            tr('{0} taken, closed at {1}', [money(z.grossMinor), TimeOfDay.fromDateTime(z.closedAt ?? z.openedAt).format(context)]),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -373,10 +369,10 @@ class _ReprintZState extends ConsumerState<_ReprintZ> {
     try {
       await printTillReport(ref, widget.report);
       if (mounted) {
-        PosMessenger.success(context, 'Z #${widget.report.zNumber} printed.');
+        PosMessenger.success(context, tr('Z #{0} printed.', [widget.report.zNumber]));
       }
     } catch (e) {
-      if (mounted) PosMessenger.error(context, 'Still could not print: $e');
+      if (mounted) PosMessenger.error(context, tr('Still could not print: {0}', [e]));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -392,17 +388,17 @@ class _ReportBody extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(
       children: [
-        _Stat(label: 'Orders', value: '${report.orderCount}'),
-        _Stat(label: 'Gross takings', value: money(report.grossMinor)),
-        _Stat(label: 'Discounts', value: '-${money(report.discountMinor)}'),
-        _Stat(label: 'VAT', value: money(report.taxMinor)),
-        _Stat(label: 'Covers', value: '${report.covers}'),
-        _Stat(label: 'Average spend', value: money(report.averageSpendMinor)),
+        _Stat(label: tr('Orders'), value: '${report.orderCount}'),
+        _Stat(label: tr('Gross takings'), value: money(report.grossMinor)),
+        _Stat(label: tr('Discounts'), value: '-${money(report.discountMinor)}'),
+        _Stat(label: tr('VAT'), value: money(report.taxMinor)),
+        _Stat(label: tr('Covers'), value: '${report.covers}'),
+        _Stat(label: tr('Average spend'), value: money(report.averageSpendMinor)),
         // The count beside the money, as on the printed report: an average
         // that has moved is the thing worth asking about, and it cannot be seen
         // from the total alone.
         if (report.byMethod.isNotEmpty) ...[
-          const _Heading('By tender'),
+          _Heading(tr('By tender')),
           for (final e in report.byMethod.entries)
             _Stat(
               label: '${e.key}  [${e.value.count}]',
@@ -410,65 +406,65 @@ class _ReportBody extends StatelessWidget {
             ),
         ],
         if (report.byDepartment.isNotEmpty) ...[
-          const _Heading('By department'),
+          _Heading(tr('By department')),
           for (final e in report.byDepartment.entries)
             _Stat(
               label: '${e.key}  [${e.value.count}]',
               value: money(e.value.amountMinor),
             ),
         ],
-        const _Heading('Voids & no sales'),
+        _Heading(tr('Voids & no sales')),
         _Stat(
-          label: 'Voids  [${report.voids.count}]',
+          label: tr('Voids  [{0}]', [report.voids.count]),
           value: money(report.voids.amountMinor),
         ),
-        _Stat(label: 'No sales', value: '${report.noSales.count}'),
+        _Stat(label: tr('No sales'), value: '${report.noSales.count}'),
         if (report.expenses.count > 0)
           _Stat(
-            label: 'Paid out  [${report.expenses.count}]',
+            label: tr('Paid out  [{0}]', [report.expenses.count]),
             value: '-${money(report.expenses.amountMinor)}',
           ),
         if (report.wastage.count > 0)
-          _Stat(label: 'Wastage entries', value: '${report.wastage.count}'),
+          _Stat(label: tr('Wastage entries'), value: '${report.wastage.count}'),
         // Takings that were never cash: not missing from the drawer.
         if (report.otherPayments.isNotEmpty) ...[
-          const _Heading('Not in the drawer'),
-          _Stat(label: 'Card', value: money(report.cardMinor)),
+          _Heading(tr('Not in the drawer')),
+          _Stat(label: tr('Card'), value: money(report.cardMinor)),
           for (final e in report.otherPayments.entries)
             _Stat(label: '${e.key}  [${e.value.count}]', value: money(e.value.amountMinor)),
         ],
         if (report.gratuityMinor > 0)
           _Stat(
-            label: 'Gratuity (owed to staff)',
+            label: tr('Gratuity (owed to staff)'),
             value: money(report.gratuityMinor),
           ),
-        const _Heading('Cash drawer'),
-        _Stat(label: 'Opening float', value: money(report.openingFloatMinor)),
-        _Stat(label: '+ Cash sales', value: money(report.cashSalesMinor)),
+        _Heading(tr('Cash drawer')),
+        _Stat(label: tr('Opening float'), value: money(report.openingFloatMinor)),
+        _Stat(label: tr('+ Cash sales'), value: money(report.cashSalesMinor)),
         // Paid in, paid out and cashback always show, at £0.00 too, so the
         // drawer's sum reads the same every day (Pontardawe, 2026-11-12: a Z
         // with no cashback that day looked as if cashback was never counted).
-        _Stat(label: '+ Paid in  [${report.paidIn.count}]', value: money(report.paidIn.amountMinor)),
-        _Stat(label: '− Paid out  [${report.expenses.count}]', value: money(report.expenses.amountMinor)),
+        _Stat(label: tr('+ Paid in  [{0}]', [report.paidIn.count]), value: money(report.paidIn.amountMinor)),
+        _Stat(label: tr('− Paid out  [{0}]', [report.expenses.count]), value: money(report.expenses.amountMinor)),
         if (report.cashRefundsMinor > 0)
-          _Stat(label: '− Cash refunds', value: money(report.cashRefundsMinor)),
-        _Stat(label: '− Cashback given', value: money(report.cashbackMinor)),
+          _Stat(label: tr('− Cash refunds'), value: money(report.cashRefundsMinor)),
+        _Stat(label: tr('− Cashback given'), value: money(report.cashbackMinor)),
         _Stat(
-          label: 'Expected in drawer',
+          label: tr('Expected in drawer'),
           value: money(report.expectedCashMinor),
           bold: true,
         ),
         // Only where somebody was asked. See TillReport.declaredCashMinor.
         if (report.declaredCashMinor != null) ...[
           _Stat(
-            label: 'Counted',
+            label: tr('Counted'),
             value: money(report.declaredCashMinor!),
           ),
           _Stat(
             label: switch (report.cashDifferenceMinor!) {
-              0 => 'Balanced',
-              final d when d > 0 => 'Over',
-              _ => 'Short',
+              0 => tr('Balanced'),
+              final d when d > 0 => tr('Over'),
+              _ => tr('Short'),
             },
             value: money(report.cashDifferenceMinor!.abs()),
             bold: true,
@@ -578,9 +574,9 @@ class _AllTillsKeyState extends ConsumerState<_AllTillsKey> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('All tills: $n linked', style: const TextStyle(fontWeight: FontWeight.w700, color: Pos.onBrand)),
-                    const Text(
-                      'One X or Z for the whole venue, from every till on the local network.',
+                    Text(tr('All tills: {0} linked', [n]), style: const TextStyle(fontWeight: FontWeight.w700, color: Pos.onBrand)),
+                    Text(
+                      tr('One X or Z for the whole venue, from every till on the local network.'),
                       style: TextStyle(fontSize: 13, color: Pos.graphite),
                     ),
                   ],
@@ -662,8 +658,8 @@ class _AllTillsDialogState extends ConsumerState<_AllTillsDialog> {
   /// A till that is too old to answer says so in words a manager can act on.
   String _plain(Object e) {
     final text = '$e';
-    if (text.contains('is not available on')) return 'Needs updating to answer (EPOS 1.16.53 or newer).';
-    if (text.toLowerCase().contains('timeout') || text.contains('TimeoutException')) return 'Did not answer in time.';
+    if (text.contains('is not available on')) return tr('Needs updating to answer (EPOS 1.16.53 or newer).');
+    if (text.toLowerCase().contains('timeout') || text.contains('TimeoutException')) return tr('Did not answer in time.');
     return text;
   }
 
@@ -684,9 +680,9 @@ class _AllTillsDialogState extends ConsumerState<_AllTillsDialog> {
     setState(() => _working = true);
     try {
       await printTillReport(ref, all);
-      if (mounted) PosMessenger.success(context, 'All tills ${all.isZ ? 'Z' : 'X'} report printed.');
+      if (mounted) PosMessenger.success(context, tr('All tills {0} report printed.', [all.isZ ? 'Z' : 'X']));
     } catch (e) {
-      if (mounted) PosMessenger.error(context, 'Could not print it: $e');
+      if (mounted) PosMessenger.error(context, tr('Could not print it: {0}', [e]));
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -700,19 +696,16 @@ class _AllTillsDialogState extends ConsumerState<_AllTillsDialog> {
       context: context,
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.lock_clock, color: Pos.red, size: 32),
-        title: Text('Run the Z on ${_parts.length - missing.length} till${_parts.length - missing.length == 1 ? '' : 's'}?'),
+        title: Text(tr('Run the Z on {0} till{1}?', [_parts.length - missing.length, _parts.length - missing.length == 1 ? '' : 's'])),
         content: Text(
-          'Each till closes its own trading period and prints its own Z on its own printer. '
-          'This till then prints one Z for them all. It cannot be undone.\n\n'
-          'A till with a sale open is left alone and named afterwards.'
-          '${missing.isEmpty ? '' : '\n\nNot answering, and left out: ${missing.join(', ')}.'}',
+          tr('Each till closes its own trading period and prints its own Z on its own printer. This till then prints one Z for them all. It cannot be undone.\n\nA till with a sale open is left alone and named afterwards.{0}', [missing.isEmpty ? '' : tr('\n\nNot answering, and left out: {0}.', [missing.join(', ')])]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Pos.red),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Run every Z'),
+            child: Text(tr('Run every Z')),
           ),
         ],
       ),
@@ -762,15 +755,15 @@ class _AllTillsDialogState extends ConsumerState<_AllTillsDialog> {
       try {
         await printTillReport(ref, all);
       } catch (e) {
-        if (mounted) PosMessenger.error(context, 'Every Z ran, but the combined one did not print ($e). Print it from here again.');
+        if (mounted) PosMessenger.error(context, tr('Every Z ran, but the combined one did not print ({0}). Print it from here again.', [e]));
       }
     }
     if (!mounted) return;
     setState(() => _working = false);
     if (left.isEmpty) {
-      PosMessenger.success(context, 'Z run on ${done.length} till${done.length == 1 ? '' : 's'}.');
+      PosMessenger.success(context, tr('Z run on {0} till{1}.', [done.length, done.length == 1 ? '' : 's']));
     } else {
-      PosMessenger.error(context, 'Z run on ${done.length}. Not run on: ${left.join(', ')}.');
+      PosMessenger.error(context, tr('Z run on {0}. Not run on: {1}.', [done.length, left.join(', ')]));
     }
   }
 
@@ -809,10 +802,8 @@ class _AllTillsDialogState extends ConsumerState<_AllTillsDialog> {
                     Text(
                       p.problem ??
                           (r == null
-                              ? 'Asking…'
-                              : '${r.isZ ? 'Z #${r.zNumber ?? ''} run' : '${r.orderCount} sale${r.orderCount == 1 ? '' : 's'}'}'
-                                  ' · cash expected ${money(r.expectedCashMinor)}'
-                                  '${p.address == null ? '' : ' · ${p.address}'}'),
+                              ? tr('Asking…')
+                              : tr('{0} · cash expected {1}{2}', [r.isZ ? tr('Z #{0} run', [r.zNumber ?? '']) : tr('{0} sale{1}', [r.orderCount, r.orderCount == 1 ? '' : 's']), money(r.expectedCashMinor), p.address == null ? '' : ' · ${p.address}'])),
                       style: TextStyle(fontSize: 13, color: p.problem != null ? Pos.red : Pos.graphite),
                     ),
                   ],
@@ -828,7 +819,7 @@ class _AllTillsDialogState extends ConsumerState<_AllTillsDialog> {
       },
     );
     final body = all == null
-        ? Center(child: Text(loading ? 'Asking every till…' : 'No till answered.'))
+        ? Center(child: Text(loading ? tr('Asking every till…') : tr('No till answered.')))
         : _ReportBody(report: all);
 
     return Dialog(
@@ -846,7 +837,7 @@ class _AllTillsDialogState extends ConsumerState<_AllTillsDialog> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      _closed ? 'All tills: Z run' : 'All tills: X report',
+                      _closed ? tr('All tills: Z run') : tr('All tills: X report'),
                       style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
                     ),
                   ),
@@ -861,8 +852,7 @@ class _AllTillsDialogState extends ConsumerState<_AllTillsDialog> {
               if (all != null) ...[
                 const SizedBox(height: 4),
                 Text(
-                  '${money(all.grossMinor)} taken on ${_reports.length} of ${_parts.length} tills · '
-                  'cash expected across the drawers ${money(all.expectedCashMinor)}',
+                  tr('{0} taken on {1} of {2} tills · cash expected across the drawers {3}', [money(all.grossMinor), _reports.length, _parts.length, money(all.expectedCashMinor)]),
                   style: const TextStyle(color: Pos.graphite),
                 ),
               ],
@@ -887,14 +877,14 @@ class _AllTillsDialogState extends ConsumerState<_AllTillsDialog> {
                 children: [
                   OutlinedButton.icon(
                     icon: const Icon(Icons.print_outlined),
-                    label: Text(_closed ? 'Print the combined Z again' : 'Print combined X'),
+                    label: Text(_closed ? tr('Print the combined Z again') : tr('Print combined X')),
                     onPressed: all == null || _working ? null : _print,
                   ),
                   if (!_closed)
                     FilledButton.icon(
                       style: FilledButton.styleFrom(backgroundColor: Pos.red),
                       icon: const Icon(Icons.lock_clock),
-                      label: Text(_working ? 'Running…' : 'Z every till (reset)'),
+                      label: Text(_working ? tr('Running…') : tr('Z every till (reset)')),
                       onPressed: all == null || _working || loading ? null : _zAll,
                     ),
                 ],
@@ -920,11 +910,11 @@ class _XeroKey extends ConsumerWidget {
     final latest = status.latest;
     final warn = status.lost || status.anyNeedsLook || status.lastError != null || !status.mapped;
     final line = status.lost
-        ? 'Not connected any more. Connect to Xero again in the back office (Accounting).'
+        ? tr('Not connected any more. Connect to Xero again in the back office (Accounting).')
         : !status.mapped
-        ? 'Choose the Xero accounts in the back office (Accounting) to start sending.'
+        ? tr('Choose the Xero accounts in the back office (Accounting) to start sending.')
         : latest == null
-            ? 'Each day is sent to Xero after 5am.'
+            ? tr('Each day is sent to Xero after 5am.')
             : '${latest.day}: ${latest.label}${latest.grossMinor != null ? ' · ${money(latest.grossMinor!)}' : ''}';
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -944,7 +934,7 @@ class _XeroKey extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Xero: ${status.organisation ?? (status.lost ? 'disconnected' : 'connected')}',
+                      Text(tr('Xero: {0}', [status.organisation ?? (status.lost ? tr('disconnected') : tr('connected'))]),
                           style: const TextStyle(fontWeight: FontWeight.w700, color: Pos.onBrand)),
                       Text(line, style: const TextStyle(fontSize: 13, color: Pos.graphite),
                           maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -991,14 +981,13 @@ class _XeroDialogState extends ConsumerState<_XeroDialog> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: Text('Send $day anyway?'),
-          content: const Text(
-            'Its sales and payments do not add up. The difference goes to the '
-            'rounding account in Xero. Check it in the back office first if you can.',
+          title: Text(tr('Send {0} anyway?', [day])),
+          content: Text(
+            tr('Its sales and payments do not add up. The difference goes to the rounding account in Xero. Check it in the back office first if you can.'),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Send anyway')),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Send anyway'))),
           ],
         ),
       );
@@ -1010,7 +999,7 @@ class _XeroDialogState extends ConsumerState<_XeroDialog> {
       if (!mounted) return;
       final bad = results.where((r) => r.status == 'failed' || r.status == 'held').toList();
       if (bad.isEmpty) {
-        PosMessenger.success(context, results.every((r) => r.status == 'empty') ? '$day had no sales.' : '$day sent to Xero.');
+        PosMessenger.success(context, results.every((r) => r.status == 'empty') ? tr('{0} had no sales.', [day]) : tr('{0} sent to Xero.', [day]));
       } else {
         PosMessenger.error(context, '$day: ${bad.first.message ?? bad.first.label}');
       }
@@ -1029,27 +1018,26 @@ class _XeroDialogState extends ConsumerState<_XeroDialog> {
     final yesterday = _yesterday();
     final sentYesterday = status.days.any((d) => d.day == yesterday && (d.sent || d.status == 'empty'));
     return AlertDialog(
-      title: Text('Xero${status.organisation != null ? ': ${status.organisation}' : ''}'),
+      title: Text(tr('Xero{0}', [status.organisation != null ? ': ${status.organisation}' : ''])),
       content: SizedBox(
         width: 520,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Each day\'s takings go to Xero after 5am as one invoice, with a payment '
-              'for each way people paid. Accounts are chosen in the back office.',
+            Text(
+              tr('Each day\'s takings go to Xero after 5am as one invoice, with a payment for each way people paid. Accounts are chosen in the back office.'),
               style: TextStyle(fontSize: 13, color: Pos.graphite),
             ),
             if (status.lastError != null) ...[
               const SizedBox(height: 8),
-              Text('Last problem: ${status.lastError}', style: const TextStyle(fontSize: 13, color: Pos.red)),
+              Text(tr('Last problem: {0}', [status.lastError]), style: const TextStyle(fontSize: 13, color: Pos.red)),
             ],
             const SizedBox(height: 12),
             if (async.isLoading && async.value == null)
               const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()))
             else if (status.days.isEmpty)
-              const Text('Nothing sent yet.')
+              Text(tr('Nothing sent yet.'))
             else
               Flexible(
                 child: ListView(
@@ -1078,7 +1066,7 @@ class _XeroDialogState extends ConsumerState<_XeroDialog> {
                                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                                 : TextButton(
                                     onPressed: _busyDay != null ? null : () => _send(d.day, force: d.status == 'held'),
-                                    child: Text(d.sent ? 'Resend' : d.status == 'held' ? 'Send anyway' : 'Send again'),
+                                    child: Text(d.sent ? tr('Resend') : d.status == 'held' ? tr('Send anyway') : tr('Send again')),
                                   ),
                       ),
                   ],
@@ -1088,16 +1076,16 @@ class _XeroDialogState extends ConsumerState<_XeroDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => ref.invalidate(xeroStatusProvider), child: const Text('Refresh')),
+        TextButton(onPressed: () => ref.invalidate(xeroStatusProvider), child: Text(tr('Refresh'))),
         if (!sentYesterday)
           FilledButton.icon(
             icon: _busyDay == yesterday
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.cloud_upload_outlined),
-            label: const Text('Send yesterday now'),
+            label: Text(tr('Send yesterday now')),
             onPressed: _busyDay != null || !status.mapped ? null : () => _send(yesterday),
           ),
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Close'))),
       ],
     );
   }

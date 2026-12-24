@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -10,8 +10,8 @@ import '../payments/teya_provider.dart' show teyaProvider, teyaRefPrefix;
 import '../payments/teya_sdk_provider.dart';
 import 'dojo_refund.dart' show tillDojo;
 import 'widgets/basket_panel.dart' show money;
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// Card payments and refunds that did not go through, with Dojo's reference
 /// and the reason, kept apart from the paid receipts.
 ///
@@ -34,22 +34,22 @@ class FailedCardPayments extends ConsumerStatefulWidget {
 
   /// What a failure is called on screen.
   static String outcomeLabel(String outcome) => switch (outcome) {
-    'declined' => 'Declined',
-    'cancelled' => 'Cancelled',
-    'signature_rejected' => 'Signature rejected',
-    'busy' => 'Machine busy',
-    'expired' => 'Expired',
-    'unknown' => 'Not confirmed',
-    'failed' => 'Failed',
-    'not_paid' => 'Not paid',
+    'declined' => tr('Declined'),
+    'cancelled' => tr('Cancelled'),
+    'signature_rejected' => tr('Signature rejected'),
+    'busy' => tr('Machine busy'),
+    'expired' => tr('Expired'),
+    'unknown' => tr('Not confirmed'),
+    'failed' => tr('Failed'),
+    'not_paid' => tr('Not paid'),
     _ => outcome,
   };
 
   static String kindLabel(String kind) => switch (kind) {
-    'sale' => 'Card payment',
-    'refund' => 'Refund to card',
-    'matched_refund' => 'Refund on machine',
-    'unlinked_refund' => 'Unlinked refund',
+    'sale' => tr('Card payment'),
+    'refund' => tr('Refund to card'),
+    'matched_refund' => tr('Refund on machine'),
+    'unlinked_refund' => tr('Unlinked refund'),
     _ => kind,
   };
 
@@ -124,16 +124,16 @@ class _FailedCardPaymentsState extends ConsumerState<FailedCardPayments> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(r == null
-              ? 'Teya could not say yet. Check the card machine\'s screen and try again.'
+              ? tr('Teya could not say yet. Check the card machine\'s screen and try again.')
               : r.approved
-              ? 'Teya say this payment WAS taken. Record it on its bill, or refund it.'
-              : 'Teya say this payment was not taken (${r.message}).'),
+              ? tr('Teya say this payment WAS taken. Record it on its bill, or refund it.')
+              : tr('Teya say this payment was not taken ({0}).', [r.message])),
         ));
       }
     } catch (err) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Could not check with Teya: $err'),
+          content: Text(tr('Could not check with Teya: {0}', [err])),
         ));
       }
     } finally {
@@ -169,17 +169,16 @@ class _FailedCardPaymentsState extends ConsumerState<FailedCardPayments> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(st.paid
-              ? 'Dojo say this payment WAS taken (${st.summary}). Record it '
-                    'on its bill, or refund it.'
-              : 'Dojo say this payment was not taken (${st.status}).'),
+              ? tr('Dojo say this payment WAS taken ({0}). Record it on its bill, or refund it.', [st.summary])
+              : tr('Dojo say this payment was not taken ({0}).', [st.status])),
         ));
       }
     } catch (err) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(err is DojoException
-              ? 'Could not check: ${err.clerkMessage}'
-              : 'Could not reach Dojo to check.'),
+              ? tr('Could not check: {0}', [err.clerkMessage])
+              : tr('Could not reach Dojo to check.')),
         ));
       }
     } finally {
@@ -193,8 +192,8 @@ class _FailedCardPaymentsState extends ConsumerState<FailedCardPayments> {
     if (all == null) return const Center(child: CircularProgressIndicator());
     final rows = all.where(FailedCardPayments.lists).toList();
     if (rows.isEmpty) {
-      return const Center(
-        child: Text('No failed card payments on this till.'),
+      return Center(
+        child: Text(tr('No failed card payments on this till.')),
       );
     }
     final fmt = DateFormat('dd/MM/yyyy HH:mm');
@@ -230,8 +229,8 @@ class _FailedCardPaymentsState extends ConsumerState<FailedCardPayments> {
                   const SizedBox(width: 6),
                   _Pill(
                     text: later.approved
-                        ? '${_isTeya(e) ? 'Teya' : 'Dojo'} later: taken'
-                        : '${_isTeya(e) ? 'Teya' : 'Dojo'} later: ${later.status ?? 'not taken'}',
+                        ? tr('{0} later: taken', [_isTeya(e) ? tr('Teya') : tr('Dojo')])
+                        : tr('{0} later: {1}', [_isTeya(e) ? tr('Teya') : tr('Dojo'), later.status ?? tr('not taken')]),
                     colour: later.approved ? Colors.green.shade700 : scheme.outline,
                   ),
                 ],
@@ -253,7 +252,7 @@ class _FailedCardPaymentsState extends ConsumerState<FailedCardPayments> {
                         ? null
                         : () => _check(e),
                     icon: const Icon(Icons.manage_search, size: 18),
-                    label: Text(_isTeya(e) ? 'Check with Teya' : 'Check with Dojo'),
+                    label: Text(_isTeya(e) ? tr('Check with Teya') : tr('Check with Dojo')),
                   )
                 : null,
           );

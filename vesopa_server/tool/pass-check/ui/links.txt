@@ -1,0 +1,4 @@
+passkit-draft https://pub1.pskt.io/2QVw0ZyYrNBlqUZjUKayvV.pkpass
+passkit-live https://pub1.pskt.io/5BQjRL9Y1TqNilg2BcrA5L.pkpass
+our-copy-unlinked https://staging.backoffice.vesopaepos.com/lock-test-707484fc656e/copy-unlinked.pkpass
+our-copy-linked https://staging.backoffice.vesopaepos.com/lock-test-707484fc656e/copy-linked.pkpass

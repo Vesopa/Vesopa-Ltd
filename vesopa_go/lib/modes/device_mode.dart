@@ -9,7 +9,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -23,7 +23,6 @@ import '../ui/go_frame.dart';
 import '../ui/theme.dart';
 import '../ui/tv.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 enum DeviceMode {
   epos('EPOS', 'Take orders and payments at the counter and the tables.', Icons.point_of_sale_rounded),
   kitchen('Vesopa Kitchen', 'Show the kitchen its tickets, and mark them done.', Icons.soup_kitchen_rounded),

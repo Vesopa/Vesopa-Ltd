@@ -31,6 +31,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// One card a customer can be handed.
 @immutable
@@ -140,13 +141,12 @@ class WalletRepository {
           .timeout(const Duration(seconds: 10));
     } catch (e) {
       throw WalletException(
-        'The till could not reach the back office, so it cannot show this '
-        "customer's cards.",
+        tr('The till could not reach the back office, so it cannot show this customer\'s cards.'),
       );
     }
 
     if (res.statusCode != 200) {
-      throw WalletException('The back office refused that request.');
+      throw WalletException(tr('The back office refused that request.'));
     }
 
     final body = jsonDecode(res.body);

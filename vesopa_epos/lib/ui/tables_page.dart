@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/floor_repository.dart';
@@ -13,8 +13,8 @@ import 'transfer_table.dart';
 import 'widgets/pos_message.dart';
 import 'room_walls.dart';
 import 'widgets/basket_panel.dart' show money;
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 final parkedOrdersProvider = StreamProvider<List<Order>>(
   (ref) => ref.watch(tableRepositoryProvider).watchParked(),
 );
@@ -68,23 +68,22 @@ class TablesPage extends ConsumerWidget {
       child: plan.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) =>
-            Center(child: Text('Could not load the floor plan.\n$e')),
+            Center(child: Text(tr('Could not load the floor plan.\n{0}', [e]))),
         data: (rooms) {
           final withTables = rooms.where((r) => r.tables.isNotEmpty).toList();
 
           // No plan drawn yet: say so, rather than showing an invented grid of
           // tables that do not exist in the venue.
           if (withTables.isEmpty) {
-            return const PlaceholderPage(
-              title: 'Tables',
+            return PlaceholderPage(
+              title: tr('Tables'),
               icon: Icons.grid_view,
               description:
-                  'No floor plan has been drawn yet. Lay out your rooms and '
-                  'tables in the back office and they will appear here.',
+                  tr('No floor plan has been drawn yet. Lay out your rooms and tables in the back office and they will appear here.'),
               points: [
-                'Drag tables into position on a room plan',
-                'Set seats, size and shape per table',
-                'Occupied tables show their running total',
+                tr('Drag tables into position on a room plan'),
+                tr('Set seats, size and shape per table'),
+                tr('Occupied tables show their running total'),
               ],
             );
           }
@@ -96,8 +95,8 @@ class TablesPage extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    const Text(
-                      'Tables',
+                    Text(
+                      tr('Tables'),
                       style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w600,
@@ -174,12 +173,12 @@ class TablesPage extends ConsumerWidget {
           .first;
       if (lines.isEmpty) {
         if (!context.mounted) return;
-        PosMessenger.error(context, 'Ring up some items first.');
+        PosMessenger.error(context, tr('Ring up some items first.'));
         return;
       }
       await tables.park(currentOrderId, number, roomId: roomId);
       if (!context.mounted) return;
-      PosMessenger.success(context, 'Saved to table $number.');
+      PosMessenger.success(context, tr('Saved to table {0}.', [number]));
       return;
     }
 
@@ -197,25 +196,25 @@ class TablesPage extends ConsumerWidget {
           children: [
             ListTile(
               title: Text(
-                'Table $number — ${money(order.totalMinor)}',
+                tr('Table {0} — {1}', [number, money(order.totalMinor)]),
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
-              subtitle: held == null ? null : Text('Open on $held'),
+              subtitle: held == null ? null : Text(tr('Open on {0}', [held])),
             ),
             const Divider(height: 1),
             ListTile(
               leading: const Icon(Icons.open_in_new),
-              title: const Text('Recall to till'),
+              title: Text(tr('Recall to till')),
               onTap: () => Navigator.pop(context, 'recall'),
             ),
             ListTile(
               leading: const Icon(Icons.swap_horiz),
-              title: const Text('Transfer to another table'),
+              title: Text(tr('Transfer to another table')),
               onTap: () => Navigator.pop(context, 'transfer'),
             ),
             ListTile(
               leading: const Icon(Icons.call_split),
-              title: const Text('Split bill'),
+              title: Text(tr('Split bill')),
               onTap: () => Navigator.pop(context, 'split'),
             ),
           ],
@@ -267,11 +266,11 @@ class TablesPage extends ConsumerWidget {
     WidgetRef ref,
     Order order,
   ) async {
-    final ways = await _askNumber(context, 'Split evenly how many ways?');
+    final ways = await _askNumber(context, tr('Split evenly how many ways?'));
     if (ways == null || !context.mounted) return;
 
     if (ways < 2) {
-      PosMessenger.error(context, 'Need at least two ways to split.');
+      PosMessenger.error(context, tr('Need at least two ways to split.'));
       return;
     }
 
@@ -306,12 +305,12 @@ class TablesPage extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () =>
                 Navigator.pop(context, int.tryParse(controller.text.trim())),
-            child: const Text('OK'),
+            child: Text(tr('OK')),
           ),
         ],
       ),
@@ -489,7 +488,7 @@ class _TableShape extends StatelessWidget {
                 )
               else
                 Text(
-                  '${table.seats} seats',
+                  tr('{0} seats', [table.seats]),
                   style: TextStyle(
                     color: Theme.of(context).hintColor,
                     fontSize: 11,
@@ -518,8 +517,7 @@ class _SharedPlanChip extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     if (status != null && status.independent) {
       return Tooltip(
-        message: tr('This till is set to Independent (Settings > Local network): '
-            'its tables are not shared with the other tills.'),
+        message: tr('This till is set to Independent (Settings > Local network): its tables are not shared with the other tills.'),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
@@ -532,7 +530,7 @@ class _SharedPlanChip extends ConsumerWidget {
               Icon(Icons.link_off, size: 15, color: scheme.onSurfaceVariant),
               const SizedBox(width: 6),
               Text(
-                'This till only',
+                tr('This till only'),
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant),
               ),
             ],
@@ -545,9 +543,8 @@ class _SharedPlanChip extends ConsumerWidget {
     final stale = status.stale;
     return Tooltip(
       message: stale
-          ? 'This till cannot reach the others right now. Tables opened or '
-                'settled elsewhere since will not be shown.'
-          : 'Every terminal in this venue is showing the same tables.',
+          ? tr('This till cannot reach the others right now. Tables opened or settled elsewhere since will not be shown.')
+          : tr('Every terminal in this venue is showing the same tables.'),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
@@ -564,7 +561,7 @@ class _SharedPlanChip extends ConsumerWidget {
             ),
             const SizedBox(width: 6),
             Text(
-              stale ? 'Not in step' : 'All tills',
+              stale ? tr('Not in step') : tr('All tills'),
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,

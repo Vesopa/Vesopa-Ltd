@@ -2,7 +2,7 @@
 /// Sale on a phone; a column of its own beside the menu on a tablet.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vesopa_go/data/models.dart';
@@ -12,8 +12,8 @@ import 'package:vesopa_go/ui/theme.dart';
 
 import '../data/lite_state.dart';
 import 'receipt_view.dart' show askManager;
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class SalePanel extends ConsumerStatefulWidget {
   const SalePanel({super.key, this.onPay, this.inSheet = false});
 
@@ -32,7 +32,7 @@ class _SalePanelState extends ConsumerState<SalePanel> {
 
   void _remove(Bill bill, BillLine l) {
     if (l.sent || l.paidQuantity > 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sent to the kitchen: void it from the table with a reason.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Sent to the kitchen: void it from the table with a reason.'))));
       return;
     }
     ref.read(tapProvider.notifier).changeQuantity(bill.id, l.id, -l.quantity);
@@ -63,9 +63,9 @@ class _SalePanelState extends ConsumerState<SalePanel> {
             children: [
               _EmptyBasket(colour: dim ?? Colors.grey),
               const SizedBox(height: 12),
-              Text('Nothing on this sale yet', style: t.titleMedium),
+              Text(tr('Nothing on this sale yet'), style: t.titleMedium),
               const SizedBox(height: 4),
-              Text('Tap an item to ring it up.', style: t.bodySmall),
+              Text(tr('Tap an item to ring it up.'), style: t.bodySmall),
             ],
           ),
         ),
@@ -86,7 +86,7 @@ class _SalePanelState extends ConsumerState<SalePanel> {
             children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(bill.tableId == null ? 'This sale' : bill.name, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                  Text(bill.tableId == null ? tr('This sale') : bill.name, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                   // Who and since when, as the till's check heads it.
                   if (bill.clerk.trim().isNotEmpty || bill.openedAt != null)
                     Text(
@@ -108,7 +108,7 @@ class _SalePanelState extends ConsumerState<SalePanel> {
                 TextButton.icon(
                   onPressed: bill.paidMinor > 0 ? null : () => _discount(bill),
                   icon: const Icon(Icons.percent_rounded, size: 18),
-                  label: const Text('Discount'),
+                  label: Text(tr('Discount')),
                 ),
               IconButton(
                 tooltip: tr('Clear the sale'),
@@ -147,13 +147,13 @@ class _SalePanelState extends ConsumerState<SalePanel> {
                   color: Tp.green.withValues(alpha: 0.85),
                   alignment: Alignment.centerLeft,
                   padding: const EdgeInsets.only(left: 20),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(Icons.add_rounded, color: Colors.white),
                       SizedBox(width: 6),
                       Text(
-                        'One more',
+                        tr('One more'),
                         style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                       ),
                     ],
@@ -163,11 +163,11 @@ class _SalePanelState extends ConsumerState<SalePanel> {
                   color: Tp.danger.withValues(alpha: 0.9),
                   alignment: Alignment.centerRight,
                   padding: const EdgeInsets.only(right: 20),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'Remove',
+                        tr('Remove'),
                         style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                       ),
                       SizedBox(width: 6),
@@ -204,7 +204,7 @@ class _SalePanelState extends ConsumerState<SalePanel> {
                                     Text(l.product.name, style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                                     if (detail.isNotEmpty) Text(detail, style: t.bodySmall),
                                     if (l.product.allergens.isNotEmpty)
-                                      Text('Allergens: ${l.product.allergens.join(', ')}', style: t.bodySmall?.copyWith(color: Tp.amber)),
+                                      Text(tr('Allergens: {0}', [l.product.allergens.join(', ')]), style: t.bodySmall?.copyWith(color: Tp.amber)),
                                   ],
                                 ),
                               ),
@@ -218,7 +218,7 @@ class _SalePanelState extends ConsumerState<SalePanel> {
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
                                   IconButton.filledTonal(
-                                    tooltip: l.quantity == 1 ? 'Remove' : 'One fewer',
+                                    tooltip: l.quantity == 1 ? tr('Remove') : tr('One fewer'),
                                     onPressed: () => session.changeQuantity(bill.id, l.id, -1),
                                     icon: Icon(l.quantity == 1 ? Icons.delete_outline_rounded : Icons.remove_rounded),
                                   ),
@@ -251,9 +251,9 @@ class _SalePanelState extends ConsumerState<SalePanel> {
                   padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
                   child: Row(
                     children: [
-                      Text('${_picked.length} picked', style: t.titleSmall),
+                      Text(tr('{0} picked', [_picked.length]), style: t.titleSmall),
                       const Spacer(),
-                      TextButton(onPressed: () => setState(_picked.clear), child: const Text('Cancel')),
+                      TextButton(onPressed: () => setState(_picked.clear), child: Text(tr('Cancel'))),
                       FilledButton.tonalIcon(
                         onPressed: () {
                           for (final l in [...bill.lines]) {
@@ -262,7 +262,7 @@ class _SalePanelState extends ConsumerState<SalePanel> {
                           setState(_picked.clear);
                         },
                         icon: const Icon(Icons.delete_outline_rounded),
-                        label: const Text('Remove'),
+                        label: Text(tr('Remove')),
                       ),
                     ],
                   ),
@@ -275,24 +275,24 @@ class _SalePanelState extends ConsumerState<SalePanel> {
             children: [
               // The till's tender: how many, the subtotal, every deal and
               // discount by name, the service charge, then the total.
-              if (!short) _Row('Items', bill.lines.fold<int>(0, (n, l) => n + l.quantity), count: true),
-              if (!short) _Row('Subtotal', bill.subtotalMinor),
+              if (!short) _Row(tr('Items'), bill.lines.fold<int>(0, (n, l) => n + l.quantity), count: true),
+              if (!short) _Row(tr('Subtotal'), bill.subtotalMinor),
               if (bill.discountMinor > 0) ...[
                 // Each mix & match deal by name, as the till lists them.
                 for (final d in bill.dealsApplied.deals) _Row(d.times > 1 ? '${d.name} ×${d.times}' : d.name, -d.savingMinor),
                 if (bill.discountMinor - bill.dealMinor > 0)
-                  _Row(bill.discountReason.isEmpty ? 'Discount' : 'Discount (${bill.discountReason})', -(bill.discountMinor - bill.dealMinor)),
+                  _Row(bill.discountReason.isEmpty ? tr('Discount') : tr('Discount ({0})', [bill.discountReason]), -(bill.discountMinor - bill.dealMinor)),
               ],
-              if (bill.serviceMinor > 0) _Row('Service (${bill.serviceChargePercent.toStringAsFixed(bill.serviceChargePercent % 1 == 0 ? 0 : 1)}%)', bill.serviceMinor),
-              if (bill.paidMinor > 0) _Row('Paid so far', -bill.paidMinor),
-              _Row(bill.paidMinor > 0 ? 'Left to pay' : 'Total', bill.dueMinor, bold: true),
+              if (bill.serviceMinor > 0) _Row(tr('Service ({0}%)', [bill.serviceChargePercent.toStringAsFixed(bill.serviceChargePercent % 1 == 0 ? 0 : 1)]), bill.serviceMinor),
+              if (bill.paidMinor > 0) _Row(tr('Paid so far'), -bill.paidMinor),
+              _Row(bill.paidMinor > 0 ? tr('Left to pay') : tr('Total'), bill.dueMinor, bold: true),
             ],
           ),
         ),
         if (widget.onPay != null)
           Padding(
             padding: short ? const EdgeInsets.fromLTRB(12, 8, 12, 10) : const EdgeInsets.all(16),
-            child: FilledButton(key: const ValueKey('panel-pay'), onPressed: widget.onPay, child: Text('Pay ${money(bill.dueMinor)}')),
+            child: FilledButton(key: const ValueKey('panel-pay'), onPressed: widget.onPay, child: Text(tr('Pay {0}', [money(bill.dueMinor)]))),
           )
         else
           SizedBox(height: short ? 8 : 16),
@@ -305,11 +305,11 @@ class _SalePanelState extends ConsumerState<SalePanel> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Clear this sale?'),
-        content: const Text('Everything on it comes off. Nothing has been taken.'),
+        title: Text(tr('Clear this sale?')),
+        content: Text(tr('Everything on it comes off. Nothing has been taken.')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep it')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Clear')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Keep it'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Clear'))),
         ],
       ),
     );
@@ -324,7 +324,7 @@ class _SalePanelState extends ConsumerState<SalePanel> {
 /// The till's discount key, for the sale panel and the payment page: without
 /// the permission, a manager's PIN; then a percentage or an amount off.
 Future<void> discountBill(BuildContext context, WidgetRef ref, Bill bill) async {
-  final allowedBy = await askManager(context, ref, why: 'Discount', permission: TillPermission.discount);
+  final allowedBy = await askManager(context, ref, why: tr('Discount'), permission: TillPermission.discount);
   if (allowedBy == null || !context.mounted) return;
   final clerk = ref.read(tapProvider).clerk?.name ?? '';
   final picked = await showModalBottomSheet<(double, int)>(
@@ -337,7 +337,7 @@ Future<void> discountBill(BuildContext context, WidgetRef ref, Bill bill) async 
   if (picked == null) return;
   final (percent, fixed) = picked;
   final label = percent > 0 ? '${percent % 1 == 0 ? percent.toInt() : percent}%' : (fixed > 0 ? money(fixed) : '');
-  ref.read(tapProvider.notifier).setDiscount(bill.id, percent: percent, fixedMinor: fixed, reason: label.isEmpty ? '' : '$label by $clerk');
+  ref.read(tapProvider.notifier).setDiscount(bill.id, percent: percent, fixedMinor: fixed, reason: label.isEmpty ? '' : tr('{0} by {1}', [label, clerk]));
 }
 
 class _Row extends StatelessWidget {
@@ -396,14 +396,14 @@ class _DiscountSheetState extends State<_DiscountSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Discount', style: t.titleLarge),
-            Text('On ${money(b.subtotalMinor)}', style: t.bodySmall),
+            Text(tr('Discount'), style: t.titleLarge),
+            Text(tr('On {0}', [money(b.subtotalMinor)]), style: t.bodySmall),
             const SizedBox(height: 14),
             // The till's two ways: a percentage or an amount.
             SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, icon: Icon(Icons.percent_rounded), label: Text('Percentage')),
-                ButtonSegment(value: false, icon: Icon(Icons.currency_pound_rounded), label: Text('Amount')),
+              segments: [
+                ButtonSegment(value: true, icon: Icon(Icons.percent_rounded), label: Text(tr('Percentage'))),
+                ButtonSegment(value: false, icon: Icon(Icons.currency_pound_rounded), label: Text(tr('Amount'))),
               ],
               selected: {_percent},
               onSelectionChanged: (v) => setState(() {
@@ -428,7 +428,7 @@ class _DiscountSheetState extends State<_DiscountSheet> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                labelText: _percent ? 'Percentage off' : 'Amount off',
+                labelText: _percent ? tr('Percentage off') : tr('Amount off'),
                 prefixText: _percent ? null : '£ ',
                 suffixText: _percent ? '%' : null,
               ),
@@ -441,8 +441,8 @@ class _DiscountSheetState extends State<_DiscountSheet> {
               child: Row(children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Comes off the bill', style: t.bodyMedium),
-                    Text('Bill after discount', style: t.bodySmall),
+                    Text(tr('Comes off the bill'), style: t.bodyMedium),
+                    Text(tr('Bill after discount'), style: t.bodySmall),
                   ]),
                 ),
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -454,9 +454,9 @@ class _DiscountSheetState extends State<_DiscountSheet> {
             const SizedBox(height: 12),
             Row(children: [
               if (b.manualDiscountMinor > 0)
-                TextButton(onPressed: () => Navigator.pop(context, (0.0, 0)), child: const Text('Remove the discount')),
+                TextButton(onPressed: () => Navigator.pop(context, (0.0, 0)), child: Text(tr('Remove the discount'))),
               const Spacer(),
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+              TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
               const SizedBox(width: 8),
               FilledButton(
                 onPressed: off <= 0
@@ -465,7 +465,7 @@ class _DiscountSheetState extends State<_DiscountSheet> {
                         final v = double.tryParse(_value.text.trim()) ?? 0;
                         Navigator.pop(context, _percent ? (v.clamp(0, 100).toDouble(), 0) : (0.0, off));
                       },
-                child: const Text('Apply'),
+                child: Text(tr('Apply')),
               ),
             ]),
           ],

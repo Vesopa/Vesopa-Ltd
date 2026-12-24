@@ -1,0 +1,111 @@
+{
+  "manifest": {
+    "publishingInformation": {
+      "locales": {
+        "en-GB": {
+          "name": "Vesopa Kitchen Display",
+          "summary": "Your open kitchen orders on an Echo Show, for venues that use Vesopa.",
+          "description": "See the open kitchen orders on an Echo Show and mark them ready by touch or by voice. On an Echo with no screen, a bell rings for each new order. For venues that use Vesopa. Link the Echo from Vesopa Go: Vesopa Play, Kitchen Display, Link an Echo with a code.",
+          "examplePhrases": [
+            "Alexa, open Kitchen Display",
+            "Alexa, ask Kitchen Display what's next",
+            "Alexa, tell Kitchen Display order 12 is ready"
+          ],
+          "keywords": [
+            "Vesopa",
+            "kitchen display",
+            "restaurant",
+            "orders",
+            "kitchen"
+          ],
+          "smallIconUri": "file://assets/images/en-GB_smallIcon.png",
+          "largeIconUri": "file://assets/images/en-GB_largeIcon.png"
+        },
+        "en-US": {
+          "name": "Vesopa Kitchen Display",
+          "summary": "Your open kitchen orders on an Echo Show, for venues that use Vesopa.",
+          "description": "See the open kitchen orders on an Echo Show and mark them ready by touch or by voice. On an Echo with no screen, a bell rings for each new order. For venues that use Vesopa. Link the Echo from Vesopa Go: Vesopa Play, Kitchen Display, Link an Echo with a code.",
+          "examplePhrases": [
+            "Alexa, open Kitchen Display",
+            "Alexa, ask Kitchen Display what's next",
+            "Alexa, tell Kitchen Display order 12 is ready"
+          ],
+          "keywords": [
+            "Vesopa",
+            "kitchen display",
+            "restaurant",
+            "orders",
+            "kitchen"
+          ],
+          "smallIconUri": "file://assets/images/en-GB_smallIcon.png",
+          "largeIconUri": "file://assets/images/en-GB_largeIcon.png"
+        }
+      },
+      "isAvailableWorldwide": false,
+      "distributionCountries": [
+        "GB",
+        "US",
+        "IE"
+      ],
+      "testingInstructions": "Make a link code in Vesopa Go (Vesopa Play > Kitchen Display > Link an Echo), then say: open Kitchen Display, and the six-digit code.",
+      "category": "BUSINESS_AND_FINANCE"
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "uri": "https://backoffice.vesopaepos.com/alexa/vesopa-play",
+          "sslCertificateType": "Trusted"
+        },
+        "interfaces": [
+          {
+            "type": "ALEXA_PRESENTATION_APL",
+            "supportedViewports": [
+              {
+                "mode": "HUB",
+                "shape": "RECTANGLE",
+                "minWidth": 960,
+                "maxWidth": 2560,
+                "minHeight": 480,
+                "maxHeight": 1600
+              },
+              {
+                "mode": "HUB",
+                "shape": "ROUND",
+                "minWidth": 480,
+                "maxWidth": 480,
+                "minHeight": 480,
+                "maxHeight": 480
+              }
+            ]
+          },
+          {
+            "type": "AUDIO_PLAYER"
+          }
+        ]
+      }
+    },
+    "manifestVersion": "1.0",
+    "privacyAndCompliance": {
+      "allowsPurchases": false,
+      "usesPersonalInfo": false,
+      "isChildDirected": false,
+      "isExportCompliant": true,
+      "containsAds": false,
+      "locales": {
+        "en-GB": {
+          "privacyPolicyUrl": "https://go.vesopa.com/privacy/",
+          "termsOfUseUrl": "https://go.vesopa.com/terms/"
+        },
+        "en-US": {
+          "privacyPolicyUrl": "https://go.vesopa.com/privacy/",
+          "termsOfUseUrl": "https://go.vesopa.com/terms/"
+        }
+      }
+    },
+    "permissions": [
+      {
+        "name": "alexa::person_id:read"
+      }
+    ]
+  }
+}

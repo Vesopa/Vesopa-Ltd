@@ -24,6 +24,7 @@ import 'package:flutter/services.dart';
 
 import 'payment_service.dart';
 import 'teya_machine.dart' show teyaRefPrefix;
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// Vesopa's Teya app credentials for this venue, as the back office sends them.
 @immutable
@@ -121,30 +122,29 @@ PaymentOutcome teyaMobileOutcome(Map<dynamic, dynamic> s) {
       return PaymentOutcome(PayResult.paid, paymentId: ref ?? '$teyaRefPrefix${s['transactionId'] ?? ''}');
     case 'Canceled':
       return PaymentOutcome(PayResult.cancelled,
-          paymentId: ref, message: reason == 'CanceledByUser' ? 'Cancelled on the card machine.' : 'Cancelled.');
+          paymentId: ref, message: reason == 'CanceledByUser' ? tr('Cancelled on the card machine.') : tr('Cancelled.'));
     case 'ProcessingFailed':
       return PaymentOutcome(PayResult.declined, paymentId: ref, message: teyaReasonWords(reason));
     case 'CommunicationFailed':
       return PaymentOutcome(PayResult.uncertain,
           paymentId: ref,
-          message: 'Teya lost touch with the card machine. Look at its screen before taking the payment again: '
-              'it may have gone through.');
+          message: tr('Teya lost touch with the card machine. Look at its screen before taking the payment again: it may have gone through.'));
     default:
-      return PaymentOutcome(PayResult.uncertain, paymentId: ref, message: 'No answer from Teya. Check the card machine.');
+      return PaymentOutcome(PayResult.uncertain, paymentId: ref, message: tr('No answer from Teya. Check the card machine.'));
   }
 }
 
 /// Teya's failure reasons, as a clerk reads them.
 String teyaReasonWords(String reason) => switch (reason) {
-      'ProcessingFailedDeclinedOnline' || 'ProcessingFailedDeclinedOffline' => 'Declined by the card issuer.',
-      'ProcessingFailedTimeout' || 'ProcessingFailedCommTimeout' => 'The card machine timed out. Try again.',
-      'ProcessingFailedConnectionError' => 'The card machine could not reach the bank. Try again.',
-      'ProcessingFailedCardProcessingError' => 'The card could not be read. Try again.',
-      'TerminalUnreachable' => 'The card machine is off or offline. Check it and try again.',
-      'TransactionAlreadyInProgress' => 'The card machine is busy with another payment.',
-      'UnsupportedCurrency' => 'The card machine does not take this currency.',
-      'Expired' || 'NotificationExpired' => 'The card machine did not pick the payment up. Try again.',
-      _ => 'The card machine could not take it.',
+      'ProcessingFailedDeclinedOnline' || 'ProcessingFailedDeclinedOffline' => tr('Declined by the card issuer.'),
+      'ProcessingFailedTimeout' || 'ProcessingFailedCommTimeout' => tr('The card machine timed out. Try again.'),
+      'ProcessingFailedConnectionError' => tr('The card machine could not reach the bank. Try again.'),
+      'ProcessingFailedCardProcessingError' => tr('The card could not be read. Try again.'),
+      'TerminalUnreachable' => tr('The card machine is off or offline. Check it and try again.'),
+      'TransactionAlreadyInProgress' => tr('The card machine is busy with another payment.'),
+      'UnsupportedCurrency' => tr('The card machine does not take this currency.'),
+      'Expired' || 'NotificationExpired' => tr('The card machine did not pick the payment up. Try again.'),
+      _ => tr('The card machine could not take it.'),
     };
 
 /// Where a Teya payment in progress has got to, as Go's card screen shows it.
@@ -167,7 +167,7 @@ class TeyaMobileSdk {
   static bool get platformOk => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
   /// For the back office's record of the pairing.
-  static String get platformName => kIsWeb ? 'web' : (Platform.isIOS ? 'iOS' : 'Android');
+  static String get platformName => kIsWeb ? 'web' : (Platform.isIOS ? 'iOS' : tr('Android'));
 
   Stream<Map<dynamic, dynamic>>? _states;
   Stream<Map<dynamic, dynamic>> get states =>
@@ -221,12 +221,12 @@ class TeyaMobileSdk {
       ok: result == 'Success',
       refundId: r['refundId'] as String?,
       message: switch (result) {
-        'Success' => 'Refunded to the card.',
-        'InvalidAmountOrPaymentId' => 'Teya does not know that payment or amount.',
-        'AmountExceedsAllowed' => 'That is more than is left to refund on this payment.',
-        'Declined' => 'Teya declined the refund.',
-        'NetworkError' => 'Could not reach Teya. Check the connection and try again.',
-        'Cancelled' => 'The refund was cancelled.',
+        'Success' => tr('Refunded to the card.'),
+        'InvalidAmountOrPaymentId' => tr('Teya does not know that payment or amount.'),
+        'AmountExceedsAllowed' => tr('That is more than is left to refund on this payment.'),
+        'Declined' => tr('Teya declined the refund.'),
+        'NetworkError' => tr('Could not reach Teya. Check the connection and try again.'),
+        'Cancelled' => tr('The refund was cancelled.'),
         _ => '${r['message'] ?? 'Teya could not refund it.'}',
       },
     );
@@ -292,7 +292,7 @@ class TeyaMobileSdk {
       return teyaMobileOutcome(last);
     } on PlatformException catch (e) {
       // Refused before it reached the machine: nothing was taken.
-      return PaymentOutcome(PayResult.unavailable, message: e.message ?? 'Teya could not start the payment.');
+      return PaymentOutcome(PayResult.unavailable, message: e.message ?? tr('Teya could not start the payment.'));
     } finally {
       watch?.cancel();
       await sub.cancel();
@@ -315,11 +315,11 @@ class TeyaMobilePayments implements PaymentService {
     try {
       final p = await _ready();
       if (p == null || !p.paired) {
-        return 'This device is not paired with a Teya card machine yet. Go to Settings, Card machine, Teya, and tap Pair.';
+        return tr('This device is not paired with a Teya card machine yet. Go to Settings, Card machine, Teya, and tap Pair.');
       }
       return null;
     } on PlatformException catch (e) {
-      return e.message ?? 'Teya could not start on this device.';
+      return e.message ?? tr('Teya could not start on this device.');
     }
   }
 

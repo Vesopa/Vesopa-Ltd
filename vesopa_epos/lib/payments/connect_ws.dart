@@ -5,6 +5,7 @@ import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'connect_pac.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// A live JSON-RPC 2.0 link to a Paymentsense Connect account.
 ///
@@ -141,14 +142,13 @@ class ConnectSocket {
       await channel.ready.timeout(
         connectTimeout,
         onTimeout: () => throw ConnectException(
-          'The card machine service did not answer in time. Check the network '
-          'and the API URL.',
+          tr('The card machine service did not answer in time. Check the network and the API URL.'),
         ),
       );
     } on ConnectException {
       rethrow;
     } catch (e) {
-      throw ConnectException('Could not reach the card machine service: $e');
+      throw ConnectException(tr('Could not reach the card machine service: {0}', [e]));
     }
 
     _channel = channel;
@@ -158,8 +158,8 @@ class ConnectSocket {
     _reconnectTimer = null;
     _sub = channel.stream.listen(
       _receive,
-      onError: (Object e) => _dropped(channel, 'Card machine connection error: $e'),
-      onDone: () => _dropped(channel, 'The card machine connection closed.'),
+      onError: (Object e) => _dropped(channel, tr('Card machine connection error: {0}', [e])),
+      onDone: () => _dropped(channel, tr('The card machine connection closed.')),
       cancelOnError: false,
     );
     onConnectionChanged?.call(true);
@@ -200,7 +200,7 @@ class ConnectSocket {
     _disposed = true;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
-    _failAll('Card machine connection closed.');
+    _failAll(tr('Card machine connection closed.'));
     final channel = _channel;
     _channel = null;
     await _sub?.cancel();
@@ -257,7 +257,7 @@ class ConnectSocket {
     final error = message['error'];
     if (error != null) {
       completer.completeError(
-        ConnectException(_errorText(error) ?? 'The card machine refused that.'),
+        ConnectException(_errorText(error) ?? tr('The card machine refused that.')),
       );
       return;
     }
@@ -296,18 +296,18 @@ class ConnectSocket {
     // Keep the receipt the reader sent with the request; it is the only copy
     // carrying the signature line.
     final receipt = params['receiptLines'];
-    if (receipt != null) onTraffic?.call('·', 'signature receipt retained');
+    if (receipt != null) onTraffic?.call('·', tr('signature receipt retained'));
   }
 
   void _send(Map<String, dynamic> message) {
     final channel = _channel;
-    if (channel == null) throw _NotSent('Not connected.');
+    if (channel == null) throw _NotSent(tr('Not connected.'));
     final text = jsonEncode(message);
     try {
       channel.sink.add(text);
     } catch (e) {
       // A sink that has closed under us: nothing went out.
-      _dropped(channel, 'The card machine connection closed.');
+      _dropped(channel, tr('The card machine connection closed.'));
       throw _NotSent('$e');
     }
     onTraffic?.call('→', text);
@@ -347,7 +347,7 @@ class ConnectSocket {
       try {
         _send(request);
       } on _NotSent catch (e) {
-        throw ConnectException('Could not reach the card machine service: ${e.reason}');
+        throw ConnectException(tr('Could not reach the card machine service: {0}', [e.reason]));
       }
     }
     _pending[id] = completer;
@@ -356,8 +356,7 @@ class ConnectSocket {
       return await completer.future.timeout(timeout, onTimeout: () {
         _pending.remove(id);
         throw ConnectException(
-          'The card machine did not answer in time. Check it before retrying — '
-          'the payment may still have gone through.',
+          tr('The card machine did not answer in time. Check it before retrying — the payment may still have gone through.'),
         );
       });
     } finally {

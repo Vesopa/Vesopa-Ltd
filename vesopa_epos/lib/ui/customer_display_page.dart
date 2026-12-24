@@ -19,7 +19,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/constants.dart';
@@ -32,8 +32,8 @@ import '../data/session_controller.dart';
 import '../data/terminal_identity.dart';
 import '../main.dart';
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 class CustomerDisplayPage extends ConsumerStatefulWidget {
   const CustomerDisplayPage({super.key});
 
@@ -223,27 +223,25 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
 
     await _refreshStatus();
     unawaited(_registerWithBackOffice());
-    if (mounted) _say('${request.name} is connected.');
+    if (mounted) _say(tr('{0} is connected.', [request.name]));
   }
 
   Future<void> _forget(PairedDisplay display) async {
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Disconnect ${display.name}?'),
-        content: const Text(
-          'The screen will stop showing bills and go back to asking to be '
-          'connected. Nothing else about the till changes, and you can connect '
-          'it again from this page.',
+        title: Text(tr('Disconnect {0}?', [display.name])),
+        content: Text(
+          tr('The screen will stop showing bills and go back to asking to be connected. Nothing else about the till changes, and you can connect it again from this page.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Keep it'),
+            child: Text(tr('Keep it')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Disconnect'),
+            child: Text(tr('Disconnect')),
           ),
         ],
       ),
@@ -285,17 +283,13 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
   /// unable, and each one names the thing to go and do about it.
   static String _explain(PairFailure failure) => switch (failure) {
     PairFailure.notSignedIn =>
-      'Sign this till in first. A customer display belongs to a venue, and '
-          'until the till is signed in there is no venue to attach it to.',
+      tr('Sign this till in first. A customer display belongs to a venue, and until the till is signed in there is no venue to attach it to.'),
     PairFailure.noSharedFolder =>
-      'This machine has no shared folder for the two applications to meet in, '
-          'so a display cannot be connected on it.',
+      tr('This machine has no shared folder for the two applications to meet in, so a display cannot be connected on it.'),
     PairFailure.noBasketFolder =>
-      "The till could not open its own data folder, so there is no file to "
-          'point the screen at. Nothing else about the till is affected.',
+      tr('The till could not open its own data folder, so there is no file to point the screen at. Nothing else about the till is affected.'),
     PairFailure.couldNotWrite =>
-      'The till could not write the connection file. Check that this account '
-          'can write to the Vesopa folder in ProgramData.',
+      tr('The till could not write the connection file. Check that this account can write to the Vesopa folder in ProgramData.'),
   };
 
   void _say(String message) {
@@ -346,8 +340,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
     ];
 
     if (bits.isEmpty) {
-      return 'Connected ${_when(display.pairedAt)}. This till tells it where '
-          'to look on every start, so it keeps working after an update.';
+      return tr('Connected {0}. This till tells it where to look on every start, so it keeps working after an update.', [_when(display.pairedAt)]);
     }
     return '${bits.join('  ·  ')}\nConnected ${_when(display.pairedAt)}';
   }
@@ -389,7 +382,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
         // is the code on the glass in front of them.
         if (_pending.isNotEmpty) ...[
           const SizedBox(height: 28),
-          const _SectionTitle('Screens waiting to be connected'),
+          _SectionTitle(tr('Screens waiting to be connected')),
           for (final request in _pending)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -404,7 +397,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
 
         if (_paired.isNotEmpty) ...[
           const SizedBox(height: 28),
-          const _SectionTitle('Connected screens'),
+          _SectionTitle(tr('Connected screens')),
           Card(
             margin: EdgeInsets.zero,
             child: Column(
@@ -427,7 +420,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                     ),
                     trailing: TextButton(
                       onPressed: () => unawaited(_forget(display)),
-                      child: const Text('Disconnect'),
+                      child: Text(tr('Disconnect')),
                     ),
                   ),
               ],
@@ -446,7 +439,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
         // Displays on another computer (2026-10-17), through the back office.
         if (_hub.requests.isNotEmpty || _hub.remotes.isNotEmpty) ...[
           const SizedBox(height: 28),
-          const _SectionTitle('Displays on other computers'),
+          _SectionTitle(tr('Displays on other computers')),
           Card(
             margin: EdgeInsets.zero,
             child: Column(
@@ -456,12 +449,12 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                     leading: const Icon(Icons.cast),
                     title: Text(r.name),
                     subtitle: Text(
-                      'Waiting to connect · code ${r.code}\nCheck the code matches the one on that screen.',
+                      tr('Waiting to connect · code {0}\nCheck the code matches the one on that screen.', [r.code]),
                       style: const TextStyle(fontSize: 12.5),
                     ),
                     trailing: FilledButton(
                       onPressed: () => _hub.accept(r.device),
-                      child: const Text('Connect'),
+                      child: Text(tr('Connect')),
                     ),
                   ),
                 for (final d in _hub.remotes)
@@ -470,7 +463,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                     title: Text(d.name),
                     subtitle: Text(
                       [
-                        d.online ? 'Online' : 'Offline',
+                        d.online ? tr('Online') : tr('Offline'),
                         if (_hub.statuses[d.device]?.runningAt.isNotEmpty ?? false)
                           _hub.statuses[d.device]!.runningAt,
                         if (_hub.statuses[d.device]?.appVersion.isNotEmpty ?? false)
@@ -480,7 +473,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                     ),
                     trailing: TextButton(
                       onPressed: () => _hub.unpair(d.device),
-                      child: const Text('Disconnect'),
+                      child: Text(tr('Disconnect')),
                     ),
                   ),
               ],
@@ -491,7 +484,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
         // Only once the lists have been read. See [_pairingRead].
         if (_pairingRead && _pending.isEmpty && _paired.isEmpty) ...[
           const SizedBox(height: 28),
-          const _SectionTitle('Connecting a screen'),
+          _SectionTitle(tr('Connecting a screen')),
           Card(
             margin: EdgeInsets.zero,
             child: Padding(
@@ -499,7 +492,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Row(
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(Icons.info_outline),
@@ -509,17 +502,12 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'No customer display is asking to be connected',
+                              tr('No customer display is asking to be connected'),
                               style: TextStyle(fontWeight: FontWeight.w600),
                             ),
                             SizedBox(height: 6),
                             Text(
-                              'Start Vesopa Customer Display on this PC, or on '
-                              'another computer signed in to this venue. It '
-                              'puts itself on this page within a few seconds, '
-                              'showing a four-digit code — check that code '
-                              'against the screen and press Connect. There is '
-                              'no folder to find and nothing to type.',
+                              tr('Start Vesopa Customer Display on this PC, or on another computer signed in to this venue. It puts itself on this page within a few seconds, showing a four-digit code — check that code against the screen and press Connect. There is no folder to find and nothing to type.'),
                               style: TextStyle(fontSize: 12.5, height: 1.4),
                             ),
                           ],
@@ -536,7 +524,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                     alignment: Alignment.centerLeft,
                     child: OutlinedButton.icon(
                       icon: const Icon(Icons.storefront_outlined, size: 18),
-                      label: const Text('Get Vesopa Customer Display'),
+                      label: Text(tr('Get Vesopa Customer Display')),
                       onPressed: () async {
                         final opened = await openDisplayInStore();
                         if (mounted) setState(() => _storeRefused = !opened);
@@ -545,10 +533,8 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                   ),
                   if (_storeRefused) ...[
                     const SizedBox(height: 10),
-                    const Text(
-                      'The Microsoft Store would not open on this machine. '
-                      'Search the Store for "Vesopa Customer Display", or '
-                      'install it the way the rest of this venue was set up.',
+                    Text(
+                      tr('The Microsoft Store would not open on this machine. Search the Store for "Vesopa Customer Display", or install it the way the rest of this venue was set up.'),
                       style: TextStyle(fontSize: 12.5, height: 1.4),
                     ),
                   ],
@@ -563,13 +549,11 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
           Card(
             margin: EdgeInsets.zero,
             color: Pos.red.withValues(alpha: 0.08),
-            child: const ListTile(
+            child: ListTile(
               leading: Icon(Icons.error_outline, color: Pos.red),
-              title: Text('These settings could not be saved'),
+              title: Text(tr('These settings could not be saved')),
               subtitle: Text(
-                "The till could not write to its own data folder, so the "
-                "display is still running on what it had. Nothing else about "
-                "the till is affected.",
+                tr('The till could not write to its own data folder, so the display is still running on what it had. Nothing else about the till is affected.'),
                 style: TextStyle(fontSize: 12.5),
               ),
             ),
@@ -577,7 +561,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
         ],
 
         const SizedBox(height: 28),
-        const _SectionTitle('Which screen'),
+        _SectionTitle(tr('Which screen')),
         Card(
           margin: EdgeInsets.zero,
           child: _ScreenPicker(
@@ -590,7 +574,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
         ),
 
         const SizedBox(height: 28),
-        const _SectionTitle('Big screen'),
+        _SectionTitle(tr('Big screen')),
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
@@ -607,18 +591,16 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
         ),
 
         const SizedBox(height: 28),
-        const _SectionTitle('Lock the customer screen'),
+        _SectionTitle(tr('Lock the customer screen')),
         Card(
           margin: EdgeInsets.zero,
           child: Column(
             children: [
               SwitchListTile(
                 value: _control.childLock,
-                title: const Text('Ignore touches on the customer screen'),
-                subtitle: const Text(
-                  'The screen keeps showing the bill and the adverts and stops '
-                  'responding to being touched. For a counter with children '
-                  'at it, and for the end of the night when it gets wiped.',
+                title: Text(tr('Ignore touches on the customer screen')),
+                subtitle: Text(
+                  tr('The screen keeps showing the bill and the adverts and stops responding to being touched. For a counter with children at it, and for the end of the night when it gets wiped.'),
                   style: TextStyle(fontSize: 12.5),
                 ),
                 secondary: Icon(
@@ -647,8 +629,8 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                       Expanded(
                         child: Text(
                           _status!.childLock
-                              ? 'The screen reports that it is locked.'
-                              : 'The screen reports that it is not locked.',
+                              ? tr('The screen reports that it is locked.')
+                              : tr('The screen reports that it is not locked.'),
                           style: const TextStyle(fontSize: 12.5),
                         ),
                       ),
@@ -660,7 +642,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
         ),
 
         const SizedBox(height: 28),
-        const _SectionTitle('Adverts'),
+        _SectionTitle(tr('Adverts')),
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
@@ -668,12 +650,8 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'A folder on the machine the display is running on. Drop '
-                  'pictures or clips into it and they appear on the screen — '
-                  'nothing needs restarting. PNG, JPG, GIF, WEBP, MP4 and MOV '
-                  'are played, in file-name order, so name them 01, 02, 03 to '
-                  'set the order.',
+                Text(
+                  tr('A folder on the machine the display is running on. Drop pictures or clips into it and they appear on the screen — nothing needs restarting. PNG, JPG, GIF, WEBP, MP4 and MOV are played, in file-name order, so name them 01, 02, 03 to set the order.'),
                   style: TextStyle(fontSize: 13, height: 1.4),
                 ),
                 const SizedBox(height: 14),
@@ -681,7 +659,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                   controller: _adverts,
                   decoration: InputDecoration(
                     labelText: tr('Advert folder'),
-                    hintText: tr(r'D:\Vesopa\Adverts'),
+                    hintText: tr('D:\\Vesopa\\Adverts'),
                     border: OutlineInputBorder(),
                   ),
                   onChanged: (value) =>
@@ -690,19 +668,15 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                 const SizedBox(height: 6),
                 Text(
                   _status == null
-                      ? 'No display has reported in yet, so there is nothing to '
-                            'count here.'
+                      ? tr('No display has reported in yet, so there is nothing to count here.')
                       : _status!.advertCount == 0
-                      ? 'The display is finding no adverts in that folder. It '
-                            'shows the Vesopa card instead.'
-                      : 'The display is playing ${_status!.advertCount} '
-                            'advert${_status!.advertCount == 1 ? '' : 's'} from '
-                            'that folder.',
+                      ? tr('The display is finding no adverts in that folder. It shows the Vesopa card instead.')
+                      : tr('The display is playing {0} advert{1} from that folder.', [_status!.advertCount, _status!.advertCount == 1 ? '' : 's']),
                   style: const TextStyle(fontSize: 12.5, color: Pos.graphite),
                 ),
                 const SizedBox(height: 20),
                 _Slider(
-                  label: 'Each picture stays up for',
+                  label: tr('Each picture stays up for'),
                   value: _control.dwellSeconds.toDouble(),
                   min: 3,
                   max: 60,
@@ -710,13 +684,13 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                   onChanged: (v) =>
                       _push(_control.copyWith(dwellSeconds: v.round())),
                 ),
-                const Text(
-                  'A clip always plays to its end, whatever this says.',
+                Text(
+                  tr('A clip always plays to its end, whatever this says.'),
                   style: TextStyle(fontSize: 12.5, color: Pos.graphite),
                 ),
                 const SizedBox(height: 20),
                 _Slider(
-                  label: 'Sound on video adverts',
+                  label: tr('Sound on video adverts'),
                   value: _control.advertVolume.toDouble(),
                   min: 0,
                   max: 100,
@@ -727,20 +701,16 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                   onChanged: (v) =>
                       _push(_control.copyWith(advertVolume: v.round())),
                 ),
-                const Text(
-                  'Silent unless you turn it up. A screen on the counter '
-                  'playing a soundtrack at somebody waiting to be served is '
-                  'usually a complaint.',
+                Text(
+                  tr('Silent unless you turn it up. A screen on the counter playing a soundtrack at somebody waiting to be served is usually a complaint.'),
                   style: TextStyle(fontSize: 12.5, color: Pos.graphite),
                 ),
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Fill the panel'),
-                  subtitle: const Text(
-                    'Crops the advert to fill the space instead of fitting it '
-                    'inside with black bars. Leave this off if your adverts '
-                    'have writing near the edges — it gets cropped away.',
+                  title: Text(tr('Fill the panel')),
+                  subtitle: Text(
+                    tr('Crops the advert to fill the space instead of fitting it inside with black bars. Leave this off if your adverts have writing near the edges — it gets cropped away.'),
                     style: TextStyle(fontSize: 12.5),
                   ),
                   value: _control.fillScreen,
@@ -752,7 +722,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
         ),
 
         const SizedBox(height: 28),
-        const _SectionTitle('When the till goes quiet'),
+        _SectionTitle(tr('When the till goes quiet')),
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
@@ -760,27 +730,24 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'With a bill on screen and nothing rung up for this long, the '
-                  'adverts take the whole screen. The bill comes straight back '
-                  'the moment anything is added to it.',
+                Text(
+                  tr('With a bill on screen and nothing rung up for this long, the adverts take the whole screen. The bill comes straight back the moment anything is added to it.'),
                   style: TextStyle(fontSize: 13, height: 1.4),
                 ),
                 const SizedBox(height: 14),
                 _Slider(
-                  label: 'Go full screen after',
+                  label: tr('Go full screen after'),
                   value: _control.idleSeconds.toDouble(),
                   min: 0,
                   max: 300,
                   suffix: _control.idleSeconds == 0
-                      ? 'never — keep the bill up'
-                      : '${_control.idleSeconds} seconds',
+                      ? tr('never — keep the bill up')
+                      : tr('{0} seconds', [_control.idleSeconds]),
                   onChanged: (v) =>
                       _push(_control.copyWith(idleSeconds: v.round())),
                 ),
-                const Text(
-                  'A till with nothing rung up on it always shows adverts full '
-                  'screen, whatever this is set to.',
+                Text(
+                  tr('A till with nothing rung up on it always shows adverts full screen, whatever this is set to.'),
                   style: TextStyle(fontSize: 12.5, color: Pos.graphite),
                 ),
               ],
@@ -789,7 +756,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
         ),
 
         const SizedBox(height: 28),
-        const _SectionTitle('How the screen is laid out'),
+        _SectionTitle(tr('How the screen is laid out')),
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
@@ -797,19 +764,16 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'While a sale is being rung up the screen is split: the bill '
-                  'on one side, the adverts on the other. Which side and how '
-                  'much depends on your counter, so both are yours to set.',
+                Text(
+                  tr('While a sale is being rung up the screen is split: the bill on one side, the adverts on the other. Which side and how much depends on your counter, so both are yours to set.'),
                   style: TextStyle(fontSize: 13, height: 1.4),
                 ),
                 const SizedBox(height: 14),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Put the bill on the right'),
-                  subtitle: const Text(
-                    'Set this to match where the customer stands, so the bill '
-                    'is the half nearest them.',
+                  title: Text(tr('Put the bill on the right')),
+                  subtitle: Text(
+                    tr('Set this to match where the customer stands, so the bill is the half nearest them.'),
                     style: TextStyle(fontSize: 12.5),
                   ),
                   value: _control.billOnRight,
@@ -817,18 +781,17 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                 ),
                 const SizedBox(height: 8),
                 _Slider(
-                  label: 'The bill takes',
+                  label: tr('The bill takes'),
                   value: _control.billShare.toDouble(),
                   min: 20,
                   max: 80,
                   step: 5,
-                  suffix: '${_control.billShare}% of the screen',
+                  suffix: tr('{0}% of the screen', [_control.billShare]),
                   onChanged: (v) =>
                       _push(_control.copyWith(billShare: v.round())),
                 ),
-                const Text(
-                  'A venue whose adverts are upright posters wants a narrow '
-                  'bill. One ringing up long rounds wants a wide one.',
+                Text(
+                  tr('A venue whose adverts are upright posters wants a narrow bill. One ringing up long rounds wants a wide one.'),
                   style: TextStyle(fontSize: 12.5, color: Pos.graphite),
                 ),
               ],
@@ -837,16 +800,15 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
         ),
 
         const SizedBox(height: 28),
-        const _SectionTitle('What the customer reads'),
+        _SectionTitle(tr('What the customer reads')),
         Card(
           margin: EdgeInsets.zero,
           child: Column(
             children: [
               SwitchListTile(
-                title: const Text('Show a price against each line'),
-                subtitle: const Text(
-                  'The total is always shown. Turn this off where prices are '
-                  'agreed at the counter.',
+                title: Text(tr('Show a price against each line')),
+                subtitle: Text(
+                  tr('The total is always shown. Turn this off where prices are agreed at the counter.'),
                   style: TextStyle(fontSize: 12.5),
                 ),
                 value: _control.showPrices,
@@ -876,7 +838,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                   ),
                   onChanged: (value) => _push(
                     _control.copyWith(
-                      thankYou: value.trim().isEmpty ? 'Thank you' : value.trim(),
+                      thankYou: value.trim().isEmpty ? tr('Thank you') : value.trim(),
                     ),
                   ),
                 ),
@@ -890,22 +852,21 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                 child: _Slider(
-                  label: 'Keep the finished sale up for',
+                  label: tr('Keep the finished sale up for'),
                   value: _control.thankYouSeconds.toDouble(),
                   min: 0,
                   max: 120,
                   suffix: _control.thankYouSeconds == 0
-                      ? 'until the next sale'
-                      : '${_control.thankYouSeconds} seconds',
+                      ? tr('until the next sale')
+                      : tr('{0} seconds', [_control.thankYouSeconds]),
                   onChanged: (v) =>
                       _push(_control.copyWith(thankYouSeconds: v.round())),
                 ),
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
                 child: Text(
-                  'Ringing anything up before then shows the new sale straight '
-                  'away.',
+                  tr('Ringing anything up before then shows the new sale straight away.'),
                   style: TextStyle(fontSize: 12.5, color: Pos.graphite),
                 ),
               ),
@@ -914,7 +875,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
         ),
 
         const SizedBox(height: 28),
-        const _SectionTitle('A code for the customer'),
+        _SectionTitle(tr('A code for the customer')),
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
@@ -922,14 +883,8 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'A QR code under the total, on the screen the customer '
-                  'reads. The '
-                  'moment somebody is watching their round go up is the one '
-                  'moment in the day when they are looking at that screen with '
-                  'a phone already in their hand — which is when "join our '
-                  'scheme" actually gets done, rather than on a poster by the '
-                  'door.',
+                Text(
+                  tr('A QR code under the total, on the screen the customer reads. The moment somebody is watching their round go up is the one moment in the day when they are looking at that screen with a phone already in their hand — which is when "join our scheme" actually gets done, rather than on a poster by the door.'),
                   style: TextStyle(fontSize: 13, height: 1.4),
                 ),
                 const SizedBox(height: 14),
@@ -937,10 +892,8 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                   controller: _qr,
                   decoration: InputDecoration(
                     labelText: tr('What the code opens'),
-                    hintText: tr('https://…'),
-                    helperText: tr('A sign-up page, a wallet pass, a review link — '
-                        'anything a phone can open. Leave it empty for no code '
-                        'at all.'),
+                    hintText: 'https://…',
+                    helperText: tr('A sign-up page, a wallet pass, a review link — anything a phone can open. Leave it empty for no code at all.'),
                     helperMaxLines: 3,
                     border: OutlineInputBorder(),
                   ),
@@ -953,8 +906,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                   decoration: InputDecoration(
                     labelText: tr('The line under it'),
                     hintText: tr('Scan to join'),
-                    helperText: tr('A code with nothing beside it is a square '
-                        'nobody points a phone at.'),
+                    helperText: tr('A code with nothing beside it is a square nobody points a phone at.'),
                     helperMaxLines: 2,
                     border: OutlineInputBorder(),
                   ),
@@ -980,11 +932,11 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
 /// How long ago, in the roundest words that are still true.
 String _when(DateTime at) {
   final age = DateTime.now().difference(at);
-  if (age.inMinutes < 1) return 'just now';
-  if (age.inHours < 1) return '${age.inMinutes} min ago';
-  if (age.inDays < 1) return '${age.inHours} h ago';
-  if (age.inDays == 1) return 'yesterday';
-  return '${age.inDays} days ago';
+  if (age.inMinutes < 1) return tr('just now');
+  if (age.inHours < 1) return tr('{0} min ago', [age.inMinutes]);
+  if (age.inDays < 1) return tr('{0} h ago', [age.inHours]);
+  if (age.inDays == 1) return tr('yesterday');
+  return tr('{0} days ago', [age.inDays]);
 }
 
 /// One screen asking to be connected.
@@ -1025,8 +977,8 @@ class _PairRequestCard extends StatelessWidget {
             ),
             child: Column(
               children: [
-                const Text(
-                  'CODE',
+                Text(
+                  tr('CODE'),
                   style: TextStyle(
                     fontSize: 10,
                     letterSpacing: 2,
@@ -1060,13 +1012,8 @@ class _PairRequestCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   declined
-                      ? 'This screen was dismissed, so it no longer interrupts '
-                            'the till. It is still asking, and can be connected '
-                            'from here.'
-                      : 'Check this code is the one on the customer display '
-                            'before you connect it.'
-                            '${request.appVersion.isEmpty ? '' : ' Version '
-                                '${request.appVersion}.'}',
+                      ? tr('This screen was dismissed, so it no longer interrupts the till. It is still asking, and can be connected from here.')
+                      : tr('Check this code is the one on the customer display before you connect it.{0}', [request.appVersion.isEmpty ? '' : tr(' Version {0}.', [request.appVersion])]),
                   style: const TextStyle(fontSize: 12.5, height: 1.35),
                 ),
               ],
@@ -1075,7 +1022,7 @@ class _PairRequestCard extends StatelessWidget {
           const SizedBox(width: 12),
           FilledButton(
             onPressed: busy ? null : onConnect,
-            child: Text(busy ? 'Connecting…' : 'Connect'),
+            child: Text(busy ? tr('Connecting…') : tr('Connect')),
           ),
         ],
       ),
@@ -1105,7 +1052,7 @@ class _StatusCard extends StatelessWidget {
           color: live ? theme.posOnBrandSoft : Pos.graphite,
         ),
         title: Text(
-          live ? 'Customer display connected' : 'No customer display running',
+          live ? tr('Customer display connected') : tr('No customer display running'),
           // Stated rather than inherited, so this cannot drift back to
           // whatever the card's default happens to be next time the theme moves.
           style: TextStyle(
@@ -1118,16 +1065,13 @@ class _StatusCard extends StatelessWidget {
               ? [
                   if (status!.appVersion.isNotEmpty)
                     'Version ${status!.appVersion}',
-                  status!.fullScreen ? 'full screen' : 'in a window',
+                  status!.fullScreen ? tr('full screen') : tr('in a window'),
                   '${status!.screens.length} screen'
                       '${status!.screens.length == 1 ? '' : 's'} attached',
                 ].join('  ·  ')
               : status == null
-              ? 'Install Vesopa Customer Display on this PC and start it. It '
-                    'finds this till on its own — there is nothing to type in. '
-                    'Anything set here is waiting for it when it starts.'
-              : 'It was running, but has not reported in for a while. It has '
-                    'been closed, or the PC it is on is off.',
+              ? tr('Install Vesopa Customer Display on this PC and start it. It finds this till on its own — there is nothing to type in. Anything set here is waiting for it when it starts.')
+              : tr('It was running, but has not reported in for a while. It has been closed, or the PC it is on is off.'),
           style: TextStyle(
             fontSize: 12.5,
             color: theme.colorScheme.onSurfaceVariant,
@@ -1163,20 +1107,15 @@ class _ScreenPicker extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'The till and the customer display are two windows on one PC with '
-            'two screens. This is the one the customer can see — choosing it '
-            'moves the display there straight away, so you can look up and '
-            'check you picked the right one.',
+          Text(
+            tr('The till and the customer display are two windows on one PC with two screens. This is the one the customer can see — choosing it moves the display there straight away, so you can look up and check you picked the right one.'),
             style: TextStyle(fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 12),
 
           if (screens.isEmpty)
-            const Text(
-              'No display has reported its screens yet. Start Vesopa Customer '
-              'Display on this PC and they will appear here within a few '
-              'seconds.',
+            Text(
+              tr('No display has reported its screens yet. Start Vesopa Customer Display on this PC and they will appear here within a few seconds.'),
               style: TextStyle(fontSize: 12.5, color: Pos.graphite),
             )
           else ...[
@@ -1198,7 +1137,7 @@ class _ScreenPicker extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   icon: const Icon(Icons.clear, size: 18),
-                  label: const Text('Let it open wherever Windows puts it'),
+                  label: Text(tr('Let it open wherever Windows puts it')),
                   onPressed: () => onChosen(''),
                 ),
               ),
@@ -1207,11 +1146,9 @@ class _ScreenPicker extends StatelessWidget {
           const Divider(height: 24),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Full screen'),
-            subtitle: const Text(
-              'No title bar and nothing to drag, which is what a customer '
-              'should be looking at. Pressing Escape on the display gets the '
-              'window back if it is ever needed.',
+            title: Text(tr('Full screen')),
+            subtitle: Text(
+              tr('No title bar and nothing to drag, which is what a customer should be looking at. Pressing Escape on the display gets the window back if it is ever needed.'),
               style: TextStyle(fontSize: 12.5),
             ),
             value: fullScreen,
@@ -1306,9 +1243,9 @@ class _LinkLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bits = <String>[
-      if (local) 'Live link on this PC',
-      if (remotes > 0) '$remotes on other computers',
-      if (!local && remotes == 0) 'No live link: updates go through the shared files',
+      if (local) tr('Live link on this PC'),
+      if (remotes > 0) tr('{0} on other computers', [remotes]),
+      if (!local && remotes == 0) tr('No live link: updates go through the shared files'),
     ];
     return Row(
       children: [
@@ -1320,7 +1257,7 @@ class _LinkLine extends StatelessWidget {
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            bits.join('  ·  ') + (cloud ? '' : '  ·  back office not connected'),
+            bits.join('  ·  ') + (cloud ? '' : tr('  ·  back office not connected')),
             style: const TextStyle(fontSize: 12.5),
           ),
         ),
@@ -1379,13 +1316,12 @@ class _BigScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'For a display on a TV. Pick the TV size so the bill reads from across '
-          'the room; it looks the same on an HD or a 4K set.',
+        Text(
+          tr('For a display on a TV. Pick the TV size so the bill reads from across the room; it looks the same on an HD or a 4K set.'),
           style: TextStyle(fontSize: 12.5),
         ),
         const SizedBox(height: 12),
-        const Text('Screen size', style: TextStyle(fontWeight: FontWeight.w700)),
+        Text(tr('Screen size'), style: TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         Wrap(
           spacing: 8,
@@ -1393,7 +1329,7 @@ class _BigScreen extends StatelessWidget {
           children: [
             for (final e in sizes.entries)
               ChoiceChip(
-                label: Text(e.value),
+                label: Text(tr(e.value)),
                 selected: c.screenSize == e.key,
                 onSelected: (_) => onChanged(c.copyWith(screenSize: e.key)),
               ),
@@ -1402,7 +1338,7 @@ class _BigScreen extends StatelessWidget {
         const SizedBox(height: 12),
         Row(
           children: [
-            const Text('Zoom', style: TextStyle(fontWeight: FontWeight.w700)),
+            Text(tr('Zoom'), style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(width: 12),
             IconButton.filledTonal(
               tooltip: tr('Smaller'),
@@ -1422,31 +1358,31 @@ class _BigScreen extends StatelessWidget {
             ),
             TextButton(
               onPressed: c.zoom == 100 ? null : () => onChanged(c.copyWith(zoom: 100)),
-              child: const Text('Reset'),
+              child: Text(tr('Reset')),
             ),
           ],
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Touch screen'),
+          title: Text(tr('Touch screen')),
           subtitle: Text(
             c.touch
-                ? 'The display responds to taps (status bars and its settings).'
-                : 'Fingers do nothing on the display; a mouse still works, and this till runs it.',
+                ? tr('The display responds to taps (status bars and its settings).')
+                : tr('Fingers do nothing on the display; a mouse still works, and this till runs it.'),
             style: const TextStyle(fontSize: 12.5),
           ),
           value: c.touch,
           onChanged: (on) => onChanged(c.copyWith(touch: on)),
         ),
         const Divider(height: 28),
-        const Text('Tiles', style: TextStyle(fontWeight: FontWeight.w700)),
-        const Text('Extra panels for a big screen. All off unless you turn them on.',
+        Text(tr('Tiles'), style: TextStyle(fontWeight: FontWeight.w700)),
+        Text(tr('Extra panels for a big screen. All off unless you turn them on.'),
             style: TextStyle(fontSize: 12.5)),
         for (final id in offered)
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             dense: true,
-            title: Text(tiles[id] ?? id),
+            title: Text(tr(tiles[id] ?? id)),
             value: c.tiles.contains(id),
             onChanged: (on) => onChanged(c.copyWith(tiles: [
               for (final t in offered)
@@ -1457,14 +1393,14 @@ class _BigScreen extends StatelessWidget {
           spacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text('Tiles go'),
+            Text(tr('Tiles go')),
             ChoiceChip(
-              label: const Text('Along the bottom'),
+              label: Text(tr('Along the bottom')),
               selected: c.tilePlace != 'side',
               onSelected: (_) => onChanged(c.copyWith(tilePlace: 'bottom')),
             ),
             ChoiceChip(
-              label: const Text('Down the side'),
+              label: Text(tr('Down the side')),
               selected: c.tilePlace == 'side',
               onSelected: (_) => onChanged(c.copyWith(tilePlace: 'side')),
             ),
@@ -1482,7 +1418,7 @@ class _BigScreen extends StatelessWidget {
         const SizedBox(height: 8),
         TextField(
           controller: specialTitle,
-          decoration: InputDecoration(labelText: tr("Today's special: heading"), hintText: tr('Sunday roast')),
+          decoration: InputDecoration(labelText: tr('Today\'s special: heading'), hintText: tr('Sunday roast')),
           onSubmitted: (v) => onChanged(c.copyWith(specialTitle: v.trim())),
           onTapOutside: (_) {
             if (specialTitle.text.trim() != c.specialTitle) onChanged(c.copyWith(specialTitle: specialTitle.text.trim()));
@@ -1492,7 +1428,7 @@ class _BigScreen extends StatelessWidget {
         TextField(
           controller: specialText,
           maxLines: 2,
-          decoration: InputDecoration(labelText: tr("Today's special: details"), hintText: tr('Beef or chicken, £14.95')),
+          decoration: InputDecoration(labelText: tr('Today\'s special: details'), hintText: tr('Beef or chicken, £14.95')),
           onSubmitted: (v) => onChanged(c.copyWith(specialText: v.trim())),
           onTapOutside: (_) {
             if (specialText.text.trim() != c.specialText) onChanged(c.copyWith(specialText: specialText.text.trim()));

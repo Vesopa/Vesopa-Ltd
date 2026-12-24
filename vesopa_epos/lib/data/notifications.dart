@@ -63,6 +63,7 @@ import 'package:flutter_local_notifications_windows/flutter_local_notifications_
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// What the back office says this venue's tills may do.
 ///
@@ -290,7 +291,7 @@ class AppNotifications {
       if (ok) _plugin = plugin;
       return ok;
     } catch (e) {
-      debugPrint('Notifications unavailable: $e');
+      debugPrint(tr('Notifications unavailable: {0}', [e]));
       return false;
     }
   }
@@ -378,7 +379,7 @@ class AppNotifications {
             : null,
       );
     } catch (e) {
-      debugPrint('Notification failed: $e');
+      debugPrint(tr('Notification failed: {0}', [e]));
     }
   }
 }

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import 'local/database.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// A count and an amount, which is how every line of a Z report is read.
 ///
@@ -570,10 +571,10 @@ class SessionRepository {
           .get();
       final products = await _db.select(_db.products).get();
       final deptOf = {
-        for (final p in products) p.pluId: p.departmentName ?? 'Other',
+        for (final p in products) p.pluId: p.departmentName ?? tr('Other'),
       };
       for (final l in lines) {
-        final dept = deptOf[l.pluId] ?? 'Other';
+        final dept = deptOf[l.pluId] ?? tr('Other');
         // Counted by items sold rather than by lines: three of something on one
         // line is three sales of it, and a department count that said "1" for a
         // round of three would not reconcile against stock.

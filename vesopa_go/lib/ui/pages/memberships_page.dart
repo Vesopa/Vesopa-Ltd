@@ -11,7 +11,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../counter/data/lite_state.dart';
@@ -20,8 +20,8 @@ import '../../data/api.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
 import '../theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// May the signed-on clerk do this, by the venue's [mode] (staff | managers)?
 Future<bool> allowedBy(BuildContext context, WidgetRef ref, String mode, String why) async {
   if (mode == 'staff') return true;
@@ -72,8 +72,8 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
   Future<void> _load() async {
     if (ref.read(tapProvider).demo) {
       setState(() {
-        _plans = const [{'id': 1, 'name': 'Season ticket', 'fee_minor': 12000, 'term_months': 12}];
-        _members = const [{'id': 'demo', 'name': 'Rhys Morgan', 'member_number': 'VK1001', 'state': 'active', 'membership_expiry': '2027-08-31', 'days_left': 308, 'plan': {'id': 1, 'name': 'Season ticket', 'fee_minor': 12000}}];
+        _plans = [{'id': 1, 'name': tr('Season ticket'), 'fee_minor': 12000, 'term_months': 12}];
+        _members = [{'id': 'demo', 'name': tr('Rhys Morgan'), 'member_number': 'VK1001', 'state': 'active', 'membership_expiry': '2027-08-31', 'days_left': 308, 'plan': {'id': 1, 'name': tr('Season ticket'), 'fee_minor': 12000}}];
       });
       return;
     }
@@ -100,14 +100,14 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
   void _charge(String name, int minor) {
     if (minor <= 0) return;
     ref.read(currentSaleProvider.notifier).add(Product(id: 'membership', name: name, priceMinor: minor, category: 'quick'));
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$name ${money(minor)} is on the sale: take the payment')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} {1} is on the sale: take the payment', [name, money(minor)]))));
   }
 
   Future<void> _act(Map<String, dynamic> m, String action, {Map<String, Object?> body = const {}, int chargeMinor = 0}) async {
     final s = ref.read(tapProvider);
     final messenger = ScaffoldMessenger.of(context);
     if (s.demo) {
-      messenger.showSnackBar(SnackBar(content: Text('Demo: $action not saved')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Demo: {0} not saved', [action]))));
       return;
     }
     try {
@@ -135,28 +135,28 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
             Text([if (m['member_number'] != null) '${m['member_number']}', '${plan['name'] ?? 'No plan'}'].join(' · ')),
             const SizedBox(height: 8),
             Row(children: [
-              Chip(label: Text(state.isEmpty ? 'Unknown' : state[0].toUpperCase() + state.substring(1)), backgroundColor: _stateColour(state).withValues(alpha: 0.25)),
+              Chip(label: Text(state.isEmpty ? tr('Unknown') : state[0].toUpperCase() + state.substring(1)), backgroundColor: _stateColour(state).withValues(alpha: 0.25)),
               const SizedBox(width: 8),
-              if (_day(m['membership_expiry']).isNotEmpty) Text('Until ${_day(m['membership_expiry'])}${m['days_left'] != null ? ' · ${m['days_left']} days' : ''}'),
+              if (_day(m['membership_expiry']).isNotEmpty) Text(tr('Until {0}{1}', [_day(m['membership_expiry']), m['days_left'] != null ? ' · ${m['days_left']} days' : ''])),
             ]),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              FilledButton.icon(onPressed: () => Navigator.pop(c, 'renew'), icon: const Icon(Icons.autorenew_rounded), label: Text('Renew${fee > 0 ? ' · ${money(fee)}' : ''}')),
+              FilledButton.icon(onPressed: () => Navigator.pop(c, 'renew'), icon: const Icon(Icons.autorenew_rounded), label: Text(tr('Renew{0}', [fee > 0 ? ' · ${money(fee)}' : '']))),
               if (state == 'frozen')
-                OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'unfreeze'), icon: const Icon(Icons.wb_sunny_rounded), label: const Text('Unfreeze'))
+                OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'unfreeze'), icon: const Icon(Icons.wb_sunny_rounded), label: Text(tr('Unfreeze')))
               else
-                OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'freeze'), icon: const Icon(Icons.ac_unit_rounded), label: const Text('Freeze')),
+                OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'freeze'), icon: const Icon(Icons.ac_unit_rounded), label: Text(tr('Freeze'))),
               if (state == 'cancelled' || state == 'pending')
-                OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'reinstate'), icon: const Icon(Icons.restore_rounded), label: Text(state == 'pending' ? 'Approve' : 'Reinstate'))
+                OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'reinstate'), icon: const Icon(Icons.restore_rounded), label: Text(state == 'pending' ? tr('Approve') : tr('Reinstate')))
               else
-                OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'cancel'), icon: const Icon(Icons.cancel_outlined, color: Tp.danger), label: const Text('Cancel', style: TextStyle(color: Tp.danger))),
+                OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'cancel'), icon: const Icon(Icons.cancel_outlined, color: Tp.danger), label: Text(tr('Cancel'), style: TextStyle(color: Tp.danger))),
             ]),
           ]),
         ),
       ),
     );
     if (action == null || !mounted) return;
-    if ((action == 'cancel' || action == 'reinstate') && !await allowedBy(context, ref, go.membershipsCancel, 'Cancel a membership')) return;
+    if ((action == 'cancel' || action == 'reinstate') && !await allowedBy(context, ref, go.membershipsCancel, tr('Cancel a membership'))) return;
     if (!mounted) return;
     switch (action) {
       case 'renew':
@@ -170,12 +170,12 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
         final now = await showDialog<bool>(
           context: context,
           builder: (c) => AlertDialog(
-            title: Text('Cancel ${m['name']}?'),
-            content: const Text('Let it run to its end date, or stop it today.'),
+            title: Text(tr('Cancel {0}?', [m['name']])),
+            content: Text(tr('Let it run to its end date, or stop it today.')),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(c), child: const Text('Keep it')),
-              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('At its end')),
-              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Today')),
+              TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Keep it'))),
+              TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('At its end'))),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Today'))),
             ],
           ),
         );
@@ -188,7 +188,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
 
   Future<void> _join() async {
     if (_plans.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The venue has no membership plans yet (back office, Memberships).')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('The venue has no membership plans yet (back office, Memberships).'))));
       return;
     }
     var plan = _plans.first;
@@ -201,7 +201,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
         builder: (c, set) => Padding(
           padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(c).bottom),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('New member', style: Theme.of(c).textTheme.titleLarge),
+            Text(tr('New member'), style: Theme.of(c).textTheme.titleLarge),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final p in _plans)
@@ -218,7 +218,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
             const SizedBox(height: 10),
             TextField(controller: phone, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: tr('Mobile'))),
             const SizedBox(height: 14),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Join')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Join'))),
           ]),
         ),
       ),
@@ -227,7 +227,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
     final fee = ((plan['fee_minor'] as num?)?.toInt() ?? 0) + ((plan['joining_fee_minor'] as num?)?.toInt() ?? 0);
     final messenger = ScaffoldMessenger.of(context);
     if (ref.read(tapProvider).demo) {
-      messenger.showSnackBar(const SnackBar(content: Text('Demo: members are not saved')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Demo: members are not saved'))));
       return;
     }
     try {
@@ -249,7 +249,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(onPressed: _join, icon: const Icon(Icons.card_membership_rounded), label: const Text('New member')),
+      floatingActionButton: FloatingActionButton.extended(onPressed: _join, icon: const Icon(Icons.card_membership_rounded), label: Text(tr('New member'))),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),

@@ -19,7 +19,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -36,8 +36,8 @@ import 'quick_sale_page.dart';
 import 'sale_panel.dart';
 import 'receipt_view.dart' show hhmm;
 import 'reports_page.dart' show RollingText;
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// One payment on the Home's list.
 @immutable
 class HomePayment {
@@ -111,10 +111,10 @@ HomeTakings takingsFromJournal(List<SaleRecord> sales, DateTime now) {
 
 /// A payment method in words: QR Pay, Cash, Card.
 String paymentLabel(String method) => switch (method.toLowerCase()) {
-      'qr' || 'online' || 'qr_pay' => 'QR Pay',
-      'cash' => 'Cash',
-      'card' || 'tap' || 'machine' || 'dojo' || 'teya' || 'stripe' => 'Card',
-      '' => 'Payment',
+      'qr' || 'online' || 'qr_pay' => tr('QR Pay'),
+      'cash' => tr('Cash'),
+      'card' || 'tap' || 'machine' || 'dojo' || 'teya' || 'stripe' => tr('Card'),
+      '' => tr('Payment'),
       final m => '${m[0].toUpperCase()}${m.substring(1).replaceAll('_', ' ')}',
     };
 
@@ -189,14 +189,14 @@ class _NoMenuHomeState extends ConsumerState<NoMenuHome> with SingleTickerProvid
 
   void _quickSale() => Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (c) => Scaffold(
-          appBar: AppBar(title: const Text('Quick sale')),
+          appBar: AppBar(title: Text(tr('Quick sale'))),
           body: QuickSalePage(onAdded: () => Navigator.of(c).pop()),
         ),
       ));
 
   void _payQr() => Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('Show pay QR')),
+          appBar: AppBar(title: Text(tr('Show pay QR'))),
           body: const QuickSalePage(qr: true),
         ),
       ));
@@ -231,7 +231,7 @@ class _NoMenuHomeState extends ConsumerState<NoMenuHome> with SingleTickerProvid
   Future<void> _addProducts() async {
     final ok = await launchUrl(Uri.parse('$apiBase/products'), mode: LaunchMode.externalApplication).catchError((Object _) => false);
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Open the Vesopa back office on a computer: Products, then Add product.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Open the Vesopa back office on a computer: Products, then Add product.'))));
     }
   }
 
@@ -278,8 +278,8 @@ class _NoMenuHomeState extends ConsumerState<NoMenuHome> with SingleTickerProvid
                   child: _ActionTile(
                     key: const ValueKey('home-quick-sale'),
                     icon: Icons.dialpad_rounded,
-                    title: 'Quick sale',
-                    caption: 'Type an amount and take it',
+                    title: tr('Quick sale'),
+                    caption: tr('Type an amount and take it'),
                     filled: true,
                     onTap: _quickSale,
                   ),
@@ -290,8 +290,8 @@ class _NoMenuHomeState extends ConsumerState<NoMenuHome> with SingleTickerProvid
                     child: _ActionTile(
                       key: const ValueKey('home-pay-qr'),
                       icon: Icons.qr_code_2_rounded,
-                      title: 'Show pay QR',
-                      caption: 'The customer scans and pays',
+                      title: tr('Show pay QR'),
+                      caption: tr('The customer scans and pays'),
                       onTap: _payQr,
                     ),
                   ),
@@ -351,17 +351,17 @@ class _TakingsCard extends StatelessWidget {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Text('Today', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+          Text(tr('Today'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
           const Spacer(),
           if (at != null) ...[
             Container(width: 8, height: 8, decoration: const BoxDecoration(color: Tp.green, shape: BoxShape.circle)),
             const SizedBox(width: 6),
-            Text('Live · ${hhmm(at!)}', style: t.bodySmall?.copyWith(color: context.goMuted)),
+            Text(tr('Live · {0}', [hhmm(at!)]), style: t.bodySmall?.copyWith(color: context.goMuted)),
           ] else
-            Text(takings.fromVenue ? '' : 'This device', style: t.bodySmall?.copyWith(color: context.goMuted)),
+            Text(takings.fromVenue ? '' : tr('This device'), style: t.bodySmall?.copyWith(color: context.goMuted)),
         ]),
         const SizedBox(height: 10),
-        Text('Takings', style: t.bodySmall?.copyWith(color: context.goMuted, letterSpacing: 0.3)),
+        Text(tr('Takings'), style: t.bodySmall?.copyWith(color: context.goMuted, letterSpacing: 0.3)),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
@@ -375,9 +375,9 @@ class _TakingsCard extends StatelessWidget {
           _Pill(
             key: const ValueKey('home-payment-count'),
             icon: Icons.receipt_long_rounded,
-            text: '${takings.count} payment${takings.count == 1 ? '' : 's'}',
+            text: tr('{0} payment{1}', [takings.count, takings.count == 1 ? '' : 's']),
           ),
-          _Pill(icon: Icons.bolt_rounded, text: qr ? 'QR Pay and Quick sale' : 'Quick sale'),
+          _Pill(icon: Icons.bolt_rounded, text: qr ? tr('QR Pay and Quick sale') : tr('Quick sale')),
         ]),
       ]),
     );
@@ -495,7 +495,7 @@ class _RecentCard extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-        child: Text('LAST PAYMENTS', style: t.labelSmall?.copyWith(letterSpacing: 0.8, color: context.goMuted, fontWeight: FontWeight.w700)),
+        child: Text(tr('LAST PAYMENTS'), style: t.labelSmall?.copyWith(letterSpacing: 0.8, color: context.goMuted, fontWeight: FontWeight.w700)),
       ),
       Container(
         key: const ValueKey('home-recent'),
@@ -508,7 +508,7 @@ class _RecentCard extends StatelessWidget {
                   Icon(Icons.hourglass_empty_rounded, color: context.goMuted),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text('No payments yet today. Take one with Quick sale or your pay QR.',
+                    child: Text(tr('No payments yet today. Take one with Quick sale or your pay QR.'),
                         style: t.bodyMedium?.copyWith(color: context.goMuted)),
                   ),
                 ]),
@@ -597,8 +597,8 @@ class _AddProductsCardState extends State<_AddProductsCard> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Add products', style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                    Text('Buttons to sell from, set up in the back office', style: t.bodySmall?.copyWith(color: context.goMuted)),
+                    Text(tr('Add products'), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    Text(tr('Buttons to sell from, set up in the back office'), style: t.bodySmall?.copyWith(color: context.goMuted)),
                   ]),
                 ),
                 Icon(Icons.open_in_new_rounded, size: 18, color: context.goMuted),
@@ -631,7 +631,7 @@ class _CurrentSaleCard extends StatelessWidget {
         Row(children: [
           Icon(Icons.receipt_long_rounded, color: context.goLimeInk, size: 20),
           const SizedBox(width: 8),
-          Expanded(child: Text('Current sale', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
+          Expanded(child: Text(tr('Current sale'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
           Text('$n ${n == '1' ? 'item' : 'items'}', style: t.bodySmall),
         ]),
         const SizedBox(height: 6),
@@ -643,7 +643,7 @@ class _CurrentSaleCard extends StatelessWidget {
               key: const ValueKey('home-sale-edit'),
               onPressed: onView,
               icon: const Icon(Icons.edit_rounded, size: 18),
-              label: const FittedBox(fit: BoxFit.scaleDown, child: Text('View & edit', maxLines: 1)),
+              label: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('View & edit'), maxLines: 1)),
             ),
           ),
           const SizedBox(width: 10),
@@ -651,7 +651,7 @@ class _CurrentSaleCard extends StatelessWidget {
             child: FilledButton(
               key: const ValueKey('home-sale-pay'),
               onPressed: onPay,
-              child: FittedBox(fit: BoxFit.scaleDown, child: Text('Charge $total', maxLines: 1)),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('Charge {0}', [total]), maxLines: 1)),
             ),
           ),
         ]),

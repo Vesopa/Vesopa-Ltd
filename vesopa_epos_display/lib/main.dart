@@ -43,6 +43,8 @@ import 'ui/settings_page.dart';
 import 'ui/theme.dart';
 import 'data/terminal_sync.dart';
 import 'data/trusted_roots.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'l10n/tr.dart';
 
 /// [args] is the command line, which on Windows is how a deep link arrives:
 /// the runner passes it straight through, so following `com.vesopa.display:`
@@ -91,7 +93,7 @@ Future<void> main(List<String> args) async {
   // appears on the till's screen and jumps to the customer's a moment later,
   // which looks like a fault every time the machine is switched on.
   await windowManager.waitUntilReadyToShow(
-    const WindowOptions(
+    WindowOptions(
       title: 'Vesopa Customer Display',
       // No title bar, the same as the till. This is a screen pointed at the
       // public: a customer reading a bill should not also be reading a close
@@ -112,6 +114,14 @@ Future<void> main(List<String> args) async {
   // This display's settings from the back office (data/terminal_sync.dart).
   await restoreTerminalSettings(apiBase: displayApiBase, version: displayAppVersion);
   startTerminalSettingsPush(apiBase: displayApiBase);
+
+  // English or Welsh before the first frame, then the venue's choice as the
+  // back office has it (l10n/tr.dart).
+  await Lang.load();
+  Lang.followVenue(
+    apiBase: displayApiBase,
+    token: () async => (await SharedPreferences.getInstance()).getString('display.vesopa_token'),
+  );
 
   runApp(ProviderScope(child: VesopaDisplayApp(openSettings: fromLink)));
 }
@@ -146,7 +156,10 @@ class VesopaDisplayApp extends StatelessWidget {
   final bool openSettings;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => LanguageScope(builder: (context) => MaterialApp(
+    locale: Lang.locale,
+    supportedLocales: const [Locale('en', 'GB'), Locale('cy')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     title: 'Vesopa Customer Display',
     debugShowCheckedModeBanner: false,
     theme: buildDisplayTheme(),
@@ -175,5 +188,5 @@ class VesopaDisplayApp extends StatelessWidget {
             MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
           ]
         : null,
-  );
+  ));
 }

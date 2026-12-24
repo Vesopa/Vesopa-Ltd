@@ -10,6 +10,10 @@ const { pool } = require('../db');
 const { sanitiseHtml, stripTags } = require('../admin/sanitise');
 const { resolveLayout } = require('../blog-layouts');
 const { formatDate, isoDateTime } = require('../admin/util');
+const { isPublic } = require('../welsh-site');
+const { imageSize, postLd } = require('../blog-seo');
+const { blogImagesRouter, prepare, picture, bodyImages, bodyPictures } = require('../blog-images');
+const { buildFeed, newest, FEED_LIMIT } = require('../blog-feed');
 
 const router = express.Router();
 
@@ -62,8 +66,13 @@ async function liveTags() {
 /** The SQL that matches one whole tag in the comma list (not "epos" inside "Vesopa EPOS"). */
 const TAG_MATCH = `CONCAT(',', REPLACE(REPLACE(tags, ', ', ','), ' ,', ','), ',') LIKE CONCAT('%,', ?, ',%')`;
 
+router.use(blogImagesRouter);
+
 router.use((_req, res, next) => {
   res.locals.tagSlug = tagSlug;
+  res.locals.picture = picture;
+  // Marks the words of a post that has no Welsh, so the Welsh site leaves them alone.
+  res.locals.own = (slug) => (isPublic(`/blog/${slug}`) ? '' : ' bl-own');
   next();
 });
 
@@ -137,6 +146,8 @@ async function blogIndex(req, res, next, { tag = '', slug = '' }) {
     const qs = [kind && `kind=${kind}`, page > 1 && `page=${page}`].filter(Boolean).join('&');
     res.locals.ogUrl = base + (qs ? `?${qs}` : '');
 
+    await prepare(rows.map((p) => p.cover_url));
+
     res.render('blog-index', {
       title: tag
         ? `Vesopa EPOS | #${tag}${page > 1 ? `, page ${page}` : ''}`
@@ -161,47 +172,20 @@ async function blogIndex(req, res, next, { tag = '', slug = '' }) {
 // Before /blog/:slug, or a request for /blog/feed.xml is looked up as a post.
 
 router.get('/blog/feed.xml', async (_req, res, next) => {
-  // From res.locals, so the feed cannot advertise localhost URLs when
-  // SITE_URL is unset on the server. See the note in server.js.
-  const SITE_URL = res.locals.SITE_URL;
   try {
     const [rows] = await pool.query(
-      `SELECT slug, title, excerpt, published_at
+      `SELECT slug, title, excerpt, body, cover_url, author, tags, published_at, created_at, updated_at
        FROM blog_posts WHERE ${LIVE}
-       ORDER BY published_at DESC LIMIT 30`
+       ORDER BY COALESCE(published_at, created_at) DESC, id DESC LIMIT ${FEED_LIMIT}`
     );
-
-    const esc = (s) =>
-      String(s || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-
-    const items = rows
-      .map(
-        (p) => `    <item>
-      <title>${esc(p.title)}</title>
-      <link>${SITE_URL}/blog/${esc(p.slug)}</link>
-      <guid isPermaLink="true">${SITE_URL}/blog/${esc(p.slug)}</guid>
-      <pubDate>${new Date(p.published_at || Date.now()).toUTCString()}</pubDate>
-      <description>${esc(p.excerpt)}</description>
-    </item>`
-      )
-      .join('\n');
-
-    res.type('application/rss+xml').send(
-      `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0">
-  <channel>
-    <title>Vesopa EPOS</title>
-    <link>${SITE_URL}/blog</link>
-    <description>News, guides and product updates from Vesopa EPOS.</description>
-    <language>en-GB</language>
-${items}
-  </channel>
-</rss>
-`
-    );
+    // Readers ask again with If-None-Match / If-Modified-Since, and Express
+    // answers 304 when nothing moved.
+    const changed = newest(rows);
+    if (changed) res.set('Last-Modified', changed.toUTCString());
+    res.set('Cache-Control', 'public, max-age=300');
+    // The address from res.locals, so the feed cannot advertise localhost URLs
+    // when SITE_URL is unset on the server. See the note in server.js.
+    res.type('application/rss+xml').send(buildFeed(rows, res.locals.SITE_URL));
   } catch (e) {
     next(e);
   }
@@ -221,8 +205,12 @@ router.get('/blog/:slug', async (req, res, next) => {
 
     // Fire and forget: a view counter is not worth making the page wait on,
     // and a failed increment should not 500 an article that rendered fine.
+    //
+    // updated_at = updated_at, or the column's ON UPDATE CURRENT_TIMESTAMP makes
+    // every visit look like an edit: the sitemap told Google that all 40 posts
+    // had changed that day, every day (2026-12-24).
     pool
-      .query('UPDATE blog_posts SET views = views + 1 WHERE id = ?', [post.id])
+      .query('UPDATE blog_posts SET views = views + 1, updated_at = updated_at WHERE id = ?', [post.id])
       .catch(() => {});
 
     const [related] = await pool.query(
@@ -233,6 +221,9 @@ router.get('/blog/:slug', async (req, res, next) => {
       [post.id, post.kind]
     );
 
+    const cleanBody = sanitiseHtml(post.body);
+    await prepare([post.cover_url, ...bodyImages(cleanBody), ...related.map((p) => p.cover_url)]);
+
     res.render('blog-post', {
       title: `${post.seo_title || post.title} | Vesopa EPOS`,
       post,
@@ -240,10 +231,12 @@ router.get('/blog/:slug', async (req, res, next) => {
       // from blog-layouts.js renders as the default instead of as a class name
       // with no CSS behind it.
       layout: resolveLayout(post.layout),
-      bodyHtml: sanitiseHtml(post.body),
+      bodyHtml: bodyPictures(cleanBody, '(max-width: 800px) calc(100vw - 40px), 760px'),
       readingMinutes: readingMinutes(post.body),
       description: post.seo_description || post.excerpt || stripTags(post.body, 160),
       ogImage: post.cover_url || null,
+      ogImageSize: imageSize(post.cover_url),
+      ld: postLd(post, res.locals.SITE_URL, req.lang),
       // The headline, not the SEO title with " | Vesopa EPOS" bolted on: a
       // share card already carries the site name on its own line.
       ogTitle: post.title,
@@ -258,4 +251,4 @@ router.get('/blog/:slug', async (req, res, next) => {
   }
 });
 
-module.exports = { tagSlug, liveTags, blogPagesRouter: router };
+module.exports = { tagSlug, liveTags, LIVE, blogPagesRouter: router };

@@ -9,6 +9,7 @@ import 'till_permissions.dart';
 export 'mix_match_engine.dart';
 export 'till_permissions.dart';
 import 'package:flutter/foundation.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The venue's currency symbol: '£', or '৳' for a venue in Bangladesh
 /// (/api/tap/config `region`, server region.js; 2026-12-09).
@@ -40,6 +41,10 @@ class Venue {
   final String office;
   final VenueMode mode;
   final String? site;
+
+  /// A venue's test copy, for training (vesopa_server/src/demo_venue.js). Its
+  /// address cannot be a real one: `.invalid` is reserved (RFC 2606).
+  bool get test => office.toLowerCase().endsWith('@vesopa.invalid');
 
   Map<String, Object?> toJson() => {'name': name, 'office': office, 'mode': mode.name, 'site': site};
   factory Venue.fromJson(Map<String, dynamic> j) => Venue(
@@ -307,7 +312,7 @@ class VoidRecord {
   final String approvedBy;
 
   @override
-  String toString() => 'Void $quantity× $name (${money(amountMinor)}): $reason. By $by, approved by $approvedBy';
+  String toString() => tr('Void {0}× {1} ({2}): {3}. By {4}, approved by {5}', [quantity, name, money(amountMinor), reason, by, approvedBy]);
 }
 
 /// An open bill: a table's, or a tab's.
@@ -461,7 +466,30 @@ class Member {
     this.multiplier = 1,
     this.pointValueMinor = 1,
     this.stamps = 0,
+    this.expiry,
+    this.schemeName = '',
+    this.photo = '',
+    this.cardNumber = '',
   });
+
+  /// The number on their card, as its code holds it ([number] is the part of
+  /// it people read: card 999800042 is member 00042).
+  final String cardNumber;
+
+  /// What their card's code says, and what they are found by: the card's
+  /// number, else their id, as a Wallet pass and the Loyalty app show it for a
+  /// member with no card.
+  String get code => cardNumber.isNotEmpty ? cardNumber : id;
+
+  /// The last day of their membership, when the venue keeps one.
+  final DateTime? expiry;
+
+  /// The loyalty scheme they are in ("Gold"), and their photo, when there is one.
+  final String schemeName;
+  final String photo;
+
+  /// The day after the last one: the till refuses the card, and so does Go.
+  bool endedOn(DateTime now) => expiry != null && expiry!.isBefore(DateTime(now.year, now.month, now.day));
 
   /// Stamps a paid visit earns when the venue earns by stamps (0: points per £).
   final int stamps;
@@ -520,6 +548,11 @@ class Member {
       multiplier: _d(j['tier_multiplier'], 1),
       pointValueMinor: _d(s['point_value_minor'], 1).round().clamp(0, 100000),
       stamps: s['earn_mode'] == 'stamps' ? _d(s['stamps_per_visit'], 1).round().clamp(1, 10) : 0,
+      // YYYY-MM-DD from the server: a day, never a moment (no time zones).
+      expiry: DateTime.tryParse('${j['membership_expiry'] ?? ''}'.split('T').first),
+      schemeName: '${j['scheme_name'] ?? ''}',
+      photo: '${j['photo_url'] ?? ''}',
+      cardNumber: '${j['card_number'] ?? ''}',
     );
   }
 }

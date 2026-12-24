@@ -11,6 +11,7 @@ import { loadUser, csrf } from "./lib/auth.js";
 import {
   money, moneyRound, serviceLabel, tierLabel, timelineLabel, featureLabel, featureIds, QUOTE_STATUS,
 } from "./lib/pricing.js";
+import { welsh } from "./lib/welsh-site.js";
 import { STATUS_LABEL, PROJECT_STATUS, balanceOf, isOverdue } from "./lib/invoices.js";
 
 import publicRoutes from "./routes/public.js";
@@ -32,6 +33,10 @@ app.set("views", path.join(SERVER_DIR, "views"));
 // GitHub's webhook first: it signs the raw body, so it must see the bytes
 // before any parser does (routes/github.js).
 app.use(githubWebhook());
+
+// Welsh (2026-12-22): /cy/ and the pages under it, and the portal for a client
+// who reads in Welsh. Ahead of everything that reads the address.
+app.use(welsh.middleware);
 
 app.use(express.urlencoded({ extended: false, limit: "200kb" }));
 app.use(express.json({ limit: "200kb" }));
@@ -125,6 +130,8 @@ app.use("/portal/admin", adminRoutes);
    tools/serve.py (SimpleHTTPRequestHandler) does not, and Safari refuses to
    play an <video> source that cannot be range-requested — which is why the
    clips looked broken there and fine in Chrome. */
+// The pages themselves, in either language; everything else in site/ is a file.
+app.use(welsh.staticHtml(SITE_DIR));
 app.use(
   express.static(SITE_DIR, {
     extensions: ["html"],

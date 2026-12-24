@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'layout.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// How the till shows its side menu.
 ///
@@ -24,16 +25,16 @@ enum NavPanelMode {
   hidden;
 
   String get label => switch (this) {
-    NavPanelMode.auto => 'Automatic',
-    NavPanelMode.fixed => 'Always show',
-    NavPanelMode.hidden => 'Keep hidden',
+    NavPanelMode.auto => tr('Automatic'),
+    NavPanelMode.fixed => tr('Always show'),
+    NavPanelMode.hidden => tr('Keep hidden'),
   };
 
   String get blurb => switch (this) {
     NavPanelMode.auto =>
-      'Fixed on a wide screen, behind the menu key on a small one',
-    NavPanelMode.fixed => 'Menu stays on screen (needs a tablet or wider)',
-    NavPanelMode.hidden => 'Opens from the menu key — most room for the bill',
+      tr('Fixed on a wide screen, behind the menu key on a small one'),
+    NavPanelMode.fixed => tr('Menu stays on screen (needs a tablet or wider)'),
+    NavPanelMode.hidden => tr('Opens from the menu key — most room for the bill'),
   };
 
   /// Whether the rail should be fixed on screen at this width.

@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../main.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 // ---------------------------------------------------------------------------
 // Cases and units
@@ -97,7 +98,7 @@ class StockProduct {
   String get name => (raw['product_name'] ?? '') as String;
   String get department => ((raw['department_name'] as String?)?.trim().isNotEmpty ?? false)
       ? (raw['department_name'] as String).trim()
-      : 'Unassigned';
+      : tr('Unassigned');
   String? get group => (raw['group_name'] as String?)?.trim().isNotEmpty ?? false
       ? (raw['group_name'] as String).trim()
       : null;
@@ -110,7 +111,7 @@ class StockProduct {
   double? get packUnits => _d(raw['pack_units']);
   bool get hasCase => (packUnits ?? 0) > 1;
   String get caseLabel =>
-      packName == null ? 'No case size' : (hasCase ? '$packName (${fmtQty(packUnits!)})' : packName!);
+      packName == null ? tr('No case size') : (hasCase ? '$packName (${fmtQty(packUnits!)})' : packName!);
 
   /// Null when the product's count is not kept.
   double? get stock => _d(raw['stock_quantity']);
@@ -230,13 +231,13 @@ class StockApi {
 
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
-        if (token != null && token!.isNotEmpty) 'Authorization': 'Bearer $token',
+        if (token != null && token!.isNotEmpty) 'Authorization': tr('Bearer {0}', [token]),
         if (staff != null && staff!.isNotEmpty) 'X-Vesopa-Staff': staff!,
       };
 
   Future<dynamic> _send(String method, String path, [Object? body]) async {
     if (token == null || token!.isEmpty) {
-      throw StockApiException('This terminal is not commissioned, so it cannot reach Stock Control.');
+      throw StockApiException(tr('This terminal is not commissioned, so it cannot reach Stock Control.'));
     }
     final uri = Uri.parse('$base/till$path');
     late http.Response res;
@@ -245,7 +246,7 @@ class StockApi {
       if (body != null) req.body = jsonEncode(body);
       res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 15)));
     } catch (_) {
-      throw StockApiException('Could not reach the back office. Stock needs the network, so nothing was changed.');
+      throw StockApiException(tr('Could not reach the back office. Stock needs the network, so nothing was changed.'));
     }
     dynamic json;
     try {
@@ -255,7 +256,7 @@ class StockApi {
     }
     if (res.statusCode < 200 || res.statusCode >= 300) {
       final why = json is Map ? json['error'] as String? : null;
-      throw StockApiException(why ?? 'The back office said no (${res.statusCode}).');
+      throw StockApiException(why ?? tr('The back office said no ({0}).', [res.statusCode]));
     }
     return json;
   }

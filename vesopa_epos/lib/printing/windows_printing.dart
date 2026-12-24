@@ -30,6 +30,7 @@ import 'dart:io';
 
 import 'package:ffi/ffi.dart';
 import 'package:win32/win32.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The device interface class every USB printer bound to `usbprint.sys`
 /// registers itself under. Fixed by Windows; not ours to choose.
@@ -92,7 +93,7 @@ bool get _isWindows => Platform.isWindows;
 void _requireWindows() {
   if (!_isWindows) {
     throw WindowsPrintException(
-      'Direct Windows printing is only available on a Windows till.',
+      tr('Direct Windows printing is only available on a Windows till.'),
     );
   }
 }
@@ -100,18 +101,17 @@ void _requireWindows() {
 /// Turn a Win32 error code into something worth reading.
 String _describe(int error, String what) {
   final known = switch (error) {
-    2 => 'Windows cannot find it — it may have been unplugged or removed.',
-    5 => 'Access was denied. Another program may hold the printer open.',
-    32 => 'It is in use by something else.',
+    2 => tr('Windows cannot find it — it may have been unplugged or removed.'),
+    5 => tr('Access was denied. Another program may hold the printer open.'),
+    32 => tr('It is in use by something else.'),
     // usbprint returns this when the printer is powered down mid-write.
-    22 => 'The printer did not accept the data. Check it is switched on and '
-        'has paper.',
-    1167 => 'The device is not connected.',
+    22 => tr('The printer did not accept the data. Check it is switched on and has paper.'),
+    1167 => tr('The device is not connected.'),
     _ => null,
   };
   return known == null
-      ? '$what (Windows error $error).'
-      : '$what $known (Windows error $error).';
+      ? tr('{0} (Windows error {1}).', [what, error])
+      : tr('{0} {1} (Windows error {2}).', [what, known, error]);
 }
 
 // ---------------------------------------------------------------------------
@@ -241,7 +241,7 @@ List<UsbPrinterDevice> usbPrinterDevices() {
         final label =
             _deviceProperty(devInfo.value, devInfoData, SPDRP_FRIENDLYNAME) ??
             _deviceProperty(devInfo.value, devInfoData, SPDRP_DEVICEDESC) ??
-            'USB printer';
+            tr('USB printer');
 
         found.add(UsbPrinterDevice(devicePath: path, label: label));
       }
@@ -317,7 +317,7 @@ void sendToUsbDevice(String devicePath, List<int> bytes, {bool gentle = false}) 
 
     if (!handle.value.isValid) {
       throw WindowsPrintException(
-        _describe(handle.error, 'Could not open the USB printer.'),
+        _describe(handle.error, tr('Could not open the USB printer.')),
       );
     }
 
@@ -328,7 +328,7 @@ void sendToUsbDevice(String devicePath, List<int> bytes, {bool gentle = false}) 
         (buffer, length, written) =>
             WriteFile(handle.value, buffer, length, written, null).value,
         () => GetLastError(),
-        'USB printer',
+        tr('USB printer'),
         chunkSize: gentle ? 256 : 4096,
         pause: gentle ? const Duration(milliseconds: 30) : null,
       );
@@ -356,7 +356,7 @@ void sendToWindowsQueue(
     );
     if (!opened.value) {
       throw WindowsPrintException(
-        _describe(opened.error, 'Could not open the printer "$queueName".'),
+        _describe(opened.error, tr('Could not open the printer "{0}".', [queueName])),
       );
     }
 
@@ -376,14 +376,14 @@ void sendToWindowsQueue(
 
       if (StartDocPrinter(printer, 1, docInfo) == 0) {
         throw WindowsPrintException(
-          _describe(GetLastError(), 'Windows refused the print job.'),
+          _describe(GetLastError(), tr('Windows refused the print job.')),
         );
       }
       documentOpen = true;
 
       if (!StartPagePrinter(printer)) {
         throw WindowsPrintException(
-          _describe(GetLastError(), 'Windows refused the print job.'),
+          _describe(GetLastError(), tr('Windows refused the print job.')),
         );
       }
       pageOpen = true;
@@ -394,7 +394,7 @@ void sendToWindowsQueue(
         (buffer, length, written) =>
             WritePrinter(printer, buffer, length, written),
         () => GetLastError(),
-        'printer "$queueName"',
+        tr('printer "{0}"', [queueName]),
       );
     } finally {
       // Unwound in the order Windows expects, and only as far as it was
@@ -436,12 +436,12 @@ void _writeInChunks(
     final ok = write(buffer, length, written);
     if (!ok) {
       throw WindowsPrintException(
-        _describe(lastError(), 'The $what stopped accepting data.'),
+        _describe(lastError(), tr('The {0} stopped accepting data.', [what])),
       );
     }
     if (written.value == 0) {
       throw WindowsPrintException(
-        'The $what accepted no data. Check it is switched on and online.',
+        tr('The {0} accepted no data. Check it is switched on and online.', [what]),
       );
     }
     offset += written.value;

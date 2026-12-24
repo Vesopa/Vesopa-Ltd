@@ -26,11 +26,12 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
-import 'package:flutter/widgets.dart' show WidgetsBinding;
+import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../payments/payment_service.dart';
@@ -56,6 +57,7 @@ import 'models.dart';
 import 'outbox.dart';
 import 'payloads.dart';
 import 'venue_data.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 enum Phase { booting, welcome, setup, locked, ready }
 
@@ -150,6 +152,7 @@ class TapConfig {
     this.fontSlug = '',
     this.qrPay = const QrPaySettings(),
     this.testVenue = false,
+    this.joinUrl = '',
     this.country = 'GB',
     this.currency = 'GBP',
     this.lockedPages,
@@ -195,6 +198,11 @@ class TapConfig {
   /// a practice copy): Go may take a pretend Tap to Pay where the device has
   /// none, such as an iPad (owner, 2026-11-02).
   final bool testVenue;
+
+  /// Where a customer joins the venue's loyalty scheme on their own phone (its
+  /// loyalty app), shown as a code beside the card reader. Empty when the back
+  /// office knows of nowhere to join: then no code is shown.
+  final String joinUrl;
   final bool tips;
   final List<double> tipPercents;
   final List<double> servicePercents;
@@ -309,7 +317,7 @@ class TapConfig {
       // The till's rule: absent is on (tap Carling three times, the bill says 3 Carling).
       consolidateLines: switch (till['consolidate_lines']) { null => true, final v => v == true || v == 1 || v == '1' || v == 'true' },
       idleImageUrl: idle.isEmpty ? null : idle,
-      idleMessage: till['idle_message'] as String? ?? 'Touch to begin',
+      idleMessage: till['idle_message'] as String? ?? tr('Touch to begin'),
       branding: j['branding'] is Map ? Map<String, dynamic>.from(j['branding'] as Map) : const {},
       staffPhotos: j['photos'] is Map ? {for (final e in (j['photos'] as Map).entries) '${e.key}': '${e.value}'} : const {},
       softwareHouseId: '${j['software_house_id'] ?? ''}',
@@ -328,6 +336,7 @@ class TapConfig {
       fontSlug: '${till['font_family'] ?? ''}'.trim(),
       qrPay: QrPaySettings.fromJson(j['qr_pay']),
       testVenue: j['test_venue'] == true,
+      joinUrl: '${j['join_url'] ?? ''}'.trim(),
       plan: j['plan'] is String ? j['plan'] as String : null,
       lockedModes: j['locked_modes'] is List ? {for (final m in j['locked_modes'] as List) '$m'} : const {},
       country: '${region['country'] ?? 'GB'}',
@@ -559,6 +568,11 @@ class SiteChoice {
   final List<Map<String, dynamic>> sites;
 }
 
+/// Vesopa Play said something moved: 'player', 'screens', 'settings' or
+/// 'orders'. Heard on the live connection; the Play pages read again.
+final playNudge = ValueNotifier<({int n, String what})>((n: 0, what: ''));
+void playMoved(String what) => playNudge.value = (n: playNudge.value.n + 1, what: what);
+
 class TapSession extends Notifier<TapState> {
   static const _store = FlutterSecureStorage();
   static const _tokenKey = 'vesopa_go_token';
@@ -576,7 +590,7 @@ class TapSession extends Notifier<TapState> {
 
   /// The app this session runs in, as terminals and the back office name it.
   /// Set by main.dart.
-  static String product = 'Vesopa Go';
+  static String product = tr('Vesopa Go');
 
   /// Set while this device runs as a customer display, which joins the
   /// venue's local link as a display (lib/display): the till side stays off it.
@@ -584,7 +598,7 @@ class TapSession extends Notifier<TapState> {
 
   /// This phone as the other terminals see it: "iPhone (Vesopa Go) 3F2A".
   String get terminalName {
-    final kind = kIsWeb ? 'Phone' : (Platform.isIOS ? 'iPhone' : 'Android');
+    final kind = kIsWeb ? tr('Phone') : (Platform.isIOS ? 'iPhone' : tr('Android'));
     final tag = _deviceId.isEmpty ? '' : ' ${_deviceId.substring(0, 4).toUpperCase()}';
     return '$kind ($product)$tag';
   }
@@ -611,7 +625,10 @@ class TapSession extends Notifier<TapState> {
 
   @override
   TapState build() {
-    ref.onDispose(_stopTimers);
+    ref.onDispose(() {
+      _stopTimers();
+      _life?.dispose();
+    });
     unawaited(_boot());
     return const TapState(phase: Phase.booting);
   }
@@ -696,7 +713,7 @@ class TapSession extends Notifier<TapState> {
     final token = (answer['terminalToken'] ?? answer['token']) as String?;
     final user = Map<String, dynamic>.from(answer['user'] as Map? ?? const {});
     final office = (user['officeEmail'] ?? user['office_email'] ?? '') as String;
-    if (token == null || office.isEmpty) throw const TapApiError(0, 'Vesopa did not sign this phone in.');
+    if (token == null || office.isEmpty) throw TapApiError(0, tr('Vesopa did not sign this phone in.'));
     final api = ref.read(apiProvider)
       ..token = token
       ..office = office;
@@ -704,7 +721,7 @@ class TapSession extends Notifier<TapState> {
     await _store.write(key: _tokenKey, value: token);
     state = state.copyWith(
       phase: Phase.setup,
-      venue: Venue(name: (user['officeName'] ?? user['office_name'] ?? 'Your venue') as String, office: office, mode: VenueMode.connected),
+      venue: Venue(name: (user['officeName'] ?? user['office_name'] ?? tr('Your venue')) as String, office: office, mode: VenueMode.connected),
     );
     return null;
   }
@@ -914,6 +931,52 @@ class TapSession extends Notifier<TapState> {
     return null;
   }
 
+  /// Why this device cannot change venue just now, or null when it can.
+  Future<String?> cannotMove() async {
+    await _flushOutbox();
+    if (state.pendingSync > 0) {
+      // Never leave sales behind that the back office has not had yet.
+      return tr('{0} sales are still waiting to send. Switch once they have.', [state.pendingSync]);
+    }
+    // Beside tills, an open bill is in the back office for the others to
+    // finish. On its own, this device is the only place it is.
+    if (!_connected && state.bills.values.any((b) => b.heldBy == null && b.lines.isNotEmpty)) {
+      return tr('There is an unpaid bill on this device. Finish it first.');
+    }
+    return null;
+  }
+
+  /// Moved to another venue, or to a test venue, by a manager (Settings,
+  /// Switch venue): [answer] is the back office's, with the new token. Nothing
+  /// of the old venue stays: its bills, menu, staff, live connection and the
+  /// key to its local link all go before the new one's are read.
+  Future<void> moved(Map<String, dynamic> answer) async {
+    final token = answer['terminalToken'] as String?;
+    final user = Map<String, dynamic>.from(answer['user'] as Map? ?? const {});
+    final office = '${user['officeEmail'] ?? ''}';
+    if (token == null || office.isEmpty) throw TapApiError(0, tr('Vesopa did not sign this phone in.'));
+    final api = ref.read(apiProvider);
+    _stopTimers();
+    _menuSoon?.cancel();
+    await GoPush.signedOut(api); // with the old token, while it is still set
+    if (!lanHeldByDisplay) await LanService.instance.leaveVenue();
+    await leaveTerminalSettings();
+    final venue = Venue(name: '${user['officeName'] ?? tr('Your venue')}', office: office, mode: state.venue?.mode ?? VenueMode.connected);
+    try {
+      await _store.write(key: _tokenKey, value: token);
+      await _store.write(key: _venueKey, value: jsonEncode(venue.toJson()));
+      await (await SharedPreferences.getInstance()).remove(_cacheKey);
+    } catch (_) {}
+    api
+      ..token = token
+      ..office = office;
+    _cursor = 0;
+    _readyTickets.clear();
+    state = TapState(phase: Phase.locked, venue: venue);
+    startTerminalSettingsPush(apiBase: api.base);
+    await refresh();
+  }
+
   Future<void> forgetPhone() async {
     _stopTimers();
     // Kept for the welcome screen's "Sign in again" (recent_venues.dart).
@@ -974,6 +1037,11 @@ class TapSession extends Notifier<TapState> {
 
   // ---- The live connection ---------------------------------------------------------
   //
+  // A tablet that slept or changed Wi-Fi is left holding a socket that says
+  // nothing and never closes, and showed old things until it was restarted
+  // (owner, 2026-12-23: "why websockets in live not updating"). So the socket is
+  // pinged, and made again when the app comes back to the front.
+  //
   // The back office's /ws (vesopa_server/src/server.js): subscribed to this
   // venue, it nudges the moment a till changes a bill (open-bills.updated), a
   // kitchen ticket moves, or the menu, screens, staff or floor change. A nudge
@@ -989,6 +1057,39 @@ class TapSession extends Notifier<TapState> {
   /// Whether the live connection is up (for the status in the app bar).
   bool get live => _live != null;
 
+  AppLifecycleListener? _life;
+  DateTime? _awaySince;
+  DateTime? _liveLostAt;
+
+  void _backInFront() {
+    final since = _awaySince;
+    _awaySince = null;
+    if (since == null || _billTimer == null || DateTime.now().difference(since).inSeconds < 20) return;
+    _liveLostAt ??= since;
+    _dropLive();
+    _connectLive();
+    if (_connected) unawaited(pullBills());
+  }
+
+  void _dropLive() {
+    _liveRetry?.cancel();
+    _liveRetry = null;
+    unawaited(_liveSub?.cancel());
+    _liveSub = null;
+    _live?.sink.close();
+    _live = null;
+  }
+
+  /// Live again: whatever was said meanwhile was missed.
+  void _liveAgain() {
+    _liveFailures = 0;
+    final lost = _liveLostAt;
+    _liveLostAt = null;
+    if (lost == null) return;
+    playMoved('screens');
+    if (DateTime.now().difference(lost).inMinutes >= 2) unawaited(refresh());
+  }
+
   static const _menuNudges = {'catalogue.updated', 'staff.updated', 'screens', 'floor.updated', 'till-settings', 'dojo-settings'};
 
   void _connectLive() {
@@ -997,11 +1098,12 @@ class TapSession extends Notifier<TapState> {
     final base = Uri.parse(ref.read(apiProvider).base);
     final uri = base.replace(scheme: base.scheme == 'https' ? 'wss' : 'ws', path: '/ws');
     try {
-      final ch = WebSocketChannel.connect(uri);
+      _life ??= AppLifecycleListener(onHide: () => _awaySince ??= DateTime.now(), onResume: _backInFront);
+      final ch = kIsWeb ? WebSocketChannel.connect(uri) : IOWebSocketChannel.connect(uri, pingInterval: const Duration(seconds: 20), connectTimeout: const Duration(seconds: 10));
       _live = ch;
       ch.sink.add(jsonEncode({'type': 'subscribe', 'office': office}));
-      _liveSub = ch.stream.listen(_onLive, onDone: _liveLost, onError: (Object _) => _liveLost(), cancelOnError: true);
-      ch.ready.then((_) { _liveFailures = 0; }, onError: (Object _) { _liveLost(); });
+      _liveSub = ch.stream.listen(_onLive, onDone: () { if (_live == ch) _liveLost(); }, onError: (Object _) { if (_live == ch) _liveLost(); }, cancelOnError: true);
+      ch.ready.then((_) { if (_live == ch) _liveAgain(); }, onError: (Object _) { if (_live == ch) _liveLost(); });
     } catch (_) {
       _liveLost();
     }
@@ -1052,7 +1154,10 @@ class TapSession extends Notifier<TapState> {
       }
     } else if (type == 'teya-settings') {
       unawaited(refresh());
+    } else if (type == 'play:changed') {
+      playMoved('${msg['what'] ?? ''}');
     } else if (type.startsWith('kitchen')) {
+      playMoved('orders');
       unawaited(_checkKitchen());
     } else if (_menuNudges.contains(type)) {
       // A back-office edit sends several at once: one refresh for all of them.
@@ -1072,7 +1177,7 @@ class TapSession extends Notifier<TapState> {
             intentId: '${p['intent_id'] ?? id}',
             amountMinor: (p['amount_minor'] as num?)?.toInt() ?? 0,
           ));
-      state = state.copyWith(message: 'A bill was paid by QR: ${money((p['amount_minor'] as num?)?.toInt() ?? 0)}. Open it to close it.');
+      state = state.copyWith(message: tr('A bill was paid by QR: {0}. Open it to close it.', [money((p['amount_minor'] as num?)?.toInt() ?? 0)]));
     } catch (_) {}
   }
 
@@ -1081,6 +1186,7 @@ class TapSession extends Notifier<TapState> {
     _liveSub = null;
     _live = null;
     if (_billTimer == null) return; // signed off: no reconnecting
+    _liveLostAt ??= DateTime.now();
     _liveFailures++;
     final wait = Duration(seconds: (2 << _liveFailures.clamp(0, 5)).clamp(4, 60));
     _liveRetry?.cancel();
@@ -1433,7 +1539,7 @@ class TapSession extends Notifier<TapState> {
         if (l.id != lineId) l else if (l.quantity - q > 0) l.copyWith(quantity: l.quantity - q),
     ];
     _put(bill.copyWith(lines: lines, voids: [...bill.voids, record]));
-    final ticket = kitchenTicket(bill, [line.copyWith(quantity: q, note: 'VOID: $reason')],
+    final ticket = kitchenTicket(bill, [line.copyWith(quantity: q, note: tr('VOID: {0}', [reason]))],
         id: _uuid.v4(), office: state.venue?.office ?? '', kind: 'void', terminal: terminalName);
     if (ticket != null && !state.demo) unawaited(_outbox.add('/till/kitchen/tickets', ticket).then((_) => _flushOutbox()));
   }

@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:universal_ble/universal_ble.dart';
 
 import 'reader_ble_crypto.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 const readerService = '6e7a0001-0f6b-4b3e-9a4c-5645534f5041';
 const _info = '6e7a0002-0f6b-4b3e-9a4c-5645534f5041';
@@ -76,7 +77,7 @@ class ReaderBle {
       await UniversalBle.requestPermissions();
       return null;
     } catch (e) {
-      return 'Vesopa Go needs Bluetooth to find the reader. Allow it in this device\'s Settings.';
+      return tr('Vesopa Go needs Bluetooth to find the reader. Allow it in this device\'s Settings.');
     }
   }
 
@@ -132,7 +133,7 @@ class ReaderBle {
     try {
       await UniversalBle.subscribeNotifications(deviceId, readerService, _info);
     } catch (e) {
-      debugPrint('go.reader: no INFO notifications ($e); reading instead');
+      debugPrint(tr('go.reader: no INFO notifications ({0}); reading instead', [e]));
     }
   }
 
@@ -147,7 +148,7 @@ class ReaderBle {
 
   Future<ReaderInfo> info() async {
     final i = _decode(await UniversalBle.read(deviceId, readerService, _info));
-    if (i == null) throw StateError('The reader did not say who it is.');
+    if (i == null) throw StateError(tr('The reader did not say who it is.'));
     return i;
   }
 
@@ -239,7 +240,7 @@ class ReaderBle {
           await Future.any([done.future, Future<void>.delayed(const Duration(seconds: 2))]);
         }
       }
-      if (!done.isCompleted) throw TimeoutException('The reader did not answer in time.');
+      if (!done.isCompleted) throw TimeoutException(tr('The reader did not answer in time.'));
       return await done.future;
     } finally {
       await sub.cancel();

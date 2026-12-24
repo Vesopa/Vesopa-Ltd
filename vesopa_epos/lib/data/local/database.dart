@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 part 'database.g.dart';
 
@@ -794,7 +795,7 @@ class AppDatabase extends _$AppDatabase {
             // like at the time, so it has to keep adding the column it added
             // then, or the step-11 transform below has nothing to read.
             await m.database.customStatement(
-              'ALTER TABLE products ADD COLUMN printer_route TEXT NULL',
+              tr('ALTER TABLE products ADD COLUMN printer_route TEXT NULL'),
             );
             await _addColumnIfMissing(m, orders, orders.sessionId);
             await _addColumnIfMissing(m, orders, orders.customerId);
@@ -807,7 +808,7 @@ class AppDatabase extends _$AppDatabase {
             // Anything already discounted was keyed in by hand, so carry it
             // across rather than silently zeroing open bills.
             await m.database.customStatement(
-              'UPDATE orders SET manual_discount_minor = discount_minor',
+              tr('UPDATE orders SET manual_discount_minor = discount_minor'),
             );
           }
           if (from < 5) {

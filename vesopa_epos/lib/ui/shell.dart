@@ -2,7 +2,7 @@ import 'licence_panel.dart';
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -70,8 +70,8 @@ import 'printers_page.dart' show printerSettingsProvider;
 import '../payments/dojo_config.dart' show dojoConfigProvider;
 import '../printing/printer_transport.dart' show PrinterConfig;
 import 'package:intl/intl.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// The till frame: fixed nav rail on the left, the selected page beside it.
 class PosShell extends ConsumerStatefulWidget {
   const PosShell({super.key});
@@ -155,18 +155,18 @@ class _PosShellState extends ConsumerState<PosShell> {
         context: context,
         builder: (c) => AlertDialog(
           icon: const Icon(Icons.auto_awesome, size: 36),
-          title: Text("What's new in ${VesopaBrand.appVersion}"),
+          title: Text(tr('What\'s new in {0}', [VesopaBrand.appVersion])),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (final n in notes)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Padding(padding: EdgeInsets.only(top: 2, right: 8), child: Icon(Icons.check_circle, size: 18)),
-                  Expanded(child: Text(n)),
+                  Expanded(child: Text(tr(n))),
                 ]),
               ),
           ]),
-          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Got it'))],
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('Got it')))],
         ),
       );
     });
@@ -249,8 +249,7 @@ class _PosShellState extends ConsumerState<PosShell> {
         _releasing = true;
         PosMessenger.error(
           context,
-          'This till was signed out from the back office. It will sign out '
-          'as soon as its last $pending sale(s) reach the server.',
+          tr('This till was signed out from the back office. It will sign out as soon as its last {0} sale(s) reach the server.', [pending]),
         );
       }
       return;
@@ -341,7 +340,7 @@ class _PosShellState extends ConsumerState<PosShell> {
   /// About. Without this, that till reads one past the end and crashes.
   String get _sectionLabel {
     final list = _destinations;
-    if (list.isEmpty) return 'Sale';
+    if (list.isEmpty) return tr('Sale');
     return list[_index.clamp(0, list.length - 1)].label;
   }
 
@@ -526,7 +525,7 @@ class _PosShellState extends ConsumerState<PosShell> {
       lan.onCall('zreport', (data, from) async {
         final check = lan.busy;
         if (check != null && await check()) {
-          throw LanUnavailable('A sale is open on ${ref.read(terminalNameProvider)}. Finish or save it first.');
+          throw LanUnavailable(tr('A sale is open on {0}. Finish or save it first.', [ref.read(terminalNameProvider)]));
         }
         final by = data is Map ? '${data['by'] ?? ''}'.trim() : '';
         final z = await ref.read(sessionRepositoryProvider).zReport(
@@ -652,7 +651,7 @@ class _PosShellState extends ConsumerState<PosShell> {
             ..where((t) => t.id.equals(order.customerId!)))
           .getSingleOrNull();
       final e = c?.membershipExpiry;
-      if (e != null) parts.add('until ${e.day} ${_months[e.month - 1]} ${e.year}');
+      if (e != null) parts.add(tr('until {0}', ['${e.day} ${tr(_months[e.month - 1])} ${e.year}']));
     } catch (_) {
       // The line is a nicety; a lookup that fails leaves it off.
     }
@@ -857,15 +856,14 @@ class _PosShellState extends ConsumerState<PosShell> {
           context: context,
           builder: (c) => AlertDialog(
             icon: const Icon(Icons.devices_rounded, size: 36),
-            title: const Text('Carry on your sale here?'),
+            title: Text(tr('Carry on your sale here?')),
             content: Text(
-              'You have a sale open on ${elsewhere.heldBy}: '
-              '${NumberFormat.currency(locale: 'en_GB', symbol: '£').format(elsewhere.totalMinor / 100)}.',
+              tr('You have a sale open on {0}: {1}.', [elsewhere.heldBy, NumberFormat.currency(locale: 'en_GB', symbol: '£').format(elsewhere.totalMinor / 100)]),
               textAlign: TextAlign.center,
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not now')),
-              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Bring it here')),
+              TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Not now'))),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Bring it here'))),
             ],
           ),
         );
@@ -874,7 +872,7 @@ class _PosShellState extends ConsumerState<PosShell> {
             await ref.read(billSyncProvider).claim(elsewhere.id);
             if (mounted) await _switchToOrder(elsewhere.id);
           } catch (e) {
-            if (mounted) PosMessenger.error(context, 'Could not bring the sale over: $e');
+            if (mounted) PosMessenger.error(context, tr('Could not bring the sale over: {0}', [e]));
           }
         }
       }
@@ -947,8 +945,7 @@ class _PosShellState extends ConsumerState<PosShell> {
       if (mounted) {
         PosMessenger.error(
           context,
-          'Training cannot start on a bill with something on it. Pay or park '
-          'this bill, then sign on for training.',
+          tr('Training cannot start on a bill with something on it. Pay or park this bill, then sign on for training.'),
         );
       }
       return;
@@ -958,7 +955,7 @@ class _PosShellState extends ConsumerState<PosShell> {
     if (!mounted) return;
     await _newOrder();
     if (mounted) {
-      PosMessenger.info(context, 'Training over: the practice bill was cleared.');
+      PosMessenger.info(context, tr('Training over: the practice bill was cleared.'));
     }
   }
 
@@ -1052,7 +1049,7 @@ class _PosShellState extends ConsumerState<PosShell> {
       unawaited(offerUpdate(
         context,
         update: update,
-        appName: 'Vesopa EPOS',
+        appName: tr('Vesopa EPOS'),
         builtVersion: VesopaBrand.appVersion,
         ready: _betweenSales,
         // Before an update restarts the till: every unsent sale goes to the
@@ -1355,10 +1352,8 @@ class _PosShellState extends ConsumerState<PosShell> {
         PosMessenger.error(
           context,
           order.training
-              ? 'That is a practice bill from training mode. It can only be '
-                    'opened by a training account.'
-              : 'Not in training mode. That is a real bill: sign off training '
-                    'to open it.',
+              ? tr('That is a practice bill from training mode. It can only be opened by a training account.')
+              : tr('Not in training mode. That is a real bill: sign off training to open it.'),
         );
       }
       return;
@@ -1450,8 +1445,7 @@ class _PosShellState extends ConsumerState<PosShell> {
       // on a till that has not heard yet. Said, rather than a dead key.
       PosMessenger.info(
         context,
-        'Tickets is not switched on for this venue. A manager turns on '
-        'Events & tickets in the back office under Modules.',
+        tr('Tickets is not switched on for this venue. A manager turns on Events & tickets in the back office under Modules.'),
       );
     }
   }
@@ -1462,29 +1456,27 @@ class _PosShellState extends ConsumerState<PosShell> {
     switch (_destinations[index].label) {
       case 'Product':
         return PlaceholderPage(
-          title: 'Products',
+          title: tr('Products'),
           icon: Icons.shopping_bag,
           description:
-              'Your catalogue, synced from the back office and cached on this '
-              'terminal so it keeps selling with no network. Tap a product on '
-              'the Sale screen to add it to the bill.',
-          points: const [
-            'Assign products to specific buttons and colours',
-            'Products with a picture show the picture on the button',
-            'Set prices, VAT rates and stock levels',
-            'Route items to a kitchen or bar printer',
+              tr('Your catalogue, synced from the back office and cached on this terminal so it keeps selling with no network. Tap a product on the Sale screen to add it to the bill.'),
+          points: [
+            tr('Assign products to specific buttons and colours'),
+            tr('Products with a picture show the picture on the button'),
+            tr('Set prices, VAT rates and stock levels'),
+            tr('Route items to a kitchen or bar printer'),
           ],
-          action: ('Go to Sale', () => _goTo('Sale')),
+          action: (tr('Go to Sale'), () => _goTo('Sale')),
         );
       case 'Settings':
-        return const PlaceholderPage(
-          title: 'Settings',
+        return PlaceholderPage(
+          title: tr('Settings'),
           icon: Icons.settings,
-          description: 'Printers, tax rates and terminal configuration.',
+          description: tr('Printers, tax rates and terminal configuration.'),
           points: [
-            'Receipt printer: network (any platform) or serial (desktop only)',
-            'Kitchen and bar printer routing',
-            'Card terminal and tax rates',
+            tr('Receipt printer: network (any platform) or serial (desktop only)'),
+            tr('Kitchen and bar printer routing'),
+            tr('Card terminal and tax rates'),
           ],
         );
       case 'About':
@@ -1493,7 +1485,7 @@ class _PosShellState extends ConsumerState<PosShell> {
         return PlaceholderPage(
           title: _destinations[index].label,
           icon: _destinations[index].icon,
-          description: 'Managed from the Vesopa Back Office.',
+          description: tr('Managed from the Vesopa Back Office.'),
         );
     }
   }
@@ -1525,14 +1517,13 @@ class TrainingBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
-    label: 'Training mode',
+    label: tr('Training mode'),
     child: Container(
       width: double.infinity,
       color: const Color(0xFFF59E0B),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      child: const Text(
-        'TRAINING MODE  ·  practice sales are not sent to the back office '
-        'and are not counted on this till',
+      child: Text(
+        tr('TRAINING MODE  ·  practice sales are not sent to the back office and are not counted on this till'),
         textAlign: TextAlign.center,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -1605,7 +1596,7 @@ class StaffChip extends ConsumerWidget {
             const SizedBox(width: 8),
           ],
           _ShiftKey(
-            label: signedOn ? 'Sign Off' : 'Sign On',
+            label: signedOn ? tr('Sign Off') : tr('Sign On'),
             icon: signedOn ? Icons.logout : Icons.login,
             // Sign Off is a quiet outline: it is pressed a handful of times a
             // shift and must not compete with the section it sits beside.
@@ -1708,15 +1699,15 @@ class SyncStatusBadge extends ConsumerWidget {
     final (color, label, icon) = switch (status) {
       SyncStatus(online: false) => (
         Pos.red,
-        status.hasBacklog ? 'Offline · ${status.pending}' : 'Offline',
+        status.hasBacklog ? tr('Offline · {0}', [status.pending]) : tr('Offline'),
         Icons.cloud_off,
       ),
       SyncStatus(hasBacklog: true) => (
         Pos.amber,
-        'Syncing ${status.pending}',
+        tr('Syncing {0}', [status.pending]),
         Icons.cloud_sync,
       ),
-      _ => (Pos.green, 'Online', Icons.cloud_done),
+      _ => (Pos.green, tr('Online'), Icons.cloud_done),
     };
 
     // The compact variant sits on the title bar, which is no longer always
@@ -1726,12 +1717,12 @@ class SyncStatusBadge extends ConsumerWidget {
     return Tooltip(
       message: switch (status) {
         SyncStatus(online: false) when status.hasBacklog =>
-          '${status.pending} sale(s) queued — will sync when back online.',
+          tr('{0} sale(s) queued — will sync when back online.', [status.pending]),
         SyncStatus(online: false) =>
-          'Working offline. Sales are saved locally.',
+          tr('Working offline. Sales are saved locally.'),
         SyncStatus(hasBacklog: true) =>
-          'Sending ${status.pending} queued sale(s) to the back office.',
-        _ => 'Live with the back office. All sales synced.',
+          tr('Sending {0} queued sale(s) to the back office.', [status.pending]),
+        _ => tr('Live with the back office. All sales synced.'),
       },
       child: Container(
         padding: EdgeInsets.symmetric(

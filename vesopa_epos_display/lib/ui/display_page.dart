@@ -41,6 +41,7 @@ import 'bill_panel.dart';
 import 'card_overlay.dart';
 import 'settings_page.dart';
 import 'theme.dart';
+import 'package:vesopa_epos_display/l10n/tr.dart';
 
 class DisplayPage extends ConsumerStatefulWidget {
   const DisplayPage({super.key});
@@ -891,7 +892,7 @@ class _DisplayTopBarState extends State<_DisplayTopBar> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
               child: widget.locked
-                  ? const Padding(
+                  ? Padding(
                       padding: EdgeInsets.fromLTRB(10, 8, 12, 8),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -899,7 +900,7 @@ class _DisplayTopBarState extends State<_DisplayTopBar> {
                           Icon(Icons.lock, size: 18, color: Brand.inkSoft),
                           SizedBox(width: 8),
                           Text(
-                            'Screen locked',
+                            tr('Screen locked'),
                             style: TextStyle(
                               color: Brand.inkSoft,
                               fontSize: 13.5,
@@ -952,7 +953,7 @@ class _DisplayTopBarState extends State<_DisplayTopBar> {
                         ),
                         IconButton(
                           tooltip: widget.volume == 0
-                              ? 'Silent'
+                              ? tr('Silent')
                               : '${widget.volume}%',
                           onPressed: () => setState(() => _slider = !_slider),
                           icon: Icon(
@@ -963,12 +964,12 @@ class _DisplayTopBarState extends State<_DisplayTopBar> {
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Settings',
+                          tooltip: tr('Settings'),
                           onPressed: widget.onSettings,
                           icon: const Icon(Icons.tune, color: Brand.ink),
                         ),
                         IconButton(
-                          tooltip: 'Hide',
+                          tooltip: tr('Hide'),
                           onPressed: widget.onDismiss,
                           icon: const Icon(Icons.close, color: Brand.inkSoft),
                         ),
@@ -1056,7 +1057,7 @@ class _DisplayStatusBar extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        name.isEmpty ? 'Connected' : 'Connected to $name',
+                        name.isEmpty ? tr('Connected') : tr('Connected to {0}', [name]),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -1070,10 +1071,10 @@ class _DisplayStatusBar extends StatelessWidget {
                         [
                           if (venue.isNotEmpty) venue,
                           if (adverts == 0)
-                            'No adverts chosen'
+                            tr('No adverts chosen')
                           else
-                            '$adverts advert${adverts == 1 ? '' : 's'} playing',
-                          if (locked) 'Unlock it from the till',
+                            tr('{0} advert{1} playing', [adverts, adverts == 1 ? '' : 's']),
+                          if (locked) tr('Unlock it from the till'),
                         ].join('  ·  '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1136,8 +1137,8 @@ class _PairingCard extends ConsumerWidget {
                   errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 ),
                 const SizedBox(height: 24),
-                const Text(
-                  'Customer Display',
+                Text(
+                  tr('Customer Display'),
                   style: TextStyle(
                     fontSize: 26,
                     fontWeight: FontWeight.w700,
@@ -1169,14 +1170,14 @@ class _PairingCard extends ConsumerWidget {
                 if (state.stage != PairingStage.unavailable)
                   TextButton.icon(
                     icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('Check again'),
+                    label: Text(tr('Check again')),
                     onPressed: () => unawaited(
                       ref.read(pairingProvider.notifier).checkNow(),
                     ),
                   ),
                 TextButton.icon(
                   icon: const Icon(Icons.settings, size: 18),
-                  label: const Text('Settings'),
+                  label: Text(tr('Settings')),
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
                   ),
@@ -1209,8 +1210,8 @@ class _OtherComputer extends ConsumerWidget {
       ),
       child: Column(
         children: [
-          const Text(
-            'Till on another computer?',
+          Text(
+            tr('Till on another computer?'),
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Brand.ink),
           ),
           const SizedBox(height: 8),
@@ -1225,15 +1226,14 @@ class _OtherComputer extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
-              'On that till, open Customer display and press Connect beside this code.',
+            Text(
+              tr('On that till, open Customer display and press Connect beside this code.'),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13.5, height: 1.4, color: Brand.inkSoft),
             ),
           ] else
-            const Text(
-              'Sign this display in first (restart it and sign in with the till '
-              'email and password), then connect it from that till.',
+            Text(
+              tr('Sign this display in first (restart it and sign in with the till email and password), then connect it from that till.'),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13.5, height: 1.4, color: Brand.inkSoft),
             ),
@@ -1260,22 +1260,21 @@ class _TillMissingState extends State<_TillMissing> {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      const Text(
-        'Vesopa EPOS is not installed on this PC',
+      Text(
+        tr('Vesopa EPOS is not installed on this PC'),
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: Brand.ink),
       ),
       const SizedBox(height: 12),
-      const Text(
-        'This screen shows the bill from a till running on the same computer. '
-        'Install Vesopa EPOS here, start it, and this screen will find it.',
+      Text(
+        tr('This screen shows the bill from a till running on the same computer. Install Vesopa EPOS here, start it, and this screen will find it.'),
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 14.5, height: 1.5, color: Brand.inkSoft),
       ),
       const SizedBox(height: 22),
       FilledButton.icon(
         icon: const Icon(Icons.storefront_outlined),
-        label: const Text('Get Vesopa EPOS'),
+        label: Text(tr('Get Vesopa EPOS')),
         style: FilledButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
         ),
@@ -1286,10 +1285,8 @@ class _TillMissingState extends State<_TillMissing> {
       ),
       if (_storeRefused) ...[
         const SizedBox(height: 12),
-        const Text(
-          'The Microsoft Store would not open on this machine. Search the '
-          'Store for "Vesopa EPOS", or install it the way the rest of this '
-          'venue was set up.',
+        Text(
+          tr('The Microsoft Store would not open on this machine. Search the Store for "Vesopa EPOS", or install it the way the rest of this venue was set up.'),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 13, height: 1.4, color: Brand.inkSoft),
         ),
@@ -1303,17 +1300,16 @@ class _TillIdle extends StatelessWidget {
   const _TillIdle();
 
   @override
-  Widget build(BuildContext context) => const Column(
+  Widget build(BuildContext context) => Column(
     children: [
       Text(
-        'Vesopa EPOS is not running',
+        tr('Vesopa EPOS is not running'),
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: Brand.ink),
       ),
       SizedBox(height: 12),
       Text(
-        'It is installed on this PC. Start it, and this screen will offer a '
-        'code to connect the two.',
+        tr('It is installed on this PC. Start it, and this screen will offer a code to connect the two.'),
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 14.5, height: 1.5, color: Brand.inkSoft),
       ),
@@ -1329,11 +1325,11 @@ class _TillSignedOut extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = state.till?.terminalName ?? 'The till';
+    final name = state.till?.terminalName ?? tr('The till');
     return Column(
       children: [
         Text(
-          '$name is running, but nobody is signed in',
+          tr('{0} is running, but nobody is signed in', [name]),
           textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: 19,
@@ -1342,10 +1338,8 @@ class _TillSignedOut extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        const Text(
-          'A customer display belongs to a venue, so the till has to be signed '
-          'in before it can connect one. Sign in at the till and this screen '
-          'will show a code.',
+        Text(
+          tr('A customer display belongs to a venue, so the till has to be signed in before it can connect one. Sign in at the till and this screen will show a code.'),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 14.5, height: 1.5, color: Brand.inkSoft),
         ),
@@ -1368,8 +1362,8 @@ class _Waiting extends StatelessWidget {
       children: [
         Text(
           till == null
-              ? 'Ready to connect'
-              : 'Connect this screen to ${till.terminalName}',
+              ? tr('Ready to connect')
+              : tr('Connect this screen to {0}', [till.terminalName]),
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: Brand.ink),
         ),
@@ -1383,8 +1377,8 @@ class _Waiting extends StatelessWidget {
           ),
           child: Column(
             children: [
-              const Text(
-                'CODE',
+              Text(
+                tr('CODE'),
                 style: TextStyle(
                   fontSize: 11,
                   letterSpacing: 2.4,
@@ -1407,16 +1401,14 @@ class _Waiting extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
-        const Text(
-          'The till is showing a request with this code on it. Check the '
-          'numbers match and press Connect there.',
+        Text(
+          tr('The till is showing a request with this code on it. Check the numbers match and press Connect there.'),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 14.5, height: 1.45, color: Brand.inkSoft),
         ),
         const SizedBox(height: 10),
-        const Text(
-          'If it is not on screen, open Settings on the till and choose '
-          'Customer display.',
+        Text(
+          tr('If it is not on screen, open Settings on the till and choose Customer display.'),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12.5, height: 1.4, color: Brand.inkSoft),
         ),
@@ -1446,8 +1438,8 @@ class _ConnectedNow extends StatelessWidget {
           children: [
             const Icon(Icons.check_circle, size: 76, color: Brand.lime),
             const SizedBox(height: 22),
-            const Text(
-              'Connected',
+            Text(
+              tr('Connected'),
               style: TextStyle(
                 fontSize: 34,
                 fontWeight: FontWeight.w700,
@@ -1457,14 +1449,14 @@ class _ConnectedNow extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               name.isEmpty
-                  ? 'This screen is now showing the till.'
-                  : 'This screen is now showing $name.',
+                  ? tr('This screen is now showing the till.')
+                  : tr('This screen is now showing {0}.', [name]),
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 17, color: Brand.inkSoft),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'It stays connected through updates and reinstalls.',
+            Text(
+              tr('It stays connected through updates and reinstalls.'),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13.5, color: Brand.inkSoft),
             ),
@@ -1481,9 +1473,8 @@ class _Unavailable extends StatelessWidget {
   const _Unavailable();
 
   @override
-  Widget build(BuildContext context) => const Text(
-    'This screen cannot reach the folder it shares with the till, so it has '
-    'no way to be connected on this machine.',
+  Widget build(BuildContext context) => Text(
+    tr('This screen cannot reach the folder it shares with the till, so it has no way to be connected on this machine.'),
     textAlign: TextAlign.center,
     style: TextStyle(fontSize: 15, height: 1.45, color: Brand.inkSoft),
   );

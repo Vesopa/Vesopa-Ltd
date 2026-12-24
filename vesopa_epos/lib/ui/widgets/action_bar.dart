@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../layout.dart';
 import '../theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// One button on the till's action bar.
 class PosAction {
   const PosAction({
@@ -116,7 +116,7 @@ class PosActionBar extends StatelessWidget {
                 ...shown,
                 if (hidden.isNotEmpty)
                   PosAction(
-                    label: 'More',
+                    label: tr('More'),
                     icon: Icons.more_horiz,
                     onTap: () => _showMore(context, hidden),
                   ),

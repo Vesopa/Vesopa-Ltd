@@ -21,6 +21,7 @@ import 'package:flutter/foundation.dart';
 import '../data/api.dart';
 import '../data/lan/lan_service.dart';
 import 'nsd.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class LinkedScreen {
   LinkedScreen({required this.id, required this.name, required this.mode, required this.tv});
@@ -53,7 +54,7 @@ class LinkedScreen {
     String two(int n) => n.toString().padLeft(2, '0');
     log.add('${two(t.hour)}:${two(t.minute)}:${two(t.second)}  $line');
     if (log.length > 40) log.removeAt(0);
-    debugPrint('go.remote [$name]: $line');
+    debugPrint(tr('go.remote [{0}]: {1}', [name, line]));
   }
 
   /// What it shows: page, items (label, kind, value, focused), volume.
@@ -63,14 +64,14 @@ class LinkedScreen {
   bool get local => localAt != null && DateTime.now().difference(localAt!) < const Duration(seconds: 15);
   bool get live => liveAt != null && DateTime.now().difference(liveAt!) < const Duration(seconds: 40);
   bool get reachable => local || live;
-  String get via => local ? 'Local' : 'Live';
+  String get via => local ? tr('Local') : tr('Live');
 
   String get modeLabel => switch (mode) {
-        'kitchen' => 'Kitchen screen',
-        'display' => 'Customer display',
-        'epos' => 'Till',
-        'terminal' => 'Card terminal',
-        _ => 'Screen',
+        'kitchen' => tr('Kitchen screen'),
+        'display' => tr('Customer display'),
+        'epos' => tr('Till'),
+        'terminal' => tr('Card terminal'),
+        _ => tr('Screen'),
       };
 }
 
@@ -122,7 +123,7 @@ class RemoteLink {
       // Found by Bonjour: Local once this phone holds the TV's key (from
       // Vesopa's list); until then it is listed, and keys go through Vesopa.
       if (r != null && r['ok'] == true && (s.localKey == null || r['keyed'] == true)) {
-        if (s.localAddr != f.host) s.note('Found on this Wi-Fi by itself (Bonjour) at ${f.host}:${f.port}');
+        if (s.localAddr != f.host) s.note(tr('Found on this Wi-Fi by itself (Bonjour) at {0}:{1}', [f.host, f.port]));
         s.localAddr = f.host;
         s.localAt = DateTime.now();
         _changed();
@@ -160,7 +161,7 @@ class RemoteLink {
       s.polling = j['polling'] == true;
       final local = j['local'];
       if (local is! Map && s.log.isEmpty) {
-        s.note('Vesopa lists it with no Wi-Fi address (TV on Vesopa Go ${s.app ?? 'older than 1.2.77'})');
+        s.note(tr('Vesopa lists it with no Wi-Fi address (TV on Vesopa Go {0})', [s.app ?? 'older than 1.2.77']));
       }
       if (local is Map) {
         s.localIps = [for (final ip in (local['ips'] as List? ?? const [])) '$ip'];
@@ -192,7 +193,7 @@ class RemoteLink {
       final res = await req.close().timeout(const Duration(milliseconds: 900));
       final text = await utf8.decoder.bind(res).join().timeout(const Duration(milliseconds: 900));
       if (res.statusCode != 200) {
-        if (!quiet) s.note('Wi-Fi $at: $method $path answered ${res.statusCode}${res.statusCode == 403 ? ' (wrong key: the TV restarted, waiting for its new one)' : ''}');
+        if (!quiet) s.note(tr('Wi-Fi {0}: {1} {2} answered {3}{4}', [at, method, path, res.statusCode, res.statusCode == 403 ? tr(' (wrong key: the TV restarted, waiting for its new one)') : '']));
         return null;
       }
       final j = jsonDecode(text);
@@ -202,7 +203,7 @@ class RemoteLink {
         final why = e is TimeoutException
             ? 'no answer in time (another network, or Local Network not allowed for Vesopa Go)'
             : (e is SocketException ? 'cannot reach it (${e.osError?.message ?? e.message})' : '$e');
-        s.note('Wi-Fi $at: $method $path: $why');
+        s.note(tr('Wi-Fi {0}: {1} {2}: {3}', [at, method, path, why]));
       }
       return null;
     }
@@ -213,11 +214,11 @@ class RemoteLink {
     for (final ip in s.localIps) {
       final r = await _local(s, 'GET', '/ping', addr: ip);
       if (r != null && r['ok'] == true && r['keyed'] != true) {
-        s.note('Wi-Fi $ip: the TV answers but not to this key (it restarted): keys go through Vesopa until the new key arrives');
+        s.note(tr('Wi-Fi {0}: the TV answers but not to this key (it restarted): keys go through Vesopa until the new key arrives', [ip]));
         continue;
       }
       if (r != null && r['ok'] == true) {
-        if (s.localAddr != ip) s.note('Wi-Fi $ip:${s.localPort}: found, keys go straight to it (Local)');
+        if (s.localAddr != ip) s.note(tr('Wi-Fi {0}:{1}: found, keys go straight to it (Local)', [ip, s.localPort]));
         s.localAddr = ip;
         s.localAt = DateTime.now();
         return;
@@ -232,15 +233,15 @@ class RemoteLink {
     try {
       await refresh(api, myDeviceId);
     } on TapApiError catch (e) {
-      s?.note('Vesopa: the list of screens failed: ${e.message}');
+      s?.note(tr('Vesopa: the list of screens failed: {0}', [e.message]));
     }
     final now = screens.value[id];
     if (now == null) return;
-    now.note(now.live ? 'Vesopa: the TV said hello in the last 30 s${now.polling ? ' and is asking for its keys' : ', but is NOT asking for its keys'}' : 'Vesopa: no hello from the TV');
+    now.note(now.live ? tr('Vesopa: the TV said hello in the last 30 s{0}', [now.polling ? ' and is asking for its keys' : ', but is NOT asking for its keys']) : tr('Vesopa: no hello from the TV'));
     if (now.localIps.isNotEmpty) {
       now.localAddr = null;
       await _probe(now);
-      if (now.localAddr == null) now.note('Wi-Fi: none of ${now.localIps.join(', ')} answered');
+      if (now.localAddr == null) now.note(tr('Wi-Fi: none of {0} answered', [now.localIps.join(', ')]));
     }
     _changed();
   }

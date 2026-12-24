@@ -301,6 +301,23 @@ Future<void> pushTerminalSettings({
 
 Timer? _pushTimer;
 
+/// This device is moving to another venue: nothing more is sent to the old
+/// one, and its revision is forgotten. The number counts one venue's changes;
+/// kept, a change made in the new venue's back office could be missed.
+Future<void> leaveTerminalSettings() async {
+  stopTerminalSettingsPush();
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_revKey);
+    await prefs.remove(_sentKey);
+  } catch (_) {}
+}
+
+void stopTerminalSettingsPush() {
+  _pushTimer?.cancel();
+  _pushTimer = null;
+}
+
 /// Send changes now and every few minutes. Safe to call twice.
 void startTerminalSettingsPush({required String apiBase, String kind = 'go'}) {
   _pushTimer?.cancel();

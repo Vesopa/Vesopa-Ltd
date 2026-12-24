@@ -3,12 +3,12 @@
 /// dictate. Answers the note, or null when cancelled.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/session.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 Future<String?> askNote(BuildContext context, WidgetRef ref, {required String title, String initial = ''}) {
   final chips = ref.read(tapProvider).config.go.noteChips;
   return showModalBottomSheet<String>(
@@ -53,7 +53,7 @@ class _NoteSheetState extends State<_NoteSheet> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Note for ${widget.title}', style: t.titleLarge),
+          Text(tr('Note for {0}', [widget.title]), style: t.titleLarge),
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final c in widget.chips) FilterChip(label: Text(c), selected: parts.contains(c), onSelected: (_) => _toggle(c)),
@@ -70,12 +70,12 @@ class _NoteSheetState extends State<_NoteSheet> {
           const SizedBox(height: 8),
           Row(children: [
             if (widget.initial.isNotEmpty)
-              TextButton(onPressed: () => Navigator.pop(context, ''), child: const Text('Remove the note')),
+              TextButton(onPressed: () => Navigator.pop(context, ''), child: Text(tr('Remove the note'))),
             const Spacer(),
             FilledButton(
               style: FilledButton.styleFrom(minimumSize: const Size(140, 52)),
               onPressed: () => Navigator.pop(context, _text.text.trim()),
-              child: const Text('Done'),
+              child: Text(tr('Done')),
             ),
           ]),
         ]),

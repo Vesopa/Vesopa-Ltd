@@ -46,7 +46,7 @@
       <a class="bl-lead-link" href="/blog/<%= lead.slug %>">
 <% if (lead.cover_url) { %>
         <div class="bl-lead-media">
-          <img src="<%= lead.cover_url %>" alt="">
+          <%- picture(lead.cover_url, { ratio: '16 / 9', eager: true, sizes: '(max-width: 1000px) calc(100vw - 40px), 630px' }) %>
         </div>
 <% } %>
         <div class="bl-lead-body">
@@ -58,8 +58,8 @@
             <% if (lead.is_featured) { %><span class="bl-chip is-featured">Featured</span><% } %>
             <time datetime="<%= isoDateTime(lead.published_at) %>"><%= formatDate(lead.published_at) %></time>
           </p>
-          <h2 class="bl-lead-title"><%= lead.title %></h2>
-          <p class="bl-lead-excerpt"><%= lead.excerpt %></p>
+          <h2 class="bl-lead-title<%= own(lead.slug) %>"><%= lead.title %></h2>
+          <p class="bl-lead-excerpt<%= own(lead.slug) %>"><%= lead.excerpt %></p>
           <p class="bl-card-more">Read more →</p>
         </div>
       </a>
@@ -72,7 +72,7 @@
         <a class="bl-card-link" href="/blog/<%= p.slug %>">
 <% if (p.cover_url) { %>
           <div class="bl-card-media">
-            <img src="<%= p.cover_url %>" alt="" loading="lazy">
+            <%- picture(p.cover_url, { ratio: '16 / 9', sizes: '(max-width: 700px) calc(100vw - 32px), (max-width: 1040px) 50vw, 380px' }) %>
           </div>
 <% } %>
           <div class="bl-card-body">
@@ -83,8 +83,8 @@
               <% if (p.version) { %><span class="bl-chip is-version">v<%= p.version %></span><% } %>
               <time datetime="<%= isoDateTime(p.published_at) %>"><%= formatDate(p.published_at) %></time>
             </p>
-            <h2 class="bl-card-title"><%= p.title %></h2>
-            <p class="bl-card-excerpt"><%= p.excerpt %></p>
+            <h2 class="bl-card-title<%= own(p.slug) %>"><%= p.title %></h2>
+            <p class="bl-card-excerpt<%= own(p.slug) %>"><%= p.excerpt %></p>
             <p class="bl-card-more">Read more →</p>
           </div>
         </a>
@@ -111,5 +111,7 @@
     </p>
   </div>
 </section>
+
+<script src="/library/blog.js" defer></script>
 
 <%- include('partials/footer') %>

@@ -13,9 +13,9 @@
 /// terminal has no keyboard, and the one it can raise covers the dialog.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// A staff PIN is 1 to 8 digits, unique per venue (owner, 2026-12-16). A pad
 /// signs on the moment the digits are exactly somebody's PIN
 /// (StaffRepository.isWholePin, which pauses briefly when another PIN starts
@@ -85,7 +85,7 @@ class PinPad extends StatelessWidget {
           SizedBox(
             height: 14,
             child: Text(
-              '1 to 8 digits',
+              tr('1 to 8 digits'),
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
           ),
@@ -192,7 +192,7 @@ class _PinDialogState extends State<_PinDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+        child: Text(tr('Cancel')),
       ),
     ],
   );

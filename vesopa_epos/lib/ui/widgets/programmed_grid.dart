@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../../data/commerce.dart';
 import '../../data/fonts.dart';
@@ -12,8 +12,8 @@ import '../theme.dart';
 import 'basket_panel.dart' show money;
 import 'here_bar.dart';
 import 'offer_chip.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// A venue's own sale screen, drawn.
 ///
 /// The alternative to the catalogue-driven grid the till has always shown. Which
@@ -243,8 +243,8 @@ class _Key extends StatelessWidget {
         final p = product;
         if (p == null) {
           return (
-            label: button.label ?? 'Unavailable',
-            note: 'Not in the catalogue',
+            label: button.label ?? tr('Unavailable'),
+            note: tr('Not in the catalogue'),
             onTap: null,
           );
         }
@@ -258,8 +258,8 @@ class _Key extends StatelessWidget {
         final target = screens.byId(button.targetScreenId);
         if (target == null) {
           return (
-            label: button.label ?? 'Unavailable',
-            note: 'Screen removed',
+            label: button.label ?? tr('Unavailable'),
+            note: tr('Screen removed'),
             onTap: null,
           );
         }
@@ -272,10 +272,10 @@ class _Key extends StatelessWidget {
       case ScreenButtonKind.function:
         final key = button.functionKey;
         if (key == null || key.isEmpty) {
-          return (label: button.label ?? 'Unset', note: null, onTap: null);
+          return (label: button.label ?? tr('Unset'), note: null, onTap: null);
         }
         return (
-          label: button.label ?? _functionNames[key] ?? key,
+          label: button.label ?? tr(_functionNames[key] ?? key),
           note: null,
           onTap: () => onFunction(key),
         );
@@ -284,8 +284,8 @@ class _Key extends StatelessWidget {
         final g = group;
         if (g == null) {
           return (
-            label: button.label ?? 'Unavailable',
-            note: 'Question removed',
+            label: button.label ?? tr('Unavailable'),
+            note: tr('Question removed'),
             onTap: null,
           );
         }
@@ -305,8 +305,8 @@ class _Key extends StatelessWidget {
         return (label: '', note: null, onTap: null);
       case ScreenButtonKind.unknown:
         return (
-          label: button.label ?? 'Not supported',
-          note: 'Update the till',
+          label: button.label ?? tr('Not supported'),
+          note: tr('Update the till'),
           onTap: null,
         );
     }

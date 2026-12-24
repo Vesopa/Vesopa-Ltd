@@ -9,6 +9,7 @@ import 'local/database.dart';
 import 'modifier_layout.dart';
 import 'printer_settings.dart';
 import '../printing/print_categories.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Why a kitchen ticket is being fired.
 ///
@@ -89,7 +90,7 @@ class KitchenFireResult {
 
   /// One line describing what happened, for the status chip.
   String get summary {
-    if (isSilent) return 'Nothing to send to the kitchen.';
+    if (isSilent) return tr('Nothing to send to the kitchen.');
 
     final parts = <String>[];
     if (stations.isNotEmpty) {
@@ -110,7 +111,7 @@ class KitchenFireResult {
     final screen = screens;
     if (screen != null && !screen.delivered) parts.add(screen.summary);
 
-    return parts.isEmpty ? 'Sent to the kitchen.' : parts.join(' ');
+    return parts.isEmpty ? tr('Sent to the kitchen.') : parts.join(' ');
   }
 }
 
@@ -380,7 +381,7 @@ class KitchenPrinting {
       // printKitchenTickets reports per station rather than throwing, so this
       // is something further up — building the ticket, say. Reported as a
       // single unnamed failure rather than lost.
-      return [StationPrintResult(station: '', label: 'Kitchen', error: '$e')];
+      return [StationPrintResult(station: '', label: tr('Kitchen'), error: '$e')];
     }
   }
 

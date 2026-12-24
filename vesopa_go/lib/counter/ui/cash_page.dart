@@ -14,7 +14,7 @@ library;
 import 'dart:io' show Socket;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:vesopa_go/data/api.dart';
@@ -24,8 +24,8 @@ import 'package:vesopa_go/ui/theme.dart';
 
 import 'receipt_print.dart' show receiptPrinter;
 import 'receipt_view.dart' show askManager;
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 const _uuid = Uuid();
 
 class CashPage extends ConsumerWidget {
@@ -35,7 +35,7 @@ class CashPage extends ConsumerWidget {
     final s = ref.read(tapProvider);
     final messenger = ScaffoldMessenger.of(context);
     if (s.demo) {
-      messenger.showSnackBar(SnackBar(content: Text('Demo: $kind ${amountMinor > 0 ? money(amountMinor) : ''} not filed')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Demo: {0} {1} not filed', [kind, amountMinor > 0 ? money(amountMinor) : '']))));
       return;
     }
     try {
@@ -72,31 +72,31 @@ class CashPage extends ConsumerWidget {
   }
 
   Future<void> _noSale(BuildContext context, WidgetRef ref) async {
-    if (await askManager(context, ref, why: 'No sale', permission: TillPermission.noSale) == null || !context.mounted) return;
+    if (await askManager(context, ref, why: tr('No sale'), permission: TillPermission.noSale) == null || !context.mounted) return;
     final opened = await _kick();
     if (!context.mounted) return;
     await _event(context, ref, 'no_sale');
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(opened ? 'Drawer open' : 'No sale filed. The drawer opens from the receipt printer: set one in Settings.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(opened ? tr('Drawer open') : tr('No sale filed. The drawer opens from the receipt printer: set one in Settings.'))));
     }
   }
 
   Future<void> _money(BuildContext context, WidgetRef ref, {required bool out}) async {
-    if (await askManager(context, ref, why: out ? 'Paid out' : 'Paid in', permission: TillPermission.expense) == null || !context.mounted) return;
+    if (await askManager(context, ref, why: out ? tr('Paid out') : tr('Paid in'), permission: TillPermission.expense) == null || !context.mounted) return;
     final amount = TextEditingController();
     final reason = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(out ? 'Paid out of the drawer' : 'Paid into the drawer'),
+        title: Text(out ? tr('Paid out of the drawer') : tr('Paid into the drawer')),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: amount, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Amount £'))),
           const SizedBox(height: 10),
-          TextField(controller: reason, decoration: InputDecoration(labelText: out ? 'What for (milk, window cleaner…)' : 'Why (float, change…)')),
+          TextField(controller: reason, decoration: InputDecoration(labelText: out ? tr('What for (milk, window cleaner…)') : tr('Why (float, change…)'))),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('File it')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('File it'))),
         ],
       ),
     );
@@ -109,11 +109,11 @@ class CashPage extends ConsumerWidget {
   }
 
   Future<void> _wastage(BuildContext context, WidgetRef ref) async {
-    if (await askManager(context, ref, why: 'Wastage', permission: TillPermission.wastage) == null || !context.mounted) return;
+    if (await askManager(context, ref, why: tr('Wastage'), permission: TillPermission.wastage) == null || !context.mounted) return;
     final s = ref.read(tapProvider);
     Product? product;
     var qty = 1;
-    String reason = 'Spilled';
+    String reason = tr('Spilled');
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -122,7 +122,7 @@ class CashPage extends ConsumerWidget {
         builder: (c, set) => Padding(
           padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(c).bottom),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Wastage', style: Theme.of(c).textTheme.titleLarge),
+            Text(tr('Wastage'), style: Theme.of(c).textTheme.titleLarge),
             const SizedBox(height: 12),
             Autocomplete<Product>(
               displayStringForOption: (p) => p.name,
@@ -132,18 +132,18 @@ class CashPage extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             Row(children: [
-              const Text('How many'),
+              Text(tr('How many')),
               const Spacer(),
               IconButton(onPressed: qty > 1 ? () => set(() => qty--) : null, icon: const Icon(Icons.remove_circle_outline)),
               Text('$qty', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               IconButton(onPressed: () => set(() => qty++), icon: const Icon(Icons.add_circle_outline)),
             ]),
             Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final r in const ['Spilled', 'Dropped', 'Sent back', 'Out of date', 'Staff drink', 'Other'])
+              for (final r in [tr('Spilled'), tr('Dropped'), tr('Sent back'), tr('Out of date'), tr('Staff drink'), tr('Other')])
                 ChoiceChip(label: Text(r), selected: reason == r, onSelected: (_) => set(() => reason = r)),
             ]),
             const SizedBox(height: 12),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Write it off')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Write it off'))),
           ]),
         ),
       ),
@@ -152,7 +152,7 @@ class CashPage extends ConsumerWidget {
     if (ok != true || p == null || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     if (s.demo) {
-      messenger.showSnackBar(SnackBar(content: Text('Demo: $qty ${p.name} not written off')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Demo: {0} {1} not written off', [qty, p.name]))));
       return;
     }
     try {
@@ -165,7 +165,7 @@ class CashPage extends ConsumerWidget {
         'staff_name': s.clerk?.name,
         'terminal': ref.read(tapProvider.notifier).terminalName,
       });
-      messenger.showSnackBar(SnackBar(content: Text('$qty ${p.name} written off ($reason)')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('{0} {1} written off ({2})', [qty, p.name, reason]))));
     } on TapApiError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }
@@ -177,12 +177,12 @@ class CashPage extends ConsumerWidget {
     if (clerk == null) return;
     final messenger = ScaffoldMessenger.of(context);
     if (s.demo) {
-      messenger.showSnackBar(SnackBar(content: Text('Demo: ${clerk.name} clocked')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Demo: {0} clocked', [clerk.name]))));
       return;
     }
     try {
       final r = await ref.read(apiProvider).post('/till/clock', {'staff_id': clerk.id, 'terminal': ref.read(tapProvider.notifier).terminalName});
-      messenger.showSnackBar(SnackBar(content: Text(r['state'] == 'out' ? '${clerk.name} clocked out' : '${clerk.name} clocked in')));
+      messenger.showSnackBar(SnackBar(content: Text(r['state'] == 'out' ? tr('{0} clocked out', [clerk.name]) : tr('{0} clocked in', [clerk.name]))));
     } on TapApiError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }
@@ -191,11 +191,11 @@ class CashPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final keys = <(IconData, String, String, Future<void> Function())>[
-      (Icons.lock_open_rounded, 'No sale', 'Open the drawer', () => _noSale(context, ref)),
-      (Icons.north_east_rounded, 'Paid out', 'Money out of the drawer', () => _money(context, ref, out: true)),
-      (Icons.south_west_rounded, 'Paid in', 'Money into the drawer', () => _money(context, ref, out: false)),
-      (Icons.delete_sweep_rounded, 'Wastage', 'Write stock off', () => _wastage(context, ref)),
-      (Icons.schedule_rounded, 'Clock in / out', 'Your shift', () => _clock(context, ref)),
+      (Icons.lock_open_rounded, tr('No sale'), tr('Open the drawer'), () => _noSale(context, ref)),
+      (Icons.north_east_rounded, tr('Paid out'), tr('Money out of the drawer'), () => _money(context, ref, out: true)),
+      (Icons.south_west_rounded, tr('Paid in'), tr('Money into the drawer'), () => _money(context, ref, out: false)),
+      (Icons.delete_sweep_rounded, tr('Wastage'), tr('Write stock off'), () => _wastage(context, ref)),
+      (Icons.schedule_rounded, tr('Clock in / out'), tr('Your shift'), () => _clock(context, ref)),
     ];
     return GridView(
       padding: const EdgeInsets.all(16),

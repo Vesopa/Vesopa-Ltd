@@ -5,7 +5,7 @@
 /// Stripe's test cards (server: stripe_client.js TEST_CARDS).
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart' show money;
@@ -13,8 +13,8 @@ import '../../data/session.dart';
 import '../../payments/payment_service.dart';
 import '../../payments/stripe_tap.dart';
 import '../../ui/theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// One case: what the reader is handed, and what the till must make of it.
 class StripeCase {
   const StripeCase(this.id, this.title, this.detail, this.card, this.expect, {this.cancel = false});
@@ -80,18 +80,18 @@ class _StripeChecklistPageState extends ConsumerState<StripeChecklistPage> {
     final t = Theme.of(context).textTheme;
     final passed = stripeCases.where((c) => _results[c.id]?.result == c.expect).length;
     return Scaffold(
-      appBar: AppBar(title: const Text('Stripe checklist')),
+      appBar: AppBar(title: Text(tr('Stripe checklist'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text('Each case takes a small test payment on the Stripe test reader. No real money moves.',
+        Text(tr('Each case takes a small test payment on the Stripe test reader. No real money moves.'),
             style: t.bodyMedium?.copyWith(color: context.goMuted)),
         const SizedBox(height: 8),
         Row(children: [
-          Text('$passed of ${stripeCases.length} passed', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          Text(tr('{0} of {1} passed', [passed, stripeCases.length]), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
           const Spacer(),
           FilledButton.icon(
             onPressed: _running == null ? _runAll : null,
             icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('Run all'),
+            label: Text(tr('Run all')),
           ),
         ]),
         const SizedBox(height: 8),
@@ -109,9 +109,9 @@ class _StripeChecklistPageState extends ConsumerState<StripeChecklistPage> {
               title: Text('${c.id} · ${c.title}', style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(_results[c.id] == null
                   ? c.detail
-                  : '${c.detail}\nGot: ${_results[c.id]!.result.name}${_results[c.id]!.message == null ? '' : ' (${_results[c.id]!.message})'} · ${money(100 + stripeCases.indexOf(c))}'),
+                  : tr('{0}\nGot: {1}{2} · {3}', [c.detail, _results[c.id]!.result.name, _results[c.id]!.message == null ? '' : ' (${_results[c.id]!.message})', money(100 + stripeCases.indexOf(c))])),
               isThreeLine: _results[c.id] != null,
-              trailing: TextButton(onPressed: _running == null ? () => _run(c) : null, child: const Text('Run')),
+              trailing: TextButton(onPressed: _running == null ? () => _run(c) : null, child: Text(tr('Run'))),
             ),
           ),
       ]),

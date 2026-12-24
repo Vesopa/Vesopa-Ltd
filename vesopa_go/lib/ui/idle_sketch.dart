@@ -15,9 +15,9 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// The sketch's colours for Day or Night.
 @immutable
 class SketchPalette {

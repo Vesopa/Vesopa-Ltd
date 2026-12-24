@@ -9,6 +9,9 @@
 # "Closed testing" and sends it to Beta App Review (Apple, usually within a
 # day); the run's summary prints the public link.
 #
+# Two targets are signed, each with an App ID and a profile of its own: the app
+# and VesopaLive (com.vesopa.go.VesopaLive), the live boxes on the Lock Screen.
+#
 # The real app (com.vesopa.go, Apple ID 6827395109): Vesopa sign-in, the venue's
 # back office, Dojo. Dojo's Tap to Pay on iPhone SDK is in the Runner target;
 # the Tap to Pay entitlement is only signed in once Apple has granted it to the
@@ -116,12 +119,16 @@ jobs:
 
       # The Swift packages (Stripe and the rest) kept between runs, so they
       # are not fetched afresh on every build.
-      - uses: actions/cache@v4
+      # One copy, saved by runs on main and read everywhere: a copy per pull
+      # request (2.3 GB each) filled GitHub's 10 GB and pushed Gradle's out
+      # (2026-12-22). The key follows this app's own packages only.
+      - uses: actions/cache/restore@v4
+        id: spm
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/org.swift.swiftpm
-          key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved', '**/pubspec.lock') }}
+          key: spm-${{ runner.os }}-${{ hashFiles('vesopa_go/ios/**/Package.resolved', 'vesopa_go/pubspec.lock') }}
           restore-keys: spm-${{ runner.os }}-
 
       - uses: subosito/flutter-action@v2
@@ -243,24 +250,6 @@ jobs:
           fi
           rm -f "$RUNNER_TEMP/keys/firebase.json"
 
-      - name: Flutter build
-        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
-        working-directory: vesopa_go
-        env:
-          BUILD_NUMBER: ${{ steps.asc.outputs.build }}
-          # Tap to Pay on iPhone only where Apple has granted it to the App ID
-          # (testflight.py prepare), or in a development build for test iPhones.
-          TAP_TO_PAY: ${{ inputs.adhoc && 'true' || steps.asc.outputs.taptopay || 'false' }}
-        run: |
-          flutter pub get
-          sh tool/fetch_spotify_ios_sdk.sh
-          echo "Tap to Pay on iPhone in this build: $TAP_TO_PAY"
-          # Firebase for notifications, when the step before found it.
-          fb=()
-          while IFS= read -r line; do [ -n "$line" ] && fb+=("--dart-define=$line"); done < "$RUNNER_TEMP/firebase.defines"
-          echo "Notifications in this build: $([ ${#fb[@]} -gt 0 ] && echo yes || echo no)"
-          flutter build ios --release --no-codesign --build-number="$BUILD_NUMBER" --dart-define=IOS_TAP_TO_PAY="$TAP_TO_PAY" "${fb[@]}"
-
       # As ios-venue-app.yml: a distribution certificate and App Store profile
       # made for this run, in a keychain of the run's own.
       - name: Distribution signing
@@ -291,13 +280,16 @@ jobs:
             mkdir -p "$d"; cp "$S"/*.mobileprovision "$d/"
           done
           rm -f "$S/dist.key.pem" "$S/dist.p12"
-          "$RUNNER_TEMP/asc/bin/python" vesopa_go/tool/testflight.py sign-project "$S/profiles.json"
 
       # Tap to Pay on iPhone is a managed entitlement: Apple's API may not list
       # it among the App ID's capabilities even once granted, but the App Store
       # profile Apple just made carries it. So the profile decides: if it has
       # the key, the app is signed with it; if not, the run says so plainly.
+      # Before the Flutter build (2026-12-23): the app only offers Tap to Pay when
+      # built with IOS_TAP_TO_PAY=true. That was read from Apple's API alone, so
+      # a granted build would have been signed for it and still not offered it.
       - name: Tap to Pay from the App Store profile
+        id: ttp
         if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
         working-directory: vesopa_go/ios/Runner
         run: |
@@ -311,14 +303,44 @@ jobs:
           if [ -n "$found" ]; then
             /usr/libexec/PlistBuddy -c "Add :$KEY bool true" Runner.entitlements 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :$KEY true" Runner.entitlements
             echo "Tap to Pay on iPhone: in the App Store profile, signed in."
+            echo "granted=true" >> "$GITHUB_OUTPUT"
           elif [ "${{ inputs.adhoc }}" = "true" ] && [ -n "${{ inputs.register_udid }}" ]; then
             # A build for one iPhone to show Tap to Pay must carry it, or it is no use.
             echo "::error::Tap to Pay on iPhone is NOT in the development profile. Apple must grant the Tap to Pay development entitlement to com.vesopa.go (Certificates, Identifiers & Profiles > Identifiers > com.vesopa.go > Additional Capabilities)."
             exit 1
           else
-            echo "::warning::Tap to Pay on iPhone is NOT in the App Store profile, so this build cannot take Tap to Pay (Dojo activation fails). Apple must grant the distribution entitlement and it must be ticked on the App ID com.vesopa.go (Certificates, Identifiers & Profiles > Identifiers > Additional Capabilities)."
+            # Signing with a key the profile lacks fails; the app must not offer it.
+            /usr/libexec/PlistBuddy -c "Delete :$KEY" Runner.entitlements 2>/dev/null || true
+            echo "granted=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Tap to Pay on iPhone is NOT in the App Store profile, so this build cannot take Tap to Pay and does not offer it. Apple must grant the distribution entitlement and it must be ticked on the App ID com.vesopa.go (Certificates, Identifiers & Profiles > Identifiers > Additional Capabilities)."
           fi
           echo "Signed with: $(/usr/libexec/PlistBuddy -c Print Runner.entitlements | grep -o 'com.apple[^ ]*' | tr '\n' ' ')"
+
+      - name: Flutter build
+        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
+        working-directory: vesopa_go
+        env:
+          BUILD_NUMBER: ${{ steps.asc.outputs.build }}
+          # Tap to Pay on iPhone only where Apple has granted it: the profile this
+          # app is signed with carries it (the step before).
+          TAP_TO_PAY: ${{ steps.ttp.outputs.granted || 'false' }}
+        run: |
+          flutter pub get
+          sh tool/fetch_spotify_ios_sdk.sh
+          echo "Tap to Pay on iPhone in this build: $TAP_TO_PAY"
+          # Firebase for notifications, when the step before found it.
+          fb=()
+          while IFS= read -r line; do [ -n "$line" ] && fb+=("--dart-define=$line"); done < "$RUNNER_TEMP/firebase.defines"
+          echo "Notifications in this build: $([ ${#fb[@]} -gt 0 ] && echo yes || echo no)"
+          # Only the settings here: "Archive" below compiles the app, once. A
+          # whole build first made every release compile twice (2026-12-22).
+          flutter build ios --config-only --release --no-codesign --build-number="$BUILD_NUMBER" --dart-define=IOS_TAP_TO_PAY="$TAP_TO_PAY" "${fb[@]}"
+
+      # After Flutter's own changes to the Xcode project.
+      - name: Sign the Xcode project with that profile
+        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
+        run: |
+          "$RUNNER_TEMP/asc/bin/python" vesopa_go/tool/testflight.py sign-project "$RUNNER_TEMP/signing/profiles.json"
 
       - name: Archive
         if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
@@ -330,6 +352,24 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Go.xcarchive"
+          # The live boxes on the Lock Screen (ios/VesopaLive), with the app's
+          # own version and build: Apple refuses an extension that differs.
+          app="$RUNNER_TEMP/Go.xcarchive/Products/Applications/Runner.app"
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            a=$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Info.plist")
+            b=$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/PlugIns/VesopaLive.appex/Info.plist")
+            echo "$key: app $a, live boxes $b"
+            [ "$a" = "$b" ] || { echo "::error::$key differs between Vesopa Go ($a) and its live boxes ($b)"; exit 1; }
+          done
+
+      - name: Keep the Swift packages for the next run
+        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review && github.ref == 'refs/heads/main' && steps.spm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/org.swift.swiftpm
+          key: ${{ steps.spm.outputs.cache-primary-key }}
 
       - name: Sign and upload to App Store Connect
         if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
@@ -379,6 +419,24 @@ jobs:
           BUILD: ${{ inputs.testflight_build || steps.asc.outputs.build }}
         run: |
           "$RUNNER_TEMP/asc/bin/python" vesopa_go/tool/testflight.py testflight "$BUILD"
+
+      # The TestFlight version on go.vesopa.com/install's iPhone section
+      # (owner, 2026-12-21: the page showed only the test IPA's 1.2.96).
+      # vesopa_go/tool/publish_install.py --testflight. Never fails the release.
+      - name: go.vesopa.com/install (TestFlight version)
+        if: ${{ !inputs.listing_only && !inputs.adhoc && !inputs.devices_only && !inputs.store_check && !inputs.submit_review }}
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+          BUILD: ${{ inputs.testflight_build || steps.asc.outputs.build }}
+        run: |
+          [ -n "$VESOPA_SSH_PASSWORD" ] || { echo "::warning::VESOPA_SSH_PASSWORD is not set: the install page keeps its old TestFlight version"; exit 0; }
+          mkdir -p ~/.ssh "$RUNNER_TEMP/ssh"
+          printf 'Host *\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 20\n' > ~/.ssh/config
+          printf '#!/bin/sh\nprintf "%%s\n" "$VESOPA_SSH_PASSWORD"\n' > "$RUNNER_TEMP/ssh/askpass"; chmod 700 "$RUNNER_TEMP/ssh/askpass"
+          export SSH_ASKPASS="$RUNNER_TEMP/ssh/askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=':0'
+          version=$(sed -n 's/^version:[[:space:]]*\([0-9.]*\).*/\1/p' vesopa_go/pubspec.yaml)
+          python3 vesopa_go/tool/publish_install.py --testflight "$version" "$BUILD" || echo "::warning::go.vesopa.com/install was not updated"
+          rm -rf "$RUNNER_TEMP/ssh"
 
       # The App Store page: words, category, age rating, price (free),
       # screenshots, review information. It fills the page only: nothing is

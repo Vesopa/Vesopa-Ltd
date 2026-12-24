@@ -14,6 +14,7 @@ import '../../platform/kiosk_window.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/marks.dart';
+import 'package:vesopa_express/l10n/tr.dart';
 
 class SplashPage extends StatelessWidget {
   const SplashPage({super.key});
@@ -110,15 +111,12 @@ class _SetupPageState extends ConsumerState<SetupPage> {
                 Text('Vesopa Express', style: text.headlineLarge),
                 const SizedBox(height: 8),
                 Text(
-                  'Set up this kiosk',
+                  tr('Set up this kiosk'),
                   style: text.titleLarge?.copyWith(color: Xp.inkSoft),
                 ),
                 const SizedBox(height: 18),
                 Text(
-                  'A manager of this venue signs in once with their Vesopa account. '
-                  'The kiosk keeps its own login from then on, so nobody stays '
-                  'signed in as you. Vesopa Express has to be switched on for the '
-                  'venue in the back office first.',
+                  tr('A manager of this venue signs in once with their Vesopa account. The kiosk keeps its own login from then on, so nobody stays signed in as you. Vesopa Express has to be switched on for the venue in the back office first.'),
                   textAlign: TextAlign.center,
                   style: text.bodyLarge?.copyWith(color: Xp.inkSoft),
                 ),
@@ -148,13 +146,13 @@ class _SetupPageState extends ConsumerState<SetupPage> {
                             child: CircularProgressIndicator(strokeWidth: 2.6, color: Colors.black),
                           )
                         : const VesopaMark(size: 26),
-                    label: const Text('Continue with Vesopa'),
+                    label: Text(tr('Continue with Vesopa')),
                   ),
                 ),
                 if (_opened != null) ...[
                   const SizedBox(height: 12),
                   SelectableText(
-                    'Finish in the browser, or open this on your phone:\n${_opened!.origin}',
+                    tr('Finish in the browser, or open this on your phone:\n{0}', [_opened!.origin]),
                     textAlign: TextAlign.center,
                     style: text.bodySmall?.copyWith(color: Xp.muted),
                   ),
@@ -162,14 +160,14 @@ class _SetupPageState extends ConsumerState<SetupPage> {
                 const SizedBox(height: 26),
                 Text(
                   ExpressConfig.isLive
-                      ? 'Connecting to ${Uri.parse(ExpressConfig.resolvedBase).host}'
-                      : 'Server: ${ExpressConfig.resolvedBase}',
+                      ? tr('Connecting to {0}', [Uri.parse(ExpressConfig.resolvedBase).host])
+                      : tr('Server: {0}', [ExpressConfig.resolvedBase]),
                   style: text.bodySmall?.copyWith(color: Xp.muted),
                 ),
                 const SizedBox(height: 8),
                 // Nothing is locked to a venue yet, so there is no passcode to
                 // ask for: whoever is installing it may leave.
-                TextButton(onPressed: KioskWindow.exitApp, child: const Text('Exit Vesopa Express')),
+                TextButton(onPressed: KioskWindow.exitApp, child: Text(tr('Exit Vesopa Express'))),
               ],
             ),
           ),
@@ -316,7 +314,7 @@ class _ChoosePasscodePageState extends ConsumerState<ChoosePasscodePage> {
     if (code != _first) {
       setState(() {
         _first = null;
-        _error = 'Those did not match. Start again.';
+        _error = tr('Those did not match. Start again.');
       });
       return;
     }
@@ -347,13 +345,11 @@ class _ChoosePasscodePageState extends ConsumerState<ChoosePasscodePage> {
           child: PasscodeEntry(
             busy: _busy,
             error: _error,
-            okLabel: _first == null ? 'Next' : 'Save',
-            title: _first == null ? 'Choose the kiosk passcode' : 'Type it again',
+            okLabel: _first == null ? tr('Next') : tr('Save'),
+            title: _first == null ? tr('Choose the kiosk passcode') : tr('Type it again'),
             subtitle: _first == null
-                ? 'Four to eight digits. Staff hold the bottom-left corner for three '
-                    'seconds and type it to reach Settings${venue == null || venue.isEmpty ? '' : ' at $venue'}. '
-                    'It can be changed later in the back office.'
-                : 'To be sure it is the one you meant.',
+                ? tr('Four to eight digits. Staff hold the bottom-left corner for three seconds and type it to reach Settings{0}. It can be changed later in the back office.', [venue == null || venue.isEmpty ? '' : tr(' at {0}', [venue])])
+                : tr('To be sure it is the one you meant.'),
             onDone: _entered,
           ),
         ),
@@ -417,7 +413,7 @@ class ClosedPage extends ConsumerWidget {
                 ),
               ),
             ),
-            const Positioned(
+            Positioned(
               right: 28,
               bottom: 24,
               child: Row(children: [

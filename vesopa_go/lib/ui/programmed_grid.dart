@@ -16,7 +16,7 @@ library;
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../data/models.dart';
 import '../data/screen_set.dart';
@@ -25,7 +25,6 @@ import 'fit_text.dart';
 import 'product_photo.dart' show photoUrl;
 import 'theme.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// The till's function keys Go carries out, with the till's own names for a
 /// key the back office left unnamed (vesopa_epos programmed_bar.dart). Any
 /// other function key is the till's only and is left off Go's screens.

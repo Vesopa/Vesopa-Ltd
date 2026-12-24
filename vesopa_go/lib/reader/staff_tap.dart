@@ -7,15 +7,15 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/api.dart';
 import '../data/models.dart';
 import '../data/session.dart';
 import 'vesopa_reader.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// The server's name for what is being approved.
 String approvalAction(TillPermission p) => switch (p) {
       TillPermission.refund => 'refund',
@@ -52,8 +52,8 @@ Future<ReaderResult?> _tapDialog(BuildContext context, WidgetRef ref, String tit
       return AlertDialog(
         icon: const Icon(Icons.nfc_rounded, size: 40),
         title: Text(title),
-        content: const Text('Tap the staff card on the Vesopa Reader.'),
-        actions: [TextButton(onPressed: () { if (!cancel.isCompleted) cancel.complete(); }, child: const Text('Cancel'))],
+        content: Text(tr('Tap the staff card on the Vesopa Reader.')),
+        actions: [TextButton(onPressed: () { if (!cancel.isCompleted) cancel.complete(); }, child: Text(tr('Cancel')))],
       );
     },
   );
@@ -74,15 +74,15 @@ Clerk? _clerk(WidgetRef ref, String? id) {
 void _say(BuildContext context, String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
 
 String _why(ReaderResult r) {
-  if (r.status != 'read') return r.message ?? 'No card was read.';
-  if (r.isPhoneTap) return 'That was a phone. Use a staff card or your PIN.';
-  if (r.outcome == 'refused') return 'This card is ${r.reason ?? 'blocked'}.';
-  return 'That is not a staff card here. Link it under Staff › Cards in the back office.';
+  if (r.status != 'read') return r.message ?? tr('No card was read.');
+  if (r.isPhoneTap) return tr('That was a phone. Use a staff card or your PIN.');
+  if (r.outcome == 'refused') return tr('This card is {0}.', [r.reason ?? 'blocked']);
+  return tr('That is not a staff card here. Link it under Staff › Cards in the back office.');
 }
 
 /// The member of staff whose card was tapped, to sign on.
 Future<Clerk?> staffByTap(BuildContext context, WidgetRef ref) async {
-  final r = await _tapDialog(context, ref, 'Tap your staff card');
+  final r = await _tapDialog(context, ref, tr('Tap your staff card'));
   if (r == null || !context.mounted) return null;
   final clerk = r.outcome == 'ok' && r.holderKind == 'staff' ? _clerk(ref, r.holderId) : null;
   if (clerk == null) _say(context, _why(r));
@@ -92,13 +92,13 @@ Future<Clerk?> staffByTap(BuildContext context, WidgetRef ref) async {
 /// Clock in or out by card.
 Future<void> clockByTap(BuildContext context, WidgetRef ref) async {
   final reader = VesopaReaders.current;
-  final r = await _tapDialog(context, ref, 'Clock in or out');
+  final r = await _tapDialog(context, ref, tr('Clock in or out'));
   if (r == null || reader == null || !context.mounted) return;
   if (r.outcome != 'ok' || r.holderKind != 'staff' || r.jobId == null) return _say(context, _why(r));
   try {
     final out = await ref.read(apiProvider).readerClock(reader.id, r.jobId!);
-    final name = ((out['staff'] as Map?)?['name'] ?? _clerk(ref, r.holderId)?.name ?? 'Staff').toString();
-    if (context.mounted) _say(context, out['state'] == 'in' ? '$name clocked in' : '$name clocked out');
+    final name = ((out['staff'] as Map?)?['name'] ?? _clerk(ref, r.holderId)?.name ?? tr('Staff')).toString();
+    if (context.mounted) _say(context, out['state'] == 'in' ? tr('{0} clocked in', [name]) : tr('{0} clocked out', [name]));
   } on TapApiError catch (e) {
     if (context.mounted) _say(context, e.message);
   }
@@ -108,7 +108,7 @@ Future<void> clockByTap(BuildContext context, WidgetRef ref) async {
 /// they may approve [permission] and logged it; null otherwise (and said why).
 Future<Clerk?> approveByTap(BuildContext context, WidgetRef ref, TillPermission permission, {String? detail}) async {
   final reader = VesopaReaders.current;
-  final r = await _tapDialog(context, ref, 'Manager approval: tap card');
+  final r = await _tapDialog(context, ref, tr('Manager approval: tap card'));
   if (r == null || reader == null || !context.mounted) return null;
   if (r.outcome != 'ok' || r.holderKind != 'staff' || r.jobId == null) {
     _say(context, _why(r));

@@ -30,7 +30,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/dinein_orders.dart';
@@ -39,8 +39,8 @@ import 'widgets/basket_panel.dart' show money;
 import 'widgets/pos_message.dart';
 import '../data/order_alerts.dart';
 import 'dinein_actions.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// Open the list of what customers have sent in.
 Future<void> showDineInOrders(BuildContext context) => showModalBottomSheet<void>(
   context: context,
@@ -82,9 +82,9 @@ class _DineInSheetState extends ConsumerState<DineInSheet> {
             children: [
               const Icon(Icons.qr_code_2, size: 22),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Orders from tables',
+                  tr('Orders from tables'),
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
                 ),
               ),
@@ -100,20 +100,19 @@ class _DineInSheetState extends ConsumerState<DineInSheet> {
           const SizedBox(height: 6),
 
           if (orders.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 48),
               child: Column(
                 children: [
                   Icon(Icons.check_circle_outline, size: 40),
                   SizedBox(height: 12),
                   Text(
-                    'Nothing waiting.',
+                    tr('Nothing waiting.'),
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                   ),
                   SizedBox(height: 4),
                   Text(
-                    'Orders customers send from the code on their table arrive '
-                    'here, and this screen opens on its own when one does.',
+                    tr('Orders customers send from the code on their table arrive here, and this screen opens on its own when one does.'),
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 13),
                   ),
@@ -132,8 +131,8 @@ class _DineInSheetState extends ConsumerState<DineInSheet> {
 
           if (working.isNotEmpty) ...[
             const SizedBox(height: 20),
-            const Text(
-              'In the kitchen',
+            Text(
+              tr('In the kitchen'),
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
@@ -198,13 +197,13 @@ class _DineInSheetState extends ConsumerState<DineInSheet> {
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Ring up ${order.tableLabel}\'s order here?'),
+        title: Text(tr('Ring up {0}\'s order here?', [order.tableLabel])),
         content: Text(order.isPaidOnline
-            ? 'It is accepted but not on a bill on any till. It goes on a bill of its own here, already paid online.'
-            : 'It is accepted but not on a bill on any till. It goes onto ${order.tableLabel}\'s bill here.'),
+            ? tr('It is accepted but not on a bill on any till. It goes on a bill of its own here, already paid online.')
+            : tr('It is accepted but not on a bill on any till. It goes onto {0}\'s bill here.', [order.tableLabel])),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not now')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Ring up')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Not now'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Ring up'))),
         ],
       ),
     );
@@ -266,7 +265,7 @@ class _OrderCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    order.tableLabel.isEmpty ? 'A table' : order.tableLabel,
+                    order.tableLabel.isEmpty ? tr('A table') : order.tableLabel,
                     style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
@@ -340,8 +339,8 @@ class _OrderCard extends StatelessWidget {
                           if (line.unavailableAction != 'remove')
                             Text(
                               line.unavailableAction == 'call'
-                                  ? 'If off: ring the customer'
-                                  : 'If off: refund this item',
+                                  ? tr('If off: ring the customer')
+                                  : tr('If off: refund this item'),
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
@@ -440,7 +439,7 @@ class _OrderCard extends StatelessWidget {
                     OutlinedButton.icon(
                       onPressed: onRingUp,
                       icon: const Icon(Icons.add_shopping_cart, size: 16),
-                      label: const Text('Ring up'),
+                      label: Text(tr('Ring up')),
                     ),
                 ],
               ),
@@ -457,10 +456,10 @@ class _OrderCard extends StatelessWidget {
                 ),
                 if (order.isPaidOnline) ...[
                   const SizedBox(width: 8),
-                  const Chip(
+                  Chip(
                     visualDensity: VisualDensity.compact,
                     avatar: Icon(Icons.credit_card, size: 16, color: Color(0xFF1D7A46)),
-                    label: Text('Paid online', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF1D7A46))),
+                    label: Text(tr('Paid online'), style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF1D7A46))),
                   ),
                 ],
                 const Spacer(),
@@ -475,29 +474,29 @@ class _OrderCard extends StatelessWidget {
                     TextButton(
                       onPressed: onRefuse,
                       child: Text(order.isPaidOnline
-                          ? 'Cancel & refund'
+                          ? tr('Cancel & refund')
                           : order.isWaiting
-                          ? 'Cannot take it'
-                          : 'Cancel'),
+                          ? tr('Cannot take it')
+                          : tr('Cancel')),
                     ),
                   if (onAccept != null) ...[
                     const SizedBox(width: 8),
                     FilledButton.icon(
                       onPressed: onAccept,
                       icon: const Icon(Icons.check, size: 18),
-                      label: const Text('Accept'),
+                      label: Text(tr('Accept')),
                     ),
                   ],
                   if (onReady != null)
                     FilledButton.tonal(
                       onPressed: onReady,
-                      child: const Text('Ready'),
+                      child: Text(tr('Ready')),
                     ),
                   if (onServed != null) ...[
                     const SizedBox(width: 8),
                     FilledButton(
                       onPressed: onServed,
-                      child: const Text('Served'),
+                      child: Text(tr('Served')),
                     ),
                   ],
                 ],
@@ -510,9 +509,9 @@ class _OrderCard extends StatelessWidget {
   }
 
   static String _waited(Duration age) {
-    if (age.inMinutes < 1) return 'just now';
-    if (age.inMinutes < 60) return '${age.inMinutes} min ago';
-    return '${age.inHours} h ago';
+    if (age.inMinutes < 1) return tr('just now');
+    if (age.inMinutes < 60) return tr('{0} min ago', [age.inMinutes]);
+    return tr('{0} h ago', [age.inHours]);
   }
 }
 
@@ -551,7 +550,7 @@ class DineInBadge extends ConsumerWidget {
                 const Icon(Icons.qr_code_2, size: 16, color: Colors.black),
                 const SizedBox(width: 6),
                 Text(
-                  waiting == 1 ? '1 order' : '$waiting orders',
+                  waiting == 1 ? tr('1 order') : tr('{0} orders', [waiting]),
                   style: const TextStyle(
                     color: Colors.black,
                     fontSize: 13,

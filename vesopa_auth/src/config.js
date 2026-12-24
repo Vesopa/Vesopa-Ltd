@@ -287,12 +287,31 @@ const config = {
   version: readVersion(),
 };
 
+/**
+ * A short fingerprint of every script and stylesheet in public/.
+ *
+ * Browsers keep these files now (server.js), and `?v=` is what makes them
+ * fetch a new one. The package version alone is not enough: files are deployed
+ * one at a time without anybody changing it.
+ */
+function publicHash() {
+  const root = path.join(__dirname, '..', 'public');
+  const hash = require('crypto').createHash('sha256');
+  for (const folder of ['', 'css', 'js']) {
+    const at = path.join(root, folder);
+    for (const name of fs.readdirSync(at).sort()) {
+      if (/\.(js|css)$/.test(name)) hash.update(name).update(fs.readFileSync(path.join(at, name)));
+    }
+  }
+  return hash.digest('hex').slice(0, 10);
+}
+
 function readVersion() {
   try {
     const pkg = JSON.parse(
       fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'),
     );
-    return pkg.version || '0.0.0';
+    return `${pkg.version || '0.0.0'}-${publicHash()}`;
   } catch {
     return '0.0.0';
   }

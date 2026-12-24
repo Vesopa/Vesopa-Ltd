@@ -8,26 +8,26 @@
 /// and no empty half-screen).
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../../data/models.dart';
 import '../../ui/theme.dart';
 import 'till_pay_board.dart' show PayPalette;
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// One key on the Check tab.
 typedef CheckAction = ({IconData icon, String label, VoidCallback? onTap});
 
 String tenderLabel(String kind) => switch (kind) {
-      'cash' => 'Cash',
-      'machine' => 'Card machine',
-      'tap' => 'Tap to Pay',
-      'qr' => 'QR Pay',
-      'giftcard' => 'Gift card',
-      'deposit' => 'Deposit',
-      'points' => 'Points',
-      'voucher' => 'Voucher',
-      _ => 'Card',
+      'cash' => tr('Cash'),
+      'machine' => tr('Card machine'),
+      'tap' => tr('Tap to Pay'),
+      'qr' => tr('QR Pay'),
+      'giftcard' => tr('Gift card'),
+      'deposit' => tr('Deposit'),
+      'points' => tr('Points'),
+      'voucher' => tr('Voucher'),
+      _ => tr('Card'),
     };
 
 class CheckView extends StatelessWidget {
@@ -78,10 +78,10 @@ class _Paper extends StatelessWidget {
     final opened = bill.openedAt;
     String two(int n) => n.toString().padLeft(2, '0');
     final chips = [
-      if (bill.tableNumber != null) (Icons.table_restaurant_rounded, 'Table ${bill.tableNumber}'),
+      if (bill.tableNumber != null) (Icons.table_restaurant_rounded, tr('Table {0}', [bill.tableNumber])),
       if (bill.covers > 0) (Icons.people_alt_rounded, '${bill.covers} covers'),
       if (bill.clerk.trim().isNotEmpty) (Icons.badge_rounded, bill.clerk.trim()),
-      if (opened != null) (Icons.schedule_rounded, 'Opened ${two(opened.hour)}:${two(opened.minute)}'),
+      if (opened != null) (Icons.schedule_rounded, tr('Opened {0}:{1}', [two(opened.hour), two(opened.minute)])),
       (Icons.receipt_long_rounded, '${bill.lines.fold<int>(0, (s, l) => s + l.quantity)} items'),
     ];
 
@@ -161,19 +161,19 @@ class _Paper extends StatelessWidget {
               Text(money(l.totalMinor), style: t.titleMedium?.copyWith(fontSize: 19, fontFeatures: Tp.tabular)),
             ]),
           ),
-        if (bill.lines.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text('Nothing on the bill yet.', style: t.bodyLarge?.copyWith(color: pal.inkMuted))),
+        if (bill.lines.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(tr('Nothing on the bill yet.'), style: t.bodyLarge?.copyWith(color: pal.inkMuted))),
         ]),
         Divider(height: 30, color: pal.panelLine),
-        if (bill.discountMinor > 0 || bill.serviceMinor > 0) sum('Subtotal', bill.subtotalMinor),
-        if (bill.dealMinor > 0) sum('Offers', -bill.dealMinor, colour: context.goLimeInk),
-        if (bill.memberDiscountMinor > 0) sum('Member discount', -bill.memberDiscountMinor, colour: context.goLimeInk),
-        if (bill.voucherMinor > 0) sum('Voucher${(bill.voucherCode ?? '').isNotEmpty ? ' ${bill.voucherCode}' : ''}', -bill.voucherMinor, colour: context.goLimeInk),
-        if (bill.manualDiscountMinor > 0) sum(bill.discountReason.isNotEmpty ? 'Discount · ${bill.discountReason}' : 'Discount', -bill.manualDiscountMinor, colour: context.goLimeInk),
-        if (bill.serviceMinor > 0) sum('Service ${bill.serviceChargePercent % 1 == 0 ? bill.serviceChargePercent.toStringAsFixed(0) : bill.serviceChargePercent}%', bill.serviceMinor),
-        sum('Total', bill.totalMinor, big: bill.paidMinor == 0),
+        if (bill.discountMinor > 0 || bill.serviceMinor > 0) sum(tr('Subtotal'), bill.subtotalMinor),
+        if (bill.dealMinor > 0) sum(tr('Offers'), -bill.dealMinor, colour: context.goLimeInk),
+        if (bill.memberDiscountMinor > 0) sum(tr('Member discount'), -bill.memberDiscountMinor, colour: context.goLimeInk),
+        if (bill.voucherMinor > 0) sum(tr('Voucher{0}', [(bill.voucherCode ?? '').isNotEmpty ? ' ${bill.voucherCode}' : '']), -bill.voucherMinor, colour: context.goLimeInk),
+        if (bill.manualDiscountMinor > 0) sum(bill.discountReason.isNotEmpty ? tr('Discount · {0}', [bill.discountReason]) : tr('Discount'), -bill.manualDiscountMinor, colour: context.goLimeInk),
+        if (bill.serviceMinor > 0) sum(tr('Service {0}%', [bill.serviceChargePercent % 1 == 0 ? bill.serviceChargePercent.toStringAsFixed(0) : bill.serviceChargePercent]), bill.serviceMinor),
+        sum(tr('Total'), bill.totalMinor, big: bill.paidMinor == 0),
         for (final x in bill.tenders) sum('${tenderLabel(x.kind)}${x.tipMinor > 0 ? ' (tip ${money(x.tipMinor)})' : ''}', -x.amountMinor, colour: pal.inkMuted),
-        if (presetTipMinor > 0) sum('Gratuity on the next card', presetTipMinor, colour: context.goLimeInk),
-        if (bill.paidMinor > 0) sum('Left to pay', bill.dueMinor, big: true, colour: context.goDark ? Tp.lime : Tp.limeDeep),
+        if (presetTipMinor > 0) sum(tr('Gratuity on the next card'), presetTipMinor, colour: context.goLimeInk),
+        if (bill.paidMinor > 0) sum(tr('Left to pay'), bill.dueMinor, big: true, colour: context.goDark ? Tp.lime : Tp.limeDeep),
       ]),
     );
   }
@@ -212,7 +212,7 @@ class _Keys extends StatelessWidget {
             ),
           ),
         );
-    final heading = Text('BILL', style: t.labelMedium?.copyWith(letterSpacing: 1.2, color: pal.inkMuted, fontWeight: FontWeight.w700));
+    final heading = Text(tr('BILL'), style: t.labelMedium?.copyWith(letterSpacing: 1.2, color: pal.inkMuted, fontWeight: FontWeight.w700));
     if (!wide) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         heading,

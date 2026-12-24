@@ -18,7 +18,8 @@
 <article class="bl bl-single bp-<%= layout %>">
 
 <% if (layout === 'hero' && post.cover_url) { %>
-  <header class="bp-heroband" style="background-image:url('<%= post.cover_url %>')">
+  <header class="bp-heroband">
+    <%- picture(post.cover_url, { eager: true, sizes: '100vw', className: 'bp-heroband-pic' }) %>
     <div class="bp-heroband-shade"></div>
     <div class="bl-inside bl-narrow bp-heroband-inner">
       <p class="bl-card-meta">
@@ -30,8 +31,8 @@
         <% if (post.author) { %><span>· <%= post.author %></span><% } %>
         <% if (readingMinutes) { %><span>· <%= readingMinutes %> min read</span><% } %>
       </p>
-      <h1 class="bl-post-title"><%= post.title %></h1>
-      <% if (post.excerpt) { %><p class="bl-post-lede"><%= post.excerpt %></p><% } %>
+      <h1 class="bl-post-title<%= own(post.slug) %>"><%= post.title %></h1>
+      <% if (post.excerpt) { %><p class="bl-post-lede<%= own(post.slug) %>"><%= post.excerpt %></p><% } %>
     </div>
   </header>
 <% } %>
@@ -44,7 +45,7 @@
     <div class="bp-head-wrap">
 <% if (layout === 'side' && post.cover_url) { %>
       <figure class="bp-side-cover">
-        <img src="<%= post.cover_url %>" alt="">
+        <%- picture(post.cover_url, { eager: true, sizes: '(max-width: 820px) calc(100vw - 40px), 260px' }) %>
       </figure>
 <% } %>
 
@@ -59,17 +60,17 @@
           <% if (readingMinutes) { %><span>· <%= readingMinutes %> min read</span><% } %>
         </p>
 
-        <h1 class="bl-post-title"><%= post.title %></h1>
+        <h1 class="bl-post-title<%= own(post.slug) %>"><%= post.title %></h1>
 
         <% if (post.excerpt) { %>
-        <p class="bl-post-lede"><%= post.excerpt %></p>
+        <p class="bl-post-lede<%= own(post.slug) %>"><%= post.excerpt %></p>
         <% } %>
       </header>
     </div>
 
 <% if (layout === 'standard' && post.cover_url) { %>
     <figure class="bl-post-cover">
-      <img src="<%= post.cover_url %>" alt="">
+      <%- picture(post.cover_url, { eager: true, alt: own(post.slug) ? '' : post.title, sizes: '(max-width: 800px) calc(100vw - 40px), 760px' }) %>
     </figure>
 <% } %>
 <% } %>
@@ -79,7 +80,7 @@
       sanitiser in src/admin/sanitise.js — the raw `post.body` column is never
       printed anywhere.
     %>
-    <div class="bl-post-body bp-body"><%- bodyHtml %></div>
+    <div class="bl-post-body bp-body<%= own(post.slug) %>"<%- own(post.slug) ? ' lang="en"' : '' %>><%- bodyHtml %></div>
 
 <% if (post.tags) { %>
     <p class="bl-tags">
@@ -109,11 +110,11 @@
         <article class="bl-card">
           <a class="bl-card-link" href="/blog/<%= p.slug %>">
 <% if (p.cover_url) { %>
-            <div class="bl-card-media"><img src="<%= p.cover_url %>" alt="" loading="lazy"></div>
+            <div class="bl-card-media"><%- picture(p.cover_url, { ratio: '16 / 9', sizes: '(max-width: 700px) calc(100vw - 32px), 260px' }) %></div>
 <% } %>
             <div class="bl-card-body">
               <p class="bl-card-meta"><time datetime="<%= isoDateTime(p.published_at) %>"><%= formatDate(p.published_at) %></time></p>
-              <h2 class="bl-card-title"><%= p.title %></h2>
+              <h2 class="bl-card-title<%= own(p.slug) %>"><%= p.title %></h2>
             </div>
           </a>
         </article>
@@ -124,5 +125,9 @@
 
   </div>
 </article>
+
+<script type="application/ld+json"><%- JSON.stringify(ld).replace(/</g, '\\u003c') %></script>
+
+<script src="/library/blog.js" defer></script>
 
 <%- include('partials/footer') %>

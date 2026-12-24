@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../data/hardware.dart';
 import '../data/lan/lan_link.dart' show LanPeer;
 import '../data/lan/lan_service.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// The same file in the till, kitchen and display apps (tool/sync_hardware.py
 /// copies it with data/hardware.dart and the Windows code), so it carries its
 /// own colours rather than each app's theme.
@@ -107,11 +107,11 @@ class _HardwarePageState extends State<HardwarePage> {
     if (result == 'ok') {
       _say(context, done);
     } else if (result == 'ok reboot') {
-      _say(context, '$done Windows wants the PC restarted to finish.');
+      _say(context, tr('{0} Windows wants the PC restarted to finish.', [done]));
     } else if (result == 'missing') {
-      _say(context, error: true, 'Allow the network helper first, at the top of this page.');
+      _say(context, error: true, tr('Allow the network helper first, at the top of this page.'));
     } else {
-      _say(context, error: true, result.startsWith('error ') ? 'Windows did not do it (${result.substring(6)}).' : result);
+      _say(context, error: true, result.startsWith('error ') ? tr('Windows did not do it ({0}).', [result.substring(6)]) : result);
     }
     unawaited(_load());
   }
@@ -125,11 +125,11 @@ class _HardwarePageState extends State<HardwarePage> {
           title: Text(title),
           content: Text(body),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
               style: danger ? FilledButton.styleFrom(backgroundColor: _C.red) : null,
-              child: Text(yes),
+              child: Text(tr(yes)),
             ),
           ],
         ),
@@ -139,14 +139,14 @@ class _HardwarePageState extends State<HardwarePage> {
   @override
   Widget build(BuildContext context) {
     if (!Hardware.supported) {
-      return const Center(child: Text('Network and hardware controls are on the Windows till.'));
+      return Center(child: Text(tr('Network and hardware controls are on the Windows till.')));
     }
     final s = _snap;
     if (s == null) {
       return Center(
         child: _error == null
             ? const CircularProgressIndicator()
-            : Text('Windows did not answer: $_error', textAlign: TextAlign.center),
+            : Text(tr('Windows did not answer: {0}', [_error]), textAlign: TextAlign.center),
       );
     }
     return RefreshIndicator(
@@ -157,19 +157,19 @@ class _HardwarePageState extends State<HardwarePage> {
           _summary(s),
           const SizedBox(height: 20),
           _helperCard(s),
-          _section('Network adapters', Icons.settings_ethernet),
+          _section(tr('Network adapters'), Icons.settings_ethernet),
           _card([for (final a in _visibleAdapters(s)) _adapterTile(s, a)]),
-          _section('Mobile hotspot', Icons.wifi_tethering),
+          _section(tr('Mobile hotspot'), Icons.wifi_tethering),
           _card(_hotspot(s)),
-          _section('Sharing on this network', Icons.folder_shared_outlined),
+          _section(tr('Sharing on this network'), Icons.folder_shared_outlined),
           _card(_sharing(s)),
-          _section('Vesopa devices on the local link', Icons.lan),
+          _section(tr('Vesopa devices on the local link'), Icons.lan),
           _card(_lanPeers(s)),
-          _section('Bluetooth', Icons.bluetooth),
+          _section(tr('Bluetooth'), Icons.bluetooth),
           _card(_bluetooth(s)),
-          _section('USB and serial devices', Icons.usb),
+          _section(tr('USB and serial devices'), Icons.usb),
           _card(_usb(s)),
-          _section('Restart', Icons.restart_alt),
+          _section(tr('Restart'), Icons.restart_alt),
           _card(_restart()),
           const SizedBox(height: 24),
         ],
@@ -183,25 +183,24 @@ class _HardwarePageState extends State<HardwarePage> {
     final internet = s.internet;
     final warnings = s.warnings;
     final chips = <Widget>[
-      _chip(Icons.public, internet.isEmpty ? 'Offline' : 'Online via ${internet.first.name}',
+      _chip(Icons.public, internet.isEmpty ? tr('Offline') : tr('Online via {0}', [internet.first.name]),
           internet.isEmpty ? _C.red : _C.green),
       if (s.wifiSsid != null) _chip(Icons.wifi, '${s.wifiSsid!.isEmpty ? 'Wi-Fi' : s.wifiSsid} · ${s.wifiSignal ?? 0}%', _C.blue),
-      if (s.hotspot.on) _chip(Icons.wifi_tethering, 'Hotspot · ${s.hotspot.clients.length} on it', _C.teal),
-      _chip(Icons.bluetooth, s.radio('bluetooth')?.on == true ? 'Bluetooth on' : 'Bluetooth off',
+      if (s.hotspot.on) _chip(Icons.wifi_tethering, tr('Hotspot · {0} on it', [s.hotspot.clients.length]), _C.teal),
+      _chip(Icons.bluetooth, s.radio('bluetooth')?.on == true ? tr('Bluetooth on') : tr('Bluetooth off'),
           s.radio('bluetooth')?.on == true ? _C.indigo : _C.graphite),
-      _chip(Icons.usb, '${s.devices.where((d) => d.kind.startsWith('usb') || d.kind == 'serial').length} USB and serial', _C.purple),
+      _chip(Icons.usb, tr('{0} USB and serial', [s.devices.where((d) => d.kind.startsWith('usb') || d.kind == 'serial').length]), _C.purple),
       _chip(Icons.lan, LanService.instance.node?.linked == true || LanService.instance.node?.isHub == true
-          ? 'Local link up'
-          : 'Local link waiting', _C.brandDeep),
+          ? tr('Local link up')
+          : tr('Local link waiting'), _C.brandDeep),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Network and hardware', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+        Text(tr('Network and hardware'), style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
-        const Text(
-          "Everything this PC is connected by. Changes here affect only this PC; the venue's "
-          'settings stay in the back office.',
+        Text(
+          tr('Everything this PC is connected by. Changes here affect only this PC; the venue\'s settings stay in the back office.'),
           style: TextStyle(fontSize: 13.5, height: 1.4),
         ),
         const SizedBox(height: 14),
@@ -272,11 +271,9 @@ class _HardwarePageState extends State<HardwarePage> {
       color: _C.amber.withValues(alpha: 0.12),
       child: ListTile(
         leading: const Icon(Icons.admin_panel_settings_outlined, color: _C.amber, size: 30),
-        title: Text(s.helperOutdated ? 'Update the network helper' : 'Allow the network helper'),
-        subtitle: const Text(
-          'Restarting an adapter, Bluetooth or a USB device, sharing, and making a network Private need '
-          "Windows' administrator. Allow the Vesopa network helper once and staff can use them without "
-          'the administrator login. Windows asks for it now, this one time.',
+        title: Text(s.helperOutdated ? tr('Update the network helper') : tr('Allow the network helper')),
+        subtitle: Text(
+          tr('Restarting an adapter, Bluetooth or a USB device, sharing, and making a network Private need Windows\' administrator. Allow the Vesopa network helper once and staff can use them without the administrator login. Windows asks for it now, this one time.'),
         ),
         trailing: _busyOr(
           'helper',
@@ -287,11 +284,11 @@ class _HardwarePageState extends State<HardwarePage> {
               if (!mounted) return;
               setState(() => _busy.remove('helper'));
               ok
-                  ? _say(context, 'The network helper is on.')
-                  : _say(context, error: true, 'Windows did not allow it. Someone with the administrator login needs to say Yes.');
+                  ? _say(context, tr('The network helper is on.'))
+                  : _say(context, error: true, tr('Windows did not allow it. Someone with the administrator login needs to say Yes.'));
               unawaited(_load());
             },
-            child: Text(s.helperOutdated ? 'Update' : 'Allow'),
+            child: Text(s.helperOutdated ? tr('Update') : tr('Allow')),
           ),
         ),
       ),
@@ -320,7 +317,7 @@ class _HardwarePageState extends State<HardwarePage> {
   Widget _adapterTile(HardwareSnapshot s, NetAdapter a) {
     final profile = s.sharing.profiles[a.index];
     final details = [
-      a.up ? 'Connected' : 'Not connected',
+      a.up ? tr('Connected') : tr('Not connected'),
       if (a.kind == 'wifi' && a.up && s.wifiSsid != null) '${s.wifiSsid} ${s.wifiSignal ?? 0}%',
       if (a.speedMbps > 0 && a.up) a.speedMbps >= 1000 ? '${a.speedMbps ~/ 1000} Gb/s' : '${a.speedMbps} Mb/s',
       ...a.ips,
@@ -340,9 +337,9 @@ class _HardwarePageState extends State<HardwarePage> {
           tooltip: tr('Options'),
           onSelected: (v) => _adapterAction(a, v),
           itemBuilder: (_) => [
-            const PopupMenuItem(value: 'restart', child: Text('Restart adapter')),
-            PopupMenuItem(value: a.up ? 'off' : 'on', child: Text(a.up ? 'Turn off' : 'Turn on')),
-            if (profile?.isPublic ?? false) const PopupMenuItem(value: 'private', child: Text('Make this network Private')),
+            PopupMenuItem(value: 'restart', child: Text(tr('Restart adapter'))),
+            PopupMenuItem(value: a.up ? 'off' : 'on', child: Text(a.up ? tr('Turn off') : tr('Turn on'))),
+            if (profile?.isPublic ?? false) PopupMenuItem(value: 'private', child: Text(tr('Make this network Private'))),
           ],
         ),
       ),
@@ -352,27 +349,25 @@ class _HardwarePageState extends State<HardwarePage> {
   Future<void> _adapterAction(NetAdapter a, String v) async {
     final key = 'adapter-${a.index}';
     final cuts = a.carriesInternet
-        ? ' It is the one carrying the internet, so card payments, the back office and the other devices '
-            'drop off for '
-        : ' Anything using it drops off for ';
+        ? tr(' It is the one carrying the internet, so card payments, the back office and the other devices drop off for ')
+        : tr(' Anything using it drops off for ');
     switch (v) {
       case 'restart':
-        if (!await _confirm('Restart ${a.name}?', 'Windows turns it off and on again.${cuts}about 10 seconds.')) return;
+        if (!await _confirm(tr('Restart {0}?', [a.name]), tr('Windows turns it off and on again.{0}about 10 seconds.', [cuts]))) return;
         await _do(key, () => _hw.restartAdapter(a.index), '${a.name} restarted.');
       case 'off':
-        if (!await _confirm('Turn off ${a.name}?', '${cuts.trim()} as long as it stays off. Turn it back on here.')) return;
+        if (!await _confirm(tr('Turn off {0}?', [a.name]), tr('{0} as long as it stays off. Turn it back on here.', [cuts.trim()]))) return;
         await _do(key, () => _hw.setAdapter(a.index, false), '${a.name} is off.');
       case 'on':
         await _do(key, () => _hw.setAdapter(a.index, true), '${a.name} is on.');
       case 'private':
         if (!await _confirm(
-            'Make this network Private?',
-            'Do this only for the venue\'s own network, never a public Wi-Fi. Windows then lets the other '
-                'tills, kitchen screens and Go phones reach this till.',
+            tr('Make this network Private?'),
+            tr('Do this only for the venue\'s own network, never a public Wi-Fi. Windows then lets the other tills, kitchen screens and Go phones reach this till.'),
             danger: false)) {
           return;
         }
-        await _do(key, () => _hw.makePrivate(a.index), 'The network is Private now.');
+        await _do(key, () => _hw.makePrivate(a.index), tr('The network is Private now.'));
     }
   }
 
@@ -384,8 +379,8 @@ class _HardwarePageState extends State<HardwarePage> {
       return [
         ListTile(
           leading: const Icon(Icons.wifi_tethering_off, color: _C.graphite),
-          title: const Text('No hotspot on this PC'),
-          subtitle: Text('Windows says: ${h.why ?? 'not available'}.'),
+          title: Text(tr('No hotspot on this PC')),
+          subtitle: Text(tr('Windows says: {0}.', [h.why ?? tr('not available')])),
         ),
       ];
     }
@@ -393,13 +388,11 @@ class _HardwarePageState extends State<HardwarePage> {
     return [
       SwitchListTile(
         secondary: Icon(h.on ? Icons.wifi_tethering : Icons.wifi_tethering_off, color: h.on ? _C.teal : _C.graphite),
-        title: Text(h.on ? 'Hotspot on: ${h.ssid}' : 'Share this till\'s network as Wi-Fi'),
+        title: Text(h.on ? tr('Hotspot on: {0}', [h.ssid]) : tr('Share this till\'s network as Wi-Fi')),
         subtitle: Text(
           h.on
-              ? 'Passing on ${h.shares}. ${h.clients.length} of ${h.maxClients} connected. Go phones, kitchen '
-                  'screens and displays that join it stay on the local link even when the venue Wi-Fi is down.'
-              : 'Go phones and screens join this till directly, e.g. when the venue Wi-Fi fails or puts them '
-                  'on a separate network. Shares ${h.shares}.',
+              ? tr('Passing on {0}. {1} of {2} connected. Go phones, kitchen screens and displays that join it stay on the local link even when the venue Wi-Fi is down.', [h.shares, h.clients.length, h.maxClients])
+              : tr('Go phones and screens join this till directly, e.g. when the venue Wi-Fi fails or puts them on a separate network. Shares {0}.', [h.shares]),
         ),
         value: h.on,
         onChanged: _busy.contains('hotspot')
@@ -407,31 +400,29 @@ class _HardwarePageState extends State<HardwarePage> {
             : (on) async {
                 if (!on &&
                     h.clients.isNotEmpty &&
-                    !await _confirm('Turn the hotspot off?',
-                        '${h.clients.length} device${h.clients.length == 1 ? ' is' : 's are'} on it and will drop off. '
-                            'Go phones keep their orders and send them when they are back on a network.')) {
+                    !await _confirm(tr('Turn the hotspot off?'),
+                        tr('{0} device{1} on it and will drop off. Go phones keep their orders and send them when they are back on a network.', [h.clients.length, h.clients.length == 1 ? ' is' : 's are']))) {
                   return;
                 }
-                await _do('hotspot', () => _hw.setHotspot(on: on), on ? 'Hotspot on.' : 'Hotspot off.');
+                await _do('hotspot', () => _hw.setHotspot(on: on), on ? tr('Hotspot on.') : tr('Hotspot off.'));
               },
       ),
       ListTile(
         leading: const Icon(Icons.key_outlined),
-        title: Text('Name: ${h.ssid}'),
-        subtitle: Text('Password: ${_showPass ? h.passphrase : '••••••••'}'),
+        title: Text(tr('Name: {0}', [h.ssid])),
+        subtitle: Text(tr('Password: {0}', [_showPass ? h.passphrase : '••••••••'])),
         trailing: Wrap(spacing: 4, children: [
           IconButton(
-            tooltip: _showPass ? 'Hide password' : 'Show password',
+            tooltip: _showPass ? tr('Hide password') : tr('Show password'),
             icon: Icon(_showPass ? Icons.visibility_off : Icons.visibility),
             onPressed: () => setState(() => _showPass = !_showPass),
           ),
-          OutlinedButton(onPressed: () => _editHotspot(h), child: const Text('Change')),
+          OutlinedButton(onPressed: () => _editHotspot(h), child: Text(tr('Change'))),
         ]),
       ),
       if (h.on && h.clients.isEmpty)
-        const ListTile(dense: true, title: Text('Nobody on it yet'), subtitle: Text(
-            'Windows turns an empty hotspot off after a few minutes unless "Power saving" is off in '
-            'Windows Settings > Network > Mobile hotspot.')),
+        ListTile(dense: true, title: Text(tr('Nobody on it yet')), subtitle: Text(
+            tr('Windows turns an empty hotspot off after a few minutes unless "Power saving" is off in Windows Settings > Network > Mobile hotspot.'))),
       for (final c in h.clients)
         ListTile(
           dense: true,
@@ -457,7 +448,7 @@ class _HardwarePageState extends State<HardwarePage> {
     final saved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Hotspot name and password'),
+        title: Text(tr('Hotspot name and password')),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: name, decoration: InputDecoration(labelText: tr('Name'))),
           TextField(
@@ -466,18 +457,18 @@ class _HardwarePageState extends State<HardwarePage> {
           ),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Save'))),
         ],
       ),
     );
     if (saved != true) return;
     if (pass.text.length < 8 || name.text.trim().isEmpty) {
-      if (mounted) _say(context, error: true, 'A name, and a password of at least 8 characters.');
+      if (mounted) _say(context, error: true, tr('A name, and a password of at least 8 characters.'));
       return;
     }
     await _do('hotspot', () => _hw.setHotspot(on: h.on, ssid: name.text.trim(), passphrase: pass.text),
-        'Saved. Devices on the old name need to join again.');
+        tr('Saved. Devices on the old name need to join again.'));
   }
 
   // ---- sharing -------------------------------------------------------------
@@ -485,17 +476,15 @@ class _HardwarePageState extends State<HardwarePage> {
   List<Widget> _sharing(HardwareSnapshot s) => [
         _sharingSwitch(
           'files',
-          'File and printer sharing',
-          'Lets the other PCs use a printer plugged into this till, and reach shared folders. On '
-              'Private networks only.',
+          tr('File and printer sharing'),
+          tr('Lets the other PCs use a printer plugged into this till, and reach shared folders. On Private networks only.'),
           s.sharing.files,
           Icons.print_outlined,
         ),
         _sharingSwitch(
           'discovery',
-          'Network discovery',
-          'This PC shows up in the other PCs\' Network list, and finds network printers. On Private '
-              'networks only.',
+          tr('Network discovery'),
+          tr('This PC shows up in the other PCs\' Network list, and finds network printers. On Private networks only.'),
           s.sharing.discovery,
           Icons.travel_explore,
         ),
@@ -504,14 +493,14 @@ class _HardwarePageState extends State<HardwarePage> {
   Widget _sharingSwitch(String what, String title, String body, bool? value, IconData icon) => SwitchListTile(
         secondary: Icon(icon),
         title: Text(title),
-        subtitle: Text(value == null ? '$body\nWindows would not say whether it is on.' : body),
+        subtitle: Text(value == null ? tr('{0}\nWindows would not say whether it is on.', [body]) : body),
         value: value ?? false,
         onChanged: _busy.contains('share-$what')
             ? null
             : (on) async {
                 if (!on &&
-                    !await _confirm('Turn off $title?',
-                        'Other PCs printing to, or reading from, this till stop being able to.')) {
+                    !await _confirm(tr('Turn off {0}?', [title]),
+                        tr('Other PCs printing to, or reading from, this till stop being able to.'))) {
                   return;
                 }
                 await _do('share-$what', () => _hw.setSharing(what, on), '$title ${on ? 'on' : 'off'}.');
@@ -523,15 +512,15 @@ class _HardwarePageState extends State<HardwarePage> {
   List<Widget> _lanPeers(HardwareSnapshot s) {
     final node = LanService.instance.node;
     if (node == null) {
-      return const [ListTile(title: Text('Starts once this till is signed in to the venue.'))];
+      return [ListTile(title: Text(tr('Starts once this till is signed in to the venue.')))];
     }
     final peers = node.peers.values.toList()..sort((a, b) => a.name.compareTo(b.name));
     return [
       ListTile(
         leading: Icon(node.isHub || node.linked ? Icons.lan : Icons.lan_outlined,
             color: node.isHub || node.linked ? _C.green : _C.amber),
-        title: Text(node.isHub ? 'This is the main till · ${node.clientCount} connected' : node.linked ? 'Linked to the main till' : 'Looking for the main till'),
-        subtitle: const Text('Tables, kitchen tickets and displays go between the venue\'s devices over this network.'),
+        title: Text(node.isHub ? tr('This is the main till · {0} connected', [node.clientCount]) : node.linked ? tr('Linked to the main till') : tr('Looking for the main till')),
+        subtitle: Text(tr('Tables, kitchen tickets and displays go between the venue\'s devices over this network.')),
       ),
       for (final p in peers)
         ListTile(
@@ -551,11 +540,11 @@ class _HardwarePageState extends State<HardwarePage> {
     final paired = s.devices.where((d) => d.kind == 'bluetooth').toList()..sort((a, b) => a.name.compareTo(b.name));
     return [
       if (radio == null)
-        const ListTile(leading: Icon(Icons.bluetooth_disabled), title: Text('No Bluetooth on this PC'))
+        ListTile(leading: Icon(Icons.bluetooth_disabled), title: Text(tr('No Bluetooth on this PC')))
       else
         SwitchListTile(
           secondary: Icon(radio.on ? Icons.bluetooth : Icons.bluetooth_disabled, color: radio.on ? _C.indigo : _C.graphite),
-          title: Text(radio.on ? 'Bluetooth on' : 'Bluetooth off'),
+          title: Text(radio.on ? tr('Bluetooth on') : tr('Bluetooth off')),
           subtitle: Text(adapter?.name ?? radio.name),
           value: radio.on,
           onChanged: _busy.contains('bt')
@@ -563,38 +552,38 @@ class _HardwarePageState extends State<HardwarePage> {
               : (on) async {
                   if (!on &&
                       paired.isNotEmpty &&
-                      !await _confirm('Turn Bluetooth off?',
-                          'Bluetooth printers, scanners and card readers paired with this PC stop working until it is back on.')) {
+                      !await _confirm(tr('Turn Bluetooth off?'),
+                          tr('Bluetooth printers, scanners and card readers paired with this PC stop working until it is back on.'))) {
                     return;
                   }
-                  await _do('bt', () => _hw.setRadio('bluetooth', on), 'Bluetooth ${on ? 'on' : 'off'}.');
+                  await _do('bt', () => _hw.setRadio('bluetooth', on), tr('Bluetooth {0}.', [on ? tr('on') : tr('off')]));
                 },
         ),
       if (adapter != null)
         ListTile(
           leading: const Icon(Icons.restart_alt),
-          title: const Text('Restart Bluetooth'),
-          subtitle: Text('When a paired printer or reader will not connect. ${adapter.problemText}.'),
+          title: Text(tr('Restart Bluetooth')),
+          subtitle: Text(tr('When a paired printer or reader will not connect. {0}.', [adapter.problemText])),
           trailing: _busyOr(
             'bt-restart',
             OutlinedButton(
               onPressed: () async {
-                if (!await _confirm('Restart Bluetooth?', 'Paired devices drop off for a few seconds and connect again.')) return;
-                await _do('bt-restart', () => _hw.restartDevice(adapter.id), 'Bluetooth restarted.');
+                if (!await _confirm(tr('Restart Bluetooth?'), tr('Paired devices drop off for a few seconds and connect again.'))) return;
+                await _do('bt-restart', () => _hw.restartDevice(adapter.id), tr('Bluetooth restarted.'));
               },
-              child: const Text('Restart'),
+              child: Text(tr('Restart')),
             ),
           ),
         ),
       if (paired.isEmpty)
-        const ListTile(dense: true, title: Text('Nothing paired'), subtitle: Text('Pair in Windows Settings > Bluetooth & devices.'))
+        ListTile(dense: true, title: Text(tr('Nothing paired')), subtitle: Text(tr('Pair in Windows Settings > Bluetooth & devices.')))
       else
         for (final d in paired)
           ListTile(
             dense: true,
             leading: Icon(Icons.bluetooth_connected, size: 20, color: d.working ? _C.indigo : _C.graphite),
             title: Text(d.name),
-            subtitle: Text(d.working ? 'Paired' : d.problemText),
+            subtitle: Text(d.working ? tr('Paired') : d.problemText),
           ),
     ];
   }
@@ -607,7 +596,7 @@ class _HardwarePageState extends State<HardwarePage> {
         if (a.working != b.working) return a.working ? 1 : -1;
         return a.name.compareTo(b.name);
       });
-    if (list.isEmpty) return const [ListTile(title: Text('Nothing plugged in by USB'))];
+    if (list.isEmpty) return [ListTile(title: Text(tr('Nothing plugged in by USB')))];
     return [
       for (final d in list)
         ListTile(
@@ -624,11 +613,11 @@ class _HardwarePageState extends State<HardwarePage> {
               tooltip: tr('Restart this device'),
               icon: const Icon(Icons.restart_alt),
               onPressed: () async {
-                if (!await _confirm('Restart ${d.name}?',
-                    'Windows stops and starts it again, as if it were unplugged and plugged back in. Wait until nothing is printing.')) {
+                if (!await _confirm(tr('Restart {0}?', [d.name]),
+                    tr('Windows stops and starts it again, as if it were unplugged and plugged back in. Wait until nothing is printing.'))) {
                   return;
                 }
-                await _do('dev-${d.id}', () => _hw.restartDevice(d.id), '${d.name} restarted.');
+                await _do('dev-${d.id}', () => _hw.restartDevice(d.id), tr('{0} restarted.', [d.name]));
               },
             ),
           ),
@@ -651,24 +640,24 @@ class _HardwarePageState extends State<HardwarePage> {
   List<Widget> _restart() => [
         ListTile(
           leading: const Icon(Icons.restart_alt, color: _C.red),
-          title: const Text('Restart this PC'),
-          subtitle: const Text('When nothing else has fixed it. The till starts again by itself; open bills stay open.'),
+          title: Text(tr('Restart this PC')),
+          subtitle: Text(tr('When nothing else has fixed it. The till starts again by itself; open bills stay open.')),
           trailing: OutlinedButton(
             onPressed: () async {
-              if (!await _confirm('Restart this PC?',
-                  'Windows restarts in 10 seconds. Finish any card payment first. Sales not yet sent wait on the till and go when it is back.',
-                  yes: 'Restart')) {
+              if (!await _confirm(tr('Restart this PC?'),
+                  tr('Windows restarts in 10 seconds. Finish any card payment first. Sales not yet sent wait on the till and go when it is back.'),
+                  yes: tr('Restart'))) {
                 return;
               }
               await _hw.restartPc();
               if (!mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: const Text('Restarting in 10 seconds.'),
+                content: Text(tr('Restarting in 10 seconds.')),
                 duration: const Duration(seconds: 10),
-                action: SnackBarAction(label: 'Stop', onPressed: _hw.cancelPcRestart),
+                action: SnackBarAction(label: tr('Stop'), onPressed: _hw.cancelPcRestart),
               ));
             },
-            child: const Text('Restart'),
+            child: Text(tr('Restart')),
           ),
         ),
       ];

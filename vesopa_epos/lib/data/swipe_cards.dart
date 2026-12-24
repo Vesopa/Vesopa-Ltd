@@ -57,6 +57,7 @@
 library;
 
 import 'package:flutter/foundation.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The programmes a venue can run on one reader.
 ///
@@ -357,7 +358,7 @@ class SwipedCard {
   bool get isCustomerId => isCustomerIdScan(number);
 
   @override
-  String toString() => 'SwipedCard($number via ${via.name})';
+  String toString() => tr('SwipedCard({0} via {1})', [number, via.name]);
 }
 
 /// The shape of a customer id (a UUID), which is what a member's QR carries

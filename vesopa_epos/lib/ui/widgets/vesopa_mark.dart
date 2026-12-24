@@ -18,9 +18,8 @@
 /// office draws beside the same words.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// Vesopa's mark, at [size] points square.
 class VesopaMark extends StatelessWidget {
   const VesopaMark({super.key, this.size = 20});

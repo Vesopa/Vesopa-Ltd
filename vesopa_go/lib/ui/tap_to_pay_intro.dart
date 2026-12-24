@@ -8,6 +8,7 @@
 ///                    to ask one
 ///   3.9.1            a progress screen while the iPhone is being configured
 ///   4.2              Apple's merchant education straight after the terms
+///                    (apple_tap_guide.dart)
 ///   3.9              then an invitation to try it
 ///   5.12             notifications asked for here, well before checkout
 ///
@@ -18,17 +19,18 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/session.dart';
 import '../data/till_permissions.dart';
 import '../payments/stripe_tap.dart';
+import 'apple_tap_guide.dart';
 import 'tap_to_pay_mark.dart';
 import 'theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// Apple's approved copy (Tap to Pay on iPhone Marketing Guide).
 const ttpHeadline = 'Tap to Pay on iPhone';
 const ttpBody = 'Accept physical debit and credit cards as well as Apple Pay and other digital wallets. Right on your iPhone.';
@@ -52,15 +54,20 @@ Future<void> maybeShowTapToPayIntro(BuildContext context, WidgetRef ref) async {
 }
 
 /// The introduction, full screen; also opened from Settings.
-Future<void> showTapToPayIntro(BuildContext context, {bool setUp = false}) => Navigator.of(context).push(MaterialPageRoute<void>(
+///
+/// [reset]: Tap to Pay is started again from nothing instead, after the same
+/// introduction and Apple's own screens (owner, 2026-12-24: "why before resetting
+/// the tap to pay option Apple screens are not shown").
+Future<void> showTapToPayIntro(BuildContext context, {bool setUp = false, bool reset = false}) => Navigator.of(context).push(MaterialPageRoute<void>(
       fullscreenDialog: true,
-      builder: (_) => TapToPayIntroPage(setUp: setUp),
+      builder: (_) => TapToPayIntroPage(setUp: setUp, reset: reset),
     ));
 
 enum _Stage { intro, preparing, ready, problem }
 
 class TapToPayIntroPage extends ConsumerStatefulWidget {
-  const TapToPayIntroPage({super.key, this.setUp = false});
+  const TapToPayIntroPage({super.key, this.setUp = false, this.reset = false});
+  final bool reset;
 
   /// Straight into set-up (Settings' button), skipping the introduction.
   final bool setUp;
@@ -72,6 +79,7 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
   _Stage _stage = _Stage.intro;
   bool? _linked;
   String? _problem;
+  bool _taught = false; // Apple's own screens have been shown
 
   /// How long set-up has run: Stripe provisions a new iPhone (pending,
   /// provisioning, operational) before Apple's terms can appear, a minute or
@@ -96,6 +104,11 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
   Future<void> _setUp() async {
     final pay = ref.read(paymentsProvider);
     if (pay is! StripeTapToPay) return;
+    if (widget.reset && !_taught) {
+      await showAppleTapGuide(context);
+      if (!mounted) return;
+      _taught = true;
+    }
     setState(() => _stage = _Stage.preparing);
     _clock
       ..reset()
@@ -104,7 +117,7 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
-    final why = await pay.prepare();
+    final why = widget.reset ? await pay.reset() : await pay.prepare();
     _tick?.cancel();
     _clock.stop();
     if (!mounted) return;
@@ -116,6 +129,10 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
       return;
     }
     _linked = true;
+    if (!_taught) {
+      _taught = true;
+      await showAppleTapGuide(context);
+    }
     final p = await SharedPreferences.getInstance();
     await p.setBool('go_ttp_guide_seen', true);
     if (mounted) setState(() => _stage = _Stage.ready);
@@ -134,16 +151,15 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
         body = Column(mainAxisSize: MainAxisSize.min, children: [
           const SizedBox(width: 56, height: 56, child: CircularProgressIndicator(strokeWidth: 5)),
           const SizedBox(height: 24),
-          Text('Getting Tap to Pay on iPhone ready', textAlign: TextAlign.center, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+          Text(tr('Getting Tap to Pay on iPhone ready'), textAlign: TextAlign.center, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
           Text(_elapsed(_clock.elapsed), key: const ValueKey('ttp-timer'),
               style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()])),
           const SizedBox(height: 10),
           Text(
               _clock.elapsed.inSeconds < 150
-                  ? 'Vesopa is setting up Tap to Pay on this iPhone, usually a minute or two the first time. '
-                      "Apple's Tap to Pay terms appear when it is done: accept them. Keep Vesopa Go open."
-                  : 'Still setting up. This can take a few minutes on a new iPhone; keep Vesopa Go open.',
+                  ? tr('Vesopa is setting up Tap to Pay on this iPhone, usually a minute or two the first time. Apple\'s Tap to Pay terms appear when it is done: accept them. Keep Vesopa Go open.')
+                  : tr('Still setting up. This can take a few minutes on a new iPhone; keep Vesopa Go open.'),
               textAlign: TextAlign.center, style: t.bodyMedium?.copyWith(color: context.goMuted)),
         ]);
         buttons = const [];
@@ -152,25 +168,25 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
         body = Column(mainAxisSize: MainAxisSize.min, children: [
           TapToPayMark(size: 72, color: ink),
           const SizedBox(height: 24),
-          Text('Tap to Pay on iPhone is ready', textAlign: TextAlign.center, style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+          Text(tr('Tap to Pay on iPhone is ready'), textAlign: TextAlign.center, style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 10),
-          Text('Try it now: ring up an item, choose Tap to Pay on iPhone at checkout and ask the customer to hold their card or device near the top of this iPhone.',
+          Text(tr('Try it now: ring up an item, choose Tap to Pay on iPhone at checkout and ask the customer to hold their card or device near the top of this iPhone.'),
               textAlign: TextAlign.center, style: t.bodyLarge),
         ]);
         buttons = [
-          FilledButton(key: const ValueKey('ttp-try'), onPressed: () => Navigator.pop(context), child: const Text('Try it now')),
+          FilledButton(key: const ValueKey('ttp-try'), onPressed: () => Navigator.pop(context), child: Text(tr('Try it now'))),
         ];
       case _Stage.problem:
         body = Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.info_outline_rounded, size: 56, color: context.goMuted),
           const SizedBox(height: 18),
-          Text("Tap to Pay on iPhone isn't ready yet", textAlign: TextAlign.center, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+          Text(tr('Tap to Pay on iPhone isn\'t ready yet'), textAlign: TextAlign.center, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           Text(_problem ?? '', textAlign: TextAlign.center, style: t.bodyMedium),
         ]);
         buttons = [
-          FilledButton(onPressed: _setUp, child: const Text('Try again')),
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Not now')),
+          FilledButton(onPressed: _setUp, child: Text(tr('Try again'))),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Not now'))),
         ];
       case _Stage.intro:
         final notAdmin = _linked == false && !_manager;
@@ -194,11 +210,11 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
               // again itself and shows Apple's terms when they are needed.
               onPressed: _setUp,
               icon: const TapToPayMark(size: 20),
-              label: const Text('Set up Tap to Pay on iPhone'),
+              label: Text(tr('Set up Tap to Pay on iPhone')),
             )
           else
-            FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK')),
-          TextButton(key: const ValueKey('ttp-later'), onPressed: () => Navigator.pop(context), child: const Text('Not now')),
+            FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('OK'))),
+          TextButton(key: const ValueKey('ttp-later'), onPressed: () => Navigator.pop(context), child: Text(tr('Not now'))),
         ];
     }
     return Scaffold(

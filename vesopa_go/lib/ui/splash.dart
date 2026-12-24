@@ -9,12 +9,12 @@ library;
 
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../counter/ui/brand.dart';
 import 'theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class GoSplash extends StatefulWidget {
   const GoSplash({super.key, required this.child});
   final Widget child;
@@ -151,7 +151,7 @@ class _GoSplashState extends State<GoSplash> with SingleTickerProviderStateMixin
                                     child: Transform.translate(
                                       offset: Offset(-8 * (1 - go), 0),
                                       child: Text(
-                                        'Go',
+                                        tr('Go'),
                                         style: TextStyle(
                                           color: Tp.onLime,
                                           fontWeight: FontWeight.w900,

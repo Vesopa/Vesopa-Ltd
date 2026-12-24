@@ -13,13 +13,13 @@
 /// only seen "7.00" on the keypad has been given the wrong figure to say.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../data/local/database.dart';
 import 'widgets/basket_panel.dart' show money;
 import 'widgets/on_screen_keyboard.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// Asks what to charge for [line]. Returns the new unit price in pence, or null.
 Future<int?> showPriceOverride(BuildContext context, OrderLine line) =>
     showDialog<int>(
@@ -71,7 +71,7 @@ class _PriceOverrideDialogState extends State<_PriceOverrideDialog> {
     final next = _minor;
 
     return AlertDialog(
-      title: const Text('Price override'),
+      title: Text(tr('Price override')),
       // Scrollable, so it survives the shortest till anybody runs this on. The
       // same shape as _FieldDialog on the sale screen, and for the same reason
       // its comment gives: a keyboard plus a field plus a total is taller than
@@ -92,7 +92,7 @@ class _PriceOverrideDialogState extends State<_PriceOverrideDialog> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Now ${money(line.unitPriceMinor)} each',
+                tr('Now {0} each', [money(line.unitPriceMinor)]),
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 14),
@@ -125,8 +125,8 @@ class _PriceOverrideDialogState extends State<_PriceOverrideDialog> {
                       Expanded(
                         child: Text(
                           line.quantity == 1
-                              ? 'This line becomes'
-                              : '${_qty(line.quantity)} × ${money(next)} becomes',
+                              ? tr('This line becomes')
+                              : tr('{0} × {1} becomes', [_qty(line.quantity), money(next)]),
                         ),
                       ),
                       Text(
@@ -146,14 +146,14 @@ class _PriceOverrideDialogState extends State<_PriceOverrideDialog> {
                     // Allowed, and worth saying out loud. A comped item goes on
                     // at nothing so the kitchen still makes it and the stock
                     // still moves — but nobody should set it to zero by accident.
-                    'This line will be free.',
+                    tr('This line will be free.'),
                     style: TextStyle(color: scheme.error),
                   ),
                 ),
               OnScreenKeyboard(
                 controller: _amount,
                 mode: PosKeyboardMode.decimal,
-                submitLabel: 'Set price',
+                submitLabel: tr('Set price'),
                 onSubmit: next == null
                     ? null
                     : () => Navigator.pop(context, next),
@@ -165,11 +165,11 @@ class _PriceOverrideDialogState extends State<_PriceOverrideDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: next == null ? null : () => Navigator.pop(context, next),
-          child: const Text('Set price'),
+          child: Text(tr('Set price')),
         ),
       ],
     );

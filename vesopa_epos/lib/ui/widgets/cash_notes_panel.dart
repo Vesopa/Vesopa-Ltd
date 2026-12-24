@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../../data/cash_tally.dart';
 import '../../data/local/database.dart';
 import '../theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// The note keys, as pictures of the actual notes.
 ///
 /// A clerk taking cash is matching what is in their hand to what is on the
@@ -72,7 +72,7 @@ class CashNotesPanel extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'CASH — TAP A NOTE TO TAKE IT',
+                tr('CASH — TAP A NOTE TO TAKE IT'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -98,7 +98,7 @@ class CashNotesPanel extends StatelessWidget {
                       vertical: 4,
                     ),
                     child: Text(
-                      'Hand back ${_money(taken)}',
+                      tr('Hand back {0}', [_money(taken)]),
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -236,7 +236,7 @@ class _NoteKey extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: '${denomination.label}, $count counted',
+      label: tr('{0}, {1} counted', [denomination.label, count]),
       child: Material(
         color: Colors.transparent,
         child: InkWell(

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/database.dart';
@@ -11,8 +11,8 @@ import 'on_screen_keyboard.dart';
 import 'pos_text_field.dart';
 import 'basket_panel.dart' show money;
 import 'pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// Tap a basket line to open this: change the quantity, discount it, note it,
 /// or remove it. One place for everything you can do to a single line, rather
 /// than scattering those across long-press and hidden gestures.
@@ -84,14 +84,14 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
               ],
             ),
             Text(
-              '${money(line.unitPriceMinor)} each',
+              tr('{0} each', [money(line.unitPriceMinor)]),
               style: TextStyle(color: Theme.of(context).hintColor),
             ),
             if (line.lineDiscountMinor > 0)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  'Discount -${money(line.lineDiscountMinor)}',
+                  tr('Discount -{0}', [money(line.lineDiscountMinor)]),
                   style: const TextStyle(color: Pos.green, fontSize: 13),
                 ),
               ),
@@ -101,7 +101,7 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
             // an exact amount.
             Row(
               children: [
-                const Text('Quantity', style: TextStyle(fontSize: 15)),
+                Text(tr('Quantity'), style: TextStyle(fontSize: 15)),
                 const Spacer(),
                 _StepButton(
                   icon: Icons.remove,
@@ -130,7 +130,7 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
 
             _ActionTile(
               icon: Icons.percent,
-              label: 'Discount this line',
+              label: tr('Discount this line'),
               value: line.lineDiscountMinor > 0
                   ? '-${money(line.lineDiscountMinor)}'
                   : null,
@@ -138,13 +138,13 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
             ),
             _ActionTile(
               icon: Icons.edit_note,
-              label: 'Note',
+              label: tr('Note'),
               value: (line.notes?.isNotEmpty ?? false) ? line.notes : null,
               onTap: _promptNote,
             ),
             _ActionTile(
               icon: Icons.delete_outline,
-              label: 'Remove from bill',
+              label: tr('Remove from bill'),
               danger: true,
               onTap: _removeLine,
             ),
@@ -162,12 +162,12 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
   }
 
   Future<void> _promptExactQty() async {
-    final value = await _numberDialog('Quantity', _qty.toString());
+    final value = await _numberDialog(tr('Quantity'), _qty.toString());
     if (value != null) await _setQty(value);
   }
 
   Future<void> _promptDiscount() async {
-    final pounds = await _numberDialog('Discount on this line (£)', '');
+    final pounds = await _numberDialog(tr('Discount on this line (£)'), '');
     if (pounds != null) {
       await _repo.setLineDiscount(
         widget.orderId,
@@ -217,11 +217,11 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
     final note = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Line note'),
+        title: Text(tr('Line note')),
         content: PosTextField(
           controller: controller,
           autofocus: true,
-          submitLabel: 'Add note',
+          submitLabel: tr('Add note'),
           decoration: InputDecoration(
             hintText: tr('e.g. no ice, well done'),
           ),
@@ -229,11 +229,11 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Save'),
+            child: Text(tr('Save')),
           ),
         ],
       ),
@@ -258,12 +258,12 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () =>
                 Navigator.pop(context, double.tryParse(controller.text.trim())),
-            child: const Text('OK'),
+            child: Text(tr('OK')),
           ),
         ],
       ),

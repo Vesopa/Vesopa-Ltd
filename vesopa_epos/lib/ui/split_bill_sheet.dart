@@ -34,7 +34,7 @@
 /// once. See tender_engine.dart.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../data/bill_rounds.dart';
@@ -43,8 +43,8 @@ import '../data/modifier_layout.dart';
 import '../data/pricing_engine.dart';
 import '../data/split_portions.dart';
 import '../data/tender_engine.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
 
@@ -454,7 +454,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
     final name = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('Who is share ${index + 1}?'),
+        title: Text(tr('Who is share {0}?', [index + 1])),
         content: TextField(
           controller: field,
           autofocus: true,
@@ -463,8 +463,8 @@ class SplitBillSheetState extends State<SplitBillSheet> {
           onSubmitted: (v) => Navigator.pop(c, v),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, field.text), child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, field.text), child: Text(tr('Save'))),
         ],
       ),
     );
@@ -481,7 +481,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
 
   String _labelOf(int index, Map<int, String>? names) {
     final n = names == null ? (index < _names.length ? _names[index] : '') : (names[index] ?? '');
-    return n.trim().isEmpty ? 'Share ${index + 1}' : n.trim();
+    return n.trim().isEmpty ? tr('Share {0}', [index + 1]) : n.trim();
   }
 
   /// Fill the shares from the rounds the bill was rung in, in one press.
@@ -644,7 +644,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
       // of one line collapse to one id, and the quantity map below is what
       // says there were two.
       {for (final id in ids) baseLineId(id)},
-      '${_labelOf(index, null)} · ${index + 1} of ${groups.length}',
+      tr('{0} · {1} of {2}', [_labelOf(index, null), index + 1, groups.length]),
       _shareTotal(index),
       index < _shares.length ? shareQuantities(index) : const {},
     );
@@ -657,7 +657,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
     final whole = widget.state.totals.lines;
     await print(
       {for (final l in whole) l.id},
-      '${_labelOf(index, _equalNames)} · ${index + 1} of $_ways',
+      tr('{0} · {1} of {2}', [_labelOf(index, _equalNames), index + 1, _ways]),
       _shareTotal(index),
       {for (final l in whole) l.id: l.quantity / _ways},
     );
@@ -669,7 +669,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
     if (print == null) return;
     await print(
       {for (final l in widget.state.totals.lines) l.id},
-      '${_labelOf(index, _amountNames)} · ${index + 1} of ${preview.length}',
+      tr('{0} · {1} of {2}', [_labelOf(index, _amountNames), index + 1, preview.length]),
       _shareTotal(index),
       const {},
     );
@@ -696,7 +696,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
     final typed = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('How much does this person pay?'),
+        title: Text(tr('How much does this person pay?')),
         content: TextField(
           controller: field,
           autofocus: true,
@@ -705,8 +705,8 @@ class SplitBillSheetState extends State<SplitBillSheet> {
           onSubmitted: (v) => Navigator.pop(c, v),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, field.text), child: const Text('Add')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, field.text), child: Text(tr('Add'))),
         ],
       ),
     );
@@ -762,7 +762,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
           children: [
             Expanded(
               child: Text(
-                'Split the bill',
+                tr('Split the bill'),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
@@ -771,8 +771,8 @@ class SplitBillSheetState extends State<SplitBillSheet> {
               // already taken on the bill is said here rather than hidden in
               // the shares (2026-11-07).
               widget.state.paidMinor > 0
-                  ? '${_money(widget.state.paidMinor)} paid · ${_money(widget.state.outstandingMinor)} left to pay'
-                  : '${_money(widget.state.outstandingMinor)} left to pay',
+                  ? tr('{0} paid · {1} left to pay', [_money(widget.state.paidMinor), _money(widget.state.outstandingMinor)])
+                  : tr('{0} left to pay', [_money(widget.state.outstandingMinor)]),
               style: TextStyle(color: scheme.onSurfaceVariant),
             ),
             IconButton(
@@ -813,7 +813,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
             color: scheme.surfaceContainerHighest,
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             child: Text(
-              _poolEmpty ? 'All split' : 'Not split yet',
+              _poolEmpty ? tr('All split') : tr('Not split yet'),
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
@@ -823,7 +823,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: Text(
-                        'Every item is on a share.',
+                        tr('Every item is on a share.'),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
@@ -874,7 +874,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             child: Row(
               children: [
-                const Expanded(child: Text('Left to split')),
+                Expanded(child: Text(tr('Left to split'))),
                 Text(
                   _money(_poolMinor),
                   style: const TextStyle(fontWeight: FontWeight.bold),
@@ -887,8 +887,8 @@ class SplitBillSheetState extends State<SplitBillSheet> {
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
               child: Text(
                 _paidItemCount == 1
-                    ? '1 item already paid for is not shown.'
-                    : '$_paidItemCount items already paid for are not shown.',
+                    ? tr('1 item already paid for is not shown.')
+                    : tr('{0} items already paid for are not shown.', [_paidItemCount]),
                 style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
               ),
             ),
@@ -899,9 +899,8 @@ class SplitBillSheetState extends State<SplitBillSheet> {
               icon: const Icon(Icons.call_split),
               label: Text(
                 _picked.isEmpty
-                    ? 'Pick items to split off'
-                    : 'Split off ${_picked.length} item'
-                        '${_picked.length == 1 ? '' : 's'}',
+                    ? tr('Pick items to split off')
+                    : tr('Split off {0} item{1}', [_picked.length, _picked.length == 1 ? '' : 's']),
               ),
             ),
           ),
@@ -922,9 +921,8 @@ class SplitBillSheetState extends State<SplitBillSheet> {
           padding: const EdgeInsets.all(28),
           child: Text(
             _rounds.length > 1
-                ? 'Pick items on the left and split them off, or press '
-                    '“By round” to split the way it was rung.'
-                : 'Pick items on the left and split them off.',
+                ? tr('Pick items on the left and split them off, or press “By round” to split the way it was rung.')
+                : tr('Pick items on the left and split them off.'),
             textAlign: TextAlign.center,
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 15),
           ),
@@ -980,7 +978,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          Text('Ways', style: Theme.of(context).textTheme.titleSmall),
+          Text(tr('Ways'), style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(width: 10),
           Expanded(
             child: Wrap(spacing: 8, runSpacing: 8, children: [
@@ -992,7 +990,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
                 ),
             ]),
           ),
-          Text('${_money(widget.state.outstandingMinor)} between $_ways',
+          Text(tr('{0} between {1}', [_money(widget.state.outstandingMinor), _ways]),
               style: TextStyle(color: scheme.onSurfaceVariant)),
         ]),
         const SizedBox(height: 12),
@@ -1021,13 +1019,13 @@ class SplitBillSheetState extends State<SplitBillSheet> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(
-            child: Text('Add an amount for each person who pays a set sum. What is left is the last share.',
+            child: Text(tr('Add an amount for each person who pays a set sum. What is left is the last share.'),
                 style: TextStyle(color: scheme.onSurfaceVariant)),
           ),
           FilledButton.icon(
             onPressed: _locked ? null : _askAmount,
             icon: const Icon(Icons.add),
-            label: const Text('Add an amount'),
+            label: Text(tr('Add an amount')),
           ),
         ]),
         const SizedBox(height: 12),
@@ -1035,7 +1033,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(border: Border.all(color: scheme.outlineVariant), borderRadius: BorderRadius.circular(10)),
-            child: Text('${_money(widget.state.outstandingMinor)} to share out. Add the first amount.',
+            child: Text(tr('{0} to share out. Add the first amount.', [_money(widget.state.outstandingMinor)]),
                 textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
           )
         else
@@ -1071,25 +1069,25 @@ class SplitBillSheetState extends State<SplitBillSheet> {
               OutlinedButton.icon(
                 onPressed: _splitByRounds,
                 icon: const Icon(Icons.groups_outlined),
-                label: const Text('By round'),
+                label: Text(tr('By round')),
               ),
             SegmentedButton<SplitMethod>(
               segments: [
-                const ButtonSegment(
+                ButtonSegment(
                   value: SplitMethod.items,
                   icon: Icon(Icons.checklist),
-                  label: Text('By item'),
+                  label: Text(tr('By item')),
                 ),
-                const ButtonSegment(
+                ButtonSegment(
                   value: SplitMethod.equally,
                   icon: Icon(Icons.pie_chart_outline),
-                  label: Text('Equally'),
+                  label: Text(tr('Equally')),
                 ),
                 if (widget.options.byAmount)
-                  const ButtonSegment(
+                  ButtonSegment(
                     value: SplitMethod.amount,
                     icon: Icon(Icons.payments_outlined),
-                    label: Text('By amount'),
+                    label: Text(tr('By amount')),
                   ),
               ],
               selected: {_method},
@@ -1099,15 +1097,15 @@ class SplitBillSheetState extends State<SplitBillSheet> {
               TextButton.icon(
                 onPressed: _undo,
                 icon: const Icon(Icons.undo),
-                label: const Text('Undo split'),
+                label: Text(tr('Undo split')),
               ),
             if (widget.options.printAll && widget.onPrintShare != null && preview.length >= 2)
               OutlinedButton.icon(
                 onPressed: _printAll,
                 icon: const Icon(Icons.print_outlined),
-                label: Text('Print all ${preview.length}'),
+                label: Text(tr('Print all {0}', [preview.length])),
               ),
-            FilledButton(onPressed: _done, child: const Text('Done')),
+            FilledButton(onPressed: _done, child: Text(tr('Done'))),
           ],
         ),
       );
@@ -1209,7 +1207,7 @@ class _PoolRow extends StatelessWidget {
                   onPressed: onDivide,
                   visualDensity: VisualDensity.compact,
                   iconSize: 19,
-                  tooltip: tr('Split these ${_qty(line.quantity)} up'),
+                  tooltip: tr('Split these {0} up', [_qty(line.quantity)]),
                   icon: const Icon(Icons.call_split),
                 )
               else if (onRejoin != null)
@@ -1287,7 +1285,7 @@ class _ShareCard extends StatelessWidget {
                       child: Row(children: [
                         Flexible(
                           child: Text(
-                            title ?? 'Share ${index + 1}',
+                            title ?? tr('Share {0}', [index + 1]),
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                           ),
@@ -1304,7 +1302,7 @@ class _ShareCard extends StatelessWidget {
                       onPressed: onAddPicked,
                       visualDensity: VisualDensity.compact,
                       iconSize: 22,
-                      tooltip: tr('Add the $pickedCount picked here'),
+                      tooltip: tr('Add the {0} picked here', [pickedCount]),
                       icon: Icon(Icons.add_circle, color: scheme.primary),
                     ),
                   if (onReturn != null)
@@ -1369,7 +1367,7 @@ class _ShareCard extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
               child: Row(
                 children: [
-                  const Expanded(child: Text('Total')),
+                  Expanded(child: Text(tr('Total'))),
                   Text(
                     _money(totalMinor),
                     style: const TextStyle(
@@ -1388,7 +1386,7 @@ class _ShareCard extends StatelessWidget {
                     child: OutlinedButton.icon(
                       onPressed: onPrint,
                       icon: const Icon(Icons.print, size: 18),
-                      label: const Text('Bill'),
+                      label: Text(tr('Bill')),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1396,7 +1394,7 @@ class _ShareCard extends StatelessWidget {
                     child: FilledButton.icon(
                       onPressed: onPay,
                       icon: const Icon(Icons.payments_outlined, size: 18),
-                      label: const Text('Pay now'),
+                      label: Text(tr('Pay now')),
                     ),
                   ),
                 ],
@@ -1408,7 +1406,7 @@ class _ShareCard extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: onPayAndKeep,
                   icon: const Icon(Icons.table_restaurant_outlined, size: 18),
-                  label: const Text('Pay these, rest stays on table'),
+                  label: Text(tr('Pay these, rest stays on table')),
                 ),
               ),
           ],
@@ -1486,7 +1484,7 @@ class _EqualCard extends StatelessWidget {
                 ),
               if (other != 0)
                 Row(children: [
-                  Expanded(child: Text(other < 0 ? 'Offers' : 'Service and extras', style: TextStyle(color: scheme.onSurfaceVariant))),
+                  Expanded(child: Text(other < 0 ? tr('Offers') : tr('Service and extras'), style: TextStyle(color: scheme.onSurfaceVariant))),
                   Text(_money(other), style: TextStyle(color: scheme.onSurfaceVariant)),
                 ]),
             ]),
@@ -1495,16 +1493,16 @@ class _EqualCard extends StatelessWidget {
             color: scheme.surfaceContainerHighest,
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
             child: Row(children: [
-              const Expanded(child: Text('Total')),
+              Expanded(child: Text(tr('Total'))),
               Text(_money(totalMinor), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
             ]),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
             child: Row(children: [
-              Expanded(child: OutlinedButton.icon(onPressed: onPrint, icon: const Icon(Icons.print, size: 18), label: const Text('Bill'))),
+              Expanded(child: OutlinedButton.icon(onPressed: onPrint, icon: const Icon(Icons.print, size: 18), label: Text(tr('Bill')))),
               const SizedBox(width: 8),
-              Expanded(child: FilledButton.icon(onPressed: onPay, icon: const Icon(Icons.payments_outlined, size: 18), label: const Text('Pay now'))),
+              Expanded(child: FilledButton.icon(onPressed: onPay, icon: const Icon(Icons.payments_outlined, size: 18), label: Text(tr('Pay now')))),
             ]),
           ),
         ]),
@@ -1544,7 +1542,7 @@ class _AmountCard extends StatelessWidget {
           ListTile(
             dense: true,
             title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-            subtitle: Text(rest ? 'The rest of the bill' : 'A set amount'),
+            subtitle: Text(rest ? tr('The rest of the bill') : tr('A set amount')),
             onTap: onRename,
             trailing: onRemove == null
                 ? null
@@ -1554,16 +1552,16 @@ class _AmountCard extends StatelessWidget {
             color: scheme.surfaceContainerHighest,
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
             child: Row(children: [
-              const Expanded(child: Text('Pays')),
+              Expanded(child: Text(tr('Pays'))),
               Text(_money(totalMinor), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
             ]),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
             child: Row(children: [
-              Expanded(child: OutlinedButton.icon(onPressed: onPrint, icon: const Icon(Icons.print, size: 18), label: const Text('Bill'))),
+              Expanded(child: OutlinedButton.icon(onPressed: onPrint, icon: const Icon(Icons.print, size: 18), label: Text(tr('Bill')))),
               const SizedBox(width: 8),
-              Expanded(child: FilledButton.icon(onPressed: onPay, icon: const Icon(Icons.payments_outlined, size: 18), label: const Text('Pay now'))),
+              Expanded(child: FilledButton.icon(onPressed: onPay, icon: const Icon(Icons.payments_outlined, size: 18), label: Text(tr('Pay now')))),
             ]),
           ),
         ]),

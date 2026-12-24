@@ -17,7 +17,7 @@
 /// than wrong.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -28,8 +28,8 @@ import 'permission_gate.dart';
 import 'reports_page.dart' show printTillReport;
 import 'widgets/basket_panel.dart' show money;
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// How many days back the list reaches. The venue asked for "the last few
 /// days"; a week covers a Monday morning asking for the previous Tuesday, which
 /// is the case this was built for.
@@ -76,10 +76,10 @@ class _ReprintZSheetState extends ConsumerState<ReprintZSheet> {
           );
       await printTillReport(ref, report);
       if (!mounted) return;
-      PosMessenger.success(context, 'Z #${session.zNumber} printed again.');
+      PosMessenger.success(context, tr('Z #{0} printed again.', [session.zNumber]));
     } catch (e) {
       if (!mounted) return;
-      PosMessenger.error(context, 'Could not print: $e');
+      PosMessenger.error(context, tr('Could not print: {0}', [e]));
     } finally {
       if (mounted) setState(() => _printing = null);
     }
@@ -109,7 +109,7 @@ class _ReprintZSheetState extends ConsumerState<ReprintZSheet> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Reprint a Z report',
+                      tr('Reprint a Z report'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
@@ -123,7 +123,7 @@ class _ReprintZSheetState extends ConsumerState<ReprintZSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
               child: Text(
-                'The last $_daysBack days, from this terminal.',
+                tr('The last {0} days, from this terminal.', [_daysBack]),
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
             ),
@@ -142,8 +142,7 @@ class _ReprintZSheetState extends ConsumerState<ReprintZSheet> {
                     return Padding(
                       padding: const EdgeInsets.fromLTRB(20, 10, 20, 34),
                       child: Text(
-                        'No Z reports on this terminal in the last '
-                        '$_daysBack days.',
+                        tr('No Z reports on this terminal in the last {0} days.', [_daysBack]),
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
                     );
@@ -233,7 +232,7 @@ class _Row extends ConsumerWidget {
               // queue a report on top of the one on the roll.
               onPressed: anyBusy ? null : onPrint,
               icon: const Icon(Icons.print, size: 18),
-              label: const Text('Print'),
+              label: Text(tr('Print')),
             ),
     );
   }

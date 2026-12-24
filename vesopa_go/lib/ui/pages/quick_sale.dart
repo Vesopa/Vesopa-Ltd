@@ -2,7 +2,7 @@
 /// thing not on the menu. It is still a sale in the back office.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,8 +10,8 @@ import '../../data/models.dart';
 import '../../data/session.dart';
 import '../theme.dart';
 import 'pay_sheet.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 const _quickItem = Product(id: 'quick', name: 'Quick sale', priceMinor: 0, category: '');
 
 class QuickSalePage extends ConsumerStatefulWidget {
@@ -75,7 +75,7 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
         FilledButton.icon(
           onPressed: _minor == 0 ? null : _charge,
           icon: const Icon(Icons.contactless_rounded),
-          label: Text('Charge ${money(_minor)}'),
+          label: Text(tr('Charge {0}', [money(_minor)])),
         ),
       ]),
     );

@@ -21,12 +21,12 @@
 /// them is always the wrong one.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../data/customer_display_control.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// Turn the lock on, or off, and say which happened.
 ///
 /// Reads the current settings before writing rather than holding a copy: this
@@ -45,7 +45,7 @@ Future<void> toggleCustomerScreenLock(BuildContext context) async {
     // machine at all, so the message says that rather than "write failed".
     PosMessenger.error(
       context,
-      'There is no customer screen connected to this till to lock.',
+      tr('There is no customer screen connected to this till to lock.'),
     );
     return;
   }
@@ -53,8 +53,7 @@ Future<void> toggleCustomerScreenLock(BuildContext context) async {
   PosMessenger.success(
     context,
     next
-        ? 'Customer screen locked. It carries on showing the bill and ignores '
-              'being touched.'
-        : 'Customer screen unlocked.',
+        ? tr('Customer screen locked. It carries on showing the bill and ignores being touched.')
+        : tr('Customer screen unlocked.'),
   );
 }

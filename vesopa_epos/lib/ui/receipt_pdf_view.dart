@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// A receipt PDF on screen, built once and drawn once.
 ///
 /// This replaces `PdfPreview` for receipts, which was the "loading, loading"
@@ -119,7 +119,7 @@ class _ReceiptPdfViewState extends State<ReceiptPdfView> {
     await for (final page in Printing.raster(bytes, dpi: ReceiptPdfView.dpi)) {
       pages.add(MemoryImage(await page.toPng()));
     }
-    if (pages.isEmpty) throw StateError('The receipt has no pages.');
+    if (pages.isEmpty) throw StateError(tr('The receipt has no pages.'));
     return pages;
   }
 

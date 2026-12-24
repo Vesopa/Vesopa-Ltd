@@ -6,14 +6,14 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../counter/ui/brand.dart';
 import 'go_frame.dart';
 import 'theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class ResumeCover extends StatefulWidget {
   const ResumeCover({super.key, required this.child, required this.onResume});
   final Widget child;
@@ -99,11 +99,11 @@ Future<void> askToQuit() async {
     context: ctx,
     builder: (c) => AlertDialog(
       icon: const Icon(Icons.exit_to_app_rounded, size: 40),
-      title: const Text('Quit Vesopa Go?'),
-      content: const Text('This screen stops showing the kitchen or the customer display until Vesopa Go is opened again.'),
+      title: Text(tr('Quit Vesopa Go?')),
+      content: Text(tr('This screen stops showing the kitchen or the customer display until Vesopa Go is opened again.')),
       actions: [
-        TextButton(autofocus: true, onPressed: () => Navigator.pop(c, false), child: const Text('Stay')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('OK, quit')),
+        TextButton(autofocus: true, onPressed: () => Navigator.pop(c, false), child: Text(tr('Stay'))),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('OK, quit'))),
       ],
     ),
   );

@@ -9,7 +9,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -20,8 +20,8 @@ import '../modes/mode_settings.dart';
 import '../ui/theme.dart';
 import 'remote_link.dart';
 import 'voice.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// Opens the remote for [id], adding it to the Connected bar.
 void openRemote(BuildContext context, String id) {
   RemoteLink.connect(id);
@@ -68,7 +68,7 @@ class _ScreensRemotePageState extends ConsumerState<ScreensRemotePage> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Select a screen')),
+      appBar: AppBar(title: Text(tr('Select a screen'))),
       body: ValueListenableBuilder<Map<String, LinkedScreen>>(
         valueListenable: RemoteLink.screens,
         builder: (context, all, _) {
@@ -77,16 +77,16 @@ class _ScreensRemotePageState extends ConsumerState<ScreensRemotePage> {
           return RefreshIndicator(
             onRefresh: _load,
             child: ListView(padding: const EdgeInsets.all(16), children: [
-              Text('AVAILABLE SCREENS', style: t.labelMedium?.copyWith(color: context.goMuted, letterSpacing: 1.2)),
+              Text(tr('AVAILABLE SCREENS'), style: t.labelMedium?.copyWith(color: context.goMuted, letterSpacing: 1.2)),
               const SizedBox(height: 8),
               if (_error != null && list.isEmpty) Text(_error!, style: t.bodyMedium?.copyWith(color: Tp.danger)),
               if (!_loaded && list.isEmpty) const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
               if (_loaded && list.isEmpty)
-                const Card(
+                Card(
                   child: ListTile(
                     leading: Icon(Icons.tv_off_rounded),
-                    title: Text('No screens on'),
-                    subtitle: Text('Switch the TV on and open Vesopa Go on it. A new TV shows a code: Connect a screen or TV adds it first.'),
+                    title: Text(tr('No screens on')),
+                    subtitle: Text(tr('Switch the TV on and open Vesopa Go on it. A new TV shows a code: Connect a screen or TV adds it first.')),
                   ),
                 ),
               for (final s in list)
@@ -101,8 +101,7 @@ class _ScreensRemotePageState extends ConsumerState<ScreensRemotePage> {
                 ),
               const SizedBox(height: 14),
               Text(
-                'On the same Wi-Fi as this phone, a screen is found at once and answers fastest (Local). '
-                'Anywhere else it is reached through Vesopa (Live). Keys go the local way first.',
+                tr('On the same Wi-Fi as this phone, a screen is found at once and answers fastest (Local). Anywhere else it is reached through Vesopa (Live). Keys go the local way first.'),
                 style: t.bodySmall?.copyWith(color: context.goMuted),
               ),
             ]),
@@ -159,7 +158,7 @@ class ConnectedScreensBar extends StatelessWidget {
                       child: Row(children: [
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                            Text('Connected', style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                            Text(tr('Connected'), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                             Row(children: [
                               Icon(Icons.tv_rounded, size: 14, color: Tp.green),
                               const SizedBox(width: 4),
@@ -272,7 +271,7 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
 
   Future<void> _settings() async {
     // The screen's settings are behind a manager's PIN, typed here.
-    if (!await askManagerPin(context, ref, why: 'Settings on ${_s?.name ?? 'the screen'}')) return;
+    if (!await askManagerPin(context, ref, why: tr('Settings on {0}', [_s?.name ?? 'the screen']))) return;
     await _press('settings');
   }
 
@@ -281,7 +280,7 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
     final s = _s;
     if (s == null || mode == s.mode || _switching) return;
     final label = mode == 'kitchen' ? 'a Kitchen screen' : 'a Customer display';
-    if (ask && !await askManagerPin(context, ref, why: 'Make ${s.name} $label')) return;
+    if (ask && !await askManagerPin(context, ref, why: tr('Make {0} {1}', [s.name, label]))) return;
     if (!mounted) return;
     setState(() => _switching = true);
     final messenger = ScaffoldMessenger.of(context);
@@ -289,7 +288,7 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
       await ref.read(apiProvider).changeGoMode(s.id, mode);
       await _press('mode');
       s.mode = mode;
-      messenger.showSnackBar(SnackBar(content: Text('${s.name} is now $label.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('{0} is now {1}.', [s.name, label]))));
     } on TapApiError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
@@ -314,7 +313,7 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
       }
     });
     if (!ok) {
-      messenger.showSnackBar(const SnackBar(content: Text('Voice is not available on this phone, or the microphone is not allowed for Vesopa Go.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Voice is not available on this phone, or the microphone is not allowed for Vesopa Go.'))));
       return;
     }
     setState(() {
@@ -345,7 +344,7 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
     final messenger = ScaffoldMessenger.of(context);
     final r = VoiceCommands.parse(said, mode: s.mode);
     if (!r.understood) {
-      messenger.showSnackBar(SnackBar(content: Text('"$said": not a command I know. Tap ? for the list.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('"{0}": not a command I know. Tap ? for the list.', [said]))));
       return;
     }
     messenger.showSnackBar(SnackBar(content: Text('"$said" → ${r.said}')));
@@ -367,9 +366,9 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
           expand: false,
           initialChildSize: 0.7,
           builder: (c, scroll) => ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
-            Text('Voice commands', style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            Text(tr('Voice commands'), style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            const Text('Tap the microphone and say one. Two at once work too.'),
+            Text(tr('Tap the microphone and say one. Two at once work too.')),
             for (final (title, lines) in VoiceCommands.help) ...[
               const SizedBox(height: 16),
               Text(title, style: Theme.of(c).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
@@ -422,7 +421,7 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
           Center(
             child: Semantics(
               button: true,
-              label: 'OK',
+              label: tr('OK'),
               child: GestureDetector(
                 onTap: () => _press('ok'),
                 child: Container(
@@ -430,7 +429,7 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
                   height: 108,
                   decoration: BoxDecoration(shape: BoxShape.circle, color: Tp.lime),
                   alignment: Alignment.center,
-                  child: Text('OK', style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w900, fontSize: 24)),
+                  child: Text(tr('OK'), style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w900, fontSize: 24)),
                 ),
               ),
             ),
@@ -457,7 +456,7 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
         height: 320,
         decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(28)),
         alignment: Alignment.center,
-        child: Text('SWIPE TO MOVE\nTAP TO SELECT', textAlign: TextAlign.center, style: TextStyle(color: context.goMuted, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+        child: Text(tr('SWIPE TO MOVE\nTAP TO SELECT'), textAlign: TextAlign.center, style: TextStyle(color: context.goMuted, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
       ),
     );
   }
@@ -467,8 +466,8 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Column(children: [
-        Text('Start typing', style: t.headlineSmall?.copyWith(color: context.goMuted)),
-        Text('What you type shows in the box the TV is on.', style: t.bodyMedium?.copyWith(color: context.goMuted)),
+        Text(tr('Start typing'), style: t.headlineSmall?.copyWith(color: context.goMuted)),
+        Text(tr('What you type shows in the box the TV is on.'), style: t.bodyMedium?.copyWith(color: context.goMuted)),
         const SizedBox(height: 12),
         TextField(
           controller: _typed,
@@ -496,17 +495,17 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
     final t = Theme.of(context).textTheme;
     final items = [for (final i in (st?['items'] as List? ?? const [])) Map<String, dynamic>.from(i as Map)];
     if (st == null) {
-      return Text('Waiting for the screen…', textAlign: TextAlign.center, style: t.bodySmall?.copyWith(color: context.goMuted));
+      return Text(tr('Waiting for the screen…'), textAlign: TextAlign.center, style: t.bodySmall?.copyWith(color: context.goMuted));
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        Text('ON THE SCREEN', style: t.labelMedium?.copyWith(color: context.goMuted, letterSpacing: 1.2)),
+        Text(tr('ON THE SCREEN'), style: t.labelMedium?.copyWith(color: context.goMuted, letterSpacing: 1.2)),
         const SizedBox(width: 8),
         Expanded(child: Text('${st['page'] ?? ''}', overflow: TextOverflow.ellipsis, style: t.labelMedium?.copyWith(fontWeight: FontWeight.w800))),
-        if (st['off'] == true) Text('Screen off', style: t.labelMedium?.copyWith(color: Tp.danger)),
+        if (st['off'] == true) Text(tr('Screen off'), style: t.labelMedium?.copyWith(color: Tp.danger)),
       ]),
       const SizedBox(height: 8),
-      if (items.isEmpty) Text('Nothing to press here.', style: t.bodySmall?.copyWith(color: context.goMuted)),
+      if (items.isEmpty) Text(tr('Nothing to press here.'), style: t.bodySmall?.copyWith(color: context.goMuted)),
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (var i = 0; i < items.length; i++)
           _MirrorChip(
@@ -528,23 +527,23 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
     final d = s.state?['device'] is Map ? Map<String, dynamic>.from(s.state!['device'] as Map) : const <String, dynamic>{};
     String v(Object? x) => x == null || '$x'.isEmpty ? '—' : '$x';
     final rows = <(String, String)>[
-      ('Name in Vesopa', v(d['name'] ?? s.name)),
-      ('Name on the device', v(d['deviceName'])),
-      ('Runs as', s.modeLabel),
-      ('Connection', s.local ? 'Local (same Wi-Fi)' : 'Live (through Vesopa)'),
-      ('Model', v([d['brand'], d['model']].whereType<Object>().join(' ').trim())),
-      ('Android', d['android'] == null ? '—' : 'Android ${d['android']} (API ${v(d['sdk'])})'),
-      ('Screen', d['pixels'] == null ? '—' : '${d['pixels']} pixels${d['density'] == null ? '' : ' · ${(d['density'] as num).toStringAsFixed(1)}×'}'),
-      ('Kind', d['tv'] == true ? 'TV' : 'Tablet or phone'),
-      ('Vesopa Go', v(d['app'])),
-      ('Device id', v(d['id'] ?? s.id)),
+      (tr('Name in Vesopa'), v(d['name'] ?? s.name)),
+      (tr('Name on the device'), v(d['deviceName'])),
+      (tr('Runs as'), s.modeLabel),
+      (tr('Connection'), s.local ? tr('Local (same Wi-Fi)') : tr('Live (through Vesopa)')),
+      (tr('Model'), v([d['brand'], d['model']].whereType<Object>().join(' ').trim())),
+      (tr('Android'), d['android'] == null ? '—' : tr('Android {0} (API {1})', [d['android'], v(d['sdk'])])),
+      (tr('Screen'), d['pixels'] == null ? '—' : '${d['pixels']} pixels${d['density'] == null ? '' : ' · ${(d['density'] as num).toStringAsFixed(1)}×'}'),
+      (tr('Kind'), d['tv'] == true ? 'TV' : tr('Tablet or phone')),
+      (tr('Vesopa Go'), v(d['app'])),
+      (tr('Device id'), v(d['id'] ?? s.id)),
     ];
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (c) => SafeArea(
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), children: [
-          Text('About ${s.name}', style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          Text(tr('About {0}', [s.name]), style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
           for (final (k, val) in rows)
             Padding(
@@ -567,13 +566,13 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('What ${s.tv ? 'this TV' : 'this screen'} shows', style: Theme.of(c).textTheme.titleMedium),
+              Text(tr('What {0} shows', [s.tv ? 'this TV' : 'this screen']), style: Theme.of(c).textTheme.titleMedium),
               const SizedBox(height: 8),
               SegmentedButton<String>(
                 showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: 'kitchen', icon: Icon(Icons.soup_kitchen_rounded), label: Text('Kitchen screen')),
-                  ButtonSegment(value: 'display', icon: Icon(Icons.connected_tv_rounded), label: Text('Customer display')),
+                segments: [
+                  ButtonSegment(value: 'kitchen', icon: Icon(Icons.soup_kitchen_rounded), label: Text(tr('Kitchen screen'))),
+                  ButtonSegment(value: 'display', icon: Icon(Icons.connected_tv_rounded), label: Text(tr('Customer display'))),
                 ],
                 selected: {s.mode == 'kitchen' ? 'kitchen' : 'display'},
                 onSelectionChanged: (v) {
@@ -582,7 +581,7 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
                 },
               ),
               const SizedBox(height: 18),
-              Text('Colour on the screen', style: Theme.of(c).textTheme.titleMedium),
+              Text(tr('Colour on the screen'), style: Theme.of(c).textTheme.titleMedium),
               const SizedBox(height: 8),
               Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
                 for (final p in GoPalette.all)
@@ -597,36 +596,36 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
               ]),
               const SizedBox(height: 12),
               Row(children: [
-                Expanded(child: OutlinedButton.icon(onPressed: () => _press('appearance:light'), icon: const Icon(Icons.light_mode_rounded), label: const Text('Day'))),
+                Expanded(child: OutlinedButton.icon(onPressed: () => _press('appearance:light'), icon: const Icon(Icons.light_mode_rounded), label: Text(tr('Day')))),
                 const SizedBox(width: 8),
-                Expanded(child: OutlinedButton.icon(onPressed: () => _press('appearance:dark'), icon: const Icon(Icons.dark_mode_rounded), label: const Text('Night'))),
+                Expanded(child: OutlinedButton.icon(onPressed: () => _press('appearance:dark'), icon: const Icon(Icons.dark_mode_rounded), label: Text(tr('Night')))),
               ]),
               if (s.mode == 'kitchen') ...[
                 const SizedBox(height: 18),
-                Text('New orders fill the screen for', style: Theme.of(c).textTheme.titleMedium),
+                Text(tr('New orders fill the screen for'), style: Theme.of(c).textTheme.titleMedium),
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, children: [
-                  for (final n in const [0, 5, 10, 15, 30]) ActionChip(label: Text(n == 0 ? 'Off' : '$n s'), onPressed: () => _press('popup:$n')),
+                  for (final n in const [0, 5, 10, 15, 30]) ActionChip(label: Text(n == 0 ? tr('Off') : '$n s'), onPressed: () => _press('popup:$n')),
                 ]),
               ],
               const SizedBox(height: 18),
-              ListTile(leading: const Icon(Icons.network_check_rounded), title: const Text('Connection check'), subtitle: const Text('How keys reach this screen, and why not'), onTap: () {
+              ListTile(leading: const Icon(Icons.network_check_rounded), title: Text(tr('Connection check')), subtitle: Text(tr('How keys reach this screen, and why not')), onTap: () {
                 Navigator.pop(c);
                 _check(s);
               }),
-              ListTile(leading: const Icon(Icons.info_outline_rounded), title: const Text('About this screen'), onTap: () {
+              ListTile(leading: const Icon(Icons.info_outline_rounded), title: Text(tr('About this screen')), onTap: () {
                 Navigator.pop(c);
                 _about(s);
               }),
-              ListTile(leading: const Icon(Icons.settings_rounded), title: const Text('Settings on the screen'), onTap: () {
+              ListTile(leading: const Icon(Icons.settings_rounded), title: Text(tr('Settings on the screen')), onTap: () {
                 Navigator.pop(c);
                 _settings();
               }),
-              ListTile(leading: const Icon(Icons.record_voice_over_rounded), title: const Text('Voice commands'), onTap: () {
+              ListTile(leading: const Icon(Icons.record_voice_over_rounded), title: Text(tr('Voice commands')), onTap: () {
                 Navigator.pop(c);
                 _voiceHelp();
               }),
-              ListTile(leading: const Icon(Icons.link_off_rounded), title: const Text('Disconnect'), onTap: () {
+              ListTile(leading: const Icon(Icons.link_off_rounded), title: Text(tr('Disconnect')), onTap: () {
                 Navigator.pop(c);
                 RemoteLink.disconnect(s.id);
                 Navigator.pop(context);
@@ -642,11 +641,11 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
     final diag = s.state?['diag'] is Map ? Map<String, dynamic>.from(s.state!['diag'] as Map) : null;
     String? problem;
     if (!s.reachable) {
-      problem = 'Vesopa has not heard from this screen for 30 s. Is Vesopa Go open on it?';
+      problem = tr('Vesopa has not heard from this screen for 30 s. Is Vesopa Go open on it?');
     } else if (!s.local && !s.polling && (s.app == null || _older(s.app!, '1.2.77'))) {
-      problem = 'This TV runs Vesopa Go ${s.app ?? 'older than 1.2.77'}: update it from Google Play, then keys arrive by Wi-Fi and through Vesopa.';
+      problem = tr('This TV runs Vesopa Go {0}: update it from Google Play, then keys arrive by Wi-Fi and through Vesopa.', [s.app ?? 'older than 1.2.77']);
     } else if (!s.local && !s.polling) {
-      problem = 'The TV is not collecting keys from Vesopa just now (${diag?['poll'] ?? 'no answer'}). Tap for the connection check.';
+      problem = tr('The TV is not collecting keys from Vesopa just now ({0}). Tap for the connection check.', [diag?['poll'] ?? 'no answer']);
     }
     if (problem == null) return const SizedBox.shrink();
     return Padding(
@@ -704,31 +703,31 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.85),
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), shrinkWrap: true, children: [
-                Text('Connection check · ${x.name}', style: Theme.of(c).textTheme.titleLarge),
+                Text(tr('Connection check · {0}', [x.name]), style: Theme.of(c).textTheme.titleLarge),
                 const SizedBox(height: 8),
-                row('Vesopa (Live)', x.live ? 'The TV said hello in the last 30 s' : 'No hello from the TV for 30 s', x.live),
-                row('TV collecting keys from Vesopa', x.polling ? 'Yes, every 1.5 s' : 'No${diag['poll'] != null ? ': ${diag['poll']}' : ''}', x.polling),
+                row('Vesopa (Live)', x.live ? tr('The TV said hello in the last 30 s') : tr('No hello from the TV for 30 s'), x.live),
+                row('TV collecting keys from Vesopa', x.polling ? tr('Yes, every 1.5 s') : 'No${diag['poll'] != null ? ': ${diag['poll']}' : ''}', x.polling),
                 row('Same Wi-Fi (Local)',
                     x.local
-                        ? 'Yes, at ${x.localAddr}:${x.localPort}'
-                        : (x.localIps.isEmpty ? 'The TV gave no Wi-Fi address${diag['local'] != null ? ' (${diag['local']})' : ''}' : 'Tried ${x.localIps.join(', ')}: no answer'),
+                        ? tr('Yes, at {0}:{1}', [x.localAddr, x.localPort])
+                        : (x.localIps.isEmpty ? tr('The TV gave no Wi-Fi address{0}', [diag['local'] != null ? ' (${diag['local']})' : '']) : tr('Tried {0}: no answer', [x.localIps.join(', ')])),
                     x.local),
-                row('TV app', 'Vesopa Go ${diag['app'] ?? x.app ?? 'unknown (older than 1.2.77)'}', x.app != null && !_older(x.app!, '1.2.77')),
+                row('TV app', tr('Vesopa Go {0}', [diag['app'] ?? x.app ?? 'unknown (older than 1.2.77)']), x.app != null && !_older(x.app!, '1.2.77')),
                 row('Last key the TV received', '${diag['last_key'] ?? 'none yet'}${diag['key_count'] != null ? ' (${diag['key_count']} in all)' : ''}', diag['last_key'] != null),
                 const SizedBox(height: 8),
-                Text('What this phone tried', style: Theme.of(c).textTheme.titleMedium),
+                Text(tr('What this phone tried'), style: Theme.of(c).textTheme.titleMedium),
                 const SizedBox(height: 4),
                 for (final line in x.log.reversed) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: SelectableText(line, style: const TextStyle(fontFamily: 'monospace', fontSize: 12))),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: () => RemoteLink.check(ref.read(apiProvider), ref.read(tapProvider.notifier).deviceId, s.id),
                   icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('Check again'),
+                  label: Text(tr('Check again')),
                 ),
                 TextButton.icon(
                   onPressed: () => Clipboard.setData(ClipboardData(text: x.log.join('\n'))),
                   icon: const Icon(Icons.copy_rounded),
-                  label: const Text('Copy the log'),
+                  label: Text(tr('Copy the log')),
                 ),
               ]),
             ),
@@ -745,7 +744,7 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
       builder: (context, all, _) {
         final s = all[widget.screenId];
         final t = Theme.of(context).textTheme;
-        if (s == null) return Scaffold(appBar: AppBar(), body: const Center(child: Text('That screen is not on just now.')));
+        if (s == null) return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('That screen is not on just now.'))));
         final kitchen = s.mode == 'kitchen';
         final display = s.mode == 'display';
         final volume = s.state?['volume'] is Map ? Map<String, dynamic>.from(s.state!['volume'] as Map) : null;
@@ -754,7 +753,7 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
             leading: IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded), onPressed: () => Navigator.pop(context)),
             titleSpacing: 0,
             title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s.reachable ? 'Connected' : 'Reconnecting…', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              Text(s.reachable ? tr('Connected') : tr('Reconnecting…'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               Row(children: [
                 Icon(Icons.tv_rounded, size: 14, color: Tp.green),
                 const SizedBox(width: 4),
@@ -765,12 +764,12 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
             ]),
             actions: [
               IconButton(
-                tooltip: _pane == _Pane.keyboard ? 'Remote' : 'Keyboard',
+                tooltip: _pane == _Pane.keyboard ? tr('Remote') : tr('Keyboard'),
                 icon: Icon(_pane == _Pane.keyboard ? Icons.settings_remote_rounded : Icons.keyboard_rounded),
                 onPressed: () => setState(() => _pane = _pane == _Pane.keyboard ? _Pane.pad : _Pane.keyboard),
               ),
               IconButton(
-                tooltip: s.state?['off'] == true ? 'Screen on' : 'Screen off',
+                tooltip: s.state?['off'] == true ? tr('Screen on') : tr('Screen off'),
                 icon: Icon(Icons.power_settings_new_rounded, color: s.state?['off'] == true ? Tp.danger : null),
                 onPressed: () => _press('power'),
               ),
@@ -793,7 +792,7 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
                       child: TextButton.icon(
                         onPressed: () => setState(() => _pane = _pane == _Pane.pad ? _Pane.touch : _Pane.pad),
                         icon: Icon(_pane == _Pane.pad ? Icons.touch_app_rounded : Icons.gamepad_rounded),
-                        label: Text(_pane == _Pane.pad ? 'Swipe pad' : 'D-pad'),
+                        label: Text(_pane == _Pane.pad ? tr('Swipe pad') : tr('D-pad')),
                       ),
                     ),
                   Center(
@@ -806,29 +805,29 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
                   const SizedBox(height: 18),
                   // Back, Home, voice and Settings.
                   Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                    _round(Icons.arrow_back_rounded, 'Back', () => _press('back')),
-                    _round(Icons.home_rounded, 'Home', () => _press('home')),
-                    _round(_listening ? Icons.graphic_eq_rounded : Icons.mic_rounded, 'Voice command', _voice, filled: _listening),
-                    _round(Icons.settings_rounded, 'Settings', _settings),
+                    _round(Icons.arrow_back_rounded, tr('Back'), () => _press('back')),
+                    _round(Icons.home_rounded, tr('Home'), () => _press('home')),
+                    _round(_listening ? Icons.graphic_eq_rounded : Icons.mic_rounded, tr('Voice command'), _voice, filled: _listening),
+                    _round(Icons.settings_rounded, tr('Settings'), _settings),
                   ]),
                   if (_listening || _heard.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
-                      child: Text(_listening ? (_heard.isEmpty ? 'Listening…' : '"$_heard"') : '"$_heard"',
+                      child: Text(_listening ? (_heard.isEmpty ? tr('Listening…') : '"$_heard"') : '"$_heard"',
                           textAlign: TextAlign.center, style: t.bodyMedium?.copyWith(color: context.goMuted)),
                     ),
                   Align(
-                    child: TextButton.icon(onPressed: _voiceHelp, icon: const Icon(Icons.help_outline_rounded, size: 18), label: const Text('What can I say?')),
+                    child: TextButton.icon(onPressed: _voiceHelp, icon: const Icon(Icons.help_outline_rounded, size: 18), label: Text(tr('What can I say?'))),
                   ),
                   const SizedBox(height: 4),
                   // Mute and volume, the TV's own.
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    _round(volume?['muted'] == true ? Icons.volume_off_rounded : Icons.volume_mute_rounded, 'Mute', () => _press('mute'), size: 60,
+                    _round(volume?['muted'] == true ? Icons.volume_off_rounded : Icons.volume_mute_rounded, tr('Mute'), () => _press('mute'), size: 60,
                         colour: volume?['muted'] == true ? Tp.danger : null),
                     const SizedBox(width: 12),
-                    _round(Icons.volume_down_rounded, 'Volume down', () => _press('volume_down'), size: 60),
+                    _round(Icons.volume_down_rounded, tr('Volume down'), () => _press('volume_down'), size: 60),
                     const SizedBox(width: 6),
-                    _round(Icons.volume_up_rounded, 'Volume up', () => _press('volume_up'), size: 60),
+                    _round(Icons.volume_up_rounded, tr('Volume up'), () => _press('volume_up'), size: 60),
                     if (volume?['level'] != null) ...[
                       const SizedBox(width: 10),
                       Text('${volume!['level']}%', style: t.titleSmall),
@@ -838,34 +837,34 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
               final rightChildren = <Widget>[
                   const SizedBox(height: 20),
                   if (kitchen)
-                    _Panel(title: 'Kitchen', children: [
+                    _Panel(title: tr('Kitchen'), children: [
                       Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
-                        FilledButton.icon(onPressed: () => _press('done_shown'), icon: const Icon(Icons.check_circle_rounded), label: const Text('Mark done')),
-                        OutlinedButton.icon(onPressed: () => _press('expand_last'), icon: const Icon(Icons.open_in_full_rounded), label: const Text('Newest order')),
-                        OutlinedButton.icon(onPressed: () => _press('expand_first'), icon: const Icon(Icons.first_page_rounded), label: const Text('Oldest order')),
-                        OutlinedButton.icon(onPressed: () => _press('recall'), icon: const Icon(Icons.undo_rounded), label: const Text('Recall')),
+                        FilledButton.icon(onPressed: () => _press('done_shown'), icon: const Icon(Icons.check_circle_rounded), label: Text(tr('Mark done'))),
+                        OutlinedButton.icon(onPressed: () => _press('expand_last'), icon: const Icon(Icons.open_in_full_rounded), label: Text(tr('Newest order'))),
+                        OutlinedButton.icon(onPressed: () => _press('expand_first'), icon: const Icon(Icons.first_page_rounded), label: Text(tr('Oldest order'))),
+                        OutlinedButton.icon(onPressed: () => _press('recall'), icon: const Icon(Icons.undo_rounded), label: Text(tr('Recall'))),
                       ]),
                       const SizedBox(height: 10),
                       SegmentedButton<String>(
                         showSelectedIcon: false,
                         emptySelectionAllowed: true,
-                        segments: const [
-                          ButtonSegment(value: 'tickets', label: Text('Open')),
-                          ButtonSegment(value: 'finished', label: Text('Closed')),
-                          ButtonSegment(value: 'orders', label: Text('Phone orders')),
+                        segments: [
+                          ButtonSegment(value: 'tickets', label: Text(tr('Open'))),
+                          ButtonSegment(value: 'finished', label: Text(tr('Closed'))),
+                          ButtonSegment(value: 'orders', label: Text(tr('Phone orders'))),
                         ],
                         selected: const {},
                         onSelectionChanged: (v) => v.isEmpty ? null : _press(v.first),
                       ),
                     ]),
                   if (display)
-                    _Panel(title: 'Adverts', children: [
+                    _Panel(title: tr('Adverts'), children: [
                       Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
-                        OutlinedButton.icon(onPressed: () => _press('previous'), icon: const Icon(Icons.skip_previous_rounded), label: const Text('Previous')),
-                        OutlinedButton.icon(onPressed: () => _press('next'), icon: const Icon(Icons.skip_next_rounded), label: const Text('Next')),
-                        OutlinedButton.icon(onPressed: () => _press('hold:5'), icon: const Icon(Icons.pause_circle_rounded), label: const Text('Keep 5 min')),
-                        OutlinedButton.icon(onPressed: () => _press('hold:0'), icon: const Icon(Icons.play_circle_rounded), label: const Text('Resume')),
-                        OutlinedButton.icon(onPressed: () => _press('refresh'), icon: const Icon(Icons.refresh_rounded), label: const Text('Reload')),
+                        OutlinedButton.icon(onPressed: () => _press('previous'), icon: const Icon(Icons.skip_previous_rounded), label: Text(tr('Previous'))),
+                        OutlinedButton.icon(onPressed: () => _press('next'), icon: const Icon(Icons.skip_next_rounded), label: Text(tr('Next'))),
+                        OutlinedButton.icon(onPressed: () => _press('hold:5'), icon: const Icon(Icons.pause_circle_rounded), label: Text(tr('Keep 5 min'))),
+                        OutlinedButton.icon(onPressed: () => _press('hold:0'), icon: const Icon(Icons.play_circle_rounded), label: Text(tr('Resume'))),
+                        OutlinedButton.icon(onPressed: () => _press('refresh'), icon: const Icon(Icons.refresh_rounded), label: Text(tr('Reload'))),
                       ]),
                     ]),
                   const SizedBox(height: 16),

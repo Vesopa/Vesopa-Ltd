@@ -8,14 +8,14 @@ library;
 
 import 'dart:io';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/api.dart';
 import '../data/session.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class AddPrintersTile extends ConsumerWidget {
   const AddPrintersTile({super.key});
 
@@ -25,7 +25,7 @@ class AddPrintersTile extends ConsumerWidget {
       final link = await ref.read(apiProvider).printProfileLink();
       final drives = link['drives'] as List<dynamic>? ?? const [];
       if (drives.isEmpty) {
-        messenger.showSnackBar(const SnackBar(content: Text('This venue has no online printers yet. Create one in the back office, under Virtual Printers.')));
+        messenger.showSnackBar(SnackBar(content: Text(tr('This venue has no online printers yet. Create one in the back office, under Virtual Printers.'))));
         return;
       }
       if (!context.mounted) return;
@@ -46,8 +46,8 @@ class AddPrintersTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Card(
     child: ListTile(
       leading: const Icon(Icons.print_rounded),
-      title: const Text("Add this venue's printers"),
-      subtitle: const Text('Print to them from any app, from anywhere.'),
+      title: Text(tr('Add this venue\'s printers')),
+      subtitle: Text(tr('Print to them from any app, from anywhere.')),
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: () => _add(context, ref),
     ),
@@ -102,15 +102,15 @@ class _AppleStepsState extends State<_AppleSteps> {
     final names = widget.drives.map((d) => '${(d as Map)['name']}').join(', ');
     return SingleChildScrollView(
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        ListTile(title: const Text('Add printers to this device'), subtitle: Text(names)),
-        _row(0, 'Download the printers', 'It opens in Safari. Tap Allow, then come back here.', action: 'Download', onTap: _download),
-        _row(1, 'Install in Settings', 'In Settings, tap Profile Downloaded near the top, then Install. If you land on Vesopa Go\'s page, tap Settings first to go back.', action: 'Open Settings', onTap: _settings),
+        ListTile(title: Text(tr('Add printers to this device')), subtitle: Text(names)),
+        _row(0, tr('Download the printers'), tr('It opens in Safari. Tap Allow, then come back here.'), action: tr('Download'), onTap: _download),
+        _row(1, tr('Install in Settings'), tr('In Settings, tap Profile Downloaded near the top, then Install. If you land on Vesopa Go\'s page, tap Settings first to go back.'), action: tr('Open Settings'), onTap: _settings),
         if (_step == 1)
           Padding(
             padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
-            child: TextButton(onPressed: () => setState(() => _step = 2), child: const Text('I have installed it')),
+            child: TextButton(onPressed: () => setState(() => _step = 2), child: Text(tr('I have installed it'))),
           ),
-        _row(2, 'Print', 'In any app choose Print, then Printer, and pick a Vesopa printer. It works on any connection.', action: 'Done', onTap: () => Navigator.of(context).pop()),
+        _row(2, tr('Print'), tr('In any app choose Print, then Printer, and pick a Vesopa printer. It works on any connection.'), action: tr('Done'), onTap: () => Navigator.of(context).pop()),
         const SizedBox(height: 8),
       ]),
     );
@@ -124,9 +124,9 @@ class _AndroidPrinters extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListView(shrinkWrap: true, children: [
-    const ListTile(
-      title: Text('Add a printer to this phone'),
-      subtitle: Text('Open a printer and tap Add to this phone. It then appears when you tap Share on a document.'),
+    ListTile(
+      title: Text(tr('Add a printer to this phone')),
+      subtitle: Text(tr('Open a printer and tap Add to this phone. It then appears when you tap Share on a document.')),
     ),
     for (final d in drives)
       ListTile(

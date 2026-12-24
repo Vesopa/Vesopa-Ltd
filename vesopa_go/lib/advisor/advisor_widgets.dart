@@ -5,11 +5,11 @@
 /// only for a loss.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../ui/theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 typedef Json = Map<String, dynamic>;
 
 /// Lime as text: raw lime on a light ground is too pale to read, so Day takes
@@ -43,7 +43,7 @@ class AiMark extends StatelessWidget {
         height: size,
         alignment: Alignment.center,
         decoration: BoxDecoration(color: Tp.lime, borderRadius: BorderRadius.circular(size * 0.3)),
-        child: Text('AI', style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w900, fontSize: size * 0.38, letterSpacing: .5)),
+        child: Text(tr('AI'), style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w900, fontSize: size * 0.38, letterSpacing: .5)),
       );
 }
 
@@ -85,7 +85,7 @@ class AnswerCard extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
               decoration: BoxDecoration(color: Tp.lime.withValues(alpha: context.goDark ? 0.14 : 0.16), borderRadius: BorderRadius.circular(12)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('WHAT YOU COULD DO', style: t.labelSmall?.copyWith(fontWeight: FontWeight.w800, color: context.goMuted, letterSpacing: .6)),
+                Text(tr('WHAT YOU COULD DO'), style: t.labelSmall?.copyWith(fontWeight: FontWeight.w800, color: context.goMuted, letterSpacing: .6)),
                 const SizedBox(height: 6),
                 for (var i = 0; i < next.length; i++) _Bullet(next[i], number: i + 1),
               ]),
@@ -135,8 +135,8 @@ class MetaPanel extends StatelessWidget {
     final meta = m.cast<String, dynamic>();
     final records = maps(answer['records']);
     final source = answer['source'] == 'ai'
-        ? 'Explained by DeepSeek. Every figure checked against your sales.'
-        : '${answer['checked'] ?? ''} Written from your figures.'.trim();
+        ? tr('Explained by DeepSeek. Every figure checked against your sales.')
+        : tr('{0} Written from your figures.', [answer['checked'] ?? '']).trim();
     Widget pill(String text) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(color: context.goRaised, borderRadius: BorderRadius.circular(20)),
@@ -162,12 +162,12 @@ class MetaPanel extends StatelessWidget {
           collapsedShape: Border(top: BorderSide(color: context.goLine)),
           title: Wrap(spacing: 6, runSpacing: 6, children: [
             if (meta['period'] != null) pill('${meta['period']}'),
-            if (meta['compare'] != null) pill('vs ${meta['compare']}'),
+            if (meta['compare'] != null) pill(tr('vs {0}', [meta['compare']])),
             if (meta['site'] != null) pill('${meta['site']}'),
           ]),
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('How this was worked out', style: TextStyle(color: context.aiInk, fontWeight: FontWeight.w700, fontSize: 13)),
+            child: Text(tr('How this was worked out'), style: TextStyle(color: context.aiInk, fontWeight: FontWeight.w700, fontSize: 13)),
           ),
           children: [
             row('Period', meta['from'] == null ? meta['period'] : '${meta['period']} (${'${meta['from']}'.substring(0, 16)} to ${'${meta['to']}'.substring(0, 16)})'),
@@ -185,7 +185,7 @@ class MetaPanel extends StatelessWidget {
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
                       icon: const Icon(Icons.table_rows_rounded, size: 18),
-                      label: Text('See the records: ${r['label']}', style: const TextStyle(fontSize: 13)),
+                      label: Text(tr('See the records: {0}', [r['label']]), style: const TextStyle(fontSize: 13)),
                       onPressed: () => onRecords!(r),
                     ),
                 ]),
@@ -223,7 +223,7 @@ class AdvisorChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final rows = maps(chart['rows']);
     final unit = chart['unit'];
-    if (rows.isEmpty) return Text('No sales to draw.', style: TextStyle(color: context.goMuted));
+    if (rows.isEmpty) return Text(tr('No sales to draw.'), style: TextStyle(color: context.goMuted));
     num v(Json r, [String k = 'value']) => (r[k] as num?) ?? 0;
     switch (chart['type']) {
       case 'ranked':
@@ -250,8 +250,8 @@ class AdvisorChart extends StatelessWidget {
         final legend = strings(chart['legend']);
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Wrap(spacing: 12, runSpacing: 4, children: [
-            Row(mainAxisSize: MainAxisSize.min, children: [_Key(colour: Tp.lime), Text(legend.isNotEmpty ? legend[0] : 'This period', style: TextStyle(fontSize: 12, color: context.goMuted))]),
-            Row(mainAxisSize: MainAxisSize.min, children: [_Key(colour: context.goLine), Text(legend.length > 1 ? legend[1] : 'Compared with', style: TextStyle(fontSize: 12, color: context.goMuted))]),
+            Row(mainAxisSize: MainAxisSize.min, children: [_Key(colour: Tp.lime), Text(legend.isNotEmpty ? legend[0] : tr('This period'), style: TextStyle(fontSize: 12, color: context.goMuted))]),
+            Row(mainAxisSize: MainAxisSize.min, children: [_Key(colour: context.goLine), Text(legend.length > 1 ? legend[1] : tr('Compared with'), style: TextStyle(fontSize: 12, color: context.goMuted))]),
           ]),
           const SizedBox(height: 8),
           SizedBox(
@@ -259,7 +259,7 @@ class AdvisorChart extends StatelessWidget {
             child: ListView(scrollDirection: Axis.horizontal, children: [
               for (final r in rows)
                 Tooltip(
-                  message: tr('${r['label']}: ${unitText(unit, v(r))} against ${unitText(unit, v(r, 'compare'))}'),
+                  message: tr('{0}: {1} against {2}', [r['label'], unitText(unit, v(r)), unitText(unit, v(r, 'compare'))]),
                   child: SizedBox(
                     width: chart['type'] == 'pairbars' ? 72 : 40,
                     child: Column(children: [

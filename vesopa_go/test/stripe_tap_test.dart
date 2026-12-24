@@ -1,5 +1,12 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mek_stripe_terminal/mek_stripe_terminal.dart';
+import 'package:vesopa_go/config/constants.dart';
+import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/payments/payment_service.dart';
 import 'package:vesopa_go/payments/stripe_tap.dart';
 
@@ -80,5 +87,88 @@ void main() {
       expect(d, isNot(contains('Line9')));
       expect(tapErrorDetail(err(TerminalExceptionCode.unexpectedSdkError)), isEmpty);
     });
+  });
+
+  // 2026-12-23: what iPhones really sent, from the live log. The plugin writes
+  // its name twice on iOS, so its own Dart side let the error through raw.
+  group('an iPhone\'s Stripe errors', () {
+    PlatformException ios(TerminalExceptionCode code, String message) => PlatformException(
+        code: 'mek_stripe_terminalmek_stripe_terminal', details: <Object?>[code, message, null, null, null]);
+
+    test('are read as Stripe\'s errors, not shown raw', () {
+      final e = stripeError(ios(TerminalExceptionCode.commandNotAllowed,
+          'Operation not permitted. Verify the app has the necessary entitlements and that the application bundle is valid.'));
+      expect(e, isA<TerminalException>());
+      final words = tapProblemWords(e as TerminalException);
+      expect(words, contains('Apple has not switched on Tap to Pay for this version'));
+      for (final raw in ['PlatformException', 'mek_stripe', 'entitlements', 'bundle']) {
+        expect(words, isNot(contains(raw)));
+      }
+    });
+
+    test('a decline on an iPhone is a decline', () {
+      final e = stripeError(ios(TerminalExceptionCode.declinedByStripeApi, 'Declined')) as TerminalException;
+      expect(stripeFailure(e, paymentId: 'pi_1').result, PayResult.declined);
+    });
+
+    test('Android\'s, and anything that is not Stripe\'s, are left alone', () {
+      final other = PlatformException(code: 'ERROR_ALREADY_REQUESTING_PERMISSIONS');
+      expect(stripeError(other), same(other));
+      final odd = PlatformException(code: 'mek_stripe_terminal.unsupported', message: 'x');
+      expect(stripeError(odd), same(odd));
+      final state = StateError('x');
+      expect(stripeError(state), same(state));
+    });
+
+    test('the background, location and set-up faults say what to do', () {
+      String w(TerminalExceptionCode c) => tapProblemWords(stripeError(ios(c, 'raw words')) as TerminalException);
+      expect(w(TerminalExceptionCode.readerNotAccessibleInBackground), contains('Keep Vesopa Go open'));
+      expect(w(TerminalExceptionCode.locationServicesDisabled), contains('Location Services'));
+      expect(w(TerminalExceptionCode.tapToPayReaderFailedToPrepare), contains('try again in a minute'));
+    });
+  });
+
+  test('a build Apple has not allowed never asks iOS, and says so', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    // No --dart-define=IOS_TAP_TO_PAY here, as in a TestFlight build today. A
+    // call to Stripe's plugin or the server would throw in a test.
+    final pay = StripeTapToPay(TapApi());
+    for (final why in [await pay.whyUnavailable(), await pay.prepare(), await pay.reset()]) {
+      expect(why, noTapInThisBuild);
+    }
+    expect(unsupportedPhone, contains('iPhone XS'));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('one set-up at a time: whoever asks meanwhile gets the same one', () async {
+    Future<void>? held;
+    var runs = 0;
+    var gate = Completer<void>();
+    Future<void> ask() => shareRun(() => held, (f) => held = f, () {
+          runs++;
+          return gate.future;
+        });
+    final a = ask(), b = ask();
+    expect(identical(a, b), isTrue);
+    expect(runs, 1);
+    gate.complete();
+    await Future.wait([a, b]);
+    expect(held, isNull, reason: 'done, so the next one starts afresh');
+    // A failed one reaches everyone and does not block the next.
+    gate = Completer<void>();
+    final c = ask(), d = ask();
+    gate.completeError(StateError('no'));
+    await expectLater(c, throwsStateError);
+    await expectLater(d, throwsStateError);
+    expect(held, isNull);
+    expect(runs, 2);
+  });
+
+  // The back office and the logs go by this number: 1.3.11 and 1.3.12 went out
+  // calling themselves 1.3.10.
+  test('goAppVersion is the version being built', () {
+    final v = RegExp(r'^version:\s*([0-9.]+)', multiLine: true).firstMatch(File('pubspec.yaml').readAsStringSync())!.group(1);
+    expect(goAppVersion, v);
   });
 }

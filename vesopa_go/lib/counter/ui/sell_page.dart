@@ -9,7 +9,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
@@ -34,8 +34,8 @@ import 'no_menu_home.dart';
 import 'pay_page.dart';
 import 'product_sheet.dart';
 import 'sale_panel.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class SellPage extends ConsumerStatefulWidget {
   const SellPage({super.key});
   @override
@@ -68,7 +68,7 @@ class _SellPageState extends ConsumerState<SellPage> {
     if (p.outOfStock) {
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(margin: _noticeMargin, content: Text('${p.name} is sold out')));
+        ..showSnackBar(SnackBar(margin: _noticeMargin, content: Text(tr('{0} is sold out', [p.name]))));
       return;
     }
     final go = ref.read(tapProvider).config.go;
@@ -93,7 +93,7 @@ class _SellPageState extends ConsumerState<SellPage> {
             const Icon(Icons.back_hand_rounded, color: Tp.ink),
             const SizedBox(width: 12),
             Expanded(
-              child: Text('${p.name} contains ${p.allergens.join(', ')}. Check with the customer.',
+              child: Text(tr('{0} contains {1}. Check with the customer.', [p.name, p.allergens.join(', ')]),
                   style: const TextStyle(color: Tp.ink, fontWeight: FontWeight.w700)),
             ),
           ]),
@@ -131,9 +131,9 @@ class _SellPageState extends ConsumerState<SellPage> {
       showDragHandle: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.edit_rounded), title: const Text('Change photo and price'), onTap: () => Navigator.pop(c, 'edit')),
+          ListTile(leading: const Icon(Icons.edit_rounded), title: Text(tr('Change photo and price')), onTap: () => Navigator.pop(c, 'edit')),
           if (s.config.go.noteLongPress)
-            ListTile(leading: const Icon(Icons.edit_note_rounded), title: const Text('Add with choices and a note'), onTap: () => Navigator.pop(c, 'note')),
+            ListTile(leading: const Icon(Icons.edit_note_rounded), title: Text(tr('Add with choices and a note')), onTap: () => Navigator.pop(c, 'note')),
         ]),
       ),
     );
@@ -207,10 +207,10 @@ class _SellPageState extends ConsumerState<SellPage> {
         _pay();
       case 'covers':
         final bill = _bill;
-        if (bill == null) return _say('Ring something up first, or open a table.');
+        if (bill == null) return _say(tr('Ring something up first, or open a table.'));
         final n = await showDialog<int>(
           context: context,
-          builder: (c) => SimpleDialog(title: const Text('How many covers?'), children: [
+          builder: (c) => SimpleDialog(title: Text(tr('How many covers?')), children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Wrap(spacing: 8, runSpacing: 8, children: [
@@ -226,7 +226,7 @@ class _SellPageState extends ConsumerState<SellPage> {
       case 'note':
         final bill = _bill;
         final last = bill?.lines.where((l) => !l.sent).lastOrNull;
-        if (bill == null || last == null) return _say('Ring something up first.');
+        if (bill == null || last == null) return _say(tr('Ring something up first.'));
         final n = await askNote(context, ref, title: last.product.name, initial: last.note);
         if (n != null) tapper.setNote(bill.id, last.id, n);
       case 'void':
@@ -235,9 +235,9 @@ class _SellPageState extends ConsumerState<SellPage> {
         // manager.
         final bill = _bill;
         final last = bill?.lines.where((l) => !l.sent && l.paidQuantity == 0).lastOrNull;
-        if (bill == null || last == null) return _say('Nothing to void: a sent line is voided from the sale with a reason.');
-        if (ref.read(tapProvider.notifier).lockedOnline(bill)) return _say('Paid online: only Vesopa can change this bill. Ask from the back office.');
-        final why = await askReason(context, ref, 'void', title: 'Void ${last.product.name}?', subtitle: money(last.totalMinor));
+        if (bill == null || last == null) return _say(tr('Nothing to void: a sent line is voided from the sale with a reason.'));
+        if (ref.read(tapProvider.notifier).lockedOnline(bill)) return _say(tr('Paid online: only Vesopa can change this bill. Ask from the back office.'));
+        final why = await askReason(context, ref, 'void', title: tr('Void {0}?', [last.product.name]), subtitle: money(last.totalMinor));
         if (why == null) return;
         tapper.changeQuantity(bill.id, last.id, -last.quantity);
         _logVoid(bill, why, scope: 'item', items: last.product.name, amountMinor: last.totalMinor);
@@ -245,7 +245,7 @@ class _SellPageState extends ConsumerState<SellPage> {
         // The till's Cancel: the venue's reasons, and the check comes off.
         final bill = _bill;
         if (bill == null) return;
-        final why = await askReason(context, ref, 'cancel', title: 'Cancel this sale?', subtitle: 'Everything comes off. Nothing has been taken.');
+        final why = await askReason(context, ref, 'cancel', title: tr('Cancel this sale?'), subtitle: tr('Everything comes off. Nothing has been taken.'));
         if (why == null) return;
         _logVoid(bill, why, scope: 'sale', items: [for (final l in bill.lines) '${l.quantity}x ${l.product.name}'].join(', '), amountMinor: bill.totalMinor);
         ref.read(currentSaleProvider.notifier).clear();
@@ -261,11 +261,11 @@ class _SellPageState extends ConsumerState<SellPage> {
         final ok = await showDialog<bool>(
           context: context,
           builder: (c) => AlertDialog(
-            title: const Text('Start a new bill?'),
-            content: const Text('Everything on this sale comes off. Nothing has been taken.'),
+            title: Text(tr('Start a new bill?')),
+            content: Text(tr('Everything on this sale comes off. Nothing has been taken.')),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep it')),
-              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('New bill')),
+              TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Keep it'))),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('New bill'))),
             ],
           ),
         );
@@ -279,30 +279,30 @@ class _SellPageState extends ConsumerState<SellPage> {
         if (bill != null && bill.tableId != null) {
           final sent = bill.hasUnsent ? tapper.send(bill.id) : 0;
           ref.read(currentSaleProvider.notifier).finished();
-          return _say(sent > 0 ? '${bill.name} saved, $sent sent to the kitchen.' : '${bill.name} saved.');
+          return _say(sent > 0 ? tr('{0} saved, {1} sent to the kitchen.', [bill.name, sent]) : tr('{0} saved.', [bill.name]));
         }
-        if (standalone) return _say('Tables are for venues with tills.');
-        _open('Tables', const TablesPage());
+        if (standalone) return _say(tr('Tables are for venues with tills.'));
+        _open(tr('Tables'), const TablesPage());
       case 'go_tables' || 'table_plan':
-        if (standalone) return _say('Tables are for venues with tills.');
-        _open('Tables', const TablesPage());
+        if (standalone) return _say(tr('Tables are for venues with tills.'));
+        _open(tr('Tables'), const TablesPage());
       case 'go_receipts' || 'last_bill' || 'refund':
-        _open('Sales', const SalesPage());
+        _open(tr('Sales'), const SalesPage());
       case 'go_reports':
-        _open('Reports', const ReportsPage());
+        _open(tr('Reports'), const ReportsPage());
       case 'go_tickets':
-        _open('Events & tickets', const EventsGate());
+        _open(tr('Events & tickets'), const EventsGate());
       case 'go_settings':
-        _open('Settings', const SettingsPage());
+        _open(tr('Settings'), const SettingsPage());
       case 'customer':
-        _open('Customers', const CustomersPage());
+        _open('', const CustomersPage()); // it has its own heading
       case 'open_drawer':
-        _open('Cash & stock', const CashPage());
+        _open(tr('Cash & stock'), const CashPage());
       case 'clock_in_out':
         final clerk = s.clerk;
         if (clerk == null) return;
         final ok = await ref.read(apiProvider).clockIn(clerk.id).catchError((Object _) => false);
-        if (mounted) _say(ok ? '${clerk.name}: clocked in or out.' : 'Could not reach the back office to clock in.');
+        if (mounted) _say(ok ? tr('{0}: clocked in or out.', [clerk.name]) : tr('Could not reach the back office to clock in.'));
     }
   }
 
@@ -311,13 +311,13 @@ class _SellPageState extends ConsumerState<SellPage> {
     final bill = _bill;
     final last = bill?.lines.where((l) => !l.sent).lastOrNull;
     if (group == null) return;
-    if (bill == null || last == null) return _say('Ring the item up first, then its ${group.name.toLowerCase()}.');
+    if (bill == null || last == null) return _say(tr('Ring the item up first, then its {0}.', [group.name.toLowerCase()]));
     final choice = await showModalBottomSheet<Choice>(
       context: context,
       showDragHandle: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text('${group.name} for ${last.product.name}', style: Theme.of(c).textTheme.titleMedium)),
+          Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(tr('{0} for {1}', [group.name, last.product.name]), style: Theme.of(c).textTheme.titleMedium)),
           Flexible(
             child: ListView(shrinkWrap: true, children: [
               for (final ch in group.choices)
@@ -501,7 +501,7 @@ class _SellPageState extends ConsumerState<SellPage> {
                 Positioned(
                   bottom: 8,
                   right: tuckBottom ? 38 : 8,
-                  child: _FloatingPay(label: 'Pay ${money(bill!.dueMinor)}', onPay: _pay),
+                  child: _FloatingPay(label: tr('Pay {0}', [money(bill!.dueMinor)]), onPay: _pay),
                 ),
               if (tuckBottom)
                 Positioned(
@@ -510,7 +510,7 @@ class _SellPageState extends ConsumerState<SellPage> {
                   left: _bottomOpen ? _sideSaleWidth(MediaQuery.sizeOf(context)) + 16 : null,
                   child: _EdgeTab(
                     open: _bottomOpen,
-                    what: 'the other keys',
+                    what: tr('the other keys'),
                     onToggle: () => setState(() => _bottomOpen = !_bottomOpen),
                     bar: SizedBox(
                       height: 48,
@@ -533,7 +533,7 @@ class _SellPageState extends ConsumerState<SellPage> {
                 left: _topOpen ? 8 : null,
                 child: _EdgeTab(
                   open: _topOpen,
-                  what: 'the top keys',
+                  what: tr('the top keys'),
                   onToggle: () => setState(() => _topOpen = !_topOpen),
                   bar: SizedBox(
                     height: 44,
@@ -700,7 +700,7 @@ class _EdgeTab extends StatelessWidget {
         onTap: onToggle,
         child: Semantics(
           button: true,
-          label: open ? 'Hide $what' : 'Show $what',
+          label: open ? tr('Hide {0}', [what]) : tr('Show {0}', [what]),
           excludeSemantics: true,
           child: SizedBox(
             width: 30,
@@ -784,7 +784,7 @@ class _SaleBar extends ConsumerWidget {
             SizedBox(
               height: 24,
               child: last == null
-                  ? Align(alignment: Alignment.centerLeft, child: Text(bill?.tableId != null ? '${bill!.name}: tap an item to add it' : 'Tap an item to start a sale', style: t.bodySmall))
+                  ? Align(alignment: Alignment.centerLeft, child: Text(bill?.tableId != null ? tr('{0}: tap an item to add it', [bill!.name]) : tr('Tap an item to start a sale'), style: t.bodySmall))
                   : Row(children: [
                       // The table it is going on, first.
                       if (bill?.tableId != null)
@@ -808,7 +808,7 @@ class _SaleBar extends ConsumerWidget {
                 child: OutlinedButton(
                   key: const ValueKey('view-sale'),
                   onPressed: empty ? null : onView,
-                  child: Text(count == 0 ? 'View Sale' : 'View Sale ($count)'),
+                  child: Text(count == 0 ? tr('View Sale') : tr('View Sale ({0})', [count])),
                 ),
               ),
               if (onPay != null) ...[
@@ -817,7 +817,7 @@ class _SaleBar extends ConsumerWidget {
                 child: FilledButton(
                   key: const ValueKey('pay'),
                   onPressed: empty ? null : onPay,
-                  child: Text(empty ? 'Pay' : 'Pay ${money(bill.dueMinor)}'),
+                  child: Text(empty ? tr('Pay') : tr('Pay {0}', [money(bill.dueMinor)])),
                 ),
               ),
               ],
@@ -852,7 +852,7 @@ class _FloatingSale extends ConsumerWidget {
           child: Row(children: [
             Expanded(
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(count == 0 ? 'Tap an item to start a sale' : 'This sale · $count item${count == 1 ? '' : 's'}', style: TextStyle(color: context.goMuted, fontSize: 12)),
+                Text(count == 0 ? tr('Tap an item to start a sale') : tr('This sale · {0} item{1}', [count, count == 1 ? '' : 's']), style: TextStyle(color: context.goMuted, fontSize: 12)),
                 Money(due, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
               ]),
             ),
@@ -860,7 +860,7 @@ class _FloatingSale extends ConsumerWidget {
               key: const ValueKey('pay'),
               style: FilledButton.styleFrom(minimumSize: const Size(96, 48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
               onPressed: count == 0 ? null : onPay,
-              child: const Text('Pay'),
+              child: Text(tr('Pay')),
             ),
           ]),
         ),
@@ -893,7 +893,7 @@ class _OpenBillChips extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text(b.tableId == null ? 'Current' : b.name,
+                      Text(b.tableId == null ? tr('Current') : b.name,
                           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: b.id == current ? Tp.onLime : context.goText)),
                       const SizedBox(width: 6),
                       Text(money(b.dueMinor),

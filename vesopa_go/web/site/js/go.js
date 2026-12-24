@@ -40,17 +40,23 @@
   window.addEventListener('resize', onScroll);
   onScroll();
 
-  // Films play by themselves as they come on screen, and stop when they
-  // leave (not at all with reduced motion). No controls, ever: if the phone
-  // will not autoplay (iPhone Low Power Mode), the still frame stays.
-  document.querySelectorAll('video').forEach(function (v) {
+  // Films play while the visitor can see them and at no other time: off screen
+  // or in a hidden tab they are paused, and one is only fetched (preload="none") once it is
+  // seen (owner, 2026-12-23: "only play the visible area to the user and rest
+  // pause"). They have no sound track, no controls and no autoplay attribute.
+  // With reduced motion or Save-Data, or if the phone will not start a film
+  // (iPhone Low Power Mode), the still frame stays.
+  var saving = navigator.connection && navigator.connection.saveData;
+  document.querySelectorAll('video[preload="none"]').forEach(function (v) {
     v.muted = true;
     v.controls = false;
-    if (reduced) { v.removeAttribute('autoplay'); v.pause(); return; }
-    if (!io) return;
-    new IntersectionObserver(function (es) {
-      es.forEach(function (e) { if (e.isIntersecting) { v.play().catch(function () {}); } else { v.pause(); } });
-    }, { threshold: 0.25 }).observe(v);
+    if (reduced || saving || !io) return;
+    var seen = false;
+    function turn() {
+      if (seen && !document.hidden) { if (v.paused) v.play().catch(function () {}); } else if (!v.paused) v.pause();
+    }
+    new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; turn(); }, { threshold: 0.25 }).observe(v);
+    document.addEventListener('visibilitychange', turn);
   });
 
   // ---- the screenshot row: swipe, drag, or let it drift -----------------
@@ -174,11 +180,16 @@
 
     // The iPhone plays the app's own film; the iPad shows the till's sale screen.
     var video = document.createElement('video');
+    video.preload = 'none';
     video.src = '/media/pay-iphone.mp4';
     video.muted = true; video.loop = true; video.playsInline = true; video.setAttribute('playsinline', '');
     video.crossOrigin = 'anonymous';
     var phoneMap = tex(new THREE.VideoTexture(video));
-    if (!reduced) video.play().catch(function () {});
+    // It plays while the hero is on screen in a tab that is showing (below).
+    function playFilm() { if (visible && !document.hidden && !reduced && !saving) { if (video.paused) video.play().catch(function () {}); } else if (!video.paused) video.pause(); }
+    var visible = true;
+    playFilm();
+    document.addEventListener('visibilitychange', playFilm);
     var padMap = tex(loader.load('/img/shots/ipad-01-sale.webp'));
 
     var rig = new THREE.Group();
@@ -254,11 +265,10 @@
       pointer.y = e.clientY / window.innerHeight - 0.5;
     }, { passive: true });
 
-    var visible = true;
     // Off screen the frames stop, so the fixed caption is put away here: a quick
     // scroll could otherwise leave it half-shown over the rest of the page.
     if (io) new IntersectionObserver(function (es) {
-      visible = es[0].isIntersecting;
+      visible = es[es.length - 1].isIntersecting; playFilm();
       if (!visible && zoomCap) { zoomCap.style.opacity = '0'; zoomCap.style.transform = 'translate3d(-50%,24px,0)'; }
     }).observe(canvas);
 

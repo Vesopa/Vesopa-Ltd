@@ -1,4 +1,4 @@
-﻿/// Vesopa Go's look.
+/// Vesopa Go's look.
 ///
 /// The till's own palette (vesopa_epos/lib/ui/theme.dart, design A "Till
 /// exact", chosen by the owner 2026-10-27): lime #A5C715 on chrome #111111,
@@ -13,11 +13,11 @@
 /// means the same on every screen.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../data/models.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// An accent the device can wear instead of lime (Settings, Appearance).
 ///
 /// [colour] is the key to press next; [deep] is the same hue dark enough to
@@ -93,12 +93,12 @@ class Tp {
       };
 
   static String stateName(TableState s) => switch (s) {
-        TableState.free => 'Free',
-        TableState.seated => 'Seated',
-        TableState.ordered => 'Ordered',
-        TableState.mains => 'Mains away',
-        TableState.bill => 'Bill asked',
-        TableState.paid => 'Paid',
+        TableState.free => tr('Free'),
+        TableState.seated => tr('Seated'),
+        TableState.ordered => tr('Ordered'),
+        TableState.mains => tr('Mains away'),
+        TableState.bill => tr('Bill asked'),
+        TableState.paid => tr('Paid'),
       };
 
   /// [font]: the venue's lettering (venue_font.dart), else the device's own.

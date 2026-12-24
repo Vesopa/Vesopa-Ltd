@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../data/api.dart';
 import '../../l10n/strings.dart';
 import '../theme.dart';
+import 'package:vesopa_express/l10n/tr.dart';
 
 /// A dish's picture, or a calm placeholder where there is none.
 ///
@@ -121,7 +122,7 @@ class QtyStepper extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         button(qty <= 1 && min == 0 ? Icons.delete_outline : Icons.remove,
-            qty > min ? () => onChanged(qty - 1) : null, 'Fewer'),
+            qty > min ? () => onChanged(qty - 1) : null, tr('Fewer')),
         SizedBox(
           width: size * .9,
           child: Text(
@@ -130,7 +131,7 @@ class QtyStepper extends StatelessWidget {
             style: TextStyle(fontSize: size * .42, fontWeight: FontWeight.w800, color: skin.ink),
           ),
         ),
-        button(Icons.add, qty < max ? () => onChanged(qty + 1) : null, 'More'),
+        button(Icons.add, qty < max ? () => onChanged(qty + 1) : null, tr('More')),
       ],
     );
   }

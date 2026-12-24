@@ -1,0 +1,7 @@
+name: flutter_i18n_tool
+description: Wraps user-visible English in Vesopa Go and Vesopa EPOS with tr() and lists it for translation.
+publish_to: none
+environment:
+  sdk: ^3.5.0
+dependencies:
+  analyzer: any

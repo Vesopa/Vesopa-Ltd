@@ -1,47 +1,297 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The marketing site is a single scroll spine — its sections are fragments,
-     not URLs, so only the root is listed for it. The document pages below are
-     real, separate pages, and two of them (privacy, data deletion) are URLs
-     Apple and Google check directly, so they are declared here explicitly. -->
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<!-- Every page of the site, in English and in Welsh (2026-12-22), each naming the other
+     (hreflang). The home page is one scroll: its sections are fragments, not URLs.
+     A new page in site/ goes here too; shared/welsh/test checks that it has. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://vesopasoftware.com/</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/"/>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://vesopasoftware.com/support</loc>
-    <lastmod>2026-09-02</lastmod>
+    <loc>https://vesopasoftware.com/cy/</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/acceptable-use</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/acceptable-use"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/acceptable-use"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/acceptable-use"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/cy/acceptable-use</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/acceptable-use"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/acceptable-use"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/acceptable-use"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/apps/pontardawe-rfc</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/apps/pontardawe-rfc"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/apps/pontardawe-rfc"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/apps/pontardawe-rfc"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/cy/apps/pontardawe-rfc</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/apps/pontardawe-rfc"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/apps/pontardawe-rfc"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/apps/pontardawe-rfc"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/apps/vesopa-drop</loc>
+    <lastmod>2026-12-24</lastmod>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/apps/vesopa-go</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/apps/vesopa-go"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/apps/vesopa-go"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/apps/vesopa-go"/>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://vesopasoftware.com/privacy</loc>
-    <lastmod>2026-09-02</lastmod>
-    <changefreq>yearly</changefreq>
-    <priority>0.7</priority>
+    <loc>https://vesopasoftware.com/cy/apps/vesopa-go</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/apps/vesopa-go"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/apps/vesopa-go"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/apps/vesopa-go"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://vesopasoftware.com/terms</loc>
-    <lastmod>2026-09-02</lastmod>
+    <loc>https://vesopasoftware.com/company</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/company"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/company"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/company"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/cy/company</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/company"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/company"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/company"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/complaints</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/complaints"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/complaints"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/complaints"/>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>yearly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/cy/complaints</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/complaints"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/complaints"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/complaints"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.5</priority>
   </url>
   <url>
     <loc>https://vesopasoftware.com/cookies</loc>
-    <lastmod>2026-09-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/cookies"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/cookies"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/cookies"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/cy/cookies</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/cookies"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/cookies"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/cookies"/>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
     <loc>https://vesopasoftware.com/data-deletion</loc>
-    <lastmod>2026-09-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/data-deletion"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/data-deletion"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/data-deletion"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/cy/data-deletion</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/data-deletion"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/data-deletion"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/data-deletion"/>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://vesopasoftware.com/delete-my-data</loc>
-    <lastmod>2026-09-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/delete-my-data"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/delete-my-data"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/delete-my-data"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/cy/delete-my-data</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/delete-my-data"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/delete-my-data"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/delete-my-data"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/international</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/international"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/international"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/international"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/cy/international</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/international"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/international"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/international"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/legal</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/legal"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/legal"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/legal"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/cy/legal</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/legal"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/legal"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/legal"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/payments-security</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/payments-security"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/payments-security"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/payments-security"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/cy/payments-security</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/payments-security"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/payments-security"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/payments-security"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/privacy</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/privacy"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/privacy"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/cy/privacy</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/privacy"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/privacy"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/refund</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/refund"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/refund"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/refund"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/cy/refund</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/refund"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/refund"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/refund"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/support</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/support"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/support"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/support"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/cy/support</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/support"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/support"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/support"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/terms</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/terms"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/terms"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/terms"/>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://vesopasoftware.com/cy/terms</loc>
+    <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/terms"/>
+    <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/terms"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vesopasoftware.com/terms"/>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.7</priority>
   </url>

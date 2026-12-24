@@ -27,15 +27,15 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/database.dart';
 import '../main.dart' show staffRepositoryProvider;
 import '../data/swipe_cards.dart';
 import 'pin_dialog.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// Where a swiped card goes while an approval is waiting for one.
 ///
 /// Static because there is one counter and one reader, and because the till's
@@ -217,7 +217,7 @@ class _ManagerPromptState extends State<_ManagerPrompt> {
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+        child: Text(tr('Cancel')),
       ),
     ],
   );
@@ -241,7 +241,7 @@ class _WaitingForCard extends StatelessWidget {
         const SizedBox(width: 9),
         Flexible(
           child: Text(
-            'or swipe your manager card',
+            tr('or swipe your manager card'),
             style: TextStyle(fontSize: 12.5, color: ink),
           ),
         ),

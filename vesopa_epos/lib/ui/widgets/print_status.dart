@@ -1,14 +1,14 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/kitchen_printing.dart';
 import '../../main.dart';
 import '../printers_page.dart' show printerSettingsProvider;
 import '../theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// What the till is doing about paper, right now.
 ///
 /// Deliberately not a dialog and not a blocking wait. A kitchen ticket goes out
@@ -105,7 +105,7 @@ class PrintStatusController extends Notifier<PrintStatus> {
     _clear?.cancel();
     state = PrintStatus(
       phase: PrintPhase.printing,
-      message: 'Sending to the kitchen again…',
+      message: tr('Sending to the kitchen again…'),
       result: state.result,
       retrying: true,
     );
@@ -141,8 +141,8 @@ class PrintStatusBadge extends ConsumerWidget {
 
     final (colour, icon, label) = switch (status.phase) {
       PrintPhase.printing => (Pos.blue, Icons.print_outlined, 'Printing…'),
-      PrintPhase.printed => (Pos.green, Icons.check_circle_outline, 'Sent'),
-      PrintPhase.failed => (Pos.red, Icons.print_disabled_outlined, 'Not sent'),
+      PrintPhase.printed => (Pos.green, Icons.check_circle_outline, tr('Sent')),
+      PrintPhase.failed => (Pos.red, Icons.print_disabled_outlined, tr('Not sent')),
       PrintPhase.idle => (Pos.graphite, Icons.print_outlined, ''),
     };
 
@@ -221,8 +221,8 @@ class PrintStatusBadge extends ConsumerWidget {
             ),
             title: Text(
               live.phase == PrintPhase.failed
-                  ? 'The kitchen did not get everything'
-                  : 'Sent to the kitchen',
+                  ? tr('The kitchen did not get everything')
+                  : tr('Sent to the kitchen'),
             ),
             content: SizedBox(
               width: 420,
@@ -246,17 +246,15 @@ class PrintStatusBadge extends ConsumerWidget {
                         title: Text(station.label),
                         subtitle: Text(
                           station.printed
-                              ? 'Ticket printed'
-                              : station.error ?? 'Did not print',
+                              ? tr('Ticket printed')
+                              : station.error ?? tr('Did not print'),
                           style: const TextStyle(fontSize: 12),
                         ),
                       ),
                     if (live.phase == PrintPhase.failed) ...[
                       const SizedBox(height: 10),
                       Text(
-                        'Retrying sends the same ticket again, only to the '
-                        'stations that failed. Nothing else on the bill is '
-                        'reprinted.',
+                        tr('Retrying sends the same ticket again, only to the stations that failed. Nothing else on the bill is reprinted.'),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],
@@ -270,7 +268,7 @@ class PrintStatusBadge extends ConsumerWidget {
                   ref.read(printStatusProvider.notifier).dismiss();
                   Navigator.pop(context);
                 },
-                child: const Text('Dismiss'),
+                child: Text(tr('Dismiss')),
               ),
               if (live.canRetry)
                 FilledButton.icon(
@@ -281,7 +279,7 @@ class PrintStatusBadge extends ConsumerWidget {
                           unawaited(_retry(context, ref, live));
                         },
                   icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('Print again'),
+                  label: Text(tr('Print again')),
                 ),
             ],
           );
@@ -312,7 +310,7 @@ class PrintStatusBadge extends ConsumerWidget {
           );
       controller.finished(result);
     } catch (e) {
-      controller.failed('Could not print again: $e');
+      controller.failed(tr('Could not print again: {0}', [e]));
     }
   }
 }

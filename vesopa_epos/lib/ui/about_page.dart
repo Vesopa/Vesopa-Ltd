@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -9,8 +9,8 @@ import '../data/till_seat.dart';
 import '../main.dart' show licenceProvider;
 import 'theme.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// One way to reach Vesopa.
 class _Contact {
   const _Contact({
@@ -101,13 +101,13 @@ class AboutPage extends StatelessWidget {
         mode: LaunchMode.externalApplication,
       );
       if (!ok && context.mounted) {
-        PosMessenger.info(context, '${contact.label}: ${contact.value}');
+        PosMessenger.info(context, '${tr(contact.label)}: ${contact.value}');
       }
     } catch (_) {
       // A till with no dialler or no browser must not crash on a tap; show the
       // detail instead so the clerk can still act on it.
       if (context.mounted) {
-        PosMessenger.info(context, '${contact.label}: ${contact.value}');
+        PosMessenger.info(context, '${tr(contact.label)}: ${contact.value}');
       }
     }
   }
@@ -134,16 +134,12 @@ class AboutPage extends StatelessWidget {
               const _Licence(),
               const SizedBox(height: 26),
 
-              Text('What Vesopa does',
+              Text(tr('What Vesopa does'),
                   style: theme.textTheme.titleMedium
                       ?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               Text(
-                'Vesopa builds vending, software and payment systems for '
-                'hospitality and retail. This till is the front of that: it '
-                'keeps selling when the network does not, syncs every sale back '
-                'to the back office, and takes card payments through Dojo — on '
-                'the counter or on a reader.',
+                tr('Vesopa builds vending, software and payment systems for hospitality and retail. This till is the front of that: it keeps selling when the network does not, syncs every sale back to the back office, and takes card payments through Dojo — on the counter or on a reader.'),
                 style: theme.textTheme.bodyMedium
                     ?.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
               ),
@@ -152,7 +148,7 @@ class AboutPage extends StatelessWidget {
               const _Features(),
               const SizedBox(height: 26),
 
-              Text('Get in touch',
+              Text(tr('Get in touch'),
                   style: theme.textTheme.titleMedium
                       ?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 12),
@@ -179,7 +175,7 @@ class AboutPage extends StatelessWidget {
                 child: Column(
                   children: [
                     Text(
-                      'VESOPA EPOS',
+                      tr('VESOPA EPOS'),
                       style: theme.textTheme.labelLarge?.copyWith(
                         letterSpacing: 2,
                         color: scheme.onSurfaceVariant,
@@ -187,13 +183,13 @@ class AboutPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      VesopaBrand.slogan,
+                      tr(VesopaBrand.slogan),
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      '© ${DateTime.now().year} Vesopa EPOS Limited',
+                      tr('© {0} Vesopa EPOS Limited', [DateTime.now().year]),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
                       ),
@@ -275,7 +271,7 @@ class _Hero extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'VESOPA EPOS',
+                  tr('VESOPA EPOS'),
                   style: theme.textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w900,
                     letterSpacing: 1.4,
@@ -285,7 +281,7 @@ class _Hero extends StatelessWidget {
                 const SizedBox(height: 8),
                 // The company's own slogan.
                 Text(
-                  VesopaBrand.slogan,
+                  tr(VesopaBrand.slogan),
                   textAlign: wide ? TextAlign.start : TextAlign.center,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
@@ -294,8 +290,7 @@ class _Hero extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Point of sale that never stops trading — offline-first, '
-                  'card-ready, and built for the counter.',
+                  tr('Point of sale that never stops trading — offline-first, card-ready, and built for the counter.'),
                   textAlign: wide ? TextAlign.start : TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onPrimaryContainer.withValues(alpha: 0.85),
@@ -333,7 +328,7 @@ class _ThisTill extends ConsumerWidget {
     if (context.mounted) {
       PosMessenger.info(
         context,
-        'Open the Microsoft Store, then Library, and update Vesopa EPOS there.',
+        tr('Open the Microsoft Store, then Library, and update Vesopa EPOS there.'),
       );
     }
   }
@@ -361,7 +356,7 @@ class _ThisTill extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'Version ${VesopaBrand.appVersion}',
+                tr('Version {0}', [VesopaBrand.appVersion]),
                 style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
               if (licence != null)
@@ -370,7 +365,7 @@ class _ThisTill extends ConsumerWidget {
                   style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 ),
               Text(
-                'Updates install only when you choose.',
+                tr('Updates install only when you choose.'),
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
@@ -378,7 +373,7 @@ class _ThisTill extends ConsumerWidget {
           FilledButton.tonalIcon(
             onPressed: () => _checkForUpdates(context),
             icon: const Icon(Icons.system_update_alt, size: 18),
-            label: const Text('Check for updates'),
+            label: Text(tr('Check for updates')),
           ),
         ],
       ),
@@ -451,12 +446,12 @@ class _Features extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(title,
+                      Text(tr(title),
                           style: theme.textTheme.bodyMedium
                               ?.copyWith(fontWeight: FontWeight.w700)),
                       const SizedBox(height: 2),
                       Text(
-                        detail,
+                        tr(detail),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                           height: 1.3,
@@ -511,12 +506,12 @@ class _ContactTile extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      contact.label,
+                      tr(contact.label),
                       style: theme.textTheme.labelSmall
                           ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                     Text(
-                      contact.value,
+                      tr(contact.value),
                       style: theme.textTheme.bodyMedium
                           ?.copyWith(fontWeight: FontWeight.w600),
                       overflow: TextOverflow.ellipsis,

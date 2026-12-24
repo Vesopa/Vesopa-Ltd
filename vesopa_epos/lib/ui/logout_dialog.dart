@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/auth_service.dart';
@@ -6,8 +6,8 @@ import '../main.dart';
 import '../data/session_controller.dart' show VesopaOption, vesopaOptionProvider;
 import '../data/vesopa_sso.dart' show VesopaSsoFailed;
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// Confirms who is signing out, and refuses to do it while this terminal still
 /// holds sales the server has never seen.
 class LogoutDialog extends ConsumerStatefulWidget {
@@ -131,11 +131,11 @@ class _LogoutDialogState extends ConsumerState<LogoutDialog> {
     final vesopaOnly = withVesopa && vesopa.only;
 
     return AlertDialog(
-      title: const Row(
+      title: Row(
         children: [
           Icon(Icons.logout, color: Pos.brandDeep),
           SizedBox(width: 12),
-          Text('Sign out'),
+          Text(tr('Sign out')),
         ],
       ),
       content: SizedBox(
@@ -146,10 +146,8 @@ class _LogoutDialogState extends ConsumerState<LogoutDialog> {
           children: [
             Text(
               vesopaOnly
-                  ? 'Confirm it is you with your Vesopa account. Everything taken '
-                      'on this terminal is sent to the server before you are signed out.'
-                  : 'Confirm your password. Everything taken on this terminal is '
-                      'sent to the server before you are signed out.',
+                  ? tr('Confirm it is you with your Vesopa account. Everything taken on this terminal is sent to the server before you are signed out.')
+                  : tr('Confirm your password. Everything taken on this terminal is sent to the server before you are signed out.'),
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 16),
@@ -171,8 +169,8 @@ class _LogoutDialogState extends ConsumerState<LogoutDialog> {
                       child: Text(
                         [
                           if (_pending > 0)
-                            '$_pending sale(s) not yet sent to the server',
-                          if (_parked > 0) '$_parked bill(s) open on tables',
+                            tr('{0} sale(s) not yet sent to the server', [_pending]),
+                          if (_parked > 0) tr('{0} bill(s) open on tables', [_parked]),
                         ].join('\n'),
                         style: theme.textTheme.bodySmall,
                       ),
@@ -209,20 +207,20 @@ class _LogoutDialogState extends ConsumerState<LogoutDialog> {
                 width: double.infinity,
                 child: FilledButton.tonalIcon(
                   icon: const Icon(Icons.verified_user_outlined),
-                  label: Text(_busy && _opened != null ? 'Waiting for Vesopa…' : 'Confirm with Vesopa'),
+                  label: Text(_busy && _opened != null ? tr('Waiting for Vesopa…') : tr('Confirm with Vesopa')),
                   onPressed: _busy ? null : () => _confirmWithVesopa(vesopa),
                 ),
               ),
               if (_opened != null) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Sign in on the Vesopa page that has opened in the browser, then come back here.',
+                  tr('Sign in on the Vesopa page that has opened in the browser, then come back here.'),
                   style: theme.textTheme.bodySmall,
                 ),
               ],
               if (!vesopaOnly) ...[
                 const SizedBox(height: 12),
-                Text('Or type the password', style: theme.textTheme.bodySmall),
+                Text(tr('Or type the password'), style: theme.textTheme.bodySmall),
                 const SizedBox(height: 8),
               ],
             ],
@@ -236,7 +234,7 @@ class _LogoutDialogState extends ConsumerState<LogoutDialog> {
                 labelText: tr('Password'),
                 border: const OutlineInputBorder(),
                 suffixIcon: IconButton(
-                  tooltip: _reveal ? 'Hide password' : 'Show password',
+                  tooltip: _reveal ? tr('Hide password') : tr('Show password'),
                   icon: Icon(_reveal ? Icons.visibility_off_outlined : Icons.visibility_outlined),
                   onPressed: () => setState(() => _reveal = !_reveal),
                 ),
@@ -263,7 +261,7 @@ class _LogoutDialogState extends ConsumerState<LogoutDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         if (!vesopaOnly)
           FilledButton(
@@ -274,7 +272,7 @@ class _LogoutDialogState extends ConsumerState<LogoutDialog> {
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text('Sign out'),
+                : Text(tr('Sign out')),
           ),
       ],
     );

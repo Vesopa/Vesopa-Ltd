@@ -12,7 +12,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/dinein_orders.dart';
@@ -24,8 +24,8 @@ import 'sale_page.dart' show productsProvider;
 import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_message.dart';
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// What happened, and what to say about it.
 @immutable
 class DineInOutcome {
@@ -54,9 +54,8 @@ Future<DineInOutcome> acceptDineInOrder(WidgetRef ref, DineInOrder order) async 
   // the customer's food would quietly never come. Left waiting, it is taken by
   // another till, or here once the trainee signs off.
   if (ref.read(trainingModeProvider)) {
-    return const DineInOutcome(
-      "Not in training mode. This is a real customer's order: sign off "
-      'training to take it, or take it on another till.',
+    return DineInOutcome(
+      tr('Not in training mode. This is a real customer\'s order: sign off training to take it, or take it on another till.'),
       ok: false,
     );
   }
@@ -75,9 +74,8 @@ Future<DineInOutcome> acceptDineInOrder(WidgetRef ref, DineInOrder order) async 
   // to put it on and no counter to take it at.
   final tableNumber = order.tableNumber;
   if (tableNumber == null && !order.isKioskCounter) {
-    return const DineInOutcome(
-      'That table has been deleted since the order was placed. Ring it up by '
-      'hand and refuse this one so the customer is told.',
+    return DineInOutcome(
+      tr('That table has been deleted since the order was placed. Ring it up by hand and refuse this one so the customer is told.'),
       ok: false,
     );
   }
@@ -91,9 +89,8 @@ Future<DineInOutcome> acceptDineInOrder(WidgetRef ref, DineInOrder order) async 
       if (!byPlu.containsKey(line.pluId)) line.name,
   ];
   if (missing.length == order.lines.length) {
-    return const DineInOutcome(
-      "None of these items are in this till's catalogue. Ring the order up by "
-      'hand.',
+    return DineInOutcome(
+      tr('None of these items are in this till\'s catalogue. Ring the order up by hand.'),
       ok: false,
     );
   }
@@ -103,8 +100,8 @@ Future<DineInOutcome> acceptDineInOrder(WidgetRef ref, DineInOrder order) async 
     await ref.read(dineInOrdersProvider.notifier).refresh();
     return DineInOutcome(
       claim.conflict
-          ? 'Another till or the kitchen has already taken this order, so nothing was rung up here.'
-          : '${claim.message} Nothing was rung up.',
+          ? tr('Another till or the kitchen has already taken this order, so nothing was rung up here.')
+          : tr('{0} Nothing was rung up.', [claim.message]),
       ok: false,
     );
   }
@@ -115,8 +112,7 @@ Future<DineInOutcome> acceptDineInOrder(WidgetRef ref, DineInOrder order) async 
   } catch (e) {
     await ref.read(dineInOrdersProvider.notifier).refresh();
     return DineInOutcome(
-      'Accepted, but it could not be put on a bill ($e). '
-      'Open Orders from tables and press Ring up on it.',
+      tr('Accepted, but it could not be put on a bill ({0}). Open Orders from tables and press Ring up on it.', [e]),
       ok: false,
     );
   }
@@ -127,20 +123,19 @@ Future<DineInOutcome> acceptDineInOrder(WidgetRef ref, DineInOrder order) async 
   // table, so naming one would send them to the wrong place; the collection
   // number is what the customer is holding and what the kitchen calls out.
   final where = order.isKioskCounter
-      ? 'a counter bill (collection ${order.kioskNumber})'
+      ? tr('a counter bill (collection {0})', [order.kioskNumber])
       : order.tableLabel;
   if (order.isPaidOnline) {
     return DineInOutcome(
-      'Paid online ${_pounds(order.paidMinor)}: on its own bill for $where, already settled.',
+      tr('Paid online {0}: on its own bill for {1}, already settled.', [_pounds(order.paidMinor), where]),
       ok: missing.isEmpty,
     );
   }
 
   return DineInOutcome(
     missing.isEmpty
-        ? 'Accepted onto $where.'
-        : 'Accepted onto $where, but ${missing.join(', ')} could '
-              'not be rung up — add it by hand.',
+        ? tr('Accepted onto {0}.', [where])
+        : tr('Accepted onto {0}, but {1} could not be rung up — add it by hand.', [where, missing.join(', ')]),
     ok: missing.isEmpty,
   );
 }
@@ -202,7 +197,7 @@ Future<String> _ringUp(
       order.paidMinor,
       sessionId: session.id,
       staffId: ref.read(servedByIdProvider),
-      staffName: ref.read(servedByProvider) ?? 'Online menu',
+      staffName: ref.read(servedByProvider) ?? tr('Online menu'),
       reference: order.payReference,
       entryMode: 'online',
     );
@@ -277,24 +272,23 @@ Future<bool> ringUpAcceptedOrder(WidgetRef ref, DineInOrder order) async {
 /// way back when a ring-up failed, or the till that claimed it closed first.
 Future<DineInOutcome> ringUpFromSheet(WidgetRef ref, DineInOrder order) async {
   if (ref.read(trainingModeProvider)) {
-    return const DineInOutcome("Not in training mode. This is a real customer's order.", ok: false);
+    return DineInOutcome(tr('Not in training mode. This is a real customer\'s order.'), ok: false);
   }
   if (rungUpHere(order)) {
-    return const DineInOutcome('This order is already on a bill.', ok: false);
+    return DineInOutcome(tr('This order is already on a bill.'), ok: false);
   }
   final ok = await ringUpAcceptedOrder(ref, order);
   await ref.read(dineInOrdersProvider.notifier).refresh();
   if (!ok) {
-    return const DineInOutcome(
-      'It could not be rung up here (its table has gone, or none of the items '
-      'are in this till). Ring it up by hand, then press Served.',
+    return DineInOutcome(
+      tr('It could not be rung up here (its table has gone, or none of the items are in this till). Ring it up by hand, then press Served.'),
       ok: false,
     );
   }
-  final where = order.isKioskCounter ? 'a counter bill' : order.tableLabel;
+  final where = order.isKioskCounter ? tr('a counter bill') : order.tableLabel;
   return DineInOutcome(order.isPaidOnline
-      ? 'On its own bill for $where, already paid online.'
-      : 'Rung up onto $where.');
+      ? tr('On its own bill for {0}, already paid online.', [where])
+      : tr('Rung up onto {0}.', [where]));
 }
 
 /// Move an order on from the till (Ready, Served, Cancel), in plain words.
@@ -302,10 +296,10 @@ Future<DineInOutcome> moveDineInOrder(WidgetRef ref, DineInOrder order, String a
   final r = await ref.read(dineInOrdersProvider.notifier).move(order.id, action, note: note);
   if (r.ok) {
     return DineInOutcome(switch (action) {
-      'ready' => '${order.tableLabel} is ready. The customer\'s phone says so.',
-      'served' => '${order.tableLabel} served.',
-      'rejected' => 'Cancelled. The customer\'s phone says so. Take the items off the bill if they are on one.',
-      _ => 'Done.',
+      'ready' => tr('{0} is ready. The customer\'s phone says so.', [order.tableLabel]),
+      'served' => tr('{0} served.', [order.tableLabel]),
+      'rejected' => tr('Cancelled. The customer\'s phone says so. Take the items off the bill if they are on one.'),
+      _ => tr('Done.'),
     });
   }
   return DineInOutcome(r.message, ok: false);
@@ -322,8 +316,8 @@ Future<DineInOutcome> refuseDineInOrder(
       .move(order.id, 'rejected', note: reason);
   if (!moved.ok) return DineInOutcome(moved.message, ok: false);
   return order.isWaiting
-      ? const DineInOutcome("Refused. The customer's phone will say so.")
-      : const DineInOutcome("Cancelled. The customer's phone says so. Take the items off the bill if they are on one.");
+      ? DineInOutcome(tr('Refused. The customer\'s phone will say so.'))
+      : DineInOutcome(tr('Cancelled. The customer\'s phone says so. Take the items off the bill if they are on one.'));
 }
 
 /// Say what happened, wherever it happened from.
@@ -415,8 +409,8 @@ class _RefusalDialogState extends State<_RefusalDialog> {
         const SizedBox(width: 12),
         Expanded(
           child: Text(widget.order.isPaidOnline
-              ? 'Cancel and refund ${_pounds(widget.order.paidMinor)}?'
-              : 'Cannot take ${widget.order.tableLabel}\'s order?'),
+              ? tr('Cancel and refund {0}?', [_pounds(widget.order.paidMinor)])
+              : tr('Cannot take {0}\'s order?', [widget.order.tableLabel])),
         ),
       ],
     ),
@@ -431,9 +425,7 @@ class _RefusalDialogState extends State<_RefusalDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${widget.order.isPaidOnline ? 'This was paid online. ${_pounds(widget.order.paidMinor)} goes back to the customer\'s card, and the order is cancelled. ' : widget.order.isWaiting ? '' : 'It is already in the kitchen: take the items off the bill yourself if they are on one. '}'
-              'This goes straight to the phone that ordered it, so write it the '
-              'way you would say it across the counter.',
+              tr('{0}This goes straight to the phone that ordered it, so write it the way you would say it across the counter.', [widget.order.isPaidOnline ? tr('This was paid online. {0} goes back to the customer\'s card, and the order is cancelled. ', [_pounds(widget.order.paidMinor)]) : widget.order.isWaiting ? '' : tr('It is already in the kitchen: take the items off the bill yourself if they are on one. ')]),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 14),
@@ -446,7 +438,7 @@ class _RefusalDialogState extends State<_RefusalDialog> {
                 groupValue: _selected,
                 // ignore: deprecated_member_use
                 onChanged: (v) => setState(() => _selected = v),
-                title: Text(reason),
+                title: Text(tr(reason)),
               ),
             RadioListTile<String>(
               dense: true,
@@ -456,7 +448,7 @@ class _RefusalDialogState extends State<_RefusalDialog> {
               groupValue: _selected,
               // ignore: deprecated_member_use
               onChanged: (v) => setState(() => _selected = v),
-              title: const Text('Something else…'),
+              title: Text(tr('Something else…')),
             ),
             if (_isCustom) ...[
               const SizedBox(height: 4),
@@ -476,7 +468,7 @@ class _RefusalDialogState extends State<_RefusalDialog> {
               ),
               OnScreenKeyboard(
                 controller: _typed,
-                submitLabel: 'Send',
+                submitLabel: tr('Send'),
                 onSubmit: _canSend ? _send : null,
               ),
             ],
@@ -487,7 +479,7 @@ class _RefusalDialogState extends State<_RefusalDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Keep it waiting'),
+        child: Text(tr('Keep it waiting')),
       ),
       FilledButton(
         style: FilledButton.styleFrom(
@@ -496,8 +488,8 @@ class _RefusalDialogState extends State<_RefusalDialog> {
         ),
         onPressed: _canSend ? _send : null,
         child: Text(widget.order.isPaidOnline
-            ? 'Refund ${_pounds(widget.order.paidMinor)}'
-            : 'Tell them no'),
+            ? tr('Refund {0}', [_pounds(widget.order.paidMinor)])
+            : tr('Tell them no')),
       ),
     ],
   );
@@ -529,8 +521,8 @@ Future<DineInOutcome> refundDineInOrder(
   String reason,
 ) async {
   if (ref.read(trainingModeProvider)) {
-    return const DineInOutcome(
-      "Not in training mode. This is a real customer's money: sign off training to refund it.",
+    return DineInOutcome(
+      tr('Not in training mode. This is a real customer\'s money: sign off training to refund it.'),
       ok: false,
     );
   }
@@ -546,14 +538,14 @@ Future<DineInOutcome> refundDineInOrder(
   await orders.logRefund(
     sessionId: session.id,
     amountMinor: result.refundedMinor,
-    note: 'Online menu order #${order.id} refunded to the card',
+    note: tr('Online menu order #{0} refunded to the card', [order.id]),
     reason: reason,
     staffName: ref.read(servedByProvider),
     orderId: onThisTill ? saleId : null,
   );
   await ref.read(dineInOrdersProvider.notifier).refresh();
   return DineInOutcome(
-    'Refunded ${_pounds(result.refundedMinor)} to the customer\'s card. Their phone will say so.',
+    tr('Refunded {0} to the customer\'s card. Their phone will say so.', [_pounds(result.refundedMinor)]),
   );
 }
 

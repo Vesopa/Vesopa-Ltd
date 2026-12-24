@@ -4,7 +4,7 @@ library;
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/constants.dart';
@@ -17,8 +17,8 @@ import '../access_key_dialog.dart';
 import 'onboarding.dart';
 import 'sign_in_flow.dart';
 import 'welcome_slides.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class WelcomePage extends ConsumerStatefulWidget {
   const WelcomePage({super.key});
   @override
@@ -115,12 +115,12 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
                         _Entrance(delay: 0, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                           const TapMark(size: 40),
                           const SizedBox(width: 12),
-                          Text('Vesopa Go', style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.8)),
+                          Text(tr('Vesopa Go'), style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.8)),
                         ])),
                         const SizedBox(height: 8),
                         _Entrance(
                           delay: 80,
-                          child: Text('The till in your pocket', textAlign: TextAlign.center,
+                          child: Text(tr('The till in your pocket'), textAlign: TextAlign.center,
                               style: t.titleMedium?.copyWith(color: t.bodySmall?.color)),
                         ),
                         const SizedBox(height: 12),
@@ -138,7 +138,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
                               icon: _busy
                                   ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5))
                                   : const Icon(Icons.login_rounded),
-                              label: const Text('Continue with Vesopa'),
+                              label: Text(tr('Continue with Vesopa')),
                             ),
                           ),
                         ),
@@ -149,18 +149,18 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
                             child: OutlinedButton.icon(
                               onPressed: _busy ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RegisterPage())),
                               icon: const Icon(Icons.storefront_rounded),
-                              label: const Text('Register a new venue'),
+                              label: Text(tr('Register a new venue')),
                             ),
                           ),
                         ),
                         const SizedBox(height: 4),
                         TextButton(
                           onPressed: _busy ? null : _useAccessKey,
-                          child: const Text('Use an access key'),
+                          child: Text(tr('Use an access key')),
                         ),
                         if (_recent.isNotEmpty) ...[
                           const SizedBox(height: 22),
-                          Text('Signed in here before', textAlign: TextAlign.center, style: t.labelLarge?.copyWith(color: t.bodySmall?.color)),
+                          Text(tr('Signed in here before'), textAlign: TextAlign.center, style: t.labelLarge?.copyWith(color: t.bodySmall?.color)),
                           const SizedBox(height: 8),
                           Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
                             for (final v in _recent)
@@ -176,7 +176,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
                         if (kDebugMode) const SizedBox(height: 4),
                         if (kDebugMode) TextButton(
                           onPressed: _busy ? null : () => ref.read(tapProvider.notifier).startDemo(),
-                          child: const Text('Try the demo'),
+                          child: Text(tr('Try the demo')),
                         ),
                       ],
                     ),
@@ -244,7 +244,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   final _name = TextEditingController();
   final _postcode = TextEditingController();
   final _area = TextEditingController();
-  String _type = 'Pub or bar';
+  String _type = tr('Pub or bar');
 
   /// United Kingdom, or Bangladesh (2026-12-09): a Bangladesh venue gives its
   /// district and area, pays no licence while Go is in testing, and takes
@@ -306,17 +306,17 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   /// account): say which, and offer to open it or use another account. Never
   /// opens the old venue by itself (owner, 2026-11-17).
   Future<void> _accountHasVenue(TapApiError e) async {
-    final email = e.body['email'] as String? ?? 'This Vesopa account';
+    final email = e.body['email'] as String? ?? tr('This Vesopa account');
     final venue = e.body['venue'] as String?;
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('This account already has a venue'),
+        title: Text(tr('This account already has a venue')),
         content: Text('$email is the Vesopa account for ${venue ?? 'a venue'}. Each Vesopa account has one venue, '
             'so to register "${_name.text.trim()}" sign up with a different email.'),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop('open'), child: Text('Open ${venue ?? 'it'}')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop('another'), child: const Text('Use another email')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop('open'), child: Text(tr('Open {0}', [venue ?? 'it']))),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop('another'), child: Text(tr('Use another email'))),
         ],
       ),
     );
@@ -333,20 +333,19 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Register a venue')),
+      appBar: AppBar(title: Text(tr('Register a venue'))),
       body: Form(
         key: _form,
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            Text('Start taking payments today. Your sales, staff and menu live in the Vesopa back office, '
-                'and you can add Vesopa EPOS tills whenever you like.', style: t.bodyLarge),
+            Text(tr('Start taking payments today. Your sales, staff and menu live in the Vesopa back office, and you can add Vesopa EPOS tills whenever you like.'), style: t.bodyLarge),
             const SizedBox(height: 24),
             TextFormField(
               controller: _name,
               textCapitalization: TextCapitalization.words,
               decoration: InputDecoration(labelText: tr('Venue name')),
-              validator: (v) => (v ?? '').trim().length < 2 ? 'Give the venue a name' : null,
+              validator: (v) => (v ?? '').trim().length < 2 ? tr('Give the venue a name') : null,
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
@@ -359,9 +358,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             DropdownButtonFormField<String>(
               initialValue: _country,
               decoration: InputDecoration(labelText: tr('Country')),
-              items: const [
-                DropdownMenuItem(value: 'GB', child: Text('United Kingdom')),
-                DropdownMenuItem(value: 'BD', child: Text('Bangladesh (বাংলাদেশ)')),
+              items: [
+                DropdownMenuItem(value: 'GB', child: Text(tr('United Kingdom'))),
+                DropdownMenuItem(value: 'BD', child: Text(tr('Bangladesh (বাংলাদেশ)'))),
               ],
               onChanged: (v) => setState(() => _country = v ?? _country),
             ),
@@ -373,14 +372,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                 decoration: InputDecoration(labelText: tr('District')),
                 items: [for (final d in bdDistricts) DropdownMenuItem(value: d, child: Text(d))],
                 onChanged: (v) => setState(() => _district = v),
-                validator: (v) => v == null ? 'Choose the district' : null,
+                validator: (v) => v == null ? tr('Choose the district') : null,
               ),
               const SizedBox(height: 14),
               TextFormField(
                 controller: _area,
                 textCapitalization: TextCapitalization.words,
                 decoration: InputDecoration(labelText: tr('Area or thana'), hintText: tr('Gulshan 2')),
-                validator: (v) => (v ?? '').trim().length < 2 ? 'Give the area' : null,
+                validator: (v) => (v ?? '').trim().length < 2 ? tr('Give the area') : null,
               ),
             ] else
               TextFormField(
@@ -389,7 +388,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                 decoration: InputDecoration(labelText: tr('Postcode')),
                 validator: (v) => RegExp(r'^[A-Za-z]{1,2}\d[A-Za-z\d]?\s*\d[A-Za-z]{2}$').hasMatch((v ?? '').trim())
                     ? null
-                    : 'A UK postcode, like SA8 4EG',
+                    : tr('A UK postcode, like SA8 4EG'),
               ),
             const SizedBox(height: 24),
             Card(
@@ -401,19 +400,15 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   Expanded(
                       child: Text(
                           _bd
-                              ? 'Customers pay their bill by scanning a QR code, with bKash, Nagad, Rocket or any card, '
-                                  'through BosheBoshe. Next we check your NID or passport and ask where to pay your takings. '
-                                  'Until Vesopa approves your venue, QR payments are practice. Free while Vesopa Go is in testing.'
-                              : 'Card payments go through Stripe. Next, Stripe checks your ID and your business: '
-                                  'have your passport, driving licence or ID card with you. Until then the app runs in test mode. '
-                                  'Your first 14 days are free.',
+                              ? tr('Customers pay their bill by scanning a QR code, with bKash, Nagad, Rocket or any card, through BosheBoshe. Next we check your NID or passport and ask where to pay your takings. Until Vesopa approves your venue, QR payments are practice. Free while Vesopa Go is in testing.')
+                              : tr('Card payments go through Stripe. Next, Stripe checks your ID and your business: have your passport, driving licence or ID card with you. Until then the app runs in test mode. Your first 14 days are free.'),
                           style: t.bodyMedium)),
                 ]),
               ),
             ),
             const SizedBox(height: 24),
             if (_error != null) ...[Text(_error!, style: t.bodyMedium?.copyWith(color: Tp.danger)), const SizedBox(height: 12)],
-            FilledButton(onPressed: _busy ? null : _go, child: Text(_busy ? 'Setting up…' : 'Create my Vesopa account')),
+            FilledButton(onPressed: _busy ? null : _go, child: Text(_busy ? tr('Setting up…') : tr('Create my Vesopa account'))),
           ],
         ),
       ),

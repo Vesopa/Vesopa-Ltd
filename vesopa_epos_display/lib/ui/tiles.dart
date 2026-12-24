@@ -5,6 +5,7 @@ import '../data/basket_feed.dart';
 import '../data/settings.dart';
 import 'customer_qr.dart';
 import 'theme.dart';
+import 'package:vesopa_epos_display/l10n/tr.dart';
 
 /// Tiles for a customer display on a big screen (2026-10-17).
 ///
@@ -131,7 +132,7 @@ class _Tile extends StatelessWidget {
       case 'qr':
         return CustomerQr(
           data: settings.customerQr.trim(),
-          caption: settings.customerQrCaption,
+          caption: tr(settings.customerQrCaption),
           size: unit * 0.62,
           captionSize: unit * 0.09,
         );
@@ -139,7 +140,7 @@ class _Tile extends StatelessWidget {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _Big('We accept', size: unit * 0.13, colour: Brand.inkSoft),
+            _Big(tr('We accept'), size: unit * 0.13, colour: Brand.inkSoft),
             const SizedBox(height: 8),
             Wrap(
               alignment: WrapAlignment.center,
@@ -170,7 +171,7 @@ class _Tile extends StatelessWidget {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _Big(basket.state == 'paid' ? 'Paid' : 'Total', size: unit * 0.16, colour: Brand.inkSoft),
+            _Big(basket.state == 'paid' ? tr('Paid') : tr('Total'), size: unit * 0.16, colour: Brand.inkSoft),
             const SizedBox(height: 4),
             _Big(money(basket.totalMinor), size: unit * 0.36, colour: Brand.lime),
           ],

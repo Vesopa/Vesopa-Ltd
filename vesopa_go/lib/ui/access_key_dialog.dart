@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// What somebody typed to license this device.
 class AccessKeyAnswer {
   const AccessKeyAnswer(this.venueCode, this.terminalNumber, this.accessKey);
@@ -51,7 +51,7 @@ class _AccessKeyDialogState extends State<_AccessKeyDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Use an access key'),
+      title: Text(tr('Use an access key')),
       content: SizedBox(
         width: 380,
         child: Column(
@@ -86,8 +86,8 @@ class _AccessKeyDialogState extends State<_AccessKeyDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        FilledButton(onPressed: _ready ? _done : null, child: const Text('License')),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: _ready ? _done : null, child: Text(tr('License'))),
       ],
     );
   }

@@ -50,16 +50,19 @@ function fakePool() {
       if (/^SELECT \* FROM epos_play_pending/.test(sql)) return [[db.pending.get(a[0])].filter(Boolean)];
       if (/^DELETE FROM epos_play_pending WHERE state_hash/.test(sql)) { db.pending.delete(a[0]); return [{}]; }
       if (/^INSERT INTO epos_play_connections .*'spotify'/.test(sql)) {
-        const [office, account_id, account_name, product, country, access_enc, refresh_enc, access_until, connected_by, connected_at] = a;
-        db.conns.set(ck(office, 'spotify'), { office, provider: 'spotify', account_id, account_name, product, country, access_enc, refresh_enc, access_until, connected_by, connected_at, status: 'connected' });
+        const [office, account_id, account_name, product, country, access_enc, refresh_enc, access_until, connected_by, connected_at, status, last_error] = a;
+        db.conns.set(ck(office, 'spotify'), { office, provider: 'spotify', account_id, account_name, product, country, access_enc, refresh_enc, access_until, connected_by, connected_at, status, last_error });
         return [{}];
       }
+      if (/^UPDATE epos_play_connections SET status = 'connected'/.test(sql)) { Object.assign(db.conns.get(ck(a[0], 'spotify')), { status: 'connected', last_error: null }); return [{}]; }
+      if (/^UPDATE epos_play_connections SET status = 'refused'/.test(sql)) { Object.assign(db.conns.get(ck(a[1], 'spotify')), { status: 'refused', last_error: a[0] }); return [{}]; }
+      if (/^UPDATE epos_play_connections SET account_id/.test(sql)) { Object.assign(db.conns.get(ck(a[4], 'spotify')), { account_id: a[0], account_name: a[1], product: a[2], country: a[3] }); return [{}]; }
       if (/^INSERT INTO epos_play_connections .*'apple'/.test(sql)) {
         const [office, account_name, country, access_enc, connected_by, connected_at] = a;
         db.conns.set(ck(office, 'apple'), { office, provider: 'apple', account_name, country, access_enc, connected_by, connected_at, status: 'connected' });
         return [{}];
       }
-      if (/^UPDATE epos_play_connections SET access_enc = \?, refresh_enc = \?/.test(sql)) { Object.assign(db.conns.get(ck(a[3], 'spotify')), { access_enc: a[0], refresh_enc: a[1], access_until: a[2], status: 'connected' }); return [{}]; }
+      if (/^UPDATE epos_play_connections SET access_enc = \?, refresh_enc = \?/.test(sql)) { const c = db.conns.get(ck(a[3], 'spotify')); if (c.status !== 'disconnected') Object.assign(c, { access_enc: a[0], refresh_enc: a[1], access_until: a[2] }); return [{}]; }
       if (/^UPDATE epos_play_connections SET status = 'expired'/.test(sql)) { Object.assign(db.conns.get(ck(a[1], /'apple'/.test(sql) ? 'apple' : 'spotify')), { status: 'expired', last_error: a[0] }); return [{}]; }
       if (/^UPDATE epos_play_connections SET access_until = NULL/.test(sql)) { db.conns.get(ck(a[0], 'spotify')).access_until = null; return [{}]; }
       if (/^UPDATE epos_play_connections SET status = 'disconnected'/.test(sql)) { const c = db.conns.get(ck(a[0], a[1])); if (c) Object.assign(c, { status: 'disconnected', access_enc: null, refresh_enc: null }); return [{}]; }
@@ -76,6 +79,9 @@ function fakePool() {
 }
 
 const sp500 = { on: false };
+// Accounts Spotify refuses (Development Mode), by access token; and what each call answers instead.
+const refuses = new Set();
+const answers = {};
 function fakeSpotify() {
   const calls = [];
   let n = 0;
@@ -89,6 +95,11 @@ function fakeSpotify() {
       n++;
       return reply(200, { access_token: `AT${n}`, refresh_token: p.get('grant_type') === 'refresh_token' ? `RT${n}` : 'RT0', expires_in: 3600 });
     }
+    const token = String((opts.headers || {}).Authorization || '').replace('Bearer ', '');
+    // As Spotify says it: a 403 whose body is not JSON.
+    if (refuses.has(token)) return { ok: false, status: 403, text: async () => 'User not registered in the Developer Dashboard' };
+    if (answers[u.pathname] && answers[u.pathname][2] === 'plain') { const [status, words] = answers[u.pathname]; return { ok: false, status, text: async () => words }; }
+    if (answers[u.pathname]) return reply(...answers[u.pathname]);
     if (u.pathname === '/v1/me') return reply(200, { id: 'kitchen', display_name: 'Kitchen Music', product: 'premium', country: 'GB' });
     if (u.pathname === '/v1/me/player/devices') return reply(200, { devices: [
       { id: 'd1', name: 'Bar speaker', type: 'Speaker', is_active: false, volume_percent: 40 },
@@ -136,7 +147,9 @@ function fakeSpotify() {
   assert.notStrictEqual(conn.access_enc, 'AT1');
   assert.strictEqual(unseal(conn.access_enc), 'AT1');
   assert.strictEqual(unseal(conn.refresh_enc), 'RT0');
-  await assert.rejects(svc.finishSpotify(state, 'CODE'), /expired/, 'a state is used once');
+  await assert.rejects(svc.finishSpotify(state, 'OTHER'), /expired/, 'a state is used once');
+  assert.strictEqual((await svc.finishSpotify(state, 'CODE')).account, 'Kitchen Music', 'the same page opened again says what the first one did');
+  assert.strictEqual(sp.calls.filter((c) => c.path === '/api/token').length, 1, 'and the code is exchanged once');
   ok('callback: code exchanged with the same redirect, tokens sealed, state single-use');
 
   const st = await svc.status(OFFICE);
@@ -204,6 +217,107 @@ function fakeSpotify() {
   assert.strictEqual(sp.calls[0].path, '/api/token');
   assert.strictEqual(unseal(pool.db.conns.get(`${OFFICE}|spotify`).refresh_enc), 'RT2');
   ok('an hour on: refreshed, rotated refresh token stored');
+
+  // ---- an account Spotify does not let in yet ----------------------------------
+  const connect = async (venue, code) => svc.finishSpotify(new URL(await svc.beginSpotify(venue, 'boss@x.test')).searchParams.get('state'), code);
+  const nextToken = () => `AT${sp.calls.filter((c) => c.path === '/api/token').length + (sp.offset || 0) + 1}`;
+  sp.offset = (await sp.fetchImpl('https://x.test/api/token', { body: 'grant_type=x' }).then((r) => r.json())).access_token.slice(2) - sp.calls.filter((c) => c.path === '/api/token').length;
+  const NEW = 'new@x.test';
+  let at = nextToken();
+  refuses.add(at);
+  let r = await connect(NEW, 'C1');
+  assert.match(r.refused, /can't be used with Vesopa Play yet\. Use another account, or ask Vesopa to add it/);
+  assert.strictEqual(r.kept, null);
+  let sv = (await svc.status(NEW)).spotify;
+  assert.deepStrictEqual([sv.connected, sv.refused, sv.status], [false, true, 'refused']);
+  assert.match(sv.last_error, /ask Vesopa to add it/);
+  await assert.rejects(svc.spotifyGet.player(NEW), (e) => e.status === 403 && e.code === 'spotify_refused');
+  // Vesopa adds it: the next look finds out, with no new sign-in, and its name.
+  refuses.clear();
+  clock = new Date(clock.getTime() + 61000);
+  await svc.status(NEW);
+  await new Promise((go) => setTimeout(go, 30));
+  sv = (await svc.status(NEW)).spotify;
+  assert.deepStrictEqual([sv.connected, sv.refused, sv.account, sv.last_error], [true, false, 'Kitchen Music', null]);
+  // Switching to one that is refused: the one that works stays.
+  const before = { ...pool.db.conns.get(`${NEW}|spotify`) };
+  answers['/v1/me/player/devices'] = [403, {}];
+  answers['/v1/me'] = [200, { id: 'other', display_name: 'Someone Else' }];
+  r = await connect(NEW, 'C2');
+  assert.deepStrictEqual([r.kept, r.account], ['Kitchen Music', 'Someone Else']);
+  assert.deepStrictEqual(pool.db.conns.get(`${NEW}|spotify`), before);
+  delete answers['/v1/me/player/devices'];
+  // To one that works: that one, by name.
+  assert.strictEqual((await connect(NEW, 'C3')).account, 'Someone Else');
+  assert.strictEqual((await svc.status(NEW)).spotify.account, 'Someone Else');
+  delete answers['/v1/me'];
+  // Refused later (taken off the list): said once it happens; other 403s are not that.
+  answers['/v1/me/player/next'] = [403, { error: { status: 403, message: 'Player command failed: Restriction violated', reason: 'UNKNOWN' } }];
+  await assert.rejects(svc.spotifyAction(NEW, 'next'), (e) => !e.code && /does not allow that right now/.test(e.message));
+  assert.strictEqual((await svc.status(NEW)).spotify.connected, true);
+  answers['/v1/me/player/next'] = [403, { error: { status: 403 } }];
+  await assert.rejects(svc.spotifyAction(NEW, 'next'), (e) => e.code === 'spotify_refused');
+  assert.strictEqual((await svc.status(NEW)).spotify.refused, true);
+  delete answers['/v1/me/player/next'];
+  await svc.spotifyAction(NEW, 'next');
+  assert.strictEqual((await svc.status(NEW)).spotify.connected, true);
+  ok('an account Spotify refuses is never "connected", never replaces one that works, and clears by itself');
+
+  // Spotify stopped the whole app: not this account's fault, and said so.
+  const OWNERS = 'Active premium subscription required for the owner of the app. When the subscription status changes, it can take a few hours.';
+  answers['/v1/me/player/next'] = [403, OWNERS, 'plain'];
+  await assert.rejects(svc.spotifyAction(NEW, 'next'), (e) => e.code === 'spotify_refused' && e.message === spotify.OWNER);
+  sv = (await svc.status(NEW)).spotify;
+  assert.deepStrictEqual([sv.refused, sv.refused_why], [true, 'vesopa']);
+  // Paid for, but the account is not on the list: the reason changes with it.
+  answers['/v1/me/player/next'] = [403, 'Check settings on https://developer.spotify.com/dashboard, the user may not be registered.', 'plain'];
+  await assert.rejects(svc.spotifyAction(NEW, 'next'), (e) => e.message === spotify.REFUSED);
+  sv = (await svc.status(NEW)).spotify;
+  assert.deepStrictEqual([sv.refused, sv.refused_why, sv.last_error], [true, null, spotify.REFUSED]);
+  delete answers['/v1/me/player/next'];
+  await svc.spotifyAction(NEW, 'next');
+  ok("Vesopa's own account without Premium is told apart from an account not on the list");
+
+  // The Spotify app on the phone asked: its own state, and no challenge to answer.
+  const app = await svc.beginSpotifyApp(NEW, 'boss@x.test');
+  assert.deepStrictEqual([app.client_id, app.redirect_uri], ['SPCLIENT', 'vesopago://spotify-auth']);
+  assert.ok(app.scopes.includes('user-modify-playback-state') && app.state.length === 48);
+  sp.calls.length = 0;
+  assert.strictEqual((await svc.finishSpotify(app.state, 'FROM-APP')).account, 'Kitchen Music');
+  const swap = new URLSearchParams(sp.calls.find((c) => c.path === '/api/token').body);
+  assert.deepStrictEqual([swap.get('code'), swap.get('redirect_uri'), swap.has('code_verifier')], ['FROM-APP', 'vesopago://spotify-auth', false]);
+  await assert.rejects(svc.finishSpotify(app.state, 'AGAIN'), /expired/);
+  ok('a sign-in through the Spotify app: one state, once, exchanged here');
+
+  // Disconnect wins over a renewal that was on its way.
+  pool.db.conns.get(`${NEW}|spotify`).access_until = null;
+  const slow = svc.spotifyGet.player(NEW).catch(() => {});
+  await new Promise((go) => setImmediate(go));
+  await svc.disconnect(NEW, 'spotify');
+  await slow;
+  sv = (await svc.status(NEW)).spotify;
+  assert.deepStrictEqual([sv.connected, sv.refused, sv.status], [false, false, 'disconnected']);
+  assert.strictEqual(pool.db.conns.get(`${NEW}|spotify`).refresh_enc, null);
+  await assert.rejects(svc.spotifyGet.player(NEW), (e) => e.status === 409 && e.code === 'spotify_not_connected');
+  ok('Disconnect stays disconnected');
+
+  // ---- a home screen -----------------------------------------------------------
+  const song = (n) => ({ uri: `spotify:track:${n}`, id: String(n), name: `Song ${n}`, artists: [{ name: 'Band' }], album: { name: 'LP', images: [{ url: `https://i/${n}` }] } });
+  answers['/v1/me/player/recently-played'] = [200, { items: [1, 2, 1, 3, 2, ...Array.from({ length: 15 }, (_, i) => i + 4)].map((n, i) => ({ track: song(n), played_at: `T${i}` })) }];
+  answers['/v1/me/tracks'] = [200, { items: [{ track: song(9) }], total: 77 }];
+  answers['/v1/me/playlists'] = [500, {}];
+  let home = await svc.spotifyGet.home(OFFICE);
+  assert.deepStrictEqual(home.recent.map((t) => t.id), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']);
+  assert.deepStrictEqual([home.recent[0].played_at, home.recent[0].image], ['T0', 'https://i/1']);
+  assert.deepStrictEqual([home.liked.length, home.liked_total, home.playlists, home.failed], [1, 77, [], ['playlists']]);
+  answers['/v1/me/playlists'] = [200, { items: [{ uri: 'spotify:playlist:9', id: '9', name: 'Friday', images: null, tracks: { total: 3 } }] }];
+  home = await svc.spotifyGet.home(OFFICE);
+  assert.deepStrictEqual([home.playlists[0].name, home.playlists[0].image, home.failed], ['Friday', null, []]);
+  for (const k of ['/v1/me/player/recently-played', '/v1/me/tracks', '/v1/me/playlists']) answers[k] = [500, {}];
+  await assert.rejects(svc.spotifyGet.home(OFFICE), /did not answer properly/);
+  for (const k of Object.keys(answers)) delete answers[k];
+  assert.ok(!JSON.stringify([...pool.db.conns.values(), ...pool.db.settings.values()]).includes('Song 1'), 'nothing of it is kept');
+  ok('home: recent songs once each, playlists and liked songs in one call; one part may fail');
 
   // ---- switch off ------------------------------------------------------------
   await svc.saveSettings(OFFICE, { enabled: false }, 'boss');

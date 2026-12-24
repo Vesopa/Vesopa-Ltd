@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../data/bill_rounds.dart';
@@ -8,8 +8,8 @@ import '../../data/pricing_engine.dart';
 import '../../data/tender_engine.dart';
 import '../theme.dart';
 import 'customer_card.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
 
@@ -195,7 +195,7 @@ class LiveReceipt extends StatelessWidget {
 
           final body = theme.textTheme.bodyMedium?.copyWith(
             fontFamily: 'monospace',
-            fontFamilyFallback: const ['Menlo', 'Consolas', 'Courier New'],
+            fontFamilyFallback: [tr('Menlo'), tr('Consolas'), tr('Courier New')],
             height: 1.35,
             fontSize: size,
           );
@@ -220,7 +220,7 @@ class LiveReceipt extends StatelessWidget {
                             // (the owner, 2026-10-30: "like this in Windows").
                             _EmptyBasket(colour: scheme.onSurfaceVariant),
                             const SizedBox(height: 10),
-                            Text(emptyMessage,
+                            Text(tr(emptyMessage),
                                 style: theme.textTheme.bodyMedium
                                     ?.copyWith(color: scheme.onSurfaceVariant)),
                           ],
@@ -394,7 +394,7 @@ class _BillNav extends StatelessWidget {
         const SizedBox(height: 6),
         _NavKey(
           icon: all ? Icons.remove_done_rounded : Icons.checklist_rounded,
-          tooltip: all ? 'Select none' : 'Select all',
+          tooltip: all ? tr('Select none') : tr('Select all'),
           wide: true,
           active: all,
           onTap: on ? () => onSelect(all ? <String>{} : order.toSet()) : null,
@@ -546,7 +546,7 @@ class _Context extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bits = <String>[
-      if (tableNumber != null) tableLabel ?? 'Table $tableNumber',
+      if (tableNumber != null) tableLabel ?? tr('Table {0}', [tableNumber]),
       if (covers != null && covers! > 0) '$covers covers',
       if (clerkName?.isNotEmpty ?? false) clerkName!,
       // No clock. It was rebuilt on every frame to say something the clerk can
@@ -697,7 +697,7 @@ class _LineRowState extends State<_LineRow> {
             if (line.quantity != 1)
               Padding(
                 padding: const EdgeInsets.only(left: 28),
-                child: Text('@ ${_money(line.unitPriceMinor)} each',
+                child: Text(tr('@ {0} each', [_money(line.unitPriceMinor)]),
                     style: small),
               ),
 
@@ -723,7 +723,7 @@ class _LineRowState extends State<_LineRow> {
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        line.promotionName ?? 'Offer',
+                        line.promotionName ?? tr('Offer'),
                         style: small?.copyWith(
                           color: scheme.tertiary,
                           fontWeight: FontWeight.w600,
@@ -798,35 +798,35 @@ class _Totals extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (showBreakdown) ...[
-            row('Subtotal', t.grossMinor, style: small),
+            row(tr('Subtotal'), t.grossMinor, style: small),
             if (t.promoMinor > 0)
-              row('Offers', -t.promoMinor,
+              row(tr('Offers'), -t.promoMinor,
                   colour: scheme.tertiary, style: small),
             // Mix & match and the clerk's line discounts. Both were in the
             // TOTAL and on no row, so the Kitchen's check read Subtotal
             // £34.50, Offers -£2.85, TOTAL £25.65: £6.00 of deals vanished.
             if (t.dealMinor > 0)
-              row('Deals', -t.dealMinor,
+              row(tr('Deals'), -t.dealMinor,
                   colour: scheme.tertiary, style: small),
             if (t.lineDiscountMinor > 0)
-              row('Item discounts', -t.lineDiscountMinor,
+              row(tr('Item discounts'), -t.lineDiscountMinor,
                   colour: scheme.tertiary, style: small),
             if (t.manualDiscountMinor > 0)
-              row('Discount', -t.manualDiscountMinor,
+              row(tr('Discount'), -t.manualDiscountMinor,
                   colour: scheme.tertiary, style: small),
             // Named rather than lumped in with the manual discount: the clerk
             // needs to see that attaching the customer actually did something.
             if (t.customerDiscountMinor > 0)
-              row('Customer discount', -t.customerDiscountMinor,
+              row(tr('Customer discount'), -t.customerDiscountMinor,
                   colour: scheme.tertiary, style: small),
             if (t.voucherMinor > 0)
-              row('Voucher', -t.voucherMinor,
+              row(tr('Voucher'), -t.voucherMinor,
                   colour: scheme.tertiary, style: small),
             if (t.pointsMinor > 0)
-              row('Points redeemed', -t.pointsMinor,
+              row(tr('Points redeemed'), -t.pointsMinor,
                   colour: scheme.tertiary, style: small),
             if (t.gratuityMinor > 0)
-              row('Service ${(t.gratuityBp / 10).toStringAsFixed(t.gratuityBp % 10 == 0 ? 0 : 1)}%',
+              row(tr('Service {0}%', [(t.gratuityBp / 10).toStringAsFixed(t.gratuityBp % 10 == 0 ? 0 : 1)]),
                   t.gratuityMinor, style: small),
             const Divider(height: 12),
           ],
@@ -834,7 +834,7 @@ class _Totals extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text('TOTAL',
+                child: Text(tr('TOTAL'),
                     style: theme.textTheme.titleMedium
                         ?.copyWith(fontWeight: FontWeight.w800)),
               ),
@@ -852,13 +852,13 @@ class _Totals extends StatelessWidget {
             for (final entry in tender!.tenders)
               row(
                 entry.entryMode == 'manual'
-                    ? '${entry.label} (keyed)'
+                    ? tr('{0} (keyed)', [entry.label])
                     : entry.label,
                 entry.amountMinor,
                 style: small,
               ),
             if (tender!.changeMinor > 0)
-              row('Change', tender!.changeMinor, bold: true),
+              row(tr('Change'), tender!.changeMinor, bold: true),
           ],
 
           if (tender != null && tender!.outstandingMinor > 0 &&
@@ -875,7 +875,7 @@ class _Totals extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text('Still to pay',
+                      child: Text(tr('Still to pay'),
                           style: body?.copyWith(
                               color: scheme.onErrorContainer,
                               fontWeight: FontWeight.bold)),

@@ -51,6 +51,7 @@ const { partnerIds } = dojoClient;
 const connectClient = require('./connect_client');
 const { checkApproval, ApprovalError } = require('./go_approval');
 const { regionStore, checkAddress } = require('./region');
+const { joinUrl } = require('./loyalty_host');
 
 /**
  * A venue's Vesopa Tap settings (owner, 25 Oct 2026: tips are a venue
@@ -500,7 +501,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
     const b = req.body || {};
     const f = (k, n = 160) => String(b[k] == null ? '' : b[k]).replace(/\s+/g, ' ').slice(0, n);
     console.log(`[go] tap problem ${req.office} ${who(req)}: ${f('platform', 10)} ${f('step', 20)} ${f('code', 30)} "${f('message', 240)}"`
-      + ` sdkReady=${f('sdk_ready', 5)} env=${f('environment', 10)} model="${f('model', 60)}" android=${f('sdk', 5)}/${f('android', 8)} patch=${f('patch', 12)} devOptions=${f('devOptions', 5)} nfc=${f('nfc', 5)} dojoApp=${f('dojoApp', 5)}${b.detail ? ` detail="${f('detail', 900)}"` : ''}`);
+      + ` app=${f('app', 12)}${b.allowed == null ? '' : ` allowed=${f('allowed', 5)}`} sdkReady=${f('sdk_ready', 5)} env=${f('environment', 10)} model="${f('model', 60)}" android=${f('sdk', 5)}/${f('android', 8)} patch=${f('patch', 12)} devOptions=${f('devOptions', 5)} nfc=${f('nfc', 5)} dojoApp=${f('dojoApp', 5)}${b.detail ? ` detail="${f('detail', 900)}"` : ''}`);
     res.json({ ok: true });
   });
 
@@ -892,10 +893,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
       out.own = ['dojo', 'teya', 'stripe'].includes(own) ? own : '';
     } catch (_) { /* follows the venue */ }
     try {
-      const t = require('./teya');
-      const ts = await t.settingsFor(pool, office);
-      const conn = Number(ts.enabled) ? await t.connectionFor(pool, office, ts.environment) : null;
-      out.teya = !!(conn && conn.m2m_client_id);
+      out.teya = await require('./teya').teyaOnPhones(pool, office);
     } catch (_) { out.teya = false; }
     try {
       const [[row]] = await pool.query('SELECT enabled FROM epos_stripe_settings WHERE office = ?', [office]);
@@ -965,6 +963,9 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
         // sandbox, or a practice copy): Go may take a pretend Tap to Pay on a
         // device without it, such as an iPad (owner, 2026-11-02).
         test_venue: await isTestVenue(req.office),
+        // Where a customer joins the venue's loyalty scheme on their own phone
+        // (loyalty_host.js), or null: Go shows it as a code beside its card reader.
+        join_url: await joinUrl(pool, req.office),
         // Dojo's partner ids, shown on the card machine page as the till shows them.
         software_house_id: partnerIds('').softwareHouseId,
         reseller_id: partnerIds('').resellerId,
@@ -1547,6 +1548,11 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
       res.json({ sent: true });
     } catch (e) { send(res, e, next); }
   });
+
+  // The venue's language, English or Welsh (src/venue_language.js).
+  router.use(require('./venue_language').venueLanguageRoutes({
+    pool, terminal, guard, officeOf, device: require('./terminal_licences').requireDevice(secret),
+  }));
 
   // ---- The back office ----------------------------------------------------------
 

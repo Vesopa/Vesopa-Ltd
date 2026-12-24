@@ -5,7 +5,7 @@
 /// screen shows, and in the sandbox Stripe's simulated reader.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,8 +14,8 @@ import '../../data/api.dart';
 import '../../data/session.dart';
 import '../../payments/stripe_machines.dart';
 import '../theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 const _readerKey = 'go_stripe_reader';
 
 /// This device's Stripe reader, or null for the first one online.
@@ -82,7 +82,7 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
   }
 
   Future<void> _add({required bool simulated}) async {
-    if (await askManager(context, ref, why: 'Add a card reader') == null || !mounted) return;
+    if (await askManager(context, ref, why: tr('Add a card reader')) == null || !mounted) return;
     var code = '';
     var label = '';
     if (!simulated) {
@@ -91,17 +91,17 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('Add a Stripe reader'),
+          title: Text(tr('Add a Stripe reader')),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('On the reader: Settings, Generate pairing code. Type the code it shows.'),
+            Text(tr('On the reader: Settings, Generate pairing code. Type the code it shows.')),
             const SizedBox(height: 12),
             TextField(controller: codeField, autofocus: true, decoration: InputDecoration(labelText: tr('Pairing code'))),
             const SizedBox(height: 10),
             TextField(controller: labelField, decoration: InputDecoration(labelText: tr('Name, such as Bar'))),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Add')),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Add'))),
           ],
         ),
       );
@@ -120,12 +120,12 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
 
   /// A reader's name, changed by a manager: "Bar", "Front door" (2026-11-16).
   Future<void> _rename(Map<String, dynamic> reader) async {
-    if (await askManager(context, ref, why: 'Rename a card reader') == null || !mounted) return;
+    if (await askManager(context, ref, why: tr('Rename a card reader')) == null || !mounted) return;
     final field = TextEditingController(text: '${reader['label'] ?? ''}');
     final name = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Reader name'),
+        title: Text(tr('Reader name')),
         content: TextField(
           controller: field,
           autofocus: true,
@@ -135,8 +135,8 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
           onSubmitted: (v) => Navigator.pop(c, v.trim()),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, field.text.trim()), child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, field.text.trim()), child: Text(tr('Save'))),
         ],
       ),
     );
@@ -157,12 +157,12 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.all(16), children: [
-        Text('Stripe card readers', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+        Text(tr('Stripe card readers'), style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
         Text(
           sandbox
-              ? 'Sandbox: test cards only, no real money.'
-              : 'Card payments on this device go to the reader ticked here, as with a Dojo card machine.',
+              ? tr('Sandbox: test cards only, no real money.')
+              : tr('Card payments on this device go to the reader ticked here, as with a Dojo card machine.'),
           style: t.bodyMedium?.copyWith(color: context.goMuted),
         ),
         const SizedBox(height: 12),
@@ -172,7 +172,7 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
             child: ListTile(
               leading: const Icon(Icons.error_outline_rounded, color: Tp.danger),
               title: Text(_error!),
-              subtitle: const Text('Pull down to try again.'),
+              subtitle: Text(tr('Pull down to try again.')),
             ),
           ),
         if (_readers.isNotEmpty)
@@ -216,15 +216,15 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Try it now with a test reader', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                Text(tr('Try it now with a test reader'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                const Text("Stripe's simulated reader takes a test card by itself, so a whole sale can be tried here with no hardware."),
+                Text(tr('Stripe\'s simulated reader takes a test card by itself, so a whole sale can be tried here with no hardware.')),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   key: const ValueKey('add-test-reader'),
                   onPressed: () => _add(simulated: true),
                   icon: const Icon(Icons.science_rounded),
-                  label: const Text('Use a test reader'),
+                  label: Text(tr('Use a test reader')),
                 ),
               ]),
             ),
@@ -235,13 +235,13 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Connect a Stripe reader', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              Text(tr('Connect a Stripe reader'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
-              for (final (i, step) in const [
-                'Order a Stripe Reader S700 or WisePOS E (Stripe Dashboard, Terminal, Hardware shop).',
-                "Turn it on and join the venue's Wi-Fi.",
-                'On the reader: swipe from the left, Settings, Generate pairing code.',
-                'Tap Add a reader below and type the code. Every device at the venue can then use it.',
+              for (final (i, step) in [
+                tr('Order a Stripe Reader S700 or WisePOS E (Stripe Dashboard, Terminal, Hardware shop).'),
+                tr('Turn it on and join the venue\'s Wi-Fi.'),
+                tr('On the reader: swipe from the left, Settings, Generate pairing code.'),
+                tr('Tap Add a reader below and type the code. Every device at the venue can then use it.'),
               ].indexed)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 3),
@@ -254,7 +254,7 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
               OutlinedButton.icon(
                 onPressed: () => _add(simulated: false),
                 icon: const Icon(Icons.add_rounded),
-                label: const Text('Add a reader'),
+                label: Text(tr('Add a reader')),
               ),
             ]),
           ),
@@ -266,10 +266,10 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
 
 /// Stripe's device type, as a person would name it.
 String _deviceName(String type) => switch (type) {
-  'stripe_s700' => 'Stripe Reader S700',
-  'bbpos_wisepos_e' => 'BBPOS WisePOS E',
-  'stripe_m2' => 'Stripe Reader M2',
-  'stripe_s710' => 'Stripe Reader S710',
-  'mobile_phone_reader' => 'Tap to Pay on a phone',
+  'stripe_s700' => tr('Stripe Reader S700'),
+  'bbpos_wisepos_e' => tr('BBPOS WisePOS E'),
+  'stripe_m2' => tr('Stripe Reader M2'),
+  'stripe_s710' => tr('Stripe Reader S710'),
+  'mobile_phone_reader' => tr('Tap to Pay on a phone'),
   _ => type,
 };

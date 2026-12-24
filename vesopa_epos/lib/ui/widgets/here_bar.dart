@@ -1,8 +1,7 @@
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../../data/page_highlight.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// The page highlight's underbar (2026-10-01): a strip along the foot of the
 /// key for the page a till is on, in the venue's colour. Drawn inside the key
 /// so the key never changes size, and faded in so a page change reads as the

@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../data/local/database.dart';
 import '../../data/mix_match_engine.dart';
 import '../theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 String money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
 
@@ -61,7 +61,7 @@ class BasketPanel extends StatelessWidget {
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            'No items',
+                            tr('No items'),
                             style: TextStyle(color: theme.hintColor),
                           ),
                         ],
@@ -195,13 +195,13 @@ class BasketPanel extends StatelessWidget {
               ),
             ),
 
-          _TotalRow(label: 'Subtotal', value: money(order?.subtotalMinor ?? 0)),
+          _TotalRow(label: tr('Subtotal'), value: money(order?.subtotalMinor ?? 0)),
           _TotalRow(
-            label: 'Discount',
+            label: tr('Discount'),
             value: '- ${money(order?.discountMinor ?? 0)}',
           ),
           _TotalRow(
-            label: 'Total',
+            label: tr('Total'),
             value: money(order?.totalMinor ?? 0),
             emphasised: true,
           ),

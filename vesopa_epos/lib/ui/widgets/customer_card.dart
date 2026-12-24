@@ -23,12 +23,12 @@
 /// sale looks exactly as it did.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../../data/local/database.dart';
 import '../../data/loyalty_schemes.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// Everything the check knows about the person the bill is for.
 ///
 /// Read from the order, which carries all of it — see `Orders.customerPhone`
@@ -112,7 +112,7 @@ class BillCustomer {
 
   String get discountLabel => switch (discountType) {
         'percent' => '$discountValue% off',
-        'amount' => '£${(discountValue / 100).toStringAsFixed(2)} off',
+        'amount' => tr('£{0} off', [(discountValue / 100).toStringAsFixed(2)]),
         _ => '',
       };
 
@@ -238,11 +238,11 @@ class CustomerCard extends StatelessWidget {
                             ),
                           if (customer.pointsBalance > 0)
                             _Chip(
-                              label: '${customer.pointsBalance} points',
+                              label: tr('{0} points', [customer.pointsBalance]),
                               scale: s,
                             ),
                           if (customer.membershipLapsed)
-                            _Chip(label: 'Membership lapsed', scale: s),
+                            _Chip(label: tr('Membership lapsed'), scale: s),
                         ],
                       ),
                     ],

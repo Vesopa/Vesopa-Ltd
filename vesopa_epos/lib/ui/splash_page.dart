@@ -1,10 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// The Vesopa splash: the wordmark resolving on black, with a lime sweep.
 ///
 /// Drawn rather than played. The old splash decoded a bundled brand video,

@@ -109,7 +109,7 @@
       { views: ['staff', 'permission_groups', 'timesheets', 'staff_drinks'] },
       { label: 'Back office logins', views: ['users', 'user_roles'] }] },
     { key: 'settings', name: 'Settings & Admin', short: 'Settings', icon: 'gear', sections: [
-      { views: ['settings_home', 'modules'] },
+      { views: ['settings_home', 'modules', 'test_venue'] },
       { label: 'Vesopa admin', views: ['offices', 'licences', 'admin_modules', 'support_staff', 'billing', 'backups', 'templates', 'subscriptions', 'feedback'] }] },
   ];
 
@@ -498,19 +498,37 @@
         cur.value = was;
       }
     });
-    // English or Cymraeg on this device (public/i18n.js; owner, 2026-12-21).
-    const langs = (window.VesopaLang && VesopaLang.languages) || [['en', 'English (UK)']];
-    const lang = el('select', { class: 'v2-dev-select', 'aria-label': 'Language', translate: 'no' },
-      ...langs.map(([v, t]) => el('option', { value: v, text: t })));
-    lang.value = (window.VesopaLang && VesopaLang.code) || 'en';
-    lang.addEventListener('change', () => { if (window.VesopaLang) VesopaLang.set(lang.value); });
+    // English or Cymraeg (owner, 2026-12-20): this browser's own choice, or the
+    // venue's (public/i18n.js, src/venue_language.js). The names of the
+    // languages are never translated (data-no-tr).
+    const L = window.vesopaLang;
+    const lang = el('select', { class: 'v2-dev-select', 'aria-label': 'Language', 'data-no-tr': '' },
+      el('option', { value: '', text: 'Venue language / Iaith y lleoliad' }),
+      el('option', { value: 'en', text: 'English' }),
+      el('option', { value: 'cy', text: 'Cymraeg' }));
+    lang.value = L ? L.mine() : '';
+    lang.addEventListener('change', () => { if (L) L.setMine(lang.value); });
+    const venueLang = el('select', { class: 'v2-dev-select', 'aria-label': 'Venue language', 'data-no-tr': '' },
+      el('option', { value: 'en', text: 'English' }),
+      el('option', { value: 'cy', text: 'Cymraeg' }));
+    venueLang.value = L ? L.venue() : 'en';
+    venueLang.addEventListener('change', async () => {
+      const was = L ? L.venue() : 'en';
+      try {
+        await api('/venue/language', { method: 'PUT', body: JSON.stringify({ language: venueLang.value }) });
+        if (L) L.noteVenue(venueLang.value);
+      } catch (e) {
+        venueLang.value = was;
+      }
+    });
     const fs = el('button', { type: 'button', class: 'v2-pill soft', text: fullOn() ? 'Leave' : 'Go full screen' });
     fs.addEventListener('click', () => { toggleFull(); setTimeout(() => { fs.textContent = fullOn() ? 'Leave' : 'Go full screen'; }, 300); });
     return el('section', { class: 'v2-dev', 'aria-label': 'This device' },
       el('h4', { text: 'This device' }),
       row('Appearance', seg),
       installed() ? null : row('Full screen', fs),
-      row('Language', lang),
+      row('Language', lang, el('small', { class: 'v2-dev-note', text: 'This browser only' })),
+      row('Venue language', venueLang, el('small', { class: 'v2-dev-note', text: 'The back office, Vesopa Go and the tills, for the whole venue' })),
       row('Currency', cur, el('small', { class: 'v2-dev-note', text: 'How money is written across the back office, for the whole venue' })));
   }
   const fullOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
@@ -2015,6 +2033,7 @@
     [['takings', 'sales', 'revenue', 'income', 'turnover', 'figures', 'money'], ['run_report', 'report', 'sales_explorer']],
     [['price', 'prices', 'item', 'items', 'menu', 'product', 'dish', 'drink', 'drinks', 'plu'], ['products']],
     [['rota', 'shift', 'shifts', 'clock', 'clocking', 'hours', 'timesheet'], ['timesheets']],
+    [['test', 'testing', 'training', 'train', 'trainee', 'practice', 'practise', 'demo', 'sandbox'], ['test_venue']],
     [['staff', 'employee', 'employees', 'waiter', 'pin', 'pins', 'clerk', 'team'], ['staff']],
     [['login', 'logins', 'password', 'user', 'users', 'manager', 'access'], ['users', 'user_roles']],
     [['printer', 'printers', 'print', 'printing'], ['idle', 'virtual_printers', 'printer_categories']],
@@ -3814,6 +3833,7 @@
     user_roles: 'What each back office login may see and change.',
     settings_home: 'All of your venue\'s settings in one place.',
     modules: 'Extra parts of the system you can switch on.',
+    test_venue: 'A copy of your venue for staff to train in.',
   };
 
   // ---- Settings: one place for the venue's settings ---------------------------
@@ -3824,7 +3844,7 @@
     ['Payments', 'card', ['card_payments', 'tender', 'accounting', 'features']],
     ['Tills, printers & devices', 'chip', ['devices', 'idle', 'receipt_designer', 'virtual_printers', 'kitchen']],
     ['Till lists', 'till', ['tax', 'finalise_keys', 'error_reasons', 'printer_categories']],
-    ['Logins & access', 'team', ['users', 'user_roles', 'permission_groups']],
+    ['Logins, access & training', 'team', ['users', 'user_roles', 'permission_groups', 'test_venue']],
     ['Your venue online & apps', 'gear', ['dinein', 'loyalty_app', 'tap', 'express', 'modules']],
   ];
   function drawSettingsHome() {

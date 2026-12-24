@@ -9,6 +9,7 @@ import '../data/terminal_identity.dart';
 import '../main.dart';
 import 'payment_provider.dart';
 import 'teya_provider.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Barclaycard Smartpay Fuse on the tills (2026-10-21).
 ///
@@ -118,7 +119,7 @@ class BarclaycardProvider implements CloudStatusCard {
   final http.Client _http;
 
   @override
-  String get brand => 'Barclaycard';
+  String get brand => tr('Barclaycard');
 
   @override
   String get method => 'card';
@@ -131,7 +132,7 @@ class BarclaycardProvider implements CloudStatusCard {
   String get terminalId => 'phone';
 
   @override
-  String? get terminalName => 'Customer\'s phone';
+  String? get terminalName => tr('Customer\'s phone');
 
   @override
   void Function(String? progress, String message)? onProgress;
@@ -156,7 +157,7 @@ class BarclaycardProvider implements CloudStatusCard {
   }
 
   Map<String, String> get _headers => {
-    'Authorization': 'Bearer $token',
+    'Authorization': tr('Bearer {0}', [token]),
     'Content-Type': 'application/json',
     'Accept': 'application/json',
   };
@@ -175,9 +176,9 @@ class BarclaycardProvider implements CloudStatusCard {
               : _http.get(uri, headers: _headers))
           .timeout(timeout);
     } on TimeoutException {
-      throw TeyaException('The Vesopa server did not answer in time.');
+      throw TeyaException(tr('The Vesopa server did not answer in time.'));
     } catch (_) {
-      throw TeyaException('Could not reach the Vesopa server. Check the internet connection.');
+      throw TeyaException(tr('Could not reach the Vesopa server. Check the internet connection.'));
     }
     Map<String, dynamic> json = const {};
     try {
@@ -213,7 +214,7 @@ class BarclaycardProvider implements CloudStatusCard {
     _cancelRequested = false;
     _cancelSent = false;
     _abandoned = false;
-    onProgress?.call(null, 'Making the payment code…');
+    onProgress?.call(null, tr('Making the payment code…'));
     final reference =
         'vesopa-${orderId ?? 'sale'}-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'
             .replaceAll(RegExp(r'[^A-Za-z0-9_.:-]'), '');
@@ -228,10 +229,10 @@ class BarclaycardProvider implements CloudStatusCard {
       id = '${created['id'] ?? ''}';
       final url = '${created['url'] ?? ''}';
       if (id.isEmpty || !url.startsWith('https://')) {
-        throw TeyaException('Barclaycard did not give a payment page.');
+        throw TeyaException(tr('Barclaycard did not give a payment page.'));
       }
       onPayLink?.call(url);
-      onProgress?.call(null, 'Ask the customer to scan the code and pay on their phone.');
+      onProgress?.call(null, tr('Ask the customer to scan the code and pay on their phone.'));
     } on TeyaException catch (e) {
       return PaymentResult(
         approved: false,
@@ -257,7 +258,7 @@ class BarclaycardProvider implements CloudStatusCard {
               amountMinor: amountMinor,
               reference: '$barclaycardRefPrefix$id',
               sessionId: id,
-              message: 'Cancelled. No money was taken.',
+              message: tr('Cancelled. No money was taken.'),
               outcome: CardOutcome.cancelled,
             );
           }
@@ -286,7 +287,7 @@ class BarclaycardProvider implements CloudStatusCard {
       amountMinor: amountMinor,
       reference: '$barclaycardRefPrefix$id',
       sessionId: id,
-      message: 'No answer yet. Check with the customer before trying again: the payment may still have gone through.',
+      message: tr('No answer yet. Check with the customer before trying again: the payment may still have gone through.'),
       uncertainty: PaymentUncertainty.checkTerminal,
       outcome: CardOutcome.unknown,
     );

@@ -5,14 +5,13 @@
 library;
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/constants.dart' show apiBase;
 import '../data/models.dart';
 import '../data/session.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 String photoUrl(String url) => url.startsWith('http') ? url : '$apiBase${url.startsWith('/') ? '' : '/'}$url';
 
 class ProductPhoto extends ConsumerWidget {

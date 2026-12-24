@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../main.dart';
 import 'local/database.dart';
 import 'till_settings.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Who is working the till right now, and whether the idle screen is up.
 ///
@@ -153,7 +154,7 @@ class StaffSessionController extends Notifier<StaffSession> {
     if (!state.signedOn) return false;
     if (!settings.idleEnabled || !settings.idleAfterSale) return false;
     if (!_requirePin || !_canVerify) return false;
-    signOff(notice: 'Table $number saved');
+    signOff(notice: tr('Table {0} saved', [number]));
     return true;
   }
 

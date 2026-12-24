@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// The Vesopa palette, taken from the 2026 brand mark: a black "vesopa"
 /// wordmark with a lime tail on the V.
 abstract class Pos {

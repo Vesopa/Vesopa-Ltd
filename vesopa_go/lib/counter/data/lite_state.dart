@@ -4,11 +4,13 @@ library;
 
 import '../../ui/tv.dart' show GoDevice;
 import '../../payments/go_terminal.dart' show GoTerminalChoice;
+import '../../payments/payment_service.dart' show tapToPayOnThisPlatform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The bill on the sale screen, or null before the first item. A counter
 /// sale is a tab of its own, opened by the first press and gone when paid.
@@ -131,6 +133,10 @@ String cardVia(LiteSettings settings, TapConfig config, {bool tablet = false}) {
   // (owner, 2026-11-18). iPad keeps it for the demo.
   if (GoDevice.isTv) return 'machine';
   if (config.tapProvider != 'stripe') return 'machine';
+  // An iPhone whose build Apple has not allowed to take Tap to Pay, whatever
+  // was saved before (2026-12-23): its Settings sat on the greyed Tap to Pay
+  // tab, which hid Teya, Dojo and the Vesopa Reader under Card Machines.
+  if (!tapToPayOnThisPlatform) return 'machine';
   if (settings.cardVia == 'tap' || settings.cardVia == 'machine') return settings.cardVia;
   if (tablet && defaultTargetPlatform == TargetPlatform.iOS) return 'machine';
   final venue = defaultTargetPlatform == TargetPlatform.iOS ? config.go.cardIos : config.go.cardAndroid;
@@ -138,4 +144,4 @@ String cardVia(LiteSettings settings, TapConfig config, {bool tablet = false}) {
 }
 
 /// Category ids to the names the reports show.
-Map<String, String> categoryNames(TapState s) => {'quick': 'Quick sale', for (final c in s.categories) c.id: c.name};
+Map<String, String> categoryNames(TapState s) => {'quick': tr('Quick sale'), for (final c in s.categories) c.id: c.name};

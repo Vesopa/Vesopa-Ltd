@@ -1,14 +1,14 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/kitchen_remote.dart';
 import '../main.dart' show apiBaseProvider, servedByProvider, sessionProvider;
 import 'theme.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// The till's client for its venue's kitchen.
 final kitchenRemoteProvider = Provider<KitchenRemote>(
   (ref) => KitchenRemote(
@@ -90,7 +90,7 @@ class _KitchenRemotePageState extends ConsumerState<KitchenRemotePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Kitchen Screen'),
+        title: Text(tr('Kitchen Screen')),
         actions: [
           IconButton(
             tooltip: tr('Refresh'),
@@ -100,8 +100,8 @@ class _KitchenRemotePageState extends ConsumerState<KitchenRemotePage> {
         ],
       ),
       body: !remote.canUse
-          ? const _Notice(
-              'This till needs to be signed in again before it can run the kitchen screen.',
+          ? _Notice(
+              tr('This till needs to be signed in again before it can run the kitchen screen.'),
             )
           : ListView(
               padding: const EdgeInsets.all(16),
@@ -114,13 +114,13 @@ class _KitchenRemotePageState extends ConsumerState<KitchenRemotePage> {
                   runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Text('Show on the kitchen screen:', style: TextStyle(fontWeight: FontWeight.w700)),
-                    for (final t in const [('open', 'Open orders'), ('counts', 'Counts'), ('stock', 'Stock'), ('completed', 'Completed')])
+                    Text(tr('Show on the kitchen screen:'), style: TextStyle(fontWeight: FontWeight.w700)),
+                    for (final t in [('open', tr('Open orders')), ('counts', tr('Counts')), ('stock', tr('Stock')), ('completed', tr('Completed'))])
                       OutlinedButton(
                         onPressed: () async {
                           try {
                             await remote.showTab(t.$1);
-                            if (context.mounted) PosMessenger.info(context, 'Kitchen screen: ${t.$2}');
+                            if (context.mounted) PosMessenger.info(context, tr('Kitchen screen: {0}', [t.$2]));
                           } catch (e) {
                             if (context.mounted) PosMessenger.error(context, '$e'.replaceFirst('Bad state: ', ''));
                           }
@@ -131,7 +131,7 @@ class _KitchenRemotePageState extends ConsumerState<KitchenRemotePage> {
                 ),
                 const SizedBox(height: 18),
                 Text(
-                  'On the kitchen screen now (${open.length})',
+                  tr('On the kitchen screen now ({0})', [open.length]),
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 8),
@@ -142,12 +142,12 @@ class _KitchenRemotePageState extends ConsumerState<KitchenRemotePage> {
                     child: Center(child: CircularProgressIndicator()),
                   ),
                 if (tickets != null && open.isEmpty)
-                  const _Notice('Nothing waiting in the kitchen.'),
+                  _Notice(tr('Nothing waiting in the kitchen.')),
                 for (final t in open)
                   _TicketRow(
                     ticket: t,
                     busy: _busy.contains(t.id),
-                    primaryLabel: 'Done',
+                    primaryLabel: tr('Done'),
                     primaryIcon: Icons.check,
                     onPrimary: () => _act(t, () => remote.bump(t.id, by: by)),
                     onRush: () => _act(t, () => remote.rush(t.id, !t.rushed)),
@@ -155,7 +155,7 @@ class _KitchenRemotePageState extends ConsumerState<KitchenRemotePage> {
                 if (done.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   Text(
-                    'Completed in the last hour (${done.length})',
+                    tr('Completed in the last hour ({0})', [done.length]),
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 8),
@@ -163,7 +163,7 @@ class _KitchenRemotePageState extends ConsumerState<KitchenRemotePage> {
                     _TicketRow(
                       ticket: t,
                       busy: _busy.contains(t.id),
-                      primaryLabel: 'Recall',
+                      primaryLabel: tr('Recall'),
                       primaryIcon: Icons.undo,
                       onPrimary: () => _act(t, () => remote.recall(t.id, by: by)),
                     ),
@@ -243,7 +243,7 @@ class _TicketRow extends StatelessWidget {
               if (onRush != null)
                 OutlinedButton(
                   onPressed: onRush,
-                  child: Text(ticket.rushed ? 'Unrush' : 'Rush'),
+                  child: Text(ticket.rushed ? tr('Unrush') : tr('Rush')),
                 ),
               const SizedBox(width: 8),
               FilledButton.icon(
@@ -297,7 +297,7 @@ class _KitchenScreenSettingsCardState
     try {
       await ref.read(kitchenRemoteProvider).setVenue(tiles: tiles, note: note);
       await _load();
-      if (note != null && mounted) PosMessenger.info(context, 'Sent to the kitchen screen.');
+      if (note != null && mounted) PosMessenger.info(context, tr('Sent to the kitchen screen.'));
     } catch (e) {
       if (mounted) PosMessenger.error(context, '$e'.replaceFirst('Bad state: ', ''));
     } finally {
@@ -375,8 +375,8 @@ class _KitchenScreenSettingsCardState
           onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: Text(tr('Save'))),
         ],
       ),
     ).whenComplete(c.dispose);
@@ -418,9 +418,9 @@ class _KitchenScreenSettingsCardState
               children: [
                 const Icon(Icons.tv),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Kitchen screen size and touch',
+                    tr('Kitchen screen size and touch'),
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -433,10 +433,8 @@ class _KitchenScreenSettingsCardState
               ],
             ),
             const SizedBox(height: 4),
-            const Text(
-              'Changes show on the kitchen screen straight away. For a TV, pick '
-              'its size; turn touch off when nobody can tap it, and run it from '
-              'here instead.',
+            Text(
+              tr('Changes show on the kitchen screen straight away. For a TV, pick its size; turn touch off when nobody can tap it, and run it from here instead.'),
               style: TextStyle(fontSize: 12.5),
             ),
             const SizedBox(height: 12),
@@ -450,7 +448,7 @@ class _KitchenScreenSettingsCardState
                   runSpacing: 8,
                   children: [
                     ChoiceChip(
-                      label: const Text('All screens (venue default)'),
+                      label: Text(tr('All screens (venue default)')),
                       selected: _target == -1,
                       onSelected: (_) => setState(() => _target = -1),
                     ),
@@ -462,11 +460,11 @@ class _KitchenScreenSettingsCardState
                       ),
                     ActionChip(
                       avatar: const Icon(Icons.add, size: 18),
-                      label: const Text('Add a kitchen'),
+                      label: Text(tr('Add a kitchen')),
                       onPressed: _saving
                           ? null
                           : () async {
-                              final name = await _askName('New kitchen', '');
+                              final name = await _askName(tr('New kitchen'), '');
                               if (name != null && name.isNotEmpty) await _kitchen((r) => r.addScreen(name));
                             },
                     ),
@@ -478,11 +476,11 @@ class _KitchenScreenSettingsCardState
                   alignment: Alignment.centerLeft,
                   child: OutlinedButton.icon(
                     icon: const Icon(Icons.add),
-                    label: const Text('Add a named kitchen'),
+                    label: Text(tr('Add a named kitchen')),
                     onPressed: _saving
                         ? null
                           : () async {
-                              final name = await _askName('New kitchen', '');
+                              final name = await _askName(tr('New kitchen'), '');
                               if (name != null && name.isNotEmpty) await _kitchen((r) => r.addScreen(name));
                             },
                   ),
@@ -497,11 +495,11 @@ class _KitchenScreenSettingsCardState
                     ),
                     TextButton.icon(
                       icon: const Icon(Icons.edit, size: 18),
-                      label: const Text('Rename'),
+                      label: Text(tr('Rename')),
                       onPressed: _saving
                           ? null
                           : () async {
-                              final name = await _askName('Rename kitchen', k.name);
+                              final name = await _askName(tr('Rename kitchen'), k.name);
                               if (name != null && name.isNotEmpty && name != k.name) {
                                 await _kitchen((r) => r.nameScreen(k.id, name: name));
                               }
@@ -510,11 +508,11 @@ class _KitchenScreenSettingsCardState
                   ],
                 ),
                 if (s.sites.isNotEmpty) ...[
-                  const Text('Sites it cooks for', style: TextStyle(fontWeight: FontWeight.w700)),
+                  Text(tr('Sites it cooks for'), style: TextStyle(fontWeight: FontWeight.w700)),
                   Text(
                     k.sites.isEmpty
-                        ? 'Every site. Tick sites to send only their orders here.'
-                        : "Orders from these sites' tills come to ${k.name}.",
+                        ? tr('Every site. Tick sites to send only their orders here.')
+                        : tr('Orders from these sites\' tills come to {0}.', [k.name]),
                     style: const TextStyle(fontSize: 12.5),
                   ),
                   const SizedBox(height: 6),
@@ -547,20 +545,20 @@ class _KitchenScreenSettingsCardState
                       Expanded(
                         child: Text(
                           _screen!.display.usesVenue
-                              ? '${_screen!.name} uses the venue default.'
-                              : '${_screen!.name} has its own settings.',
+                              ? tr('{0} uses the venue default.', [_screen!.name])
+                              : tr('{0} has its own settings.', [_screen!.name]),
                           style: const TextStyle(fontSize: 12.5),
                         ),
                       ),
                       if (!_screen!.display.usesVenue)
                         TextButton(
                           onPressed: _saving ? null : () => _save(useVenue: true),
-                          child: const Text('Use venue default'),
+                          child: Text(tr('Use venue default')),
                         ),
                     ],
                   ),
                 ),
-              const Text('Screen size', style: TextStyle(fontWeight: FontWeight.w700)),
+              Text(tr('Screen size'), style: TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               Wrap(
                 spacing: 8,
@@ -568,7 +566,7 @@ class _KitchenScreenSettingsCardState
                 children: [
                   for (final e in kitchenTvSizes.entries)
                     ChoiceChip(
-                      label: Text(e.value),
+                      label: Text(tr(e.value)),
                       selected: _effective.tvSize == e.key,
                       onSelected: _saving ? null : (_) => _save(tvSize: e.key),
                     ),
@@ -577,7 +575,7 @@ class _KitchenScreenSettingsCardState
               const SizedBox(height: 14),
               Row(
                 children: [
-                  const Text('Zoom', style: TextStyle(fontWeight: FontWeight.w700)),
+                  Text(tr('Zoom'), style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(width: 12),
                   IconButton.filledTonal(
                     tooltip: tr('Smaller'),
@@ -604,26 +602,26 @@ class _KitchenScreenSettingsCardState
                   const SizedBox(width: 8),
                   TextButton(
                     onPressed: _saving || _effective.zoom == 100 ? null : () => _save(zoom: 100),
-                    child: const Text('Reset'),
+                    child: Text(tr('Reset')),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Touch screen'),
+                title: Text(tr('Touch screen')),
                 subtitle: Text(
                   _effective.touch ?? true
-                      ? 'Staff can tap the screen, and this till can run it too.'
-                      : 'Fingers do nothing on the screen; a mouse still works, and this till runs it.',
+                      ? tr('Staff can tap the screen, and this till can run it too.')
+                      : tr('Fingers do nothing on the screen; a mouse still works, and this till runs it.'),
                 ),
                 value: _effective.touch ?? true,
                 onChanged: _saving ? null : (on) => _save(touch: on),
               ),
               const Divider(height: 28),
-              const Text('Kitchen widgets', style: TextStyle(fontWeight: FontWeight.w700)),
-              const Text(
-                'Along the top of every kitchen screen. All off unless you turn them on.',
+              Text(tr('Kitchen widgets'), style: TextStyle(fontWeight: FontWeight.w700)),
+              Text(
+                tr('Along the top of every kitchen screen. All off unless you turn them on.'),
                 style: TextStyle(fontSize: 12.5),
               ),
               for (final id in (s.tilesSupported.isEmpty ? kitchenTileNames.keys.toList() : s.tilesSupported))
@@ -660,7 +658,7 @@ class _KitchenScreenSettingsCardState
                   const SizedBox(width: 10),
                   FilledButton(
                     onPressed: _saving ? null : () => _saveWidgets(note: _note.text.trim()),
-                    child: const Text('Send'),
+                    child: Text(tr('Send')),
                   ),
                 ],
               ),

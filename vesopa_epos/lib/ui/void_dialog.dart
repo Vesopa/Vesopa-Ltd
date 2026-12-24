@@ -1,14 +1,14 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../main.dart';
 import 'theme.dart';
 import 'widgets/on_screen_keyboard.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// The four things a clerk has to explain.
 ///
 /// "Can we have reasons for No Sale, Refunds, Voids and Cancel (Void and
@@ -206,7 +206,7 @@ class _ReasonSheet extends ConsumerWidget {
                   for (final reason in reasons)
                     ListTile(
                       dense: true,
-                      title: Text(reason),
+                      title: Text(tr(reason)),
                       onTap: () => Navigator.of(context).pop(reason),
                     ),
                 ],
@@ -221,7 +221,7 @@ class _ReasonSheet extends ConsumerWidget {
         // drawer will stay shut.
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Skip'),
+          child: Text(tr('Skip')),
         ),
       ],
     );
@@ -248,8 +248,7 @@ const cancelTableMessage =
 
 /// Said when a void would take a bill below what has already been paid on it.
 String paidBillMessage(String paid) =>
-    '$paid has already been paid on this bill, so it cannot go below that. '
-    'Refund the payment first.';
+    tr('{0} has already been paid on this bill, so it cannot go below that. Refund the payment first.', [paid]);
 
 Future<String?> showVoidDialog(
   BuildContext context,
@@ -343,10 +342,10 @@ class _VoidDialogState extends ConsumerState<_VoidDialog> {
           Expanded(
             child: Text(
               whole
-                  ? 'Cancel the whole check?'
+                  ? tr('Cancel the whole check?')
                   : widget.itemCount == 1
-                      ? 'Void this item?'
-                      : 'Void ${widget.itemCount} items?',
+                      ? tr('Void this item?')
+                      : tr('Void {0} items?', [widget.itemCount]),
             ),
           ),
         ],
@@ -366,10 +365,8 @@ class _VoidDialogState extends ConsumerState<_VoidDialog> {
             children: [
               Text(
                 whole
-                    ? 'This clears every item on the bill. Choose a reason — it '
-                        'is recorded against the terminal.'
-                    : 'The rest of the bill stays as it is. Choose a reason — '
-                        'it is recorded against the terminal.',
+                    ? tr('This clears every item on the bill. Choose a reason — it is recorded against the terminal.')
+                    : tr('The rest of the bill stays as it is. Choose a reason — it is recorded against the terminal.'),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               // Name what is going. "Void 3 items" with no list is how the
@@ -404,7 +401,7 @@ class _VoidDialogState extends ConsumerState<_VoidDialog> {
                   groupValue: _selected,
                   // ignore: deprecated_member_use
                   onChanged: (v) => setState(() => _selected = v),
-                  title: Text(reason),
+                  title: Text(tr(reason)),
                 ),
               RadioListTile<String>(
                 dense: true,
@@ -414,7 +411,7 @@ class _VoidDialogState extends ConsumerState<_VoidDialog> {
                 groupValue: _selected,
                 // ignore: deprecated_member_use
                 onChanged: (v) => setState(() => _selected = v),
-                title: const Text('Other reason…'),
+                title: Text(tr('Other reason…')),
               ),
               if (isCustom)
                 Padding(
@@ -451,7 +448,7 @@ class _VoidDialogState extends ConsumerState<_VoidDialog> {
                   padding: const EdgeInsets.only(top: 10),
                   child: OnScreenKeyboard(
                     controller: _custom,
-                    submitLabel: whole ? 'Cancel check' : 'Void',
+                    submitLabel: whole ? tr('Cancel check') : tr('Void'),
                     onSubmit: _canConfirm ? _confirm : null,
                   ),
                 ),
@@ -462,7 +459,7 @@ class _VoidDialogState extends ConsumerState<_VoidDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           style: FilledButton.styleFrom(
@@ -470,7 +467,7 @@ class _VoidDialogState extends ConsumerState<_VoidDialog> {
             foregroundColor: Colors.white,
           ),
           onPressed: _canConfirm ? _confirm : null,
-          child: Text(whole ? 'Cancel check' : 'Void'),
+          child: Text(whole ? tr('Cancel check') : tr('Void')),
         ),
       ],
     );

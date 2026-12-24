@@ -43,9 +43,20 @@ class TeyaBridge(messenger: BinaryMessenger) {
         override fun e(message: String) = keep("E", message)
     }
 
+    /**
+     * Teya's SDK logs its requests whole, with Vesopa's client secret and the
+     * tokens it is given (seen 2026-12-23): never kept, as staff can read this
+     * log. The same words are hidden on iPhone (TeyaBridge.swift).
+     */
+    private val secrets = Regex(
+        "((?:client_secret|access_token|refresh_token|id_token)\"?\\s*[=:]\\s*\"?|Authorization:\\s*(?:Bearer|Basic)?\\s*)[^\\s\"&,}]+",
+        RegexOption.IGNORE_CASE,
+    )
+
     private fun keep(level: String, message: String) {
+        val safe = secrets.replace(message, "$1****")
         synchronized(logs) {
-            logs.addLast("$level $message")
+            logs.addLast("$level $safe")
             while (logs.size > 300) logs.removeFirst()
         }
     }

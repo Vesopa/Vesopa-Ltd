@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="cy">
+<head>
+<script src="/js/welsh.js?v=2992a7ad3e"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dechrau gyda Vesopa Go</title>
+<meta name="description" content="Sut mae lleoliad yn dechrau cymryd taliadau gyda Vesopa Go: cofrestrwch eich hun gyda Stripe mewn munudau, neu gwnewch gais gyda Dojo.">
+<meta name="theme-color" content="#111111">
+<link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="/style.css">
+<script src="/js/accent.js?v=2"></script>
+<style>
+  .steps{list-style:none;padding:0;margin:24px 0;counter-reset:s}
+  .steps li{counter-increment:s;position:relative;padding:0 0 22px 56px;border-left:2px solid rgba(165,199,21,.35);margin-left:18px}
+  .steps li:last-child{border-left-color:transparent}
+  .steps li::before{content:counter(s);position:absolute;left:-19px;top:-2px;width:36px;height:36px;border-radius:50%;background:#A5C715;color:#0B0E0A;font-weight:800;display:grid;place-items:center}
+  .steps li{display:block!important;text-align:left}
+  .steps li>*{display:block;width:auto;max-width:none;flex:none}
+  .steps li>.when{display:inline-block}
+  .steps h3{margin:0 0 4px}
+  .when{display:inline-block;font-size:.85em;font-weight:700;padding:2px 10px;border-radius:99px;background:rgba(165,199,21,.15);color:#5E7A0E;margin-top:6px}
+  .cta{display:inline-block;background:#A5C715;color:#0B0E0A;font-weight:800;padding:12px 22px;border-radius:12px;text-decoration:none;margin:8px 0 4px}
+  .box{border:1px solid rgba(127,127,127,.3);border-radius:14px;padding:16px 18px;margin:18px 0}
+</style>
+<link rel="stylesheet" href="/css/ask.css?v=1">
+<link rel="alternate" hreflang="en-GB" href="https://go.vesopa.com/get-started/">
+<link rel="alternate" hreflang="cy" href="https://go.vesopa.com/cy/get-started/">
+<link rel="alternate" hreflang="x-default" href="https://go.vesopa.com/get-started/">
+<style>.lang-switch .ls-short{display:none}header.top .lang-switch{color:var(--text,#f2efe6);font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap;padding:8px 2px}header.top .lang-switch:hover{color:var(--lime,#a5c715)}header.top .lang-switch .ls-full{display:none}header.top .lang-switch .ls-short{display:inline}@media(min-width:1000px){header.top .wrap{gap:10px}header.top nav.links{gap:17px}html[lang=cy] header.top .wrap{gap:9px}html[lang=cy] header.top nav.links{gap:13px;font-size:14px}html[lang=cy] header.top .get-app{display:none}}@media(min-width:1000px) and (max-width:1160px){header.top nav.links{gap:12px;font-size:14px}html[lang=cy] header.top nav.links{gap:10px;font-size:13px}}@media(max-width:760px){header.top .lang-switch{margin-left:auto}header.top .lang-switch~.btn,header.top .lang-switch~.sound-btn,header.top .lang-switch~.acc-wrap{margin-left:0}}@media(max-width:380px){header.top .wrap{gap:5px}header.top .lang-switch{font-size:13px;padding:8px 0}header.top .btn.small{padding-left:9px;padding-right:9px;font-size:13px}}</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/cy/"><img src="/img/go-mark.png" alt="">Vesopa <b>Go</b></a>
+  <nav class="links"><a href="/cy/">Hafan</a><a href="/cy/get-started/">Dechrau</a><a href="/cy/support">Cymorth</a><a href="#ask" data-ask hidden>Gofyn i AI</a></nav>
+    <a class="lang-switch " data-lang-switch data-no-tr data-no-router lang="en" hreflang="en" rel="nofollow" href="/get-started/" title="Read in English" aria-label="English"><span class="ls-full">English</span><span class="ls-short" aria-hidden="true">EN</span></a>
+</div></header>
+
+<main class="doc">
+  <h1>Dechrau gyda Vesopa Go</h1>
+  <p class="asof">I dafarndai, clybiau, bwytai a chaffis yn y Deyrnas Unedig. Yn Bangladesh? Gweler <a href="/bd/">Vesopa Go ar gyfer Bangladesh</a>.</p>
+  <p>Vesopa Go yw'r cydymaith symudol i Vesopa EPOS. Mae eich staff yn cymryd archebion a thaliadau digyswllt wrth y bwrdd neu'r cownter, gyda <strong>Vesopa Tap to Pay</strong> ar y ffôn ei hun lle mae wedi'i droi ymlaen i'ch lleoliad, eich peiriant cardiau, neu <strong>QR Pay</strong> ar ffôn y cwsmer. Gall Android TV fod yn sgrin gegin neu'n ddangosydd cwsmer. Mae popeth yn cyrraedd yr un swyddfa gefn â'ch tiliau.</p>
+  <h2>Cofrestru nawr, gyda Stripe</h2>
+  <p>Cofrestrwch y lleoliad eich hun mewn tua deng munud: crëwch eich cyfrif Vesopa, dywedwch wrthym am eich busnes, a dilyswch eich hunaniaeth a'ch busnes gyda <strong>Stripe</strong>, sy'n prosesu eich taliadau cerdyn. Eich lleoliad yw'r masnachwr, a thelir eich derbyniadau i'ch cyfrif banc eich hun. <strong>14 diwrnod am ddim</strong>, yna £29 y mis.</p>
+  <a class="cta" href="https://passport.vesopa.com/cy/">Cofrestru nawr</a>
+  <p>Gallwch hefyd gofrestru yn ap Vesopa Go: Cofrestru lleoliad newydd.</p>
+
+  <h2>Neu gyda Dojo</h2>
+  <p>Ydych chi eisoes yn derbyn cardiau gyda <strong>Dojo</strong>, neu a fyddai'n well gennych wneud hynny? Mae Dojo hefyd yn bartner taliadau achrededig i Vesopa: mae'r arian yn mynd i'ch cyfrif Dojo eich hun, ac rydym yn gosod popeth gyda chi.</p>
+  <a class="cta" href="mailto:info@vesopasoftware.com?subject=Vesopa%20Go%20for%20my%20venue&amp;body=Venue%20name%3A%0AAddress%3A%0AContact%20name%20and%20phone%3A%0AAlready%20a%20Dojo%20customer%3F%20(yes%2Fno)%3A%0AHow%20many%20iPhones%20or%20devices%3A">Gwneud cais gyda Dojo</a>
+
+  <h2>Sut mae'n gweithio gyda Dojo</h2>
+  <ol class="steps">
+    <li>
+      <h3>Gwneud cais</h3>
+      <p>Rhowch enw, cyfeiriad a manylion cyswllt eich lleoliad i ni, a dywedwch a ydych eisoes yn derbyn cardiau gyda Dojo. Byddwn yn ateb o fewn un diwrnod gwaith.</p>
+      <span class="when">Yr un diwrnod</span>
+    </li>
+    <li>
+      <h3>Mae Dojo'n dilysu eich busnes</h3>
+      <p>Os oes gennych gyfrif Dojo eisoes, nid oes dim i'w wneud. Os nad oes, bydd Dojo yn agor cyfrif masnachwr i'ch lleoliad ac yn cynnal ei wiriadau busnes a hunaniaeth (KYC): manylion eich cwmni neu'ch busnes unig fasnachwr, dogfen adnabod y perchennog a'r cyfrif banc a fydd yn derbyn yr arian.</p>
+      <span class="when">Fel arfer 1–3 diwrnod gwaith ar gyfer cyfrif Dojo newydd</span>
+    </li>
+    <li>
+      <h3>Rydym yn paratoi eich lleoliad</h3>
+      <p>Rydym yn ychwanegu Vesopa Go at eich swyddfa gefn Vesopa, yn ei gysylltu â'ch cyfrif Dojo ac yn llwytho eich bwydlen, eich staff a'ch byrddau. Chi sy'n dewis pwy gaiff gymryd taliadau a rhoi ad-daliadau.</p>
+      <span class="when">Yr un diwrnod, unwaith y bydd Dojo wedi'ch cymeradwyo</span>
+    </li>
+    <li>
+      <h3>Llwytho i lawr a mewngofnodi</h3>
+      <p>Gosodwch Vesopa Go ar bob iPhone, iPad neu ddyfais Android (Google Play ar ffonau a llechi Android ac Android TV; TestFlight ar iPhone ac iPad tra byddant ar brawf; gweler <a href="/cy/#get">Cael yr ap</a>) a mewngofnodwch gyda chyfrif Vesopa eich lleoliad. Mae staff yn mewngofnodi gyda'u PIN eu hunain.</p>
+    </li>
+    <li>
+      <h3>Dewis eich peiriant cardiau</h3>
+      <p>Ar bob dyfais, dewiswch pa un o beiriannau Dojo'r lleoliad sy'n cymryd ei thaliadau o dan <strong>Peiriant cardiau</strong> yn y ddewislen.</p>
+    </li>
+    <li>
+      <h3>Cymryd taliadau</h3>
+      <p>Wrth dalu, dewiswch <strong>Cerdyn</strong> ac aiff y swm i'ch peiriant Dojo, gyda childyrnau a rhannu'r bil, neu dewiswch <strong>QR Pay</strong> a bydd y cwsmer yn talu ar ei ffôn ei hun. Caiff derbynebau eu hargraffu neu eu hanfon drwy e-bost.</p>
+    </li>
+  </ol>
+
+  <div class="box">
+    <strong>Yr amser byrraf o wneud cais i gymryd taliadau:</strong> tua 1 diwrnod gwaith i gwsmer Dojo presennol; 2–4 diwrnod gwaith gyda chyfrif Dojo newydd.
+  </div>
+
+  <h2>Beth sydd ei angen</h2>
+  <ul>
+    <li>Lleoliad yn y Deyrnas Unedig (neu ym <a href="/bd/">Mangladesh</a>).</li>
+    <li>iPhone, iPad neu ddyfais Android i bob un sy'n cymryd archebion.</li>
+    <li>Cyfrif Dojo (neu un a agorir i chi yng ngham 2).</li>
+    <li>Swyddfa gefn Vesopa EPOS, a osodir gennym ni.</li>
+  </ul>
+
+  <h2>Cwestiynau</h2>
+  <p>E-bostiwch <a href="mailto:info@vesopasoftware.com">info@vesopasoftware.com</a> neu gweler <a href="/cy/support">cymorth</a>. Vesopa Software Ltd, Cymru, rhif cwmni 17362206. <a href="https://vesopasoftware.com/cy/">vesopasoftware.com</a></p>
+</main>
+
+<footer class="bottom"><div class="wrap">
+  <span>© Vesopa Software Ltd · rhif cwmni 17362206</span>
+  <a href="/cy/">Hafan</a><a href="/cy/get-started/">Dechrau</a><a href="/cy/privacy">Preifatrwydd</a><a href="/cy/terms">Telerau</a>
+</div></footer>
+<script src="/js/ask.js?v=1" defer></script>
+</body>
+</html>

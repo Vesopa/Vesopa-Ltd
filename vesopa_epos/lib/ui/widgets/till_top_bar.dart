@@ -1,5 +1,5 @@
 import 'customer_display_button.dart';
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/database.dart';
@@ -17,8 +17,8 @@ import 'print_status.dart';
 import 'clock_punch_button.dart';
 import '../dinein_sheet.dart';
 import '../display_lock.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// The one bar the till wears, on every screen.
 ///
 /// It replaces the fixed strip that used to sit above everything — the gear,

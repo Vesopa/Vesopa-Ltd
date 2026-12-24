@@ -6,7 +6,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -14,8 +14,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/play_api.dart';
 import 'play_page.dart';
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 class TillPlayNow {
   const TillPlayNow({this.connected = false, this.playing = false, this.item, this.device, this.progressMs = 0, this.at, this.volume});
   final bool connected;
@@ -287,7 +287,7 @@ class _TillPlayCardState extends ConsumerState<_TillPlayCard> {
               Text('${item['name']}', style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
               Text(((item['artists'] as List?) ?? const []).join(', '), style: const TextStyle(color: Pos.graphite)),
               if (item['link'] != null)
-                TextButton(onPressed: () => launchUrl(Uri.parse(item['link'] as String), mode: LaunchMode.externalApplication), child: const Text('PLAY ON SPOTIFY')),
+                TextButton(onPressed: () => launchUrl(Uri.parse(item['link'] as String), mode: LaunchMode.externalApplication), child: Text(tr('PLAY ON SPOTIFY'))),
               if (dur > 0) ...[
                 Slider(
                   value: pos.clamp(0, dur).toDouble(),
@@ -317,12 +317,12 @@ class _TillPlayCardState extends ConsumerState<_TillPlayCard> {
               OutlinedButton.icon(
                 onPressed: () { Navigator.pop(context); widget.onOpenPage(); },
                 icon: const Icon(Icons.speaker_group),
-                label: Text(now.device == null ? 'Choose a speaker' : '${now.device!['name']}'),
+                label: Text(now.device == null ? tr('Choose a speaker') : '${now.device!['name']}'),
               ),
               FilledButton.tonalIcon(
                 onPressed: () { Navigator.pop(context); widget.onOpenPage(); },
                 icon: const Icon(Icons.library_music),
-                label: const Text('Library and search'),
+                label: Text(tr('Library and search')),
               ),
             ]),
           ]),

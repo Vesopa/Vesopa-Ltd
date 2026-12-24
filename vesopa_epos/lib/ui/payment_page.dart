@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -65,8 +65,8 @@ import 'receipts_page.dart' show receiptListProvider;
 import 'theme.dart';
 import '../data/till_permissions.dart';
 import 'permission_gate.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// Private so it does not collide with the basket panel's exported `money`,
 /// which sale_page imports.
 String _money(int minor) =>
@@ -197,8 +197,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         PosMessenger.error(
           context,
           settings.receiptAutoPrint
-              ? 'Automatic receipts are on, but no receipt printer is set up.'
-              : 'No receipt printer is set up for the gift card receipt.',
+              ? tr('Automatic receipts are on, but no receipt printer is set up.')
+              : tr('No receipt printer is set up for the gift card receipt.'),
         );
       }
       return;
@@ -250,7 +250,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       // The money is taken and the sale is recorded. A printer that will not
       // answer is worth telling the clerk about, and worth nothing more than
       // that — they can reprint from Receipts once it is back.
-      if (mounted) PosMessenger.error(context, 'Could not print receipt: $e');
+      if (mounted) PosMessenger.error(context, tr('Could not print receipt: {0}', [e]));
     }
   }
 
@@ -309,15 +309,14 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       if (mounted) {
         PosMessenger.success(
           context,
-          drinks.length == 1 ? 'Staff drink slip printed.' : '${drinks.length} staff drink slips printed.',
+          drinks.length == 1 ? tr('Staff drink slip printed.') : tr('{0} staff drink slips printed.', [drinks.length]),
         );
       }
     } catch (e) {
       if (mounted) {
         PosMessenger.error(
           context,
-          'The staff drink slip could not be printed ($e). The codes are in the back office under Staff Drinks: '
-          '${drinks.map((d) => formatStaffDrinkCode(d.code)).join(', ')}',
+          tr('The staff drink slip could not be printed ({0}). The codes are in the back office under Staff Drinks: {1}', [e, drinks.map((d) => formatStaffDrinkCode(d.code)).join(', ')]),
         );
       }
     }
@@ -378,7 +377,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           footer: b.footerMessage,
           logoPath: b.showLogo ? await teyaLogoFile(b.logoBytes) : null,
         ),
-        heading: 'CUSTOMER RECEIPT',
+        heading: tr('CUSTOMER RECEIPT'),
         at: order.createdAt,
         lines: [
           for (final l in lines) TeyaReceiptLine(l.name, l.quantity, (l.unitPriceMinor * l.quantity).round()),
@@ -395,11 +394,11 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       );
       final r = await sdk.printCustomTemplate(rows);
       if (r['status'] != 'PRINTED' && mounted) {
-        PosMessenger.error(context, 'The card machine could not print the receipt (${r['printFailure'] ?? 'unknown'}).');
+        PosMessenger.error(context, tr('The card machine could not print the receipt ({0}).', [r['printFailure'] ?? tr('unknown')]));
       }
       return true;
     } catch (e) {
-      if (mounted) PosMessenger.error(context, 'Could not print on the card machine: $e');
+      if (mounted) PosMessenger.error(context, tr('Could not print on the card machine: {0}', [e]));
       return true;
     }
   }
@@ -438,7 +437,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     signature.complete(accepted);
     payment.value = payment.value.copyWith(
       step: accepted ? CardStep.processing : CardStep.starting,
-      readerPrompt: accepted ? 'Finishing the payment' : 'Cancelling',
+      readerPrompt: accepted ? tr('Finishing the payment') : tr('Cancelling'),
     );
   }
 
@@ -499,15 +498,15 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       final pick = await showDialog<String>(
         context: context,
         builder: (c) => AlertDialog(
-          title: Text('${paired.name} is not reachable'),
+          title: Text(tr('{0} is not reachable', [paired.name])),
           content: Text(paired.isGo
-              ? 'Open Vesopa Go on ${paired.name} in Card terminal mode, and check its Wi-Fi or mobile data.'
-              : 'Check ${paired.name} is plugged in and on the Wi-Fi.'),
+              ? tr('Open Vesopa Go on {0} in Card terminal mode, and check its Wi-Fi or mobile data.', [paired.name])
+              : tr('Check {0} is plugged in and on the Wi-Fi.', [paired.name])),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, 'cancel'), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(c, 'cancel'), child: Text(tr('Cancel'))),
             if (machine != null)
-              TextButton(onPressed: () => Navigator.pop(c, 'machine'), child: const Text('Use the card machine this once')),
-            FilledButton(onPressed: () => Navigator.pop(c, 'again'), child: const Text('Try again')),
+              TextButton(onPressed: () => Navigator.pop(c, 'machine'), child: Text(tr('Use the card machine this once'))),
+            FilledButton(onPressed: () => Navigator.pop(c, 'again'), child: Text(tr('Try again'))),
           ],
         ),
       );
@@ -528,8 +527,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         : ref.read(dojoProvider);
     if (provider == null) {
       _toast(
-        'Card payments are not set up. Add your card API URL and key in '
-        'Settings › Card payments.',
+        tr('Card payments are not set up. Add your card API URL and key in Settings › Card payments.'),
       );
       return (result: null, retry: false);
     }
@@ -703,8 +701,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       if (opened) {
         advance(
           CardStep.present,
-          prompt: 'Dojo\'s card page is open in the browser. Key the card '
-              'there; this screen moves on by itself when it is paid.',
+          prompt: tr('Dojo\'s card page is open in the browser. Key the card there; this screen moves on by itself when it is paid.'),
         );
       }
       return opened;
@@ -728,8 +725,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       if (card is! CloudStatusCard) {
         if (!auto) {
           payment.value = payment.value.copyWith(
-            checkNote: 'Look at the Teya card machine screen or its last '
-                'transaction. If it shows approved, record it as paid.',
+            checkNote: tr('Look at the Teya card machine screen or its last transaction. If it shows approved, record it as paid.'),
           );
         }
         return false;
@@ -739,8 +735,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       if (id == null || id.isEmpty) {
         if (!auto) {
           payment.value = payment.value.copyWith(
-            checkNote: 'There is no Teya payment to look up. Check the card '
-                'machine\'s own screen.',
+            checkNote: tr('There is no Teya payment to look up. Check the card machine\'s own screen.'),
           );
         }
         return false;
@@ -772,16 +767,16 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           checking: false,
           checkSaysPaid: st.paid,
           checkNote: st.paid
-              ? '${teya.brand} confirms this payment was taken. Record it as paid.'
+              ? tr('{0} confirms this payment was taken. Record it as paid.', [teya.brand])
               : st.finalState
-              ? '${teya.brand} says this payment was not taken (${st.message}). It is safe to try again.'
-              : '${teya.brand} has no result yet (${st.message}). The till keeps checking.',
+              ? tr('{0} says this payment was not taken ({1}). It is safe to try again.', [teya.brand, st.message])
+              : tr('{0} has no result yet ({1}). The till keeps checking.', [teya.brand, st.message]),
         );
         return st.paid;
       } catch (e) {
         payment.value = payment.value.copyWith(
           checking: false,
-          checkNote: auto ? payment.value.checkNote : 'Could not check: $e',
+          checkNote: auto ? payment.value.checkNote : tr('Could not check: {0}', [e]),
         );
         return false;
       }
@@ -796,8 +791,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       if (rest == null || ref0 == null || ref0.isEmpty) {
         if (!auto) {
           payment.value = payment.value.copyWith(
-            checkNote: 'There is no Dojo payment to look up. Check the card '
-                'machine\'s own screen or last-transaction slip.',
+            checkNote: tr('There is no Dojo payment to look up. Check the card machine\'s own screen or last-transaction slip.'),
           );
         }
         return false;
@@ -836,13 +830,10 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           checking: false,
           checkSaysPaid: st.paid,
           checkNote: st.paid
-              ? 'Dojo confirms this payment was taken (${st.summary}). '
-                    'Record it as paid.'
+              ? tr('Dojo confirms this payment was taken ({0}). Record it as paid.', [st.summary])
               : auto
-              ? 'Dojo have no payment on this yet (${st.status}). The till '
-                    'keeps checking; check the card machine screen too.'
-              : 'Dojo says this payment was not taken (${st.status}). It is '
-                    'safe to try again.',
+              ? tr('Dojo have no payment on this yet ({0}). The till keeps checking; check the card machine screen too.', [st.status])
+              : tr('Dojo says this payment was not taken ({0}). It is safe to try again.', [st.status]),
         );
         return st.paid;
       } catch (e) {
@@ -851,9 +842,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           checkNote: auto
               ? payment.value.checkNote
               : e is DojoException
-              ? 'Could not check: ${e.clerkMessage}'
-              : 'Could not reach Dojo to check. Look at the card machine\'s '
-                    'screen, then decide.',
+              ? tr('Could not check: {0}', [e.clerkMessage])
+              : tr('Could not reach Dojo to check. Look at the card machine\'s screen, then decide.'),
         );
         return false;
       }
@@ -873,7 +863,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
             extraAction: checkoutUrl.value == null
                 ? null
                 : (
-                    label: 'Open the card page again',
+                    label: tr('Open the card page again'),
                     icon: Icons.open_in_new,
                     onPressed: () => launchUrl(
                       Uri.parse(checkoutUrl.value!),
@@ -1011,8 +1001,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           setState2(payment.value.copyWith(
             outcome: CardOutcome.approved,
             step: CardStep.done,
-            resultMessage: '${teya?.brand ?? 'Dojo'} confirmed the payment was taken. It is '
-                'recorded as paid.',
+            resultMessage: tr('{0} confirmed the payment was taken. It is recorded as paid.', [teya?.brand ?? 'Dojo']),
             secondsLeft: config.resultSeconds,
           ));
           countDown(_CardEnding.recordPaid);
@@ -1066,7 +1055,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         result: taken.copyWith(
           approved: true,
           outcome: CardOutcome.approved,
-          message: 'Recorded as paid after checking',
+          message: tr('Recorded as paid after checking'),
         ),
         retry: false,
       );
@@ -1144,14 +1133,13 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       context: context,
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.card_membership_outlined, size: 30),
-        title: const Text('Who is this membership for?'),
-        content: const Text(
-          'Choose the member, or add them now. Their membership starts the '
-          'moment this bill is paid, and their card and app work straight away.',
+        title: Text(tr('Who is this membership for?')),
+        content: Text(
+          tr('Choose the member, or add them now. Their membership starts the moment this bill is paid, and their card and app work straight away.'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not now')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Choose member')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Not now'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Choose member'))),
         ],
       ),
     );
@@ -1183,7 +1171,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       await _noteJoiningPlan(lines, renewing);
     }
     if (mounted) {
-      PosMessenger.success(context, 'The membership starts for ${customer.name} when this bill is paid.');
+      PosMessenger.success(context, tr('The membership starts for {0} when this bill is paid.', [customer.name]));
     }
   }
 
@@ -1205,7 +1193,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     plan ??= await showDialog<MemberPlan>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: Text('Which plan is "${line.name}"?'),
+        title: Text(tr('Which plan is "{0}"?', [line.name])),
         children: [
           for (final p in plans)
             SimpleDialogOption(
@@ -1271,7 +1259,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     });
     PosMessenger.info(
       context,
-      '${_money(earlier.fold<int>(0, (s, t) => s + t.amountMinor))} has already been paid on this bill.',
+      tr('{0} has already been paid on this bill.', [_money(earlier.fold<int>(0, (s, t) => s + t.amountMinor))]),
     );
     await _offerToClosePaidBill(earlier.fold<int>(0, (s, t) => s + t.amountMinor));
   }
@@ -1314,16 +1302,13 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     final close = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('This bill is already paid'),
+        title: Text(tr('This bill is already paid')),
         content: Text(
-          '${_money(paid)} was taken earlier and the bill is ${_money(order.totalMinor)}. '
-          'No change is due from the till.\n\n'
-          'If these items are a new customer\'s and have not been paid for, go back '
-          'and ring them on a new bill.',
+          tr('{0} was taken earlier and the bill is {1}. No change is due from the till.\n\nIf these items are a new customer\'s and have not been paid for, go back and ring them on a new bill.', [_money(paid), _money(order.totalMinor)]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Back')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Close bill')),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Back'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Close bill'))),
         ],
       ),
     );
@@ -1473,7 +1458,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
               manual: kind == TenderKind.manualCard)) {
             return;
           }
-          _toast(trainingCardMessage);
+          _toast(tr(trainingCardMessage));
           _record(TenderEntry(kind: kind, amountMinor: amount, entryMode: 'training'));
           return;
         case TenderKind.giftCard:
@@ -1481,7 +1466,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         case TenderKind.voucher:
         case TenderKind.points:
         case TenderKind.account:
-          _toast(trainingRefusal);
+          _toast(tr(trainingRefusal));
           return;
       }
     }
@@ -1574,19 +1559,19 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     final repo = ref.read(orderRepositoryProvider);
     if ((await repo.linesOnce(widget.orderId)).isNotEmpty) return true;
     if (amount <= 0) {
-      _toast('Key in the amount first, then the way they are paying.');
+      _toast(tr('Key in the amount first, then the way they are paying.'));
       return false;
     }
     if (!mounted) return false;
     final said = await askTillField(
       context,
-      'Quick sale of ${_money(amount)}: what is it for?',
-      hint: 'For example Raffle tickets',
+      tr('Quick sale of {0}: what is it for?', [_money(amount)]),
+      hint: tr('For example Raffle tickets'),
     );
     if (said == null) return false;
     final note = said.trim();
     if (note.isEmpty) {
-      _toast('Say what it was for, so the bill makes sense later.');
+      _toast(tr('Say what it was for, so the bill makes sense later.'));
       return false;
     }
     final open = (ref.read(productsProvider).value ?? const <Product>[])
@@ -1624,7 +1609,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.account_balance_wallet_outlined, size: 30),
         title: Text(
-          result.cashbackMinor > 0 ? 'Give cashback' : 'Gratuity added',
+          result.cashbackMinor > 0 ? tr('Give cashback') : tr('Gratuity added'),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1632,20 +1617,18 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           children: [
             if (result.cashbackMinor > 0) ...[
               Text(
-                'Hand the customer ${_money(result.cashbackMinor)} from the '
-                'drawer.',
+                tr('Hand the customer {0} from the drawer.', [_money(result.cashbackMinor)]),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
             ],
             if (result.gratuityMinor > 0)
               Text(
-                'The customer added ${_money(result.gratuityMinor)} as a tip at '
-                'the card machine.',
+                tr('The customer added {0} as a tip at the card machine.', [_money(result.gratuityMinor)]),
               ),
             const SizedBox(height: 10),
             Text(
-              'The card was charged ${_money(result.chargedMinor)} in total.',
+              tr('The card was charged {0} in total.', [_money(result.chargedMinor)]),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -1653,7 +1636,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Done'),
+            child: Text(tr('Done')),
           ),
         ],
       ),
@@ -1671,7 +1654,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     final cashback = await _askCashback();
     if (cashback == null || cashback <= 0 || !mounted) return;
     if (await _isPractice()) {
-      _toast(trainingCardMessage);
+      _toast(tr(trainingCardMessage));
       _record(TenderEntry(kind: TenderKind.card, amountMinor: amountMinor, entryMode: 'training'));
       return;
     }
@@ -1682,7 +1665,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       // The cash comes out of the drawer, so open it.
       if (result.cashbackMinor > 0) unawaited(TillActions.openCashDrawerQuietly(ref));
     } else {
-      _toast('The card machine took the sale without cashback, so there is no cash to give.');
+      _toast(tr('The card machine took the sale without cashback, so there is no cash to give.'));
     }
     _record(TenderEntry(
       kind: TenderKind.card,
@@ -1700,7 +1683,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     final picked = await showDialog<int>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('How much cashback?'),
+        title: Text(tr('How much cashback?')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1729,13 +1712,13 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(tr('Cancel'))),
           FilledButton(
             onPressed: () {
               final pounds = double.tryParse(typed.text.trim());
               if (pounds != null && pounds > 0) Navigator.pop(dialog, (pounds * 100).round());
             },
-            child: const Text('Take card'),
+            child: Text(tr('Take card')),
           ),
         ],
       ),
@@ -1903,23 +1886,20 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       context: context,
       builder: (c) => AlertDialog(
         icon: const Icon(Icons.call_split, size: 36),
-        title: Text(next == null ? 'Pay the rest now?' : 'Pay the next share?'),
+        title: Text(next == null ? tr('Pay the rest now?') : tr('Pay the next share?')),
         content: Text(
           next == null
-              ? '${_money(owed)} still to pay'
-                  '${table == null ? ' on this bill' : ' on table $table'}.'
-              : '${next.label}: ${_money(next.outstandingMinor)}\n'
-                  '${_money(owed)} still to pay'
-                  '${table == null ? ' on this bill' : ' on table $table'}.',
+              ? tr('{0} still to pay{1}.', [_money(owed), table == null ? tr(' on this bill') : tr(' on table {0}', [table])])
+              : tr('{0}: {1}\n{2} still to pay{3}.', [next.label, _money(next.outstandingMinor), _money(owed), table == null ? tr(' on this bill') : tr(' on table {0}', [table])]),
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 18),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: Text(table == null ? 'Not now' : 'Leave on table $table'),
+            child: Text(table == null ? tr('Not now') : tr('Leave on table {0}', [table])),
           ),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Yes, take it')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Yes, take it'))),
         ],
       ),
     );
@@ -2029,8 +2009,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     PosMessenger.success(
       context,
       order.tableNumber != null
-          ? 'Share paid. ${_money(left)} still to pay on table ${order.tableNumber}.'
-          : 'Share paid. ${_money(left)} still to pay on this bill.',
+          ? tr('Share paid. {0} still to pay on table {1}.', [_money(left), order.tableNumber])
+          : tr('Share paid. {0} still to pay on this bill.', [_money(left)]),
     );
     return movedOff;
   }
@@ -2070,7 +2050,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     if (!signedOff && messenger.mounted) {
       PosMessenger.success(
         messenger,
-        '${ref.read(tableNamerProvider)(table, roomId: order.roomId)} saved: ${_money(left)} still to pay.',
+        tr('{0} saved: {1} still to pay.', [ref.read(tableNamerProvider)(table, roomId: order.roomId), _money(left)]),
       );
     }
   }
@@ -2113,7 +2093,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     } on CommerceException catch (e) {
       _toast(e.message);
     } catch (_) {
-      _toast('Could not reach the server to take that card.');
+      _toast(tr('Could not reach the server to take that card.'));
     }
   }
 
@@ -2138,7 +2118,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     } on CommerceException catch (e) {
       _toast(e.message);
     } catch (_) {
-      _toast('Could not reach the server to redeem that card.');
+      _toast(tr('Could not reach the server to redeem that card.'));
     }
   }
 
@@ -2165,13 +2145,12 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     if (commerce == null) return;
     try {
       await commerce.releaseGiftCard(holdId);
-      if (mounted) PosMessenger.info(context, 'Given back to the gift card.');
+      if (mounted) PosMessenger.info(context, tr('Given back to the gift card.'));
     } catch (_) {
       if (mounted) {
         PosMessenger.info(
           context,
-          'The server could not be reached to free the gift card. '
-          'It frees itself within the hour.',
+          tr('The server could not be reached to free the gift card. It frees itself within the hour.'),
         );
       }
     }
@@ -2201,8 +2180,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           if (!mounted) return false;
           if (choice == _CardTrouble.retry) continue;
           if (choice == _CardTrouble.later) {
-            _toast('The sale is not recorded yet. Undo the last payment and '
-                'take it again once the server can be reached.');
+            _toast(tr('The sale is not recorded yet. Undo the last payment and take it again once the server can be reached.'));
             return false;
           }
 
@@ -2221,10 +2199,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           }
           setState(() => _tender = _tender.removeTenderAt(index));
           _toast(released == true
-              ? 'Nothing was taken from the gift card. Take the rest another way.'
-              : 'The server could not be reached. If the card was charged, '
-                  'it shows on its history against this sale and can be put back '
-                  'from the back office.');
+              ? tr('Nothing was taken from the gift card. Take the rest another way.')
+              : tr('The server could not be reached. If the card was charged, it shows on its history against this sale and can be put back from the back office.'));
           return false;
         }
       }
@@ -2241,33 +2217,30 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   }) async {
     final reason = error is CommerceException
         ? error.message
-        : 'The server could not be reached.';
+        : tr('The server could not be reached.');
     final choice = await showDialog<_CardTrouble>(
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.card_giftcard_outlined, size: 30),
-        title: Text('The gift card could not be charged ${_money(entry.amountMinor)}'),
+        title: Text(tr('The gift card could not be charged {0}', [_money(entry.amountMinor)])),
         content: Text(
-          '$reason\n\n'
-          'Nothing has been taken from it yet, and the money is still reserved '
-          'for this bill.'
-          '${canTakeOff ? '' : '\n\nIt can only come off once the payments taken after it are undone.'}',
+          tr('{0}\n\nNothing has been taken from it yet, and the money is still reserved for this bill.{1}', [reason, canTakeOff ? '' : tr('\n\nIt can only come off once the payments taken after it are undone.')]),
         ),
         actions: [
           if (canTakeOff)
             TextButton(
               onPressed: () => Navigator.pop(context, _CardTrouble.takeOff),
-              child: const Text('Take it off'),
+              child: Text(tr('Take it off')),
             )
           else
             TextButton(
               onPressed: () => Navigator.pop(context, _CardTrouble.later),
-              child: const Text('Not now'),
+              child: Text(tr('Not now')),
             ),
           FilledButton(
             onPressed: () => Navigator.pop(context, _CardTrouble.retry),
-            child: const Text('Try again'),
+            child: Text(tr('Try again')),
           ),
         ],
       ),
@@ -2298,7 +2271,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     } on CommerceException catch (e) {
       _toast(e.message);
     } catch (_) {
-      _toast('Could not reach the server to redeem that deposit.');
+      _toast(tr('Could not reach the server to redeem that deposit.'));
     }
   }
 
@@ -2314,8 +2287,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     // replacing it, since only one voucher applies to a bill.
     if (_voucherMinor > 0) {
       final remove = await _confirmRemoval(
-        'Remove voucher $_voucherCode?',
-        'It comes back off the bill and stays unused.',
+        tr('Remove voucher {0}?', [_voucherCode]),
+        tr('It comes back off the bill and stays unused.'),
       );
       if (remove && mounted) {
         setState(() {
@@ -2355,12 +2328,12 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   /// points, that's £1.05" without opening anything.
   String _redeemLabel() {
     String money(int minor) => '£${(minor / 100).toStringAsFixed(2)}';
-    if (_pointsRedeemed > 0) return 'Points −${money(_pointsMinor)}';
+    if (_pointsRedeemed > 0) return tr('Points −{0}', [money(_pointsMinor)]);
     final c = _customer;
     if (c != null && c.pointsBalance > 0) {
-      return 'Redeem ${c.pointsLabel} pts · ${money(c.valueOf(c.pointsBalance))}';
+      return tr('Redeem {0} pts · {1}', [c.pointsLabel, money(c.valueOf(c.pointsBalance))]);
     }
-    return 'Redeem points';
+    return tr('Redeem points');
   }
 
   /// Points also reduce the bill. They are only spent on the server once the
@@ -2368,8 +2341,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   Future<void> _takePoints() async {
     if (_pointsRedeemed > 0) {
       final remove = await _confirmRemoval(
-        'Take back ${_fmtPoints(_pointsRedeemed)} points?',
-        'They go back on the bill and stay in the customer\'s balance.',
+        tr('Take back {0} points?', [_fmtPoints(_pointsRedeemed)]),
+        tr('They go back on the bill and stay in the customer\'s balance.'),
       );
       if (remove && mounted) {
         setState(() {
@@ -2485,11 +2458,11 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep it'),
+            child: Text(tr('Keep it')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
+            child: Text(tr('Remove')),
           ),
         ],
       ),
@@ -2606,7 +2579,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     required Set<String> selected,
   }) async {
     if (selected.isEmpty) {
-      PosMessenger.error(context, 'Tap the item(s) on the bill first, then Void.');
+      PosMessenger.error(context, tr('Tap the item(s) on the bill first, then Void.'));
       return;
     }
 
@@ -2630,7 +2603,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       if (!mounted) return;
       widget.onSettled();
       Navigator.of(context).pop();
-      PosMessenger.success(context, 'Voided. The bill is clear.');
+      PosMessenger.success(context, tr('Voided. The bill is clear.'));
       return;
     }
 
@@ -2647,8 +2620,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     PosMessenger.success(
       context,
       going.length == 1
-          ? 'Voided ${going.first.name} · ${_money(removed)}'
-          : 'Voided ${going.length} items · ${_money(removed)}',
+          ? tr('Voided {0} · {1}', [going.first.name, _money(removed)])
+          : tr('Voided {0} items · {1}', [going.length, _money(removed)]),
     );
   }
 
@@ -2665,12 +2638,12 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       tableNumber: (await repo.orderOnce(widget.orderId))?.tableNumber,
       lineCount: lines.length,
     )) {
-      if (mounted) PosMessenger.error(context, cancelTableMessage);
+      if (mounted) PosMessenger.error(context, tr(cancelTableMessage));
       return;
     }
 
     if (lines.isEmpty) {
-      await repo.voidOrder(widget.orderId, reason: 'Empty');
+      await repo.voidOrder(widget.orderId, reason: tr('Empty'));
       if (!mounted) return;
       widget.onSettled();
       Navigator.of(context).pop();
@@ -2689,7 +2662,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     // check needs too — the order it was showing no longer exists.
     widget.onSettled();
     Navigator.of(context).pop();
-    PosMessenger.success(context, 'Check cancelled.');
+    PosMessenger.success(context, tr('Check cancelled.'));
   }
 
   /// The venue's split choices from the back office, read once per screen.
@@ -2763,11 +2736,11 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       newId = await tables.splitLines(widget.orderId, lineIds);
       await tables.park(widget.orderId, order.tableNumber!, roomId: order.roomId);
     } catch (e) {
-      if (mounted) PosMessenger.error(context, 'Could not split that off: $e');
+      if (mounted) PosMessenger.error(context, tr('Could not split that off: {0}', [e]));
       return;
     }
     if (!mounted) return;
-    PosMessenger.info(context, 'The rest is saved on table ${order.tableNumber}.');
+    PosMessenger.info(context, tr('The rest is saved on table {0}.', [order.tableNumber]));
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => PaymentPage(orderId: newId, onSettled: widget.onSettled),
@@ -3017,8 +2990,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       if (mounted) {
         PosMessenger.error(
           context,
-          'The fee was taken but the membership date could not be updated. '
-          'Renew it in the back office. ($e)',
+          tr('The fee was taken but the membership date could not be updated. Renew it in the back office. ({0})', [e]),
         );
       }
     }
@@ -3046,15 +3018,14 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           if (mounted) {
             PosMessenger.success(
               context,
-              'Gift card ${t.code} now holds ${_money(card.balanceMinor)}.',
+              tr('Gift card {0} now holds {1}.', [t.code, _money(card.balanceMinor)]),
             );
           }
         } catch (e) {
           if (mounted) {
             PosMessenger.error(
               context,
-              'The money was taken but gift card ${t.code} could not be loaded. '
-              'Top it up in the back office. ($e)',
+              tr('The money was taken but gift card {0} could not be loaded. Top it up in the back office. ({1})', [t.code, e]),
             );
           }
         }
@@ -3555,7 +3526,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     if (width >= 760) {
       return _tabbed(
         context,
-        tabs: const ['Pay', 'Check'],
+        tabs: [tr('Pay'), tr('Check')],
         views: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3573,7 +3544,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     // A handheld. One column at a time.
     return _tabbed(
       context,
-      tabs: const ['Pay', 'Keys', 'Check'],
+      tabs: [tr('Pay'), tr('Keys'), tr('Check')],
       views: [column, keypad, check],
     );
   }
@@ -3635,24 +3606,24 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   /// Take the customer off the bill, and their standing discount with them.
   Future<void> _removeCustomer(String? customerName) async {
     final name = (customerName ?? '').trim().isEmpty
-        ? 'The customer'
+        ? tr('The customer')
         : customerName!.trim();
 
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Take the customer off this bill?'),
+        title: Text(tr('Take the customer off this bill?')),
         content: Text(
-          '$name comes off, and any discount they carry goes with them.',
+          tr('{0} comes off, and any discount they carry goes with them.', [name]),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep'),
+            child: Text(tr('Keep')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Take off'),
+            child: Text(tr('Take off')),
           ),
         ],
       ),
@@ -3813,7 +3784,7 @@ class _ChangeWindowState extends State<_ChangeWindow> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'CHANGE',
+                tr('CHANGE'),
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: ink.withValues(alpha: 0.75),
                   letterSpacing: 4,
@@ -3861,9 +3832,8 @@ class _ChangeWindowState extends State<_ChangeWindow> {
                 const SizedBox(height: 10),
                 Text(
                   counting
-                      ? 'Signing off in $_left second${_left == 1 ? '' : 's'}'
-                      : 'Timer stopped — tap Given when the change is handed '
-                            'over.',
+                      ? tr('Signing off in {0} second{1}', [_left, _left == 1 ? '' : 's'])
+                      : tr('Timer stopped — tap Given when the change is handed over.'),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: ink.withValues(alpha: 0.8),
@@ -3885,8 +3855,8 @@ class _ChangeWindowState extends State<_ChangeWindow> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  child: const Text(
-                    'Given',
+                  child: Text(
+                    tr('Given'),
                     style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -3939,7 +3909,7 @@ class _PayBar extends ConsumerWidget {
 
     void notHere(String what) => PosMessenger.info(
           context,
-          '$what cannot be done while the bill is being paid.',
+          tr('{0} cannot be done while the bill is being paid.', [what]),
         );
 
     return ProgrammedBar(
@@ -3951,20 +3921,20 @@ class _PayBar extends ConsumerWidget {
         currentOrderId: orderId,
         currentOrder: order,
         totalMinor: totalMinor,
-        screenName: 'Payment',
+        screenName: tr('Payment'),
         // Switching bill from the payment screen would leave the clerk taking
         // money against a bill they are no longer looking at.
-        onSwitchOrder: (_) => notHere('Changing bill'),
+        onSwitchOrder: (_) => notHere(tr('Changing bill')),
       ),
-      onProduct: (_) => notHere('Ringing items up'),
-      onPage: (_) => notHere('Opening a page of products'),
-      onModifier: (_) => notHere('Changing an item'),
+      onProduct: (_) => notHere(tr('Ringing items up')),
+      onPage: (_) => notHere(tr('Opening a page of products')),
+      onModifier: (_) => notHere(tr('Changing an item')),
       onFunction: (key) {
         switch (key) {
           case 'void':
-            (onVoid ?? () => notHere('Voiding'))();
+            (onVoid ?? () => notHere(tr('Voiding')))();
           case 'cancel':
-            (onCancel ?? () => notHere('Cancelling'))();
+            (onCancel ?? () => notHere(tr('Cancelling')))();
           case 'go_sale':
             Navigator.of(context).pop();
           // Moving a bill onto another table while its money is being taken
@@ -3972,11 +3942,11 @@ class _PayBar extends ConsumerWidget {
           // where the clerk thinks it is — and a merge would fold a second
           // party's items into a total the customer has already been quoted.
           case 'transfer':
-            notHere('Transferring a table');
+            notHere(tr('Transferring a table'));
           default:
             // Everything else on a bar is either a widget that draws itself or
             // a key whose home is the sale screen. Deliberately not silent.
-            notHere('That');
+            notHere(tr('That'));
         }
       },
     );
@@ -4034,7 +4004,7 @@ class _PayHeader extends StatelessWidget {
     final compact = MediaQuery.sizeOf(context).width < 1100;
 
     final facts = <String>[
-      if (tableNumber != null) tableLabel ?? 'Table $tableNumber',
+      if (tableNumber != null) tableLabel ?? tr('Table {0}', [tableNumber]),
       if (covers != null && covers! > 0) '$covers covers',
       if (clerkName?.isNotEmpty ?? false) clerkName!,
     ];
@@ -4057,7 +4027,7 @@ class _PayHeader extends StatelessWidget {
           ),
           SizedBox(width: compact ? 14 : 22),
           Text(
-            'Payment',
+            tr('Payment'),
             style: TextStyle(
               fontSize: compact ? 19 : 23,
               fontWeight: FontWeight.w600,
@@ -4114,7 +4084,7 @@ class _PayHeader extends StatelessWidget {
             outline: pay.softLine,
             compact: compact,
             onTap: onVoid,
-            child: const Text('Void'),
+            child: Text(tr('Void')),
           ),
           SizedBox(width: compact ? 8 : 12),
           _HeaderKey(
@@ -4122,7 +4092,7 @@ class _PayHeader extends StatelessWidget {
             ink: pay.dangerInk,
             compact: compact,
             onTap: onCancel,
-            child: Text(compact ? 'Cancel' : 'Cancel sale'),
+            child: Text(compact ? tr('Cancel') : tr('Cancel sale')),
           ),
           ],
         ],
@@ -4201,5 +4171,5 @@ String _shortDay(DateTime d) {
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
   ];
-  return '${d.day} ${months[d.month - 1]} ${d.year}';
+  return '${d.day} ${tr(months[d.month - 1])} ${d.year}';
 }

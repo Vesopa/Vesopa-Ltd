@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../data/activity_log.dart';
 import '../data/customer_display_control.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// "Touches are going to the customer screen", over everything, idle screen
 /// included.
 ///
@@ -115,12 +115,9 @@ class _StrayTouchBannerState extends State<StrayTouchBanner> {
                   children: [
                     const Icon(Icons.touch_app, color: Colors.white, size: 32),
                     const SizedBox(width: 14),
-                    const Flexible(
+                    Flexible(
                       child: Text(
-                        'Touches are going to the customer screen. Windows has put this '
-                        'touchscreen on the wrong monitor. With a mouse, press Fix touch '
-                        'screen and touch this screen when Windows asks (then Enter). '
-                        'Restarting the PC also fixes it.',
+                        tr('Touches are going to the customer screen. Windows has put this touchscreen on the wrong monitor. With a mouse, press Fix touch screen and touch this screen when Windows asks (then Enter). Restarting the PC also fixes it.'),
                         style: TextStyle(color: Colors.white, fontSize: 16, height: 1.35, fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -128,7 +125,7 @@ class _StrayTouchBannerState extends State<StrayTouchBanner> {
                     FilledButton(
                       style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFFB00020)),
                       onPressed: _fix,
-                      child: const Text('Fix touch screen'),
+                      child: Text(tr('Fix touch screen')),
                     ),
                     IconButton(
                       tooltip: tr('Hide'),

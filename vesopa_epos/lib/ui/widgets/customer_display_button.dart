@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/display_link.dart';
@@ -8,8 +8,8 @@ import '../../data/till_permissions.dart';
 import '../../main.dart' show displayPairingProvider;
 import '../customer_display_page.dart';
 import '../permission_gate.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// The customer display, one press from the top bar (2026-10-17).
 ///
 /// The owner: "a quick access button to add to the topbar or bottom bar and
@@ -68,7 +68,7 @@ class _CustomerDisplayButtonState extends ConsumerState<CustomerDisplayButton> {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('Customer display')),
+          appBar: AppBar(title: Text(tr('Customer display'))),
           body: const CustomerDisplayPage(),
         ),
       ),
@@ -83,10 +83,10 @@ class _CustomerDisplayButtonState extends ConsumerState<CustomerDisplayButton> {
     final waiting = _hub.requests.isNotEmpty;
     return Tooltip(
       message: waiting
-          ? 'A customer display is waiting to connect'
+          ? tr('A customer display is waiting to connect')
           : live
-              ? 'Customer display: connected'
-              : 'Customer display',
+              ? tr('Customer display: connected')
+              : tr('Customer display'),
       child: InkWell(
         onTap: _open,
         child: Padding(

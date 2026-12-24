@@ -61,8 +61,9 @@ function playProviderCard(key, s, admin) {
       <p class="muted">${isSp
         ? 'Sign in with the venue\'s Spotify Premium account. Then every till and Vesopa Go device can choose the music and send it to any speaker: a Spotify Connect speaker, a till, or a phone.'
         : 'Connect the venue\'s Apple Music subscription. Apple Music plays on the device where it is connected: the till, an iPad, or the Vesopa Play player page. On an iPhone or iPad, use AirPlay from Control Centre to send it to speakers.'}</p>
-      ${p.status === 'expired' ? `<p class="error small">${esc(p.last_error || `${name} asked to be connected again.`)}</p>` : ''}
-      ${admin ? (isSp ? playSpotifyButton('Connect with') : `<button class="btn primary" data-play-connect="${key}">Connect Apple Music</button>`) : `<p class="muted small">An admin connects ${name}.</p>`}</div>`;
+      ${p.refused && p.account ? `<p>Spotify account: <b>${esc(p.account)}</b></p>` : ''}
+      ${p.status === 'expired' || p.refused ? `<p class="error small">${esc(p.last_error || `${name} asked to be connected again.`)}</p>` : ''}
+      ${admin ? (isSp ? `${playSpotifyButton(p.refused ? 'Connect a different account on' : 'Connect with')}${p.refused ? ' <button class="btn" data-play-disconnect="spotify">Disconnect</button>' : ''}` : `<button class="btn primary" data-play-connect="${key}">Connect Apple Music</button>`) : `<p class="muted small">An admin connects ${name}.</p>`}</div>`;
   }
   return `<div class="card rd-card">
     <div class="pp-head"><h3 style="margin:0">${logo} <span style="margin-left:8px">Connected${p.account ? ` to ${esc(p.account)}` : ''}</span></h3>
@@ -89,6 +90,7 @@ function playRender() {
     </div>
     ${playProviderCard('spotify', s, admin)}
     ${playProviderCard('apple', s, admin)}
+    <div class="card rd-card" id="play-alexa"><h3>Alexa</h3><p class="muted small">Loading…</p></div>
     ${s.spotify.connected ? `<div class="card rd-card" id="play-now"><h3>Now playing</h3><p class="muted small">Loading…</p></div>
       <div class="card rd-card"><div class="pp-head"><h3 style="margin:0">Speakers</h3><button class="btn" id="play-devices-refresh">Refresh</button></div>
         <p class="muted small">Every Spotify Connect speaker the account can see right now. Star the venue's own speakers so they come first on the tills and Vesopa Go. A speaker only shows here while it is switched on.</p>
@@ -104,12 +106,72 @@ function playRender() {
   if ($('play-link')) $('play-link').onclick = playMakeLink;
   if ($('play-soloist-save')) $('play-soloist-save').onclick = () => { const v = $('play-soloist').value.trim(); if (v) playSave({ soloist_key: v }); };
   if ($('play-soloist-clear')) $('play-soloist-clear').onclick = () => playSave({ soloist_key: '' });
+  playLoadAlexa();
   if (s.spotify.connected) {
     $('play-devices-refresh').onclick = playLoadDevices;
     playLoadNow();
     playLoadDevices();
     playTimer = setInterval(() => { if (document.getElementById('play-now')) playLoadNow(); else clearInterval(playTimer); }, 8000);
   }
+}
+
+/*
+ * Alexa: the same settings as Vesopa Go and play.vesopa.com/alexa
+ * (src/play_alexa.js). Connecting happens on play.vesopa.com, where Amazon
+ * asks the person; everything after it is here too.
+ */
+const PLAY_ALEXA_SCREENS = [['kitchen', 'Kitchen display'], ['customer', 'Customer display'], ['nowplaying', 'Now playing']];
+const PLAY_ALEXA_SPEAKER = [['nowplaying', 'Music'], ['sounds', 'Order sounds']];
+const playSeen = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+
+async function playLoadAlexa(said = '') {
+  const box = $('play-alexa');
+  if (!box) return;
+  const admin = typeof may !== 'function' || may('play.music.connect');
+  let a;
+  try { a = await api('/play/alexa'); } catch (e) { box.innerHTML = `<h3>Alexa</h3><p class="error small">${esc(e.message)}</p>`; return; }
+  if (!a.configured) { box.hidden = true; return; }
+  const on = a.accounts.length || a.devices.length;
+  const off = admin ? '' : 'disabled';
+  const look = a.settings.look;
+  const swatch = (c) => `<i style="display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;background:${esc(c)}"></i>`;
+  box.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h3 style="margin:0;display:flex;align-items:center">
+        <img src="/play-assets/brand/go-icon.svg" alt="Vesopa Go" style="width:44px;height:44px;border-radius:10px">
+        <i style="width:22px;height:2px;background:#A5C715"></i>
+        <img src="/play-assets/alexa-logo.png" alt="Alexa" style="width:44px;height:44px;border-radius:10px;border:1px solid #ddd;background:#fff;object-fit:contain">
+        <span style="margin-left:14px">Alexa</span></h3>
+      ${admin ? `<a class="btn${on ? '' : ' primary'}" href="https://play.vesopa.com/alexa" target="_blank" rel="noopener">${on ? 'Connect another account' : 'Connect Alexa'}</a>` : ''}</div>
+    <p class="muted small">${on ? 'Choose what each Echo shows and how its screen looks. Say "Alexa, open Customer Display" to an Echo and it is listed here. Then say "kitchen display" or "display music", or touch the screen.' : 'Show kitchen orders, a collection screen or the music on an Amazon Echo Show, by voice, and change songs by touch.'}</p>
+    ${a.accounts.map((x) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:6px 0"><span>Amazon account connected by ${esc(x.linked_by)} <span class="muted small">${esc(playSeen(x.linked_at))}</span></span>
+      ${admin ? `<button class="btn" data-alexa-account="${esc(x.id)}">Disconnect</button>` : ''}</div>`).join('')}
+    ${a.devices.length ? `<table><thead><tr><th>Echo</th><th>Shows</th><th>Last used</th><th></th></tr></thead><tbody>${a.devices.map((d, i) => `<tr>
+      <td><input data-alexa-name="${esc(d.id)}" value="${esc(d.name)}" maxlength="60" aria-label="Name" ${off}>${((a.echos[i] || {}).names || []).length > 1 ? `<div class="muted small">${esc(a.echos[i].names.map((n) => n.name).join(', '))}</div>` : ''}</td>
+      <td><select data-alexa-role="${esc(d.id)}" aria-label="Shows" ${off}>${d.role ? '' : '<option value="" selected disabled>Choose a screen</option>'}${(d.screen === false ? PLAY_ALEXA_SPEAKER : PLAY_ALEXA_SCREENS).map(([v, t]) => `<option value="${v}" ${v === d.role ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
+      <td class="muted small">${esc(playSeen(d.last_seen))}</td>
+      <td>${admin ? `<button class="btn" data-alexa-unlink="${esc(d.id)}">Unlink</button>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${a.older_echos.length ? `<details><summary class="small">Older Echos</summary><p class="muted small">These are probably the same Echos from before Alexa was connected again. One that is used comes back to the list.</p>${a.older_echos.map((d) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0"><span>${esc(d.name)} <span class="muted small">${esc(playSeen(d.last_seen))}</span></span>${admin ? `<button class="btn" data-alexa-unlink="${esc(d.id)}">Unlink</button>` : ''}</div>`).join('')}</details>` : ''}
+    <h4 style="margin:18px 0 6px">How the screens look</h4>
+    <label class="check"><input type="radio" name="play-alexa-look" value="vesopa" ${look === 'venue' ? '' : 'checked'} ${off}> Vesopa: the Vesopa Go icon and lime</label>
+    <label class="check"><input type="radio" name="play-alexa-look" value="venue" ${look === 'venue' ? 'checked' : ''} ${off}> This venue: your own logo and colour ${swatch(a.venue_look.accent)}</label>
+    <label class="check"><input type="checkbox" id="play-alexa-motion" ${a.settings.motion ? 'checked' : ''} ${off}> Motion: new orders slide in and the icon draws itself</label>
+    <label class="check"><input type="checkbox" id="play-alexa-adverts" ${a.settings.adverts ? 'checked' : ''} ${off}> Adverts: your customer display adverts play on Echos too</label>
+    <label class="check"><input type="checkbox" id="play-alexa-sounds" ${a.settings.sounds ? 'checked' : ''} ${off}> New order bell: a kitchen display rings once when an order comes in</label>
+    <label class="check"><input type="checkbox" id="play-alexa-locked" ${a.settings.locked ? 'checked' : ''} ${off}> Lock the customer display: nobody can change it by speaking to it</label>
+    <span class="small muted" role="status">${esc(said)}</span>`;
+  const send = async (path, body, done) => {
+    try { await api(`/play/alexa/${path}`, { method: 'POST', body: JSON.stringify(body || {}) }); playLoadAlexa(done || 'Saved. Each Echo changes in a few seconds.'); }
+    catch (e) { toast(e.message, 'error'); playLoadAlexa(); }
+  };
+  box.querySelectorAll('[data-alexa-role]').forEach((x) => { x.onchange = () => send(`devices/${x.dataset.alexaRole}`, { role: x.value }); });
+  box.querySelectorAll('[data-alexa-name]').forEach((x) => { x.onchange = () => (x.value.trim() ? send(`devices/${x.dataset.alexaName}`, { name: x.value }, 'Name saved.') : playLoadAlexa()); });
+  box.querySelectorAll('[data-alexa-unlink]').forEach((x) => { x.onclick = async () => { if (await confirmDialog('Unlink this Echo? It stops showing this venue straight away.', { confirmLabel: 'Unlink' })) send(`devices/${x.dataset.alexaUnlink}/unlink`, null, 'Echo unlinked.'); }; });
+  box.querySelectorAll('[data-alexa-account]').forEach((x) => { x.onclick = async () => { if (await confirmDialog('Disconnect this Amazon account? Its Echos stop showing this venue straight away.', { confirmLabel: 'Disconnect' })) send(`accounts/${x.dataset.alexaAccount}/disconnect`, null, 'Disconnected.'); }; });
+  box.querySelectorAll('[name="play-alexa-look"]').forEach((x) => { x.onchange = () => send('settings', { look: x.value }); });
+  $('play-alexa-motion').onchange = (e) => send('settings', { motion: e.target.checked });
+  $('play-alexa-sounds').onchange = (e) => send('settings', { sounds: e.target.checked });
+  $('play-alexa-locked').onchange = (e) => send('settings', { locked: e.target.checked });
+  $('play-alexa-adverts').onchange = (e) => send('settings', { adverts: e.target.checked });
 }
 
 async function playSave(patch) {

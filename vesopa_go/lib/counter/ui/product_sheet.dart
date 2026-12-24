@@ -4,12 +4,12 @@
 /// TouchPoint uses, with the price updating as you choose.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/ui/theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 typedef Picked = ({List<Choice> choices, int quantity});
 
 Future<Picked?> pickOptions(BuildContext context, Product product) => showModalBottomSheet<Picked>(
@@ -50,13 +50,13 @@ class _ProductSheetState extends State<_ProductSheet> {
         if (p.allergens.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('Allergens: ${p.allergens.join(', ')}', textAlign: TextAlign.center, style: t.bodySmall?.copyWith(color: Tp.amber)),
+            child: Text(tr('Allergens: {0}', [p.allergens.join(', ')]), textAlign: TextAlign.center, style: t.bodySmall?.copyWith(color: Tp.amber)),
           ),
         Flexible(
           child: ListView(shrinkWrap: true, children: [
             for (final (i, g) in p.options.indexed) ...[
               const SizedBox(height: 16),
-              Text(g.required ? g.name : '${g.name} (optional)', style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              Text(g.required ? g.name : tr('{0} (optional)', [g.name]), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               _ChoiceGrid(
                 group: g,
@@ -81,7 +81,7 @@ class _ProductSheetState extends State<_ProductSheet> {
         FilledButton(
           key: const ValueKey('add'),
           onPressed: _ready ? () => Navigator.pop(context, (choices: [for (final c in _picked) ?c], quantity: _qty)) : null,
-          child: Text(_ready ? 'Add  ${money(_unit * _qty)}' : 'Choose ${p.options[_picked.indexOf(null)].name.toLowerCase()}'),
+          child: Text(_ready ? tr('Add  {0}', [money(_unit * _qty)]) : tr('Choose {0}', [p.options[_picked.indexOf(null)].name.toLowerCase()])),
         ),
       ]),
     );

@@ -15,6 +15,9 @@
  *              redeeming
  *   phone      a phone or watch: a new random id on every tap. Never names
  *              anyone; the reader says "use the app QR"
+ *   vas        a member's card in Apple Wallet, still encrypted: opened by
+ *              reader_apple_pass.js, which finds the member by its number. It
+ *              is never linked by hand
  *   wallet_fp  (phase 6) a Stripe card fingerprint from a real payment
  *
  * Never kept as it was read: what is stored is HMAC-SHA256 over type and
@@ -32,8 +35,8 @@
 
 const crypto = require('node:crypto');
 
-const TYPES = new Set(['uid', 'sun', 'phone', 'wallet_fp']);
-const TECHS = new Set(['ntag213', 'ntag215', 'ntag216', 'ntag', 'ultralight', 'ntag424', 'classic', 'isodep', 'phone', 'tag']);
+const TYPES = new Set(['uid', 'sun', 'phone', 'vas', 'wallet_fp']);
+const TECHS = new Set(['ntag213', 'ntag215', 'ntag216', 'ntag', 'ultralight', 'ntag424', 'classic', 'isodep', 'phone', 'applepass', 'tag']);
 const PURPOSES = new Set(['member', 'loyalty', 'staff', 'enrol', 'any']);
 /** A tap's purpose in its history: an identify job's, or an always-on reader's role (reader_roles.js). */
 const TAP_PURPOSES = new Set([...PURPOSES, 'checkin', 'clock', 'kiosk']);
@@ -48,7 +51,8 @@ function credentialOf(v) {
   const type = clamp(v.type, 12).toLowerCase();
   if (!TYPES.has(type) || type === 'wallet_fp') return null;  // wallet_fp only comes from Stripe, never a reader
   const tech = clamp(v.tech, 12).toLowerCase();
-  let value = clamp(v.value, 300);
+  let value = clamp(v.value, 330);
+  if (type === 'vas') return /^(?:[0-9a-f]{2}){57,160}$/i.test(value) ? { type, value: value.toLowerCase(), tech: 'applepass' } : null;
   if (type === 'uid' || type === 'phone') {
     value = value.toUpperCase();
     // 4, 7 or 10 bytes in hex.
@@ -157,6 +161,7 @@ function credentialStore(pool, { now = () => Date.now() } = {}) {
      */
     resolve(office, cred) {
       if (!cred || cred.type === 'phone') return { outcome: 'unknown', reason: 'phone' };
+      if (cred.type === 'vas') return { outcome: 'unknown', reason: 'pass_unchecked' };
       // A SUN tap is only named once reader_sun.js has checked it.
       if (cred.type === 'sun' && !cred.verified) return { outcome: 'unknown', reason: 'sun_unchecked' };
       const r = rows.get(k(office, hashOf(office, cred)));
@@ -169,7 +174,7 @@ function credentialStore(pool, { now = () => Date.now() } = {}) {
     /** A tap, for the card's history and "last seen". */
     noteTap(office, readerId, cred, purpose, outcome, holder) {
       const at = now();
-      const hash = cred && cred.type !== 'phone' ? hashOf(office, cred) : null;
+      const hash = cred && cred.type !== 'phone' && (cred.type !== 'vas' || cred.identity) ? hashOf(office, cred) : null;
       const r = hash && rows.get(k(office, hash));
       if (r) {
         r.lastSeenAt = at;
@@ -187,6 +192,7 @@ function credentialStore(pool, { now = () => Date.now() } = {}) {
     async link(office, cred, { holderKind, holderId, label = null, by = null, move = false }) {
       if (!cred) return { status: 400, error: 'No card was read.' };
       if (cred.type === 'phone') return { status: 400, error: 'A phone gives a new id on every tap, so it cannot be a member or staff card. Use the app QR instead.' };
+      if (cred.type === 'vas') return { status: 400, error: 'A card in Apple Wallet finds its member by itself: there is nothing to link.' };
       if (cred.type === 'sun' && !cred.verified) return { status: 400, error: 'This secure tag could not be checked. Set the secure-tag keys first.' };
       if (!HOLDERS.has(holderKind) || !clamp(holderId, 64)) return { status: 400, error: 'Link it to whom?' };
       if (holderKind === 'member' && !UUID.test(holderId)) return { status: 400, error: 'Which member?' };

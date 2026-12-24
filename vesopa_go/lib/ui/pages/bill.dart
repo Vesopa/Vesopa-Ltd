@@ -1,7 +1,7 @@
 /// Bills: every open one, and one bill to split and pay at the table.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../counter/ui/sales_page.dart';
@@ -13,8 +13,8 @@ import '../theme.dart';
 import 'order.dart';
 import 'member_sheet.dart';
 import 'pay_sheet.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class BillsPage extends ConsumerWidget {
   const BillsPage({super.key});
 
@@ -47,7 +47,7 @@ class BillsPage extends ConsumerWidget {
         Expanded(
           child: TabBarView(children: [
             if (bills.isEmpty)
-              Center(child: Text('No open bills', style: t.bodyLarge))
+              Center(child: Text(tr('No open bills'), style: t.bodyLarge))
             else
               ListView.separated(
                 padding: const EdgeInsets.all(16),
@@ -99,8 +99,8 @@ class BillPage extends ConsumerWidget {
   Future<void> _splitEqually(BuildContext context, WidgetRef ref, Bill bill) async {
     final ways = await showDialog<int>(
       context: context,
-      builder: (c) => SimpleDialog(title: const Text('Split equally between'), children: [
-        for (var n = 2; n <= 8; n++) SimpleDialogOption(onPressed: () => Navigator.pop(c, n), child: Text('$n people')),
+      builder: (c) => SimpleDialog(title: Text(tr('Split equally between')), children: [
+        for (var n = 2; n <= 8; n++) SimpleDialogOption(onPressed: () => Navigator.pop(c, n), child: Text(tr('{0} people', [n]))),
       ]),
     );
     if (ways == null || !context.mounted) return;
@@ -112,9 +112,9 @@ class BillPage extends ConsumerWidget {
     final shares = splitBySeat(bill, bill.covers);
     final seat = await showDialog<int>(
       context: context,
-      builder: (c) => SimpleDialog(title: const Text('Who is paying?'), children: [
+      builder: (c) => SimpleDialog(title: Text(tr('Who is paying?')), children: [
         for (final e in shares.entries)
-          SimpleDialogOption(onPressed: () => Navigator.pop(c, e.key), child: Row(children: [Text('Seat ${e.key}'), const Spacer(), Money(e.value)])),
+          SimpleDialogOption(onPressed: () => Navigator.pop(c, e.key), child: Row(children: [Text(tr('Seat {0}', [e.key])), const Spacer(), Money(e.value)])),
       ]),
     );
     if (seat == null || !context.mounted) return;
@@ -135,7 +135,7 @@ class BillPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bill = ref.watch(tapProvider.select((s) => s.bills[billId]));
-    if (bill == null) return Scaffold(appBar: AppBar(), body: const Center(child: Text('Paid and closed')));
+    if (bill == null) return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('Paid and closed'))));
     final t = Theme.of(context).textTheme;
     Widget row(String label, int minor, {TextStyle? style}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
@@ -155,12 +155,12 @@ class BillPage extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(children: [
               SizedBox(width: 32, child: Text('${l.quantity}×', style: t.bodyMedium)),
-              Expanded(child: Text(l.product.name + (l.paidQuantity > 0 ? '  (${l.paidQuantity} paid)' : ''), style: t.bodyLarge)),
+              Expanded(child: Text(l.product.name + (l.paidQuantity > 0 ? tr('  ({0} paid)', [l.paidQuantity]) : ''), style: t.bodyLarge)),
               Money(l.totalMinor, style: t.bodyLarge),
             ]),
           ),
         const Divider(height: 28),
-        row('Subtotal', bill.subtotalMinor),
+        row(tr('Subtotal'), bill.subtotalMinor),
         if (bill.member != null)
           Row(children: [
             Expanded(child: Text('${bill.member!.name}${bill.memberDiscountMinor > 0 ? ' (member discount)' : ''}')),
@@ -171,23 +171,23 @@ class BillPage extends ConsumerWidget {
               onPressed: () => ref.read(tapProvider.notifier).setMember(bill.id, null),
             ),
           ]),
-        if (bill.voucherMinor > 0) row('Voucher ${bill.voucherCode}', -bill.voucherMinor),
-        row('Service charge', bill.serviceMinor),
+        if (bill.voucherMinor > 0) row(tr('Voucher {0}', [bill.voucherCode]), -bill.voucherMinor),
+        row(tr('Service charge'), bill.serviceMinor),
         Wrap(spacing: 6, children: [
           for (final p in ref.watch(tapProvider.select((s) => s.config.servicePercents)))
             ChoiceChip(
-              label: Text(p == 0 ? 'None' : '${p.toStringAsFixed(p % 1 == 0 ? 0 : 1)}%'),
+              label: Text(p == 0 ? tr('None') : '${p.toStringAsFixed(p % 1 == 0 ? 0 : 1)}%'),
               selected: bill.serviceChargePercent == p,
               onSelected: (_) => ref.read(tapProvider.notifier).setServiceCharge(bill.id, p),
             ),
         ]),
         const SizedBox(height: 6),
-        if (bill.paidMinor > 0) row('Paid so far', -bill.paidMinor),
-        row('To pay', bill.dueMinor, style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
+        if (bill.paidMinor > 0) row(tr('Paid so far'), -bill.paidMinor),
+        row(tr('To pay'), bill.dueMinor, style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
         const SizedBox(height: 24),
         FilledButton.icon(
           icon: const Icon(Icons.contactless_rounded),
-          label: Text('Take ${money(bill.dueMinor)}'),
+          label: Text(tr('Take {0}', [money(bill.dueMinor)])),
           onPressed: bill.dueMinor <= 0 ? null : () => _pay(context, ref, bill, bill.dueMinor),
         ),
         const SizedBox(height: 12),
@@ -195,33 +195,28 @@ class BillPage extends ConsumerWidget {
           Expanded(
             child: OutlinedButton.icon(
               icon: const Icon(Icons.card_membership_rounded),
-              label: Text(bill.member == null ? 'Member' : 'Change member'),
-              onPressed: () => showModalBottomSheet<bool>(
-                context: context,
-                isScrollControlled: true,
-                showDragHandle: true,
-                builder: (_) => MemberSheet(billId: bill.id),
-              ),
+              label: Text(bill.member == null ? tr('Member') : tr('Change member')),
+              onPressed: () => MemberSheet.open(context, billId: bill.id),
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: OutlinedButton.icon(
               icon: const Icon(Icons.confirmation_number_rounded),
-              label: const Text('Voucher'),
+              label: Text(tr('Voucher')),
               onPressed: bill.voucherCode != null ? null : () => askVoucher(context, ref, bill),
             ),
           ),
         ]),
         const SizedBox(height: 10),
         Row(children: [
-          Expanded(child: OutlinedButton(onPressed: () => _splitEqually(context, ref, bill), child: const Text('Split equally'))),
+          Expanded(child: OutlinedButton(onPressed: () => _splitEqually(context, ref, bill), child: Text(tr('Split equally')))),
           const SizedBox(width: 10),
-          Expanded(child: OutlinedButton(onPressed: () => _splitByItem(context, ref, bill), child: const Text('By item'))),
+          Expanded(child: OutlinedButton(onPressed: () => _splitByItem(context, ref, bill), child: Text(tr('By item')))),
         ]),
         if (bill.covers > 1) ...[
           const SizedBox(height: 10),
-          OutlinedButton(onPressed: () => _splitBySeat(context, ref, bill), child: const Text('By seat')),
+          OutlinedButton(onPressed: () => _splitBySeat(context, ref, bill), child: Text(tr('By seat'))),
         ],
       ]),
     );
@@ -246,14 +241,14 @@ class _ItemPickerState extends State<_ItemPicker> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('What are they paying for?', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('What are they paying for?'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           Flexible(
             child: ListView(shrinkWrap: true, children: [
               for (final l in lines)
                 ListTile(
                   title: Text(l.product.name),
-                  subtitle: Text('${l.unpaidQuantity} left · ${money(l.unitMinor)} each'),
+                  subtitle: Text(tr('{0} left · {1} each', [l.unpaidQuantity, money(l.unitMinor)])),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     IconButton(
                       icon: const Icon(Icons.remove_circle_outline),
@@ -271,7 +266,7 @@ class _ItemPickerState extends State<_ItemPicker> {
           const SizedBox(height: 8),
           FilledButton(
             onPressed: total == 0 ? null : () => Navigator.pop(context, Map.of(_picked)..removeWhere((_, v) => v == 0)),
-            child: Text('Pay ${money(total)}'),
+            child: Text(tr('Pay {0}', [money(total)])),
           ),
         ]),
       ),

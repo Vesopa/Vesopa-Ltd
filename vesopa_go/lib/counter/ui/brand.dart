@@ -6,10 +6,10 @@
 /// terminal it runs on is usually behind a bar.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:vesopa_go/ui/theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 const appName = 'Vesopa Go';
 
 /// Vesopa Go's mark: the V with its speed lines on ink, the app icon itself
@@ -59,11 +59,11 @@ class GoWordmark extends StatelessWidget {
         children: [
           if (mark) ...[GoMark(size: size * 1.5), SizedBox(width: size * 0.45)],
           Text(
-            'Vesopa ',
+            tr('Vesopa '),
             style: TextStyle(fontSize: size, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: colour),
           ),
           Text(
-            'Go',
+            tr('Go'),
             style: TextStyle(fontSize: size, fontWeight: FontWeight.w900, letterSpacing: -0.3, color: context.goLimeInk),
           ),
         ],
@@ -85,7 +85,7 @@ class GoLockup extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
           GoMark(size: size * 1.45),
           SizedBox(width: size * 0.18),
-          Text('Go', style: TextStyle(fontSize: size * 1.15, height: 1, fontWeight: FontWeight.w900, letterSpacing: -0.8, color: context.goLimeInk)),
+          Text(tr('Go'), style: TextStyle(fontSize: size * 1.15, height: 1, fontWeight: FontWeight.w900, letterSpacing: -0.8, color: context.goLimeInk)),
         ]),
       );
 }

@@ -9,7 +9,7 @@ library;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import '../../nfc/card_read_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,10 +31,11 @@ import 'package:vesopa_go/ui/theme.dart';
 
 import '../data/lite_demo.dart';
 import 'package:vesopa_go/data/demo_venue.dart';
+import 'package:vesopa_go/ui/pages/switch_venue.dart';
 import 'brand.dart';
 import 'intro_tour.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class LiteWelcomePage extends ConsumerStatefulWidget {
   const LiteWelcomePage({super.key});
   @override
@@ -103,7 +104,7 @@ class _LiteWelcomePageState extends ConsumerState<LiteWelcomePage> {
         child: OutlinedButton.icon(
           onPressed: _busy ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RegisterPage())),
           icon: const Icon(Icons.storefront_rounded),
-          label: const Text('Register a new venue'),
+          label: Text(tr('Register a new venue')),
         ),
       ),
       const SizedBox(height: 4),
@@ -112,11 +113,11 @@ class _LiteWelcomePageState extends ConsumerState<LiteWelcomePage> {
       TextButton.icon(
         onPressed: _busy ? null : _connectWithCode,
         icon: const Icon(Icons.qr_code_2_rounded),
-        label: const Text('Connect with a code'),
+        label: Text(tr('Connect with a code')),
       ),
       if (_recent.isNotEmpty) ...[
         const SizedBox(height: 18),
-        Text('Signed in here before', textAlign: TextAlign.center, style: t.labelLarge?.copyWith(color: t.bodySmall?.color)),
+        Text(tr('Signed in here before'), textAlign: TextAlign.center, style: t.labelLarge?.copyWith(color: t.bodySmall?.color)),
         const SizedBox(height: 8),
         Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
           for (final v in _recent)
@@ -136,7 +137,7 @@ class _LiteWelcomePageState extends ConsumerState<LiteWelcomePage> {
             mainAxisAlignment: wide ? MainAxisAlignment.start : MainAxisAlignment.center,
             children: const [GoMark(size: 44), SizedBox(width: 12), GoWordmark(size: 28, mark: false)],
           );
-          final tagline = Text('A fast till for bars, clubs, pop-ups and beer gardens, on a phone, a tablet or a handheld terminal.',
+          final tagline = Text(tr('A fast till for bars, clubs, pop-ups and beer gardens, on a phone, a tablet or a handheld terminal.'),
               textAlign: wide ? TextAlign.left : TextAlign.center,
               style: t.titleMedium?.copyWith(color: t.bodySmall?.color, height: 1.35));
           if (wide) {
@@ -210,7 +211,7 @@ class _LiteWelcomePageState extends ConsumerState<LiteWelcomePage> {
                             products: liteDemoProducts,
                             tables: demoTables,
                           ),
-                  child: const Text('Try the demo'),
+                  child: Text(tr('Try the demo')),
                 ),
               ];
 }
@@ -289,7 +290,7 @@ class _LiteLockPageState extends ConsumerState<LiteLockPage> with SingleTickerPr
     } else if (_pin.length >= _pinLength(staff)) {
       // Wrong as soon as it is as long as the venue's PINs (4 digits at most
       // venues), not after six (owner, 2026-10-31).
-      _wrong(picked == null ? 'That PIN is not on this venue\'s staff list' : 'That is not ${picked.name}\'s PIN');
+      _wrong(picked == null ? tr('That PIN is not on this venue\'s staff list') : tr('That is not {0}\'s PIN', [picked.name]));
     }
   }
 
@@ -315,13 +316,13 @@ class _LiteLockPageState extends ConsumerState<LiteLockPage> with SingleTickerPr
   }
 
   Future<void> _card() async {
-    final id = await readCard(context, title: 'Tap your staff card', camera: false);
+    final id = await readCard(context, title: tr('Tap your staff card'), camera: false);
     if (id == null || !mounted) return;
     final clerk = ClerkAuth.byCard(ref.read(tapProvider).staff, id);
     if (clerk != null) {
       _signOn(clerk);
     } else {
-      _wrong('That card is not anyone\'s staff card. Set it in the back office under Staff.');
+      _wrong(tr('That card is not anyone\'s staff card. Set it in the back office under Staff.'));
     }
   }
 
@@ -348,7 +349,7 @@ class _LiteLockPageState extends ConsumerState<LiteLockPage> with SingleTickerPr
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 200),
           child: Text(
-            picked == null ? (go.loginPin ? 'Enter your PIN' : 'Tap your staff card') : 'Hello ${picked.name.split(' ').first}',
+            picked == null ? (go.loginPin ? tr('Enter your PIN') : tr('Tap your staff card')) : tr('Hello {0}', [picked.name.split(' ').first]),
             key: ValueKey(picked?.id),
             style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800, color: Colors.white),
           ),
@@ -361,7 +362,7 @@ class _LiteLockPageState extends ConsumerState<LiteLockPage> with SingleTickerPr
             // One dot per digit typed, no empty slots: PINs are 1 to 8 digits
             // (owner, 2026-12-17).
             child: _pin.isEmpty
-                ? SizedBox(height: 32, child: Center(child: Text('1 to 8 digits', style: t.bodySmall?.copyWith(color: dim))))
+                ? PinHint(style: t.bodySmall?.copyWith(color: dim))
                 : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               for (var i = 0; i < _pin.length; i++)
                 AnimatedContainer(
@@ -387,16 +388,17 @@ class _LiteLockPageState extends ConsumerState<LiteLockPage> with SingleTickerPr
           ]),
         ] else ...[
           SizedBox(height: 28, child: _error == null ? null : Text(_error!, textAlign: TextAlign.center, style: t.bodySmall?.copyWith(color: Tp.danger))),
-          if (nfc) FilledButton.icon(onPressed: _card, icon: const Icon(Icons.nfc_rounded), label: const Text('Read my staff card')),
-          if (bio) Padding(padding: const EdgeInsets.only(top: 10), child: OutlinedButton.icon(onPressed: _face, icon: const Icon(Icons.face_rounded), label: const Text('Face ID'))),
+          if (nfc) FilledButton.icon(onPressed: _card, icon: const Icon(Icons.nfc_rounded), label: Text(tr('Read my staff card'))),
+          if (bio) Padding(padding: const EdgeInsets.only(top: 10), child: OutlinedButton.icon(onPressed: _face, icon: const Icon(Icons.face_rounded), label: Text(tr('Face ID')))),
         ],
         const SizedBox(height: 8),
         TextButton(
           onPressed: _cancel,
           style: TextButton.styleFrom(foregroundColor: Colors.white, minimumSize: const Size(160, 48), textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
-        if (s.demo) Text('Demo PINs: 1111 Sam (manager) · 2222 Alex · 3333 Priya', style: t.bodySmall),
+        if (s.demo) Text(tr('Demo PINs: 1111 Sam (manager) · 2222 Alex · 3333 Priya'), style: t.bodySmall),
+        const TestVenueExit(),
       ]),
     );
 
@@ -417,7 +419,7 @@ class _LiteLockPageState extends ConsumerState<LiteLockPage> with SingleTickerPr
                 const VenueMark(height: 36),
                 const SizedBox(width: 12),
                 Expanded(child: Text(s.venue?.name ?? '', style: t.titleMedium?.copyWith(color: Colors.white), overflow: TextOverflow.ellipsis)),
-                if (s.demo) const Chip(label: Text('Demo')),
+                if (s.demo) Chip(label: Text(tr('Demo'))),
                 if (!s.online) const Icon(Icons.cloud_off_rounded, color: Tp.amber),
                 if (!s.demo) const _SyncMark(),
               ]),
@@ -477,7 +479,7 @@ class _SyncMark extends ConsumerWidget {
     return ValueListenableBuilder<bool>(
       valueListenable: session.syncing,
       builder: (context, busy, _) => IconButton(
-        tooltip: busy ? 'Fetching the menu and staff' : 'Menu and staff are up to date. Tap to fetch again.',
+        tooltip: busy ? tr('Fetching the menu and staff') : tr('Menu and staff are up to date. Tap to fetch again.'),
         onPressed: busy ? null : session.refresh,
         icon: busy
             ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))

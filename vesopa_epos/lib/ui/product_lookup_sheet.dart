@@ -20,7 +20,7 @@
 /// it works on the morning the line is down.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/database.dart';
@@ -28,8 +28,8 @@ import '../data/order_repository.dart' show ProductPricing;
 import '../data/price_level_controller.dart';
 import 'widgets/basket_panel.dart' show money;
 import 'widgets/on_screen_keyboard.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// What a tap in the sheet does.
 enum LookupMode {
   /// Answer a question. Nothing is added to the bill.
@@ -169,7 +169,7 @@ class _ProductLookupSheetState extends ConsumerState<ProductLookupSheet> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      _isCheck ? 'Price check' : 'Find an item',
+                      _isCheck ? tr('Price check') : tr('Find an item'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
@@ -213,7 +213,7 @@ class _ProductLookupSheetState extends ConsumerState<ProductLookupSheet> {
             OnScreenKeyboard(
               controller: _search,
               mode: PosKeyboardMode.text,
-              submitLabel: _isCheck ? 'Done' : 'Ring',
+              submitLabel: _isCheck ? tr('Done') : tr('Ring'),
               // In search mode the green key rings the only match, so a clerk
               // who knows the name can type it and finish on the keyboard.
               onSubmit: _isCheck || results.length != 1
@@ -232,8 +232,8 @@ class _ProductLookupSheetState extends ConsumerState<ProductLookupSheet> {
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 30),
         child: Text(
           _isCheck
-              ? 'Type a name to look a price up.'
-              : 'Type a name to find an item.',
+              ? tr('Type a name to look a price up.')
+              : tr('Type a name to find an item.'),
           style: TextStyle(color: scheme.onSurfaceVariant),
         ),
       );
@@ -242,7 +242,7 @@ class _ProductLookupSheetState extends ConsumerState<ProductLookupSheet> {
       return Padding(
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 30),
         child: Text(
-          'Nothing matches “${_search.text.trim()}”.',
+          tr('Nothing matches “{0}”.', [_search.text.trim()]),
           style: TextStyle(color: scheme.onSurfaceVariant),
         ),
       );

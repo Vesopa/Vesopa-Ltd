@@ -8,7 +8,7 @@
 /// and the words say it can be changed later, so the choice is not a worry.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/session.dart';
@@ -17,7 +17,6 @@ import '../ui/device_prefs.dart';
 import '../ui/pages/setup.dart' show AnimatedModeChooser;
 import 'device_mode.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class ModeChooserPage extends ConsumerStatefulWidget {
   const ModeChooserPage({super.key});
 

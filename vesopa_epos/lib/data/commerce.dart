@@ -12,6 +12,7 @@ import 'lan/offline_money.dart';
 import 'loyalty_schemes.dart';
 
 export 'loyalty_schemes.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Money the till can take, beyond cash and card.
 ///
@@ -31,14 +32,14 @@ enum TenderKind {
   account;
 
   String get label => switch (this) {
-        TenderKind.cash => 'Cash',
-        TenderKind.card => 'Card',
-        TenderKind.manualCard => 'Manual card',
-        TenderKind.giftCard => 'Gift Card',
-        TenderKind.voucher => 'Voucher',
-        TenderKind.deposit => 'Deposit',
-        TenderKind.points => 'Points',
-        TenderKind.account => 'On account',
+        TenderKind.cash => tr('Cash'),
+        TenderKind.card => tr('Card'),
+        TenderKind.manualCard => tr('Manual card'),
+        TenderKind.giftCard => tr('Gift Card'),
+        TenderKind.voucher => tr('Voucher'),
+        TenderKind.deposit => tr('Deposit'),
+        TenderKind.points => tr('Points'),
+        TenderKind.account => tr('On account'),
       };
 
   /// What goes in the `method` column, and therefore on the receipt.
@@ -492,7 +493,7 @@ class VoucherCheck {
   final List<String> reasons;
   final int? freeProductPluid;
 
-  String get problem => reasons.isEmpty ? 'Not valid' : reasons.first;
+  String get problem => reasons.isEmpty ? tr('Not valid') : reasons.first;
 
   factory VoucherCheck.fromJson(Map<String, dynamic> j) => VoucherCheck(
         code: j['code'] as String? ?? '',
@@ -807,7 +808,7 @@ class CommerceRepository {
   Map<String, String> _headers({bool json = false}) => {
         if (json) 'Content-Type': 'application/json',
         if ((terminalToken ?? '').isNotEmpty)
-          'Authorization': 'Bearer $terminalToken',
+          'Authorization': tr('Bearer {0}', [terminalToken]),
       };
 
   TenderSettings? _tender;
@@ -909,7 +910,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
-      throw CommerceException(body['error'] as String? ?? 'No such gift card');
+      throw CommerceException(body['error'] as String? ?? tr('No such gift card'));
     }
     return GiftCard.fromJson(body);
   }
@@ -935,7 +936,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
-      throw CommerceException(body['error'] as String? ?? 'Could not redeem');
+      throw CommerceException(body['error'] as String? ?? tr('Could not redeem'));
     }
     return GiftCard.fromJson(body);
   }
@@ -966,7 +967,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = _json(res) ?? const <String, dynamic>{};
     if (res.statusCode != 200) {
-      throw CommerceException(body['error'] as String? ?? 'The gift card could not be topped up');
+      throw CommerceException(body['error'] as String? ?? tr('The gift card could not be topped up'));
     }
     return GiftCard.fromJson(body);
   }
@@ -1009,7 +1010,7 @@ class CommerceRepository {
     final body = _json(res);
     if (res.statusCode == 404 && body == null) throw const HoldsUnsupported();
     if (res.statusCode != 200 || body == null) {
-      throw CommerceException(body?['error'] as String? ?? 'Could not hold that card');
+      throw CommerceException(body?['error'] as String? ?? tr('Could not hold that card'));
     }
     return GiftCardHold.fromJson(body, code);
   }
@@ -1026,7 +1027,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = _json(res);
     if (res.statusCode != 200 || body?['captured'] != true) {
-      throw CommerceException(body?['error'] as String? ?? 'Could not spend the gift card');
+      throw CommerceException(body?['error'] as String? ?? tr('Could not spend the gift card'));
     }
   }
 
@@ -1042,7 +1043,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = _json(res);
     if (res.statusCode != 200 || body == null) {
-      throw CommerceException(body?['error'] as String? ?? 'Could not give the card back');
+      throw CommerceException(body?['error'] as String? ?? tr('Could not give the card back'));
     }
     return body['released'] == true;
   }
@@ -1080,7 +1081,7 @@ class CommerceRepository {
     if (res.statusCode == 409) return (reversedMinor: 0, codes: const <String>[]);
     if (res.statusCode != 200 || body == null) {
       throw CommerceException(
-          body?['error'] as String? ?? 'Could not put the money back on the card');
+          body?['error'] as String? ?? tr('Could not put the money back on the card'));
     }
     final cards = ((body['cards'] as List?) ?? const [])
         .cast<Map<String, dynamic>>()
@@ -1101,7 +1102,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
-      throw CommerceException(body['error'] as String? ?? 'No such deposit');
+      throw CommerceException(body['error'] as String? ?? tr('No such deposit'));
     }
     return Deposit.fromJson(body);
   }
@@ -1125,7 +1126,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
-      throw CommerceException(body['error'] as String? ?? 'Could not redeem');
+      throw CommerceException(body['error'] as String? ?? tr('Could not redeem'));
     }
     return (body['applied_minor'] as num?)?.toInt() ?? 0;
   }
@@ -1142,7 +1143,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
-      throw CommerceException(body['error'] as String? ?? 'No such voucher');
+      throw CommerceException(body['error'] as String? ?? tr('No such voucher'));
     }
     return VoucherCheck.fromJson(body);
   }
@@ -1197,7 +1198,7 @@ class CommerceRepository {
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
       throw CommerceException(
-          body['error'] as String? ?? 'No customer with that number');
+          body['error'] as String? ?? tr('No customer with that number'));
     }
     return LoyaltyCustomer.fromJson(body);
   }
@@ -1232,7 +1233,7 @@ class CommerceRepository {
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
       throw CommerceException(
-        body['error'] as String? ?? 'Could not look that card up',
+        body['error'] as String? ?? tr('Could not look that card up'),
       );
     }
     return LoyaltyCustomer.fromJson(body);
@@ -1299,7 +1300,7 @@ class CommerceRepository {
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
       throw CommerceException(
-        body['error'] as String? ?? 'Could not renew that membership',
+        body['error'] as String? ?? tr('Could not renew that membership'),
       );
     }
     return LoyaltyCustomer.fromJson(body);
@@ -1332,7 +1333,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode >= 400) {
-      throw CommerceException(body['error'] as String? ?? 'Could not enrol');
+      throw CommerceException(body['error'] as String? ?? tr('Could not enrol'));
     }
     // The create response is a bare customer row without the settings block,
     // so re-read it to get the redemption rules with it.
@@ -1372,7 +1373,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
-      throw CommerceException(body['error'] as String? ?? 'Could not update points');
+      throw CommerceException(body['error'] as String? ?? tr('Could not update points'));
     }
     return (body['points_balance'] as num?)?.toDouble() ?? 0;
   }
@@ -1445,7 +1446,7 @@ class CommerceRepository {
 
   Future<GiftCard> giftCard(String code) => _orLocal(() => _giftCardOnline(code), (o) async {
         final j = o.ledger.giftCard(code);
-        if (j == null) throw const CommerceException('No such gift card');
+        if (j == null) throw CommerceException(tr('No such gift card'));
         return GiftCard.fromJson(j);
       });
 
@@ -1503,12 +1504,12 @@ class CommerceRepository {
         () => _holdGiftCardOnline(code: code, amountMinor: amountMinor, orderId: orderId, clerkName: clerkName),
         (o) async {
           final card = o.ledger.giftCard(code);
-          if (card == null) throw const CommerceException('No such gift card');
+          if (card == null) throw CommerceException(tr('No such gift card'));
           final available = (card['available_minor'] as num?)?.toInt() ?? 0;
           if (card['redeemable'] != true) {
             throw CommerceException('${card['reason'] ?? 'This gift card cannot be used'}');
           }
-          if (amountMinor > available) throw const CommerceException('There is not that much on the card');
+          if (amountMinor > available) throw CommerceException(tr('There is not that much on the card'));
           final id = 'offline-${DateTime.now().microsecondsSinceEpoch}';
           o.holds[id] = (code: code, amountMinor: amountMinor, orderId: orderId, clerk: clerkName);
           return GiftCardHold(
@@ -1527,7 +1528,7 @@ class CommerceRepository {
     if (holdId.startsWith('offline-')) {
       final o = OfflineMoney.instance;
       final h = o.holds[holdId];
-      if (h == null) throw const CommerceException('That gift card hold has gone; take the card again');
+      if (h == null) throw CommerceException(tr('That gift card hold has gone; take the card again'));
       try {
         await o.apply('gift_redeem', {
           'office': office,
@@ -1539,7 +1540,7 @@ class CommerceRepository {
       } on LedgerRefused catch (r) {
         throw CommerceException(r.message);
       } on LanUnavailable {
-        throw const CommerceException('The main till could not be reached to spend the gift card');
+        throw CommerceException(tr('The main till could not be reached to spend the gift card'));
       }
       o.holds.remove(holdId);
       return;
@@ -1556,7 +1557,7 @@ class CommerceRepository {
         () => _checkVoucherOnline(code: code, subtotalMinor: subtotalMinor),
         (o) async {
           final j = o.ledger.voucher(code, subtotalMinor);
-          if (j == null) throw const CommerceException('No such voucher');
+          if (j == null) throw CommerceException(tr('No such voucher'));
           return VoucherCheck.fromJson(j);
         },
       );
@@ -1586,7 +1587,7 @@ class CommerceRepository {
         () => _loyaltyByPhoneOnline(phone),
         (o) async {
           final j = o.ledger.memberByPhone(phone);
-          if (j == null) throw const CommerceException('No customer with that number');
+          if (j == null) throw CommerceException(tr('No customer with that number'));
           return LoyaltyCustomer.fromJson(j);
         },
       );
@@ -1603,7 +1604,7 @@ class CommerceRepository {
         () => _renewMembershipOnline(customerId),
         (o) async {
           final member = o.ledger.memberById(customerId);
-          if (member == null) throw const CommerceException('No such member');
+          if (member == null) throw CommerceException(tr('No such member'));
           // What the till says until the server, back online, works out the
           // real date (/loyalty/renew computes it; this is only the estimate).
           final today = DateTime.now();

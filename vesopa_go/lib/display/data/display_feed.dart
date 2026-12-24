@@ -5,7 +5,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/widgets.dart' hide Text;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/constants.dart';
@@ -15,7 +15,6 @@ import '../../data/models.dart';
 import '../../data/session.dart';
 import 'display_hub.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// What a card payment is doing, for the display (set by the pay screens):
 /// `{phase, title, detail, outcome, amount_minor, qr, heading}`, or null.
 final displayCardProvider = NotifierProvider<DisplayCard, Map<String, Object?>?>(DisplayCard.new);

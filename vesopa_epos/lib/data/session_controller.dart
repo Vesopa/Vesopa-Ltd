@@ -13,6 +13,7 @@ import 'terminal_sync.dart';
 import 'terminal_identity.dart';
 import 'vesopa_sso.dart';
 import '../main.dart' show apiBaseProvider;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Who is signed into this terminal.
 class Session {
@@ -61,7 +62,7 @@ class Session {
   /// to [office]: a till that has not been told its trading name should say
   /// nothing about the venue rather than leak an email address.
   String get venueName =>
-      officeName?.trim().isNotEmpty ?? false ? officeName!.trim() : 'Vesopa';
+      officeName?.trim().isNotEmpty ?? false ? officeName!.trim() : tr('Vesopa');
 
   /// The same terminal, pointed at another venue.
   ///
@@ -208,22 +209,21 @@ class SessionController extends AsyncNotifier<Session> {
           .timeout(const Duration(seconds: 15));
     } catch (e) {
       throw SignInFailed(
-        'Cannot reach the server at $apiBase.\n'
-        'Check the address and the network, then try again.',
+        tr('Cannot reach the server at {0}.\nCheck the address and the network, then try again.', [apiBase]),
       );
     }
 
     final body = jsonDecode(res.body) as Map<String, dynamic>;
 
     if (res.statusCode == 401) {
-      throw SignInFailed('That email or password is not correct.');
+      throw SignInFailed(tr('That email or password is not correct.'));
     }
     if (res.statusCode != 200) {
       // 409 is the venue's till licences all in use; the server's message
       // names the tills holding them, which is what the manager needs to read.
       // 403 with `licence_key` is a key this machine may not use.
       throw SignInFailed(
-        (body['error'] as String?) ?? 'Sign-in failed.',
+        (body['error'] as String?) ?? tr('Sign-in failed.'),
         licenceKey: body['licence_key'] == true,
       );
     }
@@ -232,7 +232,7 @@ class SessionController extends AsyncNotifier<Session> {
     // then the same sign-in again with the answer.
     if (body['choose_site'] == true && chooseSite != null) {
       final picked = await chooseSite(_sites(body));
-      if (picked == null) throw SignInFailed('Choose a site to sign this till in to.');
+      if (picked == null) throw SignInFailed(tr('Choose a site to sign this till in to.'));
       return signIn(
         apiBase: apiBase,
         email: email,
@@ -346,7 +346,7 @@ class SessionController extends AsyncNotifier<Session> {
     // so the second half goes with the five-minute pass the server handed back.
     if (body['choose_site'] == true && chooseSite != null) {
       final picked = await chooseSite(_sites(body));
-      if (picked == null) throw SignInFailed('Choose a site to sign this till in to.');
+      if (picked == null) throw SignInFailed(tr('Choose a site to sign this till in to.'));
       body = await _commission(
         apiBase,
         '/api/terminal/vesopa/commission/site',
@@ -373,14 +373,13 @@ class SessionController extends AsyncNotifier<Session> {
           .timeout(const Duration(seconds: 20));
     } catch (e) {
       throw SignInFailed(
-        'The till could not reach $apiBase to finish.\n'
-        'Check the network and try again.',
+        tr('The till could not reach {0} to finish.\nCheck the network and try again.', [apiBase]),
       );
     }
 
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
-      throw SignInFailed((body['error'] as String?) ?? 'The back office refused that sign-in.');
+      throw SignInFailed((body['error'] as String?) ?? tr('The back office refused that sign-in.'));
     }
     return body;
   }
@@ -436,7 +435,7 @@ class SessionController extends AsyncNotifier<Session> {
 
     final office = (user['officeEmail'] ?? user['email']) as String?;
     if (office == null) {
-      throw SignInFailed('This account is not attached to an office.');
+      throw SignInFailed(tr('This account is not attached to an office.'));
     }
 
     final session = Session(

@@ -4,7 +4,7 @@
 /// once, then the page opens.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../counter/ui/receipt_view.dart' show askManager;
@@ -12,8 +12,8 @@ import '../../data/models.dart';
 import '../../data/session.dart';
 import 'events_page.dart';
 import 'memberships_page.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class _Gate extends ConsumerStatefulWidget {
   const _Gate({required this.mode, required this.why, required this.child});
   final String mode;
@@ -36,14 +36,14 @@ class _GateState extends ConsumerState<_Gate> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.lock_rounded, size: 48),
           const SizedBox(height: 12),
-          Text('${widget.why} is for managers here', style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+          Text(tr('{0} is for managers here', [widget.why]), style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: () async {
               if (await askManager(context, ref, why: widget.why) != null && mounted) setState(() => _open = true);
             },
             icon: const Icon(Icons.key_rounded),
-            label: const Text('Manager PIN'),
+            label: Text(tr('Manager PIN')),
           ),
         ]),
       ),
@@ -55,12 +55,12 @@ class MembershipsGate extends ConsumerWidget {
   const MembershipsGate({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
-      _Gate(mode: ref.watch(tapProvider.select((s) => s.config.go.membershipsAccess)), why: 'Memberships', child: const MembershipsPage());
+      _Gate(mode: ref.watch(tapProvider.select((s) => s.config.go.membershipsAccess)), why: tr('Memberships'), child: const MembershipsPage());
 }
 
 class EventsGate extends ConsumerWidget {
   const EventsGate({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
-      _Gate(mode: ref.watch(tapProvider.select((s) => s.config.go.eventsAccess)), why: 'Events and tickets', child: const EventsPage());
+      _Gate(mode: ref.watch(tapProvider.select((s) => s.config.go.eventsAccess)), why: tr('Events and tickets'), child: const EventsPage());
 }

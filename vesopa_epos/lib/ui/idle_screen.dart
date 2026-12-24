@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/database.dart';
@@ -12,8 +12,8 @@ import 'pin_dialog.dart' show maxPinLength;
 import 'staff_handover.dart';
 import 'theme.dart';
 import 'widgets/staff_pin_pad.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// The screen saver, and the way back in.
 ///
 /// Three jobs, in this order of stubbornness:
@@ -151,7 +151,7 @@ class _IdleScreenState extends ConsumerState<IdleScreen> {
     // previously blocked from doing until they found Clear.
     setState(() {
       _checking = false;
-      _error = 'That PIN was not recognised. Type your PIN again.';
+      _error = tr('That PIN was not recognised. Type your PIN again.');
       // Cleared with the warning (owner, 2026-12-16), so the next digit starts
       // a fresh attempt.
       _pin = '';
@@ -396,12 +396,10 @@ class _IdleScreenState extends ConsumerState<IdleScreen> {
                 // precisely what stops them reaching Settings. A screen that
                 // states a fix it also prevents is worse than no message.
                 if (staff.isEmpty) ...[
-                  const _Notice(
+                  _Notice(
                     icon: Icons.info_outline,
                     text:
-                        'No staff have been set up yet. Add them in the back '
-                        'office under People › Staff — this till picks them up '
-                        'on its own, straight away.',
+                        tr('No staff have been set up yet. Add them in the back office under People › Staff — this till picks them up on its own, straight away.'),
                   ),
                   const SizedBox(height: 18),
                   SizedBox(
@@ -418,8 +416,8 @@ class _IdleScreenState extends ConsumerState<IdleScreen> {
                         ),
                       ),
                       icon: const Icon(Icons.login, size: 18),
-                      label: const Text(
-                        'Continue to till',
+                      label: Text(
+                        tr('Continue to till'),
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,

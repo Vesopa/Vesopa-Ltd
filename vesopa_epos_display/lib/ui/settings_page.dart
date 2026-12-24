@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../l10n/tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/vesopa_setup.dart';
@@ -141,19 +142,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Disconnect from the till?'),
-        content: const Text(
-          'This screen will stop showing bills and go back to asking to be '
-          'connected. To put it back, press Connect on the till.',
+        title: Text(tr('Disconnect from the till?')),
+        content: Text(
+          tr('This screen will stop showing bills and go back to asking to be connected. To put it back, press Connect on the till.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Keep it connected'),
+            child: Text(tr('Keep it connected')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Disconnect'),
+            child: Text(tr('Disconnect')),
           ),
         ],
       ),
@@ -200,25 +200,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             'so it cannot be connected on this machine.';
 
       case PairingStage.tillMissing:
-        return 'Vesopa EPOS is not installed on this PC.\n\nThis screen shows '
-            'the bill from a till running on the same computer. Install Vesopa '
-            'EPOS here and start it, and this screen will find it.';
+        return tr('Vesopa EPOS is not installed on this PC.\n\nThis screen shows the bill from a till running on the same computer. Install Vesopa EPOS here and start it, and this screen will find it.');
 
       case PairingStage.tillIdle:
-        return 'Vesopa EPOS is installed on this PC and is not running.\n\n'
-            'Start it, and this screen will offer a code to connect the two.';
+        return tr('Vesopa EPOS is installed on this PC and is not running.\n\nStart it, and this screen will offer a code to connect the two.');
 
       case PairingStage.tillSignedOut:
-        return '${pairing.till?.terminalName ?? 'The till'} is running, but '
-            'nobody is signed in.\n\nA customer display belongs to a venue, so '
-            'the till has to be signed in before it can connect one.';
+        return tr('{0} is running, but nobody is signed in.\n\nA customer display belongs to a venue, so the till has to be signed in before it can connect one.', [pairing.till?.terminalName ?? 'The till']);
 
       case PairingStage.waiting:
-        return 'Not connected to a till.\n\nOn Vesopa EPOS, open Settings and '
-            'choose Customer display. This screen is waiting there under code '
-            '${pairing.identity.code} — check the code matches and press '
-            'Connect.\n\nThe till has to be signed in before it can connect '
-            'anything.';
+        return tr('Not connected to a till.\n\nOn Vesopa EPOS, open Settings and choose Customer display. This screen is waiting there under code {0} — check the code matches and press Connect.\n\nThe till has to be signed in before it can connect anything.', [pairing.identity.code]);
 
       case PairingStage.paired:
         // Connected means connected, and that is the whole of what this says.
@@ -233,15 +224,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         // Whether the till is *there* is a different question with a different
         // answer: the presence file, rewritten every few seconds, which is what
         // this reports instead.
-        final connected = 'Connected to ${pairing.pairing!.terminalName}'
-            '${pairing.pairing!.venueName.isEmpty ? '' : ' at '
-                '${pairing.pairing!.venueName}'}.';
+        final connected = tr('Connected to {0}{1}.', [pairing.pairing!.terminalName, pairing.pairing!.venueName.isEmpty ? '' : ' at '
+                '${pairing.pairing!.venueName}']);
 
         return (pairing.till?.isRunning ?? false)
-            ? '$connected\n\nThe till is running.'
-            : '$connected\n\nThe till is not running at the moment. This screen '
-                  'stays connected and picks the bill up again as soon as it '
-                  'starts.';
+            ? tr('{0}\n\nThe till is running.', [connected])
+            : tr('{0}\n\nThe till is not running at the moment. This screen stays connected and picks the bill up again as soon as it starts.', [connected]);
     }
   }
 
@@ -249,35 +237,30 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   String _advertState() {
     final path = _advertFolder.trim();
     if (path.isEmpty) {
-      return 'No folder chosen, so the screen will show the Vesopa card '
-          'instead of adverts.';
+      return tr('No folder chosen, so the screen will show the Vesopa card instead of adverts.');
     }
     final folder = Directory(path);
-    if (!folder.existsSync()) return 'That folder does not exist.';
+    if (!folder.existsSync()) return tr('That folder does not exist.');
     final found = advertsIn(folder);
     if (found.isEmpty) {
-      return 'That folder has no pictures or clips in it. PNG, JPG, GIF, WEBP, '
-          'MP4 and MOV are played; anything else is ignored.';
+      return tr('That folder has no pictures or clips in it. PNG, JPG, GIF, WEBP, MP4 and MOV are played; anything else is ignored.');
     }
     final videos = found.where((a) => a.kind == AdvertKind.video).length;
-    return '${found.length} advert${found.length == 1 ? '' : 's'} found'
-        '${videos > 0 ? ', $videos of them video' : ''}. They play in file-name '
-        'order, so name them 01, 02, 03 to set the order.';
+    return tr('{0} advert{1} found{2}. They play in file-name order, so name them 01, 02, 03 to set the order.', [found.length, found.length == 1 ? '' : 's', videos > 0 ? ', $videos of them video' : '']);
   }
 
   /// The same count, for the folder that plays beside a bill.
   String _saleAdvertState() {
     final path = _saleAdvertFolder.trim();
     if (path.isEmpty) {
-      return 'No folder chosen, so the adverts above play beside the bill too.';
+      return tr('No folder chosen, so the adverts above play beside the bill too.');
     }
     final found = advertsIn(Directory(path));
     if (found.isEmpty) {
-      return 'Nothing here this screen can draw yet.';
+      return tr('Nothing here this screen can draw yet.');
     }
     final videos = found.where((a) => a.kind == AdvertKind.video).length;
-    return '${found.length} advert${found.length == 1 ? '' : 's'} found'
-        '${videos == 0 ? '' : ', $videos of them video'}.';
+    return tr('{0} advert{1} found{2}.', [found.length, found.length == 1 ? '' : 's', videos == 0 ? '' : ', $videos of them video']);
   }
 
 
@@ -296,22 +279,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           size: 30,
           color: Color(0xFFE0575B),
         ),
-        title: const Text('Exit Vesopa Customer Display?'),
-        content: const Text(
-          'The customer will see whatever is behind this window until it is '
-          'started again. The till is not affected.',
+        title: Text(tr('Exit Vesopa Customer Display?')),
+        content: Text(
+          tr('The customer will see whatever is behind this window until it is started again. The till is not affected.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep it running'),
+            child: Text(tr('Keep it running')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFFE0575B),
             ),
-            child: const Text('Exit'),
+            child: Text(tr('Exit')),
           ),
         ],
       ),
@@ -347,19 +329,27 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             TextButton.icon(
               onPressed: () => Navigator.of(context).maybePop(),
               icon: const Icon(Icons.arrow_back, size: 20),
-              label: const Text('Back'),
+              label: Text(tr('Back')),
               style: TextButton.styleFrom(foregroundColor: Brand.ink),
             ),
             const SizedBox(width: 12),
-            const Expanded(
-              child: Text('Customer display settings', maxLines: 1),
+            Expanded(
+              child: Text(tr('Customer display settings'), maxLines: 1),
             ),
           ],
         ),
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: FilledButton(onPressed: _save, child: const Text('Save')),
+            child: FilledButton(
+              // The theme's tall padding cut the word in half in this bar.
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                minimumSize: const Size(0, 40),
+              ),
+              onPressed: _save,
+              child: Text(tr('Save')),
+            ),
           ),
         ],
       ),
@@ -369,28 +359,31 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           child: ListView(
             padding: const EdgeInsets.all(24),
             children: [
+              // First in Settings, as in Vesopa Go (owner, 2026-12-22), and
+              // here even when the till owns the other settings.
+              _Section(
+                title: languageHeading,
+                icon: Icons.translate,
+                child: const LanguageChoice(),
+              ),
               // What this venue pays for, which machine holds the key and when
               // it runs out. The same panel as the till, the kitchen screen and
               // the kiosk, so the wording is identical whichever one somebody
               // is standing at when they telephone.
               _Section(
-                title: 'Licence',
+                title: tr('Licence'),
                 icon: Icons.verified_outlined,
-                blurb: 'What this venue is entitled to, read from Vesopa.',
+                blurb: tr('What this venue is entitled to, read from Vesopa.'),
                 child: LicencePanel(
                   state: ref.watch(displayLicenceProvider).value,
                   onRefresh: () => ref.invalidate(displayLicenceProvider),
                 ),
               ),
               _Section(
-                title: 'The till',
+                title: tr('The till'),
                   icon: Icons.point_of_sale,
                 blurb:
-                    'This screen is connected to a till by pairing the two '
-                    'applications, not by pointing at a folder. Whoever is at '
-                    'the till presses Connect once, and the till tells this '
-                    'screen where to look — including after it is upgraded or '
-                    'reinstalled.',
+                    tr('This screen is connected to a till by pairing the two applications, not by pointing at a folder. Whoever is at the till presses Connect once, and the till tells this screen where to look — including after it is upgraded or reinstalled.'),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -398,11 +391,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     const SizedBox(height: 14),
                     TextField(
                       controller: _name,
-                      decoration: const InputDecoration(
-                        labelText: 'What this screen is called',
+                      decoration: InputDecoration(
+                        labelText: tr('What this screen is called'),
                         helperText:
-                            'How it appears on the till and in the back '
-                            'office. Worth setting where a venue has two.',
+                            tr('How it appears on the till and in the back office. Worth setting where a venue has two.'),
                       ),
                       onSubmitted: (value) => unawaited(
                         ref.read(pairingProvider.notifier).rename(value),
@@ -414,7 +406,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         alignment: Alignment.centerLeft,
                         child: TextButton.icon(
                           icon: const Icon(Icons.link_off, size: 18),
-                          label: const Text('Disconnect from this till'),
+                          label: Text(tr('Disconnect from this till')),
                           onPressed: _confirmDisconnect,
                         ),
                       ),
@@ -424,22 +416,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
               if (_tillOwnsSettings)
                 _Section(
-                  title: 'Set up on the till',
+                  title: tr('Set up on the till'),
                   icon: Icons.settings_remote,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: const [
+                    children: [
                       _Note(
-                        'This screen is being set up from Vesopa EPOS. Open '
-                        'Settings there and choose Customer display: the '
-                        'monitor, full screen, the adverts, the idle time and '
-                        'what the customer reads are all on that page, and '
-                        'changes appear here within a couple of seconds.',
+                        tr('This screen is being set up from Vesopa EPOS. Open Settings there and choose Customer display: the monitor, full screen, the adverts, the idle time and what the customer reads are all on that page, and changes appear here within a couple of seconds.'),
                       ),
                       SizedBox(height: 10),
                       _Note(
-                        'They are not repeated here on purpose. Two places to '
-                        'change one setting is one place too many.',
+                        tr('They are not repeated here on purpose. Two places to change one setting is one place too many.'),
                       ),
                     ],
                   ),
@@ -447,24 +434,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
               // A TV across a pub (2026-10-17): size, touch and tiles.
               _Section(
-                title: 'Big screen',
+                title: tr('Big screen'),
                 icon: Icons.tv,
                 blurb:
-                    'For a display on a TV. Choose the TV size so the bill reads '
-                    'from across the room, turn touch off if nobody can reach it, '
-                    'and add tiles if you like.',
+                    tr('For a display on a TV. Choose the TV size so the bill reads from across the room, turn touch off if nobody can reach it, and add tiles if you like.'),
                 child: BigScreenSettings(tillToo: _tillOwnsSettings),
               ),
 
               if (!_tillOwnsSettings)
                 _Section(
-                  title: 'Which screen',
+                  title: tr('Which screen'),
                   icon: Icons.desktop_windows,
                 blurb:
-                    'The till and this display are two windows on one PC. This '
-                    'is the monitor the customer can see — choosing it moves '
-                    'the window there now, so you can check you have the right '
-                    'one before you save.',
+                    tr('The till and this display are two windows on one PC. This is the monitor the customer can see — choosing it moves the window there now, so you can check you have the right one before you save.'),
                 child: _ScreenChooser(
                   screens: _screens,
                   read: _screensRead,
@@ -483,16 +465,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
               if (!_tillOwnsSettings)
                 _Section(
-                  title: 'Adverts',
+                  title: tr('Adverts'),
                   icon: Icons.slideshow,
                   blurb:
-                      'A folder on this machine. Drop pictures or clips into '
-                      'it and they appear here — nothing needs restarting.',
+                      tr('A folder on this machine. Drop pictures or clips into it and they appear here — nothing needs restarting.'),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       FolderField(
-                        label: 'Advert folder',
+                        label: tr('Advert folder'),
                         path: _advertFolder,
                         note: _advertState(),
                         onPicked: (path) =>
@@ -501,22 +482,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       ),
                       const SizedBox(height: 20),
                       FitChoice(
-                        label: 'Pictures',
+                        label: tr('Pictures'),
                         fill: _fillPictures,
                         onChanged: (v) => setState(() => _fillPictures = v),
                       ),
                       const SizedBox(height: 10),
                       FitChoice(
-                        label: 'Clips',
+                        label: tr('Clips'),
                         fill: _fillVideos,
                         onChanged: (v) => setState(() => _fillVideos = v),
                       ),
                       const SizedBox(height: 8),
-                      const _Note(
-                        'Fill uses the whole screen and crops whatever will '
-                        'not fit, which is what a customer display usually '
-                        'wants. Fit shows the whole picture with bars around '
-                        'it, for artwork with words near the edge.',
+                      _Note(
+                        tr('Fill uses the whole screen and crops whatever will not fit, which is what a customer display usually wants. Fit shows the whole picture with bars around it, for artwork with words near the edge.'),
                       ),
                       const SizedBox(height: 18),
                       VolumeControl(
@@ -525,15 +503,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       ),
                       const SizedBox(height: 18),
                       _Slider(
-                        label: 'Each picture stays up for',
+                        label: tr('Each picture stays up for'),
                         value: _dwell.toDouble(),
                         min: 3,
                         max: 60,
                         suffix: '$_dwell seconds',
                         onChanged: (v) => setState(() => _dwell = v.round()),
                       ),
-                      const _Note(
-                        'A clip always plays to its end, whatever this says.',
+                      _Note(
+                        tr('A clip always plays to its end, whatever this says.'),
                       ),
                     ],
                   ),
@@ -549,22 +527,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               // think about and then decline.
               if (!_tillOwnsSettings)
                 _Section(
-                  title: 'While a bill is on screen',
+                  title: tr('While a bill is on screen'),
                   icon: Icons.vertical_split,
                   blurb:
-                      'With a sale up, the adverts share the screen with the '
-                      'bill. They can be the same ones, or a set of their own.',
+                      tr('With a sale up, the adverts share the screen with the bill. They can be the same ones, or a set of their own.'),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('Use the same adverts'),
+                        title: Text(tr('Use the same adverts')),
                         subtitle: Text(
                           _saleSameFolder
-                              ? 'One folder, playing whether or not there is a '
-                                    'sale on screen.'
-                              : 'A separate folder plays beside a bill.',
+                              ? tr('One folder, playing whether or not there is a sale on screen.')
+                              : tr('A separate folder plays beside a bill.'),
                         ),
                         value: _saleSameFolder,
                         onChanged: (v) => setState(() => _saleSameFolder = v),
@@ -572,7 +548,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       if (!_saleSameFolder) ...[
                         const SizedBox(height: 14),
                         FolderField(
-                          label: 'Folder to play beside a bill',
+                          label: tr('Folder to play beside a bill'),
                           path: _saleAdvertFolder,
                           note: _saleAdvertState(),
                           onPicked: (path) =>
@@ -587,12 +563,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
               // The panel that a tap brings up, and how long it lingers.
               _Section(
-                title: 'The status panel',
+                title: tr('The status panel'),
                 icon: Icons.touch_app,
                 blurb:
-                    'There is nothing over the adverts until somebody taps the '
-                    'screen. A tap brings up what this screen is connected to, '
-                    'and the way into these settings.',
+                    tr('There is nothing over the adverts until somebody taps the screen. A tap brings up what this screen is connected to, and the way into these settings.'),
                 child: HideAfterChoice(
                   seconds: _statusHide,
                   onChanged: (v) => setState(() => _statusHide = v),
@@ -601,28 +575,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
               if (!_tillOwnsSettings)
                 _Section(
-                  title: 'When the till goes quiet',
+                  title: tr('When the till goes quiet'),
                   icon: Icons.hourglass_bottom,
                 blurb:
-                    'With a bill on screen and nothing rung up for this long, '
-                    'the adverts take the whole screen. The bill comes straight '
-                    'back the moment anything is added to it.',
+                    tr('With a bill on screen and nothing rung up for this long, the adverts take the whole screen. The bill comes straight back the moment anything is added to it.'),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _Slider(
-                      label: 'Go full screen after',
+                      label: tr('Go full screen after'),
                       value: _idle.toDouble(),
                       min: 0,
                       max: 300,
                       suffix: _idle == 0
                           ? 'never — keep the bill up'
-                          : '$_idle seconds',
+                          : tr('{0} seconds', [_idle]),
                       onChanged: (v) => setState(() => _idle = v.round()),
                     ),
-                    const _Note(
-                      'A till with nothing rung up on it always shows adverts '
-                      'full screen, whatever this is set to.',
+                    _Note(
+                      tr('A till with nothing rung up on it always shows adverts full screen, whatever this is set to.'),
                     ),
                   ],
                 ),
@@ -630,32 +601,27 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
               if (!_tillOwnsSettings)
                 _Section(
-                  title: 'What the customer reads',
+                  title: tr('What the customer reads'),
                   icon: Icons.receipt_long,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Show a price against each line'),
-                      subtitle: const Text(
-                        'The total is always shown. Turn this off where prices '
-                        'are agreed at the counter.',
+                      title: Text(tr('Show a price against each line')),
+                      subtitle: Text(
+                        tr('The total is always shown. Turn this off where prices are agreed at the counter.'),
                       ),
                       value: _prices,
                       onChanged: (v) => setState(() => _prices = v),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        'Windows notification if the till goes quiet',
+                      title: Text(
+                        tr('Windows notification if the till goes quiet'),
                       ),
-                      subtitle: const Text(
-                        'Off by default, because a pop-up over a customer’s '
-                        'bill is aimed at nobody. Worth turning on where this '
-                        'screen is in a back office or a corridor and somebody '
-                        'would want to know the till has stopped sending. The '
-                        'back office has to allow it too, under Settings.',
+                      subtitle: Text(
+                        tr('Off by default, because a pop-up over a customer’s bill is aimed at nobody. Worth turning on where this screen is in a back office or a corridor and somebody would want to know the till has stopped sending. The back office has to allow it too, under Settings.'),
                       ),
                       value: _notifications,
                       onChanged: (v) => setState(() => _notifications = v),
@@ -663,8 +629,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     const SizedBox(height: 12),
                     TextField(
                       controller: _thanks,
-                      decoration: const InputDecoration(
-                        labelText: 'Message after a sale is paid for',
+                      decoration: InputDecoration(
+                        labelText: tr('Message after a sale is paid for'),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -673,18 +639,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     // conversation, a paid one is somebody checking their
                     // change and walking away.
                     _Slider(
-                      label: 'Keep the finished sale up for',
+                      label: tr('Keep the finished sale up for'),
                       value: _thanksFor.toDouble(),
                       min: 0,
                       max: 120,
                       suffix: _thanksFor == 0
                           ? 'until the next sale'
-                          : '$_thanksFor seconds',
+                          : tr('{0} seconds', [_thanksFor]),
                       onChanged: (v) => setState(() => _thanksFor = v.round()),
                     ),
-                    const _Note(
-                      'Ringing anything up before then shows the new sale '
-                      'straight away.',
+                    _Note(
+                      tr('Ringing anything up before then shows the new sale straight away.'),
                     ),
                   ],
                 ),
@@ -695,27 +660,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               // the same question first, for the same reason: this is one tap
               // from a dark screen facing the public.
               _Section(
-                title: 'Close the display',
+                title: tr('Close the display'),
                 blurb:
-                    'This window has no title bar and no close button, so this '
-                    'is the way out. The till carries on selling either way — '
-                    'the only thing that stops is the picture facing the '
-                    'customer.',
+                    tr('This window has no title bar and no close button, so this is the way out. The till carries on selling either way — the only thing that stops is the picture facing the customer.'),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.router_outlined),
-                      title: const Text('Network and hardware'),
-                      subtitle: const Text(
-                        "This PC's network, Wi-Fi hotspot, sharing, Bluetooth, USB devices and restarts.",
+                      title: Text(tr('Network and hardware')),
+                      subtitle: Text(
+                        tr('This PC\'s network, Wi-Fi hotspot, sharing, Bluetooth, USB devices and restarts.'),
                         style: TextStyle(fontSize: 12.5),
                       ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                         builder: (_) => Scaffold(
-                          appBar: AppBar(title: const Text('Network and hardware')),
+                          appBar: AppBar(title: Text(tr('Network and hardware'))),
                           body: const HardwarePage(),
                         ),
                       )),
@@ -726,11 +688,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           Icons.fullscreen_exit,
                           color: Brand.inkSoft,
                         ),
-                        title: const Text('Leave full screen'),
-                        subtitle: const Text(
-                          'Puts the window back with its bar, without changing '
-                          'the setting. Escape does the same thing from the '
-                          'display itself.',
+                        title: Text(tr('Leave full screen')),
+                        subtitle: Text(
+                          tr('Puts the window back with its bar, without changing the setting. Escape does the same thing from the display itself.'),
                           style: TextStyle(fontSize: 12.5),
                         ),
                         onTap: () =>
@@ -742,10 +702,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         Icons.power_settings_new,
                         color: Color(0xFFE0575B),
                       ),
-                      title: const Text('Exit Vesopa Customer Display'),
-                      subtitle: const Text(
-                        'Shuts this screen down completely. Nothing is lost — '
-                        'it picks the till back up when it is started again.',
+                      title: Text(tr('Exit Vesopa Customer Display')),
+                      subtitle: Text(
+                        tr('Shuts this screen down completely. Nothing is lost — it picks the till back up when it is started again.'),
                         style: TextStyle(fontSize: 12.5),
                       ),
                       trailing: const Icon(Icons.chevron_right),
@@ -800,9 +759,8 @@ class _ScreenChooser extends StatelessWidget {
       );
     }
     if (screens.isEmpty) {
-      return const _Note(
-        'Windows did not report any screens, so this window cannot be moved '
-        "for you. Drag it onto the customer's monitor and maximise it.",
+      return _Note(
+        tr('Windows did not report any screens, so this window cannot be moved for you. Drag it onto the customer\'s monitor and maximise it.'),
       );
     }
 
@@ -833,24 +791,19 @@ class _ScreenChooser extends StatelessWidget {
         const SizedBox(height: 4),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Full screen'),
+          title: Text(tr('Full screen')),
           subtitle: Text(
             chosen.isEmpty
-                ? 'Fills the screen this window is already on, with no title '
-                      'bar and nothing to drag. Press Escape to get the window '
-                      'back.'
-                : 'Fills the chosen screen, with no title bar and nothing to '
-                      'drag. Press Escape to get the window back.',
+                ? tr('Fills the screen this window is already on, with no title bar and nothing to drag. Press Escape to get the window back.')
+                : tr('Fills the chosen screen, with no title bar and nothing to drag. Press Escape to get the window back.'),
           ),
           value: fullScreen,
           onChanged: onFullScreen,
         ),
 
         if (chosen.isEmpty)
-          const _Note(
-            'No screen chosen, so this window fills whichever one it is '
-            "already on. On a two-screen till that is the till's own screen "
-            'until you pick the other one above.',
+          _Note(
+            tr('No screen chosen, so this window fills whichever one it is already on. On a two-screen till that is the till\'s own screen until you pick the other one above.'),
           ),
       ],
     );

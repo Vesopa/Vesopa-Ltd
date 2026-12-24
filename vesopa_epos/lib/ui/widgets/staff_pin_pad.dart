@@ -29,12 +29,12 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// The whole pad: prompt, dots, message, keys, and a way out.
 ///
 /// Draws on a dark ground and expects one behind it — the idle screen's
@@ -94,7 +94,7 @@ class StaffPinPad extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                prompt,
+                tr(prompt),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: Colors.white,
@@ -248,12 +248,12 @@ class _Dots extends StatelessWidget {
     // 1 to 8 digits, so four empty slots read as "type four". Nothing typed
     // says how long a PIN may be instead.
     if (length == 0) {
-      return const SizedBox(
+      return SizedBox(
         key: ValueKey('empty'),
         height: 22,
         child: Center(
           child: Text(
-            '1 to 8 digits',
+            tr('1 to 8 digits'),
             style: TextStyle(fontSize: 13, color: Color(0x99FFFFFF)),
           ),
         ),
@@ -370,10 +370,10 @@ class _Keypad extends StatelessWidget {
       children: [
         for (final key in const ['1', '2', '3', '4', '5', '6', '7', '8', '9'])
           _PadKey(label: key, onTap: () => press(key)),
-        _PadKey(label: 'Clear', icon: Icons.close, onTap: () => press('CL')),
+        _PadKey(label: tr('Clear'), icon: Icons.close, onTap: () => press('CL')),
         _PadKey(label: '0', onTap: () => press('0')),
         _PadKey(
-          label: 'Back',
+          label: tr('Back'),
           icon: Icons.backspace_outlined,
           onTap: () => press('<'),
         ),

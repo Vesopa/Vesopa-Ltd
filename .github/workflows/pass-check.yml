@@ -1,0 +1,46 @@
+# Apple's own reason for refusing a .pkpass (vesopa_server/tool/pass-check).
+# Runs PassKit on a Mac and in the iPhone simulator over the passes at the
+# addresses in vesopa_server/tool/pass-check/urls.txt. Test cards only: this
+# repository and its logs are public.
+name: Wallet pass - check with Apple's PassKit
+on:
+  workflow_dispatch:
+    inputs:
+      simulator:
+        description: Check in the iPhone simulator too (some minutes)
+        type: boolean
+        default: false
+  push:
+    branches: [tool/pass-check]
+    paths: [vesopa_server/tool/pass-check/urls.txt, vesopa_server/tool/pass-check/check.swift, .github/workflows/pass-check.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch
+        run: |
+          mkdir -p /tmp/p && cd /tmp/p
+          grep -v '^#' "$GITHUB_WORKSPACE/vesopa_server/tool/pass-check/urls.txt" | while read -r u; do [ -n "$u" ] && curl -fsSLO "$u"; done
+          ls -la; sw_vers; xcodebuild -version
+      - name: PassKit on the Mac
+        run: |
+          swiftc vesopa_server/tool/pass-check/check.swift -o /tmp/check-mac && /tmp/check-mac /tmp/p/*.pkpass
+      # Asked for, or a line "#simulator" in urls.txt.
+      - name: Which checks
+        id: want
+        run: |
+          if [ "${{ inputs.simulator }}" = true ] || grep -q '^#simulator' vesopa_server/tool/pass-check/urls.txt; then echo sim=yes >> "$GITHUB_OUTPUT"; fi
+      - name: Add each card in the iPhone simulator
+        if: steps.want.outputs.sim == 'yes'
+        timeout-minutes: 14
+        run: bash vesopa_server/tool/pass-check/simulator.sh vesopa_server/tool/pass-check/urls.txt /tmp/out
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.want.outputs.sim == 'yes'
+        with:
+          name: simulator
+          path: /tmp/out
+          retention-days: 7

@@ -18,13 +18,37 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../play/cast.dart' show VesopaCast;
 import 'api.dart';
+import 'go_live.dart';
+import 'live_cast.dart';
+import 'package:vesopa_go/l10n/tr.dart';
+
+/// Go is closed or behind something else, and the server has news of a TV this
+/// phone put a screen on (live_cast.dart). Firebase runs this by itself, in an
+/// isolate that has none of the app's state: it reads the language and draws the
+/// notification, and nothing more. Every other message is Android's to show.
+@pragma('vm:entry-point')
+Future<void> goBackgroundMessage(RemoteMessage message) async {
+  final cast = LiveCast.from(message.data, sent: message.sentTime);
+  if (cast == null) return;
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  try {
+    // This isolate may have been here since before the language was changed.
+    await (await SharedPreferences.getInstance()).reload();
+  } catch (_) {}
+  await Lang.load();
+  await cast.tell();
+}
 
 /// One notification, as the screens need it: no Firebase types past this file.
 @immutable
@@ -101,14 +125,20 @@ class GoPush {
         await Firebase.initializeApp().timeout(const Duration(seconds: 10));
       }
     } catch (e) {
-      debugPrint('go.push: no Firebase in this build ($e); no notifications');
+      debugPrint(tr('go.push: no Firebase in this build ({0}); no notifications', [e]));
       return false;
     }
     try {
       final m = FirebaseMessaging.instance;
       // Go shows its own banner while it is open (lib/ui/push_notices.dart);
       // in the background the phone shows the notification itself.
-      FirebaseMessaging.onMessage.listen((msg) => _onForeground?.call(GoNotice.from(msg)));
+      FirebaseMessaging.onMessage.listen((msg) {
+        final cast = LiveCast.from(msg.data, sent: msg.sentTime);
+        if (cast == null) return _onForeground?.call(GoNotice.from(msg));
+        // The live notification of a TV: changed in the tray, not said on the page.
+        unawaited(cast.tell());
+        VesopaCast.heard(cast);
+      });
       FirebaseMessaging.onMessageOpenedApp.listen((msg) => _open(GoNotice.from(msg)));
       m.onTokenRefresh.listen((t) {
         _fcm = t;
@@ -118,11 +148,26 @@ class GoPush {
       final first = await m.getInitialMessage();
       if (first != null) _open(GoNotice.from(first));
     } catch (e) {
-      debugPrint('go.push: messaging did not start ($e)');
+      debugPrint(tr('go.push: messaging did not start ({0})', [e]));
       return false;
     }
     return true;
   }
+
+  /// The TV's live notification is kept right with Go closed too. Android
+  /// phones and tablets whose Firebase started, and nothing else (main.dart).
+  static void listenWhileClosed() {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      FirebaseMessaging.onBackgroundMessage(goBackgroundMessage);
+    } catch (e) {
+      debugPrint(tr('go.push: messaging did not start ({0})', [e]));
+    }
+  }
+
+  /// This phone's token, once it has signed up: a cast names it, so that the
+  /// server knows which phone to tell about the TV.
+  static String? get token => _fcm;
 
   /// What the screens do with a notice: [onForeground] while Go is open,
   /// [onOpened] when a notification was tapped (possibly before this was
@@ -168,7 +213,7 @@ class GoPush {
       _fcm = t;
       await _register(t);
     } catch (e) {
-      debugPrint('go.push: could not sign this phone up for notifications ($e)');
+      debugPrint(tr('go.push: could not sign this phone up for notifications ({0})', [e]));
     }
   }
 
@@ -177,6 +222,7 @@ class GoPush {
   static Future<void> signedOut(TapApi api) async {
     final t = _fcm;
     _sent = null;
+    await GoLive.instance.signedOut();
     if (t == null || api.token == null || _starting == null) return;
     try {
       await api.pushDeviceRemove(t).timeout(const Duration(seconds: 5));
@@ -203,14 +249,18 @@ class GoPush {
     final venueToken = api?.token;
     if (api == null || venueToken == null) return;
     final key = '$venueToken|$fcm';
-    if (_sent == key) return;
-    try {
-      await api.pushDevice(fcm, Platform.isIOS ? 'ios' : 'android');
-      _sent = key;
-    } on TapApiError catch (e) {
-      // An older server (404), or notifications not set up there yet: Go
-      // works the same, and the next sign-on tries again.
-      debugPrint('go.push: the back office did not take this phone (${e.status} ${e.message})');
+    if (_sent != key) {
+      try {
+        await api.pushDevice(fcm, Platform.isIOS ? 'ios' : 'android');
+        _sent = key;
+      } on TapApiError catch (e) {
+        // An older server (404), or notifications not set up there yet: Go
+        // works the same, and the next sign-on tries again.
+        debugPrint(tr('go.push: the back office did not take this phone ({0} {1})', [e.status, e.message]));
+        return;
+      }
     }
+    // The live boxes' tokens go under this FCM token (go_live.dart).
+    unawaited(GoLive.instance.signedIn(api, fcm));
   }
 }

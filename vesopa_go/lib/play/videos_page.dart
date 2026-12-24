@@ -5,15 +5,15 @@
 // AVPlayer and AVPictureInPictureController on iOS.
 
 import 'package:better_player_plus/better_player_plus.dart';
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/constants.dart' show apiBase;
 import '../data/api.dart';
 import '../data/session.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
-/// The venue's films, for the Videos side of Vesopa Play.
+/// The venue's films, at the foot of Vesopa Play.
 class VenueVideos extends ConsumerStatefulWidget {
   const VenueVideos({super.key});
   @override
@@ -46,25 +46,25 @@ class _VenueVideosState extends ConsumerState<VenueVideos> {
   @override
   Widget build(BuildContext context) {
     final v = _videos;
-    if (_error != null) return Card(child: ListTile(leading: const Icon(Icons.error_outline_rounded), title: Text(_error!)));
+    if (_error != null) return ListTile(leading: const Icon(Icons.error_outline_rounded), title: Text(_error!));
     if (v == null) return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
     if (v.isEmpty) {
-      return const Card(
-        child: ListTile(
-          leading: Icon(Icons.video_library_outlined),
-          title: Text('No videos yet'),
-          subtitle: Text('Add films in the back office, under Display adverts. They play here and on the customer displays.'),
-        ),
+      return ListTile(
+        leading: const Icon(Icons.video_library_outlined),
+        title: Text(tr('No videos yet')),
+        subtitle: Text(tr('Add films in the back office, under Display adverts. They play here and on the customer displays.')),
       );
     }
-    return Card(
-      child: Column(children: [
-        const ListTile(title: Text('Venue videos'), subtitle: Text('Tap one to play. Picture-in-picture keeps it playing while you sell.')),
+    return Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+          child: SizedBox(width: double.infinity, child: Text(tr('Tap one to play. Picture-in-picture keeps it playing while you sell.'), style: const TextStyle(fontSize: 16))),
+        ),
         for (final a in v)
           ListTile(
             leading: const Icon(Icons.smart_display_rounded, size: 36),
             title: Text('${a['title'] ?? 'Video'}'),
-            subtitle: Text('${((a['bytes'] as num? ?? 0) / 1024 / 1024).toStringAsFixed(1)} MB'),
+            subtitle: Text(tr('{0} MB', [((a['bytes'] as num? ?? 0) / 1024 / 1024).toStringAsFixed(1)])),
             trailing: const Icon(Icons.play_circle_rounded),
             onTap: () {
               final u = '${a['url']}';
@@ -72,8 +72,7 @@ class _VenueVideosState extends ConsumerState<VenueVideos> {
               Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VideoPlayerPage(title: '${a['title'] ?? 'Video'}', url: url)));
             },
           ),
-      ]),
-    );
+      ]);
   }
 }
 

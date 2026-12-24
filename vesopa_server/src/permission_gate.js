@@ -57,6 +57,11 @@ const RULES = [
   { path: /^\/customer-photo$/, read: CUSTOMERS, write: ['people.edit'] },
   { path: /^\/import\/customers(\/|$)/, read: ['people.customers'], write: ['people.edit'], reads: ['POST:/import/customers/preview'] },
 
+  // The test venue (demo_venue.js). Every page asks GET /demo for its banner;
+  // the page itself shows the training PINs, so it reads as Staff does.
+  { path: /^\/demo\/setup$/, read: ['people.staff'] },
+  { path: /^\/demo(\/|$)/, write: ['people.edit'] },
+
   // Sales and reports.
   { path: /^\/reports\/schedules(\/|$)/, read: ['reports.schedules'], write: ['reports.schedules.edit'], reads: ['POST:/reports/schedules/:id/export'] },
   { path: /^\/reports\/schedule-options$/, read: ['reports.schedules'] },
@@ -99,7 +104,8 @@ const RULES = [
   // Commerce.
   { path: /^\/vouchers(\/|$)/, write: ['commerce.edit', 'people.edit'] },
   // Putting a customer's card on their phone is a front-desk job (Customers page).
-  { path: /^\/wallet\/(apple\/[^/]+\/[^/]+|passes\/[^/]+\/[^/]+)$/, write: ['commerce.edit', 'people.customers'] },
+  // And so is untying it from an old Apple Account (/lock).
+  { path: /^\/wallet\/(apple\/[^/]+\/[^/]+(\/lock)?|passes\/[^/]+\/[^/]+)$/, write: ['commerce.edit', 'people.customers'] },
   { path: /^\/wallet\/diagnose$/, write: ['commerce.edit'], reads: ['POST:/wallet/diagnose'] },
   { path: /^\/loyalty-app\/audience$/, write: ['commerce.edit'], reads: ['POST:/loyalty-app/audience'] },
   { path: /^\/(promotions|gift-cards|deposits|loyalty|loyalty-app|rules|cards|wallet|staff-drinks)(\/|$)/, write: ['commerce.edit'] },

@@ -1,0 +1,53 @@
+# Vesopa Drop on TestFlight for people outside the team, the same steps as
+# "Scrum V Express - TestFlight link" (which is separate and untouched). For a
+# build already sent to App Store Connect by "Vesopa Drop - build" with
+# "testflight" ticked: fills TestFlight's test information (feedback to
+# info@vesopasoftware.com), the review contact, puts the build in the
+# "Client testing" group with a public link and sends it to Beta App Review.
+# Prints the public link in the run's summary. Never submits to the App Store
+# and never changes the store listing.
+
+name: Vesopa Drop - TestFlight link
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: The build already in App Store Connect (e.g. 2), or "status" to only read where each build is (changes nothing)
+        required: true
+      invite:
+        description: Also invite this Vesopa address to App Store Connect (this app only) as an internal tester, e.g. info@vesopasoftware.com
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  testflight:
+    runs-on: ubuntu-latest
+    environment: App Store Connect API
+    steps:
+      - uses: actions/checkout@v4
+      - name: Public link and Beta App Review
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUILD: ${{ inputs.build_number }}
+          INVITE: ${{ inputs.invite }}
+        run: |
+          printf '%s' "$BUILD" | grep -qE '^([0-9]{1,6}|status)$' || { echo "::error::build_number must be a number or status"; exit 1; }
+          [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_P8" ] \
+            || { echo "::error::ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 are needed in the 'App Store Connect API' environment."; exit 1; }
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
+          python3 -m venv "$RUNNER_TEMP/asc"
+          "$RUNNER_TEMP/asc/bin/pip" install --quiet "pyjwt[crypto]"
+          export ASC_KEY_PATH="$RUNNER_TEMP/keys/AuthKey.p8"
+          if [ "$BUILD" = status ]; then "$RUNNER_TEMP/asc/bin/python" vesopa_drop/tool/ios_release.py beta-status; exit 0; fi
+          if [ -n "$INVITE" ]; then "$RUNNER_TEMP/asc/bin/python" vesopa_drop/tool/ios_release.py invite "$INVITE"; fi
+          "$RUNNER_TEMP/asc/bin/python" vesopa_drop/tool/ios_release.py testflight "$BUILD"
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

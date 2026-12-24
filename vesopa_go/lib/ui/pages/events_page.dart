@@ -9,7 +9,7 @@
 /// tickets).
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,8 +20,8 @@ import '../../data/session.dart';
 import '../sounds.dart';
 import '../theme.dart';
 import 'scan_sheet.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class EventsPage extends ConsumerStatefulWidget {
   const EventsPage({super.key});
   @override
@@ -43,7 +43,7 @@ class _EventsPageState extends ConsumerState<EventsPage> {
     if (ref.read(tapProvider).demo) {
       setState(() {
         _busy = false;
-        _events = const [{'id': 1, 'title': 'Pontardawe v Neath', 'starts_at': '2026-10-31 15:00:00', 'sold': 212, 'checked_in': 0, 'ticket_types': [{'id': 1, 'name': 'Adult', 'price_minor': 1000}, {'id': 2, 'name': 'Child', 'price_minor': 500}]}];
+        _events = [{'id': 1, 'title': tr('Pontardawe v Neath'), 'starts_at': '2026-10-31 15:00:00', 'sold': 212, 'checked_in': 0, 'ticket_types': [{'id': 1, 'name': tr('Adult'), 'price_minor': 1000}, {'id': 2, 'name': tr('Child'), 'price_minor': 500}]}];
       });
       return;
     }
@@ -64,17 +64,17 @@ class _EventsPageState extends ConsumerState<EventsPage> {
   }
 
   Future<void> _gate() async {
-    final code = await scanCode(context, title: 'Scan a ticket', hint: 'The QR on the ticket, or its code');
+    final code = await scanCode(context, title: tr('Scan a ticket'), hint: tr('The QR on the ticket, or its code'));
     if (code == null || !mounted) return;
     final s = ref.read(tapProvider);
     Map<String, dynamic> r;
     if (s.demo) {
-      r = {'ok': true, 'ticket': {'type': 'Adult', 'holder': 'Demo', 'event_title': 'Pontardawe v Neath'}};
+      r = {'ok': true, 'ticket': {'type': tr('Adult'), 'holder': tr('Demo'), 'event_title': tr('Pontardawe v Neath')}};
     } else {
       try {
         r = await ref.read(apiProvider).checkInTicket(code, staff: s.clerk?.name);
       } on TapApiError catch (e) {
-        r = {'ok': false, 'message': e.status == 404 ? 'Not a valid ticket' : e.message};
+        r = {'ok': false, 'message': e.status == 404 ? tr('Not a valid ticket') : e.message};
       }
     }
     if (!mounted) return;
@@ -92,12 +92,12 @@ class _EventsPageState extends ConsumerState<EventsPage> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Icon(ok ? Icons.check_circle_rounded : Icons.block_rounded, size: 140, color: Colors.white),
               const SizedBox(height: 12),
-              Text(ok ? 'Come in' : '${r['message'] ?? 'Not let in'}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w900, color: Colors.white)),
+              Text(ok ? tr('Come in') : '${r['message'] ?? 'Not let in'}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w900, color: Colors.white)),
               const SizedBox(height: 8),
               Text([ticket['type'], ticket['holder'], ticket['event_title']].where((x) => x != null && '$x'.isNotEmpty).join(' · '),
                   style: const TextStyle(fontSize: 20, color: Colors.white)),
               const SizedBox(height: 28),
-              const Text('Tap for the next one', style: TextStyle(color: Colors.white70)),
+              Text(tr('Tap for the next one'), style: TextStyle(color: Colors.white70)),
             ]),
           ),
         ),
@@ -134,7 +134,7 @@ class _EventsPageState extends ConsumerState<EventsPage> {
             const SizedBox(height: 10),
             TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: tr('Email (the tickets are sent here)'))),
             const SizedBox(height: 14),
-            FilledButton(onPressed: total > 0 || qty.values.any((n) => n > 0) ? () => Navigator.pop(c, true) : null, child: Text('Sell · ${money(total)}')),
+            FilledButton(onPressed: total > 0 || qty.values.any((n) => n > 0) ? () => Navigator.pop(c, true) : null, child: Text(tr('Sell · {0}', [money(total)]))),
           ]),
         );
       }),
@@ -158,7 +158,7 @@ class _EventsPageState extends ConsumerState<EventsPage> {
       if (total > 0) {
         ref.read(currentSaleProvider.notifier).add(Product(id: 'tickets', name: '$count × ${e['title']} tickets', priceMinor: total, category: 'quick'));
       }
-      messenger.showSnackBar(SnackBar(content: Text('$count ticket${count == 1 ? '' : 's'} issued${email.text.trim().isEmpty ? '' : ' and emailed'}${total > 0 ? '. ${money(total)} is on the sale: take the payment' : ''}')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('{0} ticket{1} issued{2}{3}', [count, count == 1 ? '' : 's', email.text.trim().isEmpty ? '' : ' and emailed', total > 0 ? '. ${money(total)} is on the sale: take the payment' : '']))));
       await _load();
     } on TapApiError catch (err) {
       messenger.showSnackBar(SnackBar(content: Text(err.message)));
@@ -169,21 +169,21 @@ class _EventsPageState extends ConsumerState<EventsPage> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(onPressed: _gate, icon: const Icon(Icons.qr_code_scanner_rounded), label: const Text('Scan a ticket')),
+      floatingActionButton: FloatingActionButton.extended(onPressed: _gate, icon: const Icon(Icons.qr_code_scanner_rounded), label: Text(tr('Scan a ticket'))),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 96), children: [
           if (_busy) const LinearProgressIndicator(),
           if (_error != null) Padding(padding: const EdgeInsets.all(12), child: Text(_error!, style: t.bodyMedium?.copyWith(color: Tp.danger))),
-          if (!_busy && _events.isEmpty && _error == null) Padding(padding: const EdgeInsets.all(24), child: Text('No events from yesterday to a week ahead.', style: t.bodyLarge)),
+          if (!_busy && _events.isEmpty && _error == null) Padding(padding: const EdgeInsets.all(24), child: Text(tr('No events from yesterday to a week ahead.'), style: t.bodyLarge)),
           for (final e in _events)
             Card(
               child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 leading: Icon(Icons.confirmation_number_rounded, color: context.goLimeInk, size: 32),
                 title: Text('${e['title']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Text('${'${e['starts_at'] ?? ''}'.replaceFirst('T', ' ').substring(0, '${e['starts_at'] ?? ''}'.length.clamp(0, 16))} · ${e['sold'] ?? 0} sold · ${e['checked_in'] ?? 0} in'),
-                trailing: FilledButton.tonal(onPressed: () => _sell(e), child: const Text('Sell')),
+                subtitle: Text(tr('{0} · {1} sold · {2} in', ['${e['starts_at'] ?? ''}'.replaceFirst('T', ' ').substring(0, '${e['starts_at'] ?? ''}'.length.clamp(0, 16)), e['sold'] ?? 0, e['checked_in'] ?? 0])),
+                trailing: FilledButton.tonal(onPressed: () => _sell(e), child: Text(tr('Sell'))),
               ),
             ),
         ]),

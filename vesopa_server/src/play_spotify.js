@@ -67,8 +67,24 @@ function authorizeUrl({ state, challenge, redirect }) {
 }
 
 class SpotifyError extends Error {
-  constructor(message, status, body) { super(message); this.name = 'SpotifyError'; this.status = status; this.body = body; }
+  constructor(message, status, body, code) { super(message); this.name = 'SpotifyError'; this.status = status; this.body = body; if (code) this.code = code; }
 }
+
+/**
+ * While Spotify's app "Vesopa Play" is in Development Mode, an account not
+ * listed under User Management at developer.spotify.com gets a 403 with no
+ * reason to every call (owner's screenshot, 2026-12-21). Vesopa adds it there;
+ * the venue can only use another account or ask.
+ */
+const REFUSED = "This Spotify account can't be used with Vesopa Play yet. Use another account, or ask Vesopa to add it.";
+
+/**
+ * Spotify also stops the whole app, for every account, while the Spotify
+ * account that owns "Vesopa Play" on developer.spotify.com is not Premium:
+ * "Active premium subscription required for the owner of the app." (found
+ * 2026-12-23). Nothing a venue does helps, so it is said differently.
+ */
+const OWNER = "Spotify has paused Vesopa Play: the Spotify account Vesopa owns it with needs Premium. Vesopa has to put this right; another account will not help.";
 
 async function tokenCall(params, fetchImpl) {
   const res = await fetchImpl(`${ACCOUNTS()}/api/token`, {
@@ -87,7 +103,9 @@ async function tokenCall(params, fetchImpl) {
 }
 
 const exchangeCode = (code, verifier, redirect, fetchImpl = fetch) => tokenCall({
-  grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier,
+  grant_type: 'authorization_code', code, redirect_uri: redirect,
+  // None when the Spotify app itself asked (its SDK sends no challenge for a code a server swaps).
+  ...(verifier ? { code_verifier: verifier } : {}),
 }, fetchImpl);
 
 const refresh = (refreshToken, fetchImpl = fetch) => tokenCall({ grant_type: 'refresh_token', refresh_token: refreshToken }, fetchImpl);
@@ -107,15 +125,25 @@ async function api({ accessToken, method = 'GET', path, query, body, fetchImpl =
   try { j = text ? JSON.parse(text) : {}; } catch { j = {}; }
   if (!res.ok) {
     const e = j.error || {};
+    // Its refusals of an account or of the app are plain text, not JSON.
+    const plain = j.error ? '' : text.trim().slice(0, 300);
+    if (res.status === 403) console.warn(`[play] Spotify refused ${method} ${path}: ${plain || (typeof e === 'string' ? e : e.message) || 'no reason given'}`);
     let message = (typeof e === 'string' ? e : e.message) || `Spotify answered ${res.status}`;
-    if (e.reason === 'PREMIUM_REQUIRED' || /premium/i.test(message)) message = 'Spotify Premium is needed to control playback.';
-    else if (e.reason === 'NO_ACTIVE_DEVICE' || res.status === 404) message = 'No Spotify device is playing. Choose a speaker first.';
+    let code;
+    let why;
+    if (res.status === 403 && /premium/i.test(`${plain} ${message}`) && /owner of the app/i.test(`${plain} ${message}`)) { message = OWNER; code = 'spotify_refused'; why = 'vesopa'; }
+    else if (e.reason === 'PREMIUM_REQUIRED' || /premium/i.test(message)) { message = 'Spotify Premium is needed to control playback.'; code = 'spotify_premium'; }
+    else if (e.reason === 'NO_ACTIVE_DEVICE' || res.status === 404) { message = 'No Spotify device is playing. Choose a speaker first.'; code = 'spotify_no_speaker'; }
+    // The account is fine: this command is not possible now, or was not allowed at sign-in.
+    else if (res.status === 403 && /scope/i.test(message)) message = 'Spotify was not given permission for this. Connect Spotify again.';
+    else if (res.status === 403 && (e.reason || /restriction|command failed/i.test(message))) message = 'Spotify does not allow that right now.';
+    else if (res.status === 403) { message = REFUSED; code = 'spotify_refused'; }
     // Spotify's own words for its 5xx are "Server error." (owner's screenshot,
     // 2026-12-20): say what it means instead.
     else if (res.status >= 500) message = 'Spotify did not answer properly just now. Choose a speaker, or try again in a moment.';
-    throw new SpotifyError(message, res.status, j);
+    throw Object.assign(new SpotifyError(message, res.status, j, code), why ? { why } : {});
   }
   return j;
 }
 
-module.exports = { SCOPES, configured, redirectUri, pkce, authorizeUrl, exchangeCode, refresh, api, SpotifyError };
+module.exports = { SCOPES, configured, redirectUri, pkce, authorizeUrl, exchangeCode, refresh, api, SpotifyError, REFUSED, OWNER };

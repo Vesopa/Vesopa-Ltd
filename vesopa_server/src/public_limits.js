@@ -98,4 +98,4 @@ function publicLimits() {
   return router;
 }
 
-module.exports = { publicLimits, idempotent };
+module.exports = { publicLimits, idempotent, limiter };

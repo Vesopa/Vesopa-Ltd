@@ -23,7 +23,7 @@ library;
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import '../../nfc/card_read_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,8 +54,8 @@ import '../data/display_options.dart';
 import '../data/local_adverts.dart';
 import '../data/till_link.dart';
 import '../../remote/go_remote.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 const _ease = Cubic(0.2, 0, 0, 1);
 
 class DisplayModePage extends ConsumerStatefulWidget {
@@ -282,22 +282,25 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
   void _passToTill(String code) {
     if (!mounted || code.trim().isEmpty) return;
     _sendStatus(memberScan: code.trim());
-    final words = _paidTo == null ? 'This screen is not connected to a till yet.' : 'Thank you. Sent to the till.';
+    final words = _paidTo == null ? tr('This screen is not connected to a till yet.') : tr('Thank you. Sent to the till.');
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(words)));
   }
 
   Future<void> _tapMemberCard() async {
     final code = await readCard(
       context,
-      title: 'Tap your card',
-      hint: 'Hold your member, loyalty or gift card against the back of this screen',
-      cameraHint: 'Show the code on your card or pass to the camera',
+      title: tr('Tap your card'),
+      hint: tr('Hold your member, loyalty or gift card against the back of this screen'),
+      cameraHint: tr('Show the code on your card or pass to the camera'),
+      scanTitle: tr('Scan your member pass'),
+      // The customer is reading this page, and "New here?" is written to staff.
+      join: false,
     );
     if (code != null) _passToTill(code);
   }
 
   Future<void> _scanPass() async {
-    final code = await scanCode(context, title: 'Scan your member pass');
+    final code = await scanCode(context, title: tr('Scan your member pass'));
     if (code != null) _passToTill(code);
   }
 
@@ -456,15 +459,15 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
       Card(
         child: ListTile(
           leading: const Icon(Icons.link_rounded),
-          title: Text(_paidTo == null ? 'Not connected to a till' : 'Following $_paidTo'),
-          subtitle: Text('Code $_code · ${switch (_link?.route) { 'lan' => 'over the venue\'s network', 'cloud' => 'through the back office', _ => 'waiting' }}'),
+          title: Text(_paidTo == null ? tr('Not connected to a till') : tr('Following {0}', [_paidTo])),
+          subtitle: Text(tr('Code {0} · {1}', [_code, switch (_link?.route) { 'lan' => 'over the venue\'s network', 'cloud' => 'through the back office', _ => 'waiting' }])),
         ),
       ),
       Card(
         child: ListTile(
           leading: const Icon(Icons.tune_rounded),
-          title: const Text('Display options'),
-          subtitle: const Text('Touch, sound and the pay screen. Saved to the back office.'),
+          title: Text(tr('Display options')),
+          subtitle: Text(tr('Touch, sound and the pay screen. Saved to the back office.')),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () {
             Navigator.pop(context);
@@ -475,8 +478,8 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
       Card(
         child: ListTile(
           leading: const Icon(Icons.router_rounded),
-          title: const Text('Network and hardware'),
-          subtitle: const Text('How this display hears its till: the Wi-Fi, the back office'),
+          title: Text(tr('Network and hardware')),
+          subtitle: Text(tr('How this display hears its till: the Wi-Fi, the back office')),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () {
             Navigator.pop(context);
@@ -489,8 +492,8 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
       Card(
         child: ListTile(
           leading: const Icon(Icons.refresh_rounded),
-          title: const Text('New code'),
-          subtitle: const Text('For connecting this display to a different till.'),
+          title: Text(tr('New code')),
+          subtitle: Text(tr('For connecting this display to a different till.')),
           onTap: () async {
             Navigator.pop(context);
             final p = await SharedPreferences.getInstance();
@@ -555,12 +558,12 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
           autofocus: true,
           maxLines: lines,
           textCapitalization: TextCapitalization.sentences,
-          decoration: InputDecoration(hintText: hint ?? 'Empty: what the till says'),
+          decoration: InputDecoration(hintText: hint ?? tr('Empty: what the till says')),
           onSubmitted: lines == 1 ? (v) => Navigator.pop(c, v) : null,
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, words.text), child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, words.text), child: Text(tr('Save'))),
         ],
       ),
     );
@@ -582,7 +585,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
       final till = _control;
       final t = Theme.of(c).textTheme;
       String secs(int s) => s >= 120 && s % 60 == 0 ? '${s ~/ 60} minutes' : '$s seconds';
-      String follow(String what) => 'What the till says${what.isEmpty ? '' : ' ($what)'}';
+      String follow(String what) => tr('What the till says{0}', [what.isEmpty ? '' : ' ($what)']);
 
       Widget section(String title, IconData icon, List<Widget> rows) => Padding(
             padding: const EdgeInsets.only(top: 18),
@@ -623,66 +626,66 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
       return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 28),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Display options', style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-          Text('Saved on this screen and in the back office. "What the till says" follows the till this display is paired with.',
+          Text(tr('Display options'), style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+          Text(tr('Saved on this screen and in the back office. "What the till says" follows the till this display is paired with.'),
               style: t.bodyMedium?.copyWith(color: Colors.white60)),
-          section('Big screen', Icons.tv_rounded, [
-            flag('Full screen', "Hide the device's own bars, so the screen is all display.", o.fullScreen, (v) => o.copyWith(fullScreen: v)),
-            choice('Which way up', switch (o.orientation) { 'landscape' => 'Landscape', 'portrait' => 'Portrait', _ => 'As the device is turned' }, () async {
-              final v = await _pick('Which way up', o.orientation, const [('auto', 'As the device is turned'), ('landscape', 'Landscape'), ('portrait', 'Portrait')]);
+          section(tr('Big screen'), Icons.tv_rounded, [
+            flag(tr('Full screen'), tr('Hide the device\'s own bars, so the screen is all display.'), o.fullScreen, (v) => o.copyWith(fullScreen: v)),
+            choice(tr('Which way up'), switch (o.orientation) { 'landscape' => 'Landscape', 'portrait' => 'Portrait', _ => 'As the device is turned' }, () async {
+              final v = await _pick(tr('Which way up'), o.orientation, [('auto', tr('As the device is turned')), ('landscape', tr('Landscape')), ('portrait', tr('Portrait'))]);
               if (v != null) set(o.copyWith(orientation: v));
             }),
             ListTile(
-              title: const Text('Size of the words'),
-              subtitle: Text('${(o.textScale * 100).round()} per cent${(till?.zoom ?? 100) != 100 ? ', and the till zooms ${till!.zoom}%' : ''}'),
+              title: Text(tr('Size of the words')),
+              subtitle: Text(tr('{0} per cent{1}', [(o.textScale * 100).round(), (till?.zoom ?? 100) != 100 ? ', and the till zooms ${till!.zoom}%' : ''])),
             ),
             Slider(value: o.textScale, min: 0.8, max: 1.6, divisions: 8, label: '${(o.textScale * 100).round()}%', onChanged: (v) => set(o.copyWith(textScale: v))),
-            flag('Touch', 'Off: customers cannot touch anything on this screen. The remote and the corner still work.', o.touch, (v) => o.copyWith(touch: v)),
+            flag(tr('Touch'), tr('Off: customers cannot touch anything on this screen. The remote and the corner still work.'), o.touch, (v) => o.copyWith(touch: v)),
           ]),
-          section('Adverts', Icons.slideshow_rounded, [
+          section(tr('Adverts'), Icons.slideshow_rounded, [
             ListTile(
               leading: const Icon(Icons.perm_media_rounded),
-              title: const Text('Adverts on this device'),
-              subtitle: const Text("Play pictures and films from this device's files and photos."),
+              title: Text(tr('Adverts on this device')),
+              subtitle: Text(tr('Play pictures and films from this device\'s files and photos.')),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () async {
                 await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LocalAdvertsPage()));
                 unawaited(_loadLocal());
               },
             ),
-            choice('Each picture stays up for', o.dwellSeconds == 0 ? "Each advert's own time" : secs(o.dwellSeconds), () async {
-              final v = await _pick('Each picture stays up for', o.dwellSeconds, [
-                (0, "Each advert's own time"),
+            choice(tr('Each picture stays up for'), o.dwellSeconds == 0 ? "Each advert's own time" : secs(o.dwellSeconds), () async {
+              final v = await _pick(tr('Each picture stays up for'), o.dwellSeconds, [
+                (0, tr('Each advert\'s own time')),
                 for (final n in const [5, 8, 10, 12, 15, 20, 30, 60]) (n, secs(n)),
               ]);
               if (v != null) set(o.copyWith(dwellSeconds: v));
             }),
-            choice('Film sound', o.advertVolume < 0 ? follow(till == null ? '' : (till.advertVolume == 0 ? 'silent' : '${till.advertVolume}%')) : (o.advertVolume == 0 ? 'Silent' : '${o.advertVolume} per cent'), () async {
-              final v = await _pick('Film sound', o.advertVolume, const [(-1, 'What the till says'), (0, 'Silent'), (25, '25 per cent'), (50, '50 per cent'), (75, '75 per cent'), (100, 'Full')]);
+            choice(tr('Film sound'), o.advertVolume < 0 ? follow(till == null ? '' : (till.advertVolume == 0 ? 'silent' : '${till.advertVolume}%')) : (o.advertVolume == 0 ? 'Silent' : '${o.advertVolume} per cent'), () async {
+              final v = await _pick(tr('Film sound'), o.advertVolume, [(-1, tr('What the till says')), (0, tr('Silent')), (25, tr('25 per cent')), (50, tr('50 per cent')), (75, tr('75 per cent')), (100, tr('Full'))]);
               if (v != null) set(o.copyWith(advertVolume: v));
             }),
-            flag('Pictures fill the screen', 'Cropped to fit. Off shows the whole picture, with bars.', o.fillStills, (v) => o.copyWith(fillStills: v)),
-            flag('Films fill the screen', 'The same for films, which are often cut to another shape.', o.fillVideos, (v) => o.copyWith(fillVideos: v)),
-            ListTile(title: const Text('Dim adverts while waiting'), subtitle: Text(o.idleDim == 0 ? 'Off' : '${o.idleDim} per cent darker')),
+            flag(tr('Pictures fill the screen'), tr('Cropped to fit. Off shows the whole picture, with bars.'), o.fillStills, (v) => o.copyWith(fillStills: v)),
+            flag(tr('Films fill the screen'), tr('The same for films, which are often cut to another shape.'), o.fillVideos, (v) => o.copyWith(fillVideos: v)),
+            ListTile(title: Text(tr('Dim adverts while waiting')), subtitle: Text(o.idleDim == 0 ? tr('Off') : tr('{0} per cent darker', [o.idleDim]))),
             Slider(value: o.idleDim.toDouble(), max: 80, divisions: 8, label: '${o.idleDim}%', onChanged: (v) => set(o.copyWith(idleDim: v.round()))),
           ]),
-          section('While a bill is on screen', Icons.receipt_long_rounded, [
-            flag('Prices on each line', 'Off hides line prices, whatever the till says. The total always shows.', o.showPrices, (v) => o.copyWith(showPrices: v)),
-            flag('Discounts', 'Discounts and savings on the bill.', o.showDiscount, (v) => o.copyWith(showDiscount: v)),
-            flag('Adverts beside the bill', 'On a wide screen. Off gives the bill the whole screen.', o.saleAdverts, (v) => o.copyWith(saleAdverts: v)),
-            choice('Bill on the', switch (o.billSide) { 'left' => 'Left', 'right' => 'Right', _ => follow(till == null ? '' : (till.billOnRight ? 'right' : 'left')) }, () async {
-              final v = await _pick('Bill on the', o.billSide, const [('till', 'What the till says'), ('left', 'Left'), ('right', 'Right')]);
+          section(tr('While a bill is on screen'), Icons.receipt_long_rounded, [
+            flag(tr('Prices on each line'), tr('Off hides line prices, whatever the till says. The total always shows.'), o.showPrices, (v) => o.copyWith(showPrices: v)),
+            flag(tr('Discounts'), tr('Discounts and savings on the bill.'), o.showDiscount, (v) => o.copyWith(showDiscount: v)),
+            flag(tr('Adverts beside the bill'), tr('On a wide screen. Off gives the bill the whole screen.'), o.saleAdverts, (v) => o.copyWith(saleAdverts: v)),
+            choice(tr('Bill on the'), switch (o.billSide) { 'left' => 'Left', 'right' => 'Right', _ => follow(till == null ? '' : (till.billOnRight ? 'right' : 'left')) }, () async {
+              final v = await _pick(tr('Bill on the'), o.billSide, [('till', tr('What the till says')), ('left', tr('Left')), ('right', tr('Right'))]);
               if (v != null) set(o.copyWith(billSide: v));
             }),
-            choice('Bill takes', o.billShare == 0 ? follow(till == null ? '' : '${till.billShare}%') : '${o.billShare} per cent of the screen', () async {
-              final v = await _pick('Bill takes', o.billShare, const [(0, 'What the till says'), (30, '30 per cent'), (40, '40 per cent'), (50, 'Half'), (60, '60 per cent'), (70, '70 per cent')]);
+            choice(tr('Bill takes'), o.billShare == 0 ? follow(till == null ? '' : '${till.billShare}%') : '${o.billShare} per cent of the screen', () async {
+              final v = await _pick(tr('Bill takes'), o.billShare, [(0, tr('What the till says')), (30, tr('30 per cent')), (40, tr('40 per cent')), (50, tr('Half')), (60, tr('60 per cent')), (70, tr('70 per cent'))]);
               if (v != null) set(o.copyWith(billShare: v));
             }),
           ]),
-          section('Tiles', Icons.dashboard_customize_rounded, [
+          section(tr('Tiles'), Icons.dashboard_customize_rounded, [
             SwitchListTile(
-              title: const Text("The till's tiles"),
-              subtitle: const Text('Off: choose this screen\'s own below.'),
+              title: Text(tr('The till\'s tiles')),
+              subtitle: Text(tr('Off: choose this screen\'s own below.')),
               value: o.followsTillTiles,
               onChanged: (v) => set(o.copyWith(tiles: v ? 'till' : (till?.tiles ?? const []).join(','))),
             ),
@@ -704,48 +707,48 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
               ]),
             ),
             if (!o.followsTillTiles) ...[
-              choice('Tiles sit', o.tilePlace == 'side' ? 'Down the side' : 'Along the bottom', () async {
-                final v = await _pick('Tiles sit', o.tilePlace, const [('bottom', 'Along the bottom'), ('side', 'Down the side')]);
+              choice(tr('Tiles sit'), o.tilePlace == 'side' ? 'Down the side' : 'Along the bottom', () async {
+                final v = await _pick(tr('Tiles sit'), o.tilePlace, [('bottom', tr('Along the bottom')), ('side', tr('Down the side'))]);
                 if (v != null) set(o.copyWith(tilePlace: v));
               }),
             ],
-            words('Welcome tile', o.welcomeText, till?.welcomeText ?? '', (v) async => set(o.copyWith(welcomeText: v)), hint: 'Welcome to the club'),
-            words("Special's heading", o.specialTitle, till?.specialTitle ?? '', (v) async => set(o.copyWith(specialTitle: v)), hint: "Today's special"),
-            words("Special's words", o.specialText, till?.specialText ?? '', (v) async => set(o.copyWith(specialText: v)), hint: 'Sunday roast, £14.95', lines: 3),
+            words(tr('Welcome tile'), o.welcomeText, till?.welcomeText ?? '', (v) async => set(o.copyWith(welcomeText: v)), hint: tr('Welcome to the club')),
+            words(tr('Special\'s heading'), o.specialTitle, till?.specialTitle ?? '', (v) async => set(o.copyWith(specialTitle: v)), hint: tr('Today\'s special')),
+            words(tr('Special\'s words'), o.specialText, till?.specialText ?? '', (v) async => set(o.copyWith(specialText: v)), hint: tr('Sunday roast, £14.95'), lines: 3),
           ]),
-          section('When the till goes quiet', Icons.bedtime_rounded, [
-            choice('Adverts take over after', o.idleSeconds < 0
+          section(tr('When the till goes quiet'), Icons.bedtime_rounded, [
+            choice(tr('Adverts take over after'), o.idleSeconds < 0
                 ? follow(till == null ? '' : (till.idleSeconds == 0 ? 'never' : secs(till.idleSeconds)))
                 : (o.idleSeconds == 0 ? 'Never: a bill stays up while it is open' : '${secs(o.idleSeconds)} with no change to the bill'), () async {
-              final v = await _pick('Adverts take over after', o.idleSeconds, [
-                (-1, 'What the till says'),
-                (0, 'Never'),
+              final v = await _pick(tr('Adverts take over after'), o.idleSeconds, [
+                (-1, tr('What the till says')),
+                (0, tr('Never')),
                 for (final n in const [20, 30, 45, 60, 90, 120, 300]) (n, secs(n)),
               ]);
               if (v != null) set(o.copyWith(idleSeconds: v));
             }),
           ]),
-          section('What the customer reads', Icons.chat_bubble_outline_rounded, [
-            words('Thank-you', o.thankYou, till?.thankYou ?? 'Thank you', (v) async => set(o.copyWith(thankYou: v)), hint: 'Thank you, see you soon'),
-            choice('Thank-you stays up for', o.thanksSeconds == 0 ? follow(till == null ? '' : (till.thankYouSeconds == 0 ? 'until the next sale' : secs(till.thankYouSeconds))) : secs(o.thanksSeconds), () async {
-              final v = await _pick('Thank-you stays up for', o.thanksSeconds, [
-                (0, 'What the till says'),
+          section(tr('What the customer reads'), Icons.chat_bubble_outline_rounded, [
+            words(tr('Thank-you'), o.thankYou, till?.thankYou ?? tr('Thank you'), (v) async => set(o.copyWith(thankYou: v)), hint: tr('Thank you, see you soon')),
+            choice(tr('Thank-you stays up for'), o.thanksSeconds == 0 ? follow(till == null ? '' : (till.thankYouSeconds == 0 ? tr('until the next sale') : secs(till.thankYouSeconds))) : secs(o.thanksSeconds), () async {
+              final v = await _pick(tr('Thank-you stays up for'), o.thanksSeconds, [
+                (0, tr('What the till says')),
                 for (final n in const [5, 10, 20, 30, 60]) (n, secs(n)),
               ]);
               if (v != null) set(o.copyWith(thanksSeconds: v));
             }),
-            words('Standing message', o.standingMessage, till?.standingMessage ?? '', (v) async => set(o.copyWith(standingMessage: v)), hint: 'Quiz night every Thursday'),
-            words('QR code for customers', o.customerQr, till?.customerQr ?? '', (v) async => set(o.copyWith(customerQr: v)), hint: 'A web address, e.g. https://…'),
+            words(tr('Standing message'), o.standingMessage, till?.standingMessage ?? '', (v) async => set(o.copyWith(standingMessage: v)), hint: tr('Quiz night every Thursday')),
+            words(tr('QR code for customers'), o.customerQr, till?.customerQr ?? '', (v) async => set(o.copyWith(customerQr: v)), hint: tr('A web address, e.g. https://…')),
             if (o.customerQr.isNotEmpty)
-              words('Line under the QR', o.customerQrCaption, '', (v) async => set(o.copyWith(customerQrCaption: v)), hint: 'Scan to join'),
-            flag('Member buttons', GoDevice.hasTouch ? 'Tap a member card or scan a pass on the waiting screen.' : 'For a touchscreen with NFC or a camera. This screen has no touch, so they stay hidden.', o.memberButtons, (v) => o.copyWith(memberButtons: v)),
+              words(tr('Line under the QR'), o.customerQrCaption, '', (v) async => set(o.copyWith(customerQrCaption: v)), hint: tr('Scan to join')),
+            flag(tr('Member buttons'), GoDevice.hasTouch ? tr('Tap a member card or scan a pass on the waiting screen.') : tr('For a touchscreen with NFC or a camera. This screen has no touch, so they stay hidden.'), o.memberButtons, (v) => o.copyWith(memberButtons: v)),
           ]),
-          section('Paying', Icons.contactless_rounded, [
-            flag('Pay from a phone', 'Show the QR code when the till offers it.', o.showQr, (v) => o.copyWith(showQr: v)),
-            flag('Amount to pay', 'The amount in big figures on the pay screen.', o.showAmount, (v) => o.copyWith(showAmount: v)),
-            flag('Card steps', 'What the card is doing, as the till words it.', o.showCardSteps, (v) => o.copyWith(showCardSteps: v)),
-            flag('Cards we take', 'Card and wallet names under the pay screen.', o.showCardMarks, (v) => o.copyWith(showCardMarks: v)),
-            flag('Sound', 'A chime when a payment is approved or declined.', o.sound, (v) => o.copyWith(sound: v)),
+          section(tr('Paying'), Icons.contactless_rounded, [
+            flag(tr('Pay from a phone'), tr('Show the QR code when the till offers it.'), o.showQr, (v) => o.copyWith(showQr: v)),
+            flag(tr('Amount to pay'), tr('The amount in big figures on the pay screen.'), o.showAmount, (v) => o.copyWith(showAmount: v)),
+            flag(tr('Card steps'), tr('What the card is doing, as the till words it.'), o.showCardSteps, (v) => o.copyWith(showCardSteps: v)),
+            flag(tr('Cards we take'), tr('Card and wallet names under the pay screen.'), o.showCardMarks, (v) => o.copyWith(showCardMarks: v)),
+            flag(tr('Sound'), tr('A chime when a payment is approved or declined.'), o.sound, (v) => o.copyWith(sound: v)),
           ]),
         ]),
       );
@@ -777,29 +780,29 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
     final size = MediaQuery.maybeSizeOf(context);
     final route = link?.route;
     return [
-      ConnSection('Connection to the till', [
-        ConnRow(Icons.point_of_sale_rounded, 'Following', _paidTo ?? 'No till yet: enter code $_code on a till', ok: _paidTo != null),
-        ConnRow(Icons.alt_route_rounded, 'Road in use', switch (route) {
+      ConnSection(tr('Connection to the till'), [
+        ConnRow(Icons.point_of_sale_rounded, tr('Following'), _paidTo ?? 'No till yet: enter code $_code on a till', ok: _paidTo != null),
+        ConnRow(Icons.alt_route_rounded, tr('Road in use'), switch (route) {
           'lan' => 'The venue Wi-Fi (local link): the bill shows as it is rung up',
           'cloud' => 'The back office relay, over the internet',
           'local' => 'This device',
           _ => 'Waiting for the till',
         }, ok: route == 'lan' || route == 'cloud' || route == 'local'),
-        ConnRow(Icons.lan_rounded, 'Local link', lan.node == null
+        ConnRow(Icons.lan_rounded, tr('Local link'), lan.node == null
             ? 'Not started'
             : (link?.lanUp ?? false)
                 ? 'Hearing the till over the Wi-Fi'
                 : lan.linked
                     ? 'On the venue network; the till has not spoken on it yet'
                     : 'Looking for the main till on this network', ok: link?.lanUp ?? false),
-        ConnRow(Icons.cloud_sync_rounded, 'Back office relay', (link?.cloudUp ?? false) ? 'Connected' : 'Reconnecting', ok: link?.cloudUp ?? false),
-        ConnRow(Icons.pin_rounded, 'Pairing code', _code, neutral: true),
+        ConnRow(Icons.cloud_sync_rounded, tr('Back office relay'), (link?.cloudUp ?? false) ? 'Connected' : 'Reconnecting', ok: link?.cloudUp ?? false),
+        ConnRow(Icons.pin_rounded, tr('Pairing code'), _code, neutral: true),
       ], warnings: [
-        if (link != null && !link.cloudUp && !link.lanUp) 'This display can hear neither the till nor the back office. Check the Wi-Fi.',
+        if (link != null && !link.cloudUp && !link.lanUp) tr('This display can hear neither the till nor the back office. Check the Wi-Fi.'),
       ]),
-      ConnSection('This screen', [
-        ConnRow(Icons.aspect_ratio_rounded, 'Size', size == null ? '' : '${size.width.round()} × ${size.height.round()} points', neutral: true),
-        ConnRow(Icons.slideshow_rounded, 'Adverts', _playing.isEmpty ? 'None (back office > Devices > Customer display adverts, or Settings > Adverts on this device)' : '${_playing.length} playing when idle${_local.isEmpty ? '' : ', ${_local.length} from this device'}', neutral: true),
+      ConnSection(tr('This screen'), [
+        ConnRow(Icons.aspect_ratio_rounded, tr('Size'), size == null ? '' : '${size.width.round()} × ${size.height.round()} points', neutral: true),
+        ConnRow(Icons.slideshow_rounded, tr('Adverts'), _playing.isEmpty ? 'None (back office > Devices > Customer display adverts, or Settings > Adverts on this device)' : '${_playing.length} playing when idle${_local.isEmpty ? '' : ', ${_local.length} from this device'}', neutral: true),
       ]),
     ];
   }
@@ -815,9 +818,9 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
     if (_problem != null) {
       screen = _Centre(
         icon: Icons.cloud_off_rounded,
-        title: 'This display could not start',
+        title: tr('This display could not start'),
         words: _problem!,
-        action: FilledButton.icon(onPressed: _start, icon: const Icon(Icons.refresh_rounded), label: const Text('Try again')),
+        action: FilledButton.icon(onPressed: _start, icon: const Icon(Icons.refresh_rounded), label: Text(tr('Try again'))),
       );
     } else if (_paidTo == null && !(_link?.cloudUp == true && _basket.updatedAt.year > 2000)) {
       screen = _PairCode(code: _code, venue: venue, linked: _link?.cloudUp == true || _link?.lanUp == true);
@@ -952,12 +955,12 @@ class _RemoteHint extends StatelessWidget {
           const SizedBox(width: 4),
           cap('▶'),
           const SizedBox(width: 10),
-          Text('Adverts', style: t),
+          Text(tr('Adverts'), style: t),
           const SizedBox(width: 22),
         ],
         cap('OK'),
         const SizedBox(width: 10),
-        Text('Settings', style: t),
+        Text(tr('Settings'), style: t),
       ]),
     );
   }
@@ -990,10 +993,10 @@ class _PairCode extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.connected_tv_rounded, size: 64, color: Tp.lime),
             const SizedBox(height: 20),
-            Text('Connect this display to a till', textAlign: TextAlign.center, style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+            Text(tr('Connect this display to a till'), textAlign: TextAlign.center, style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 10),
             Text(
-              'On the till, open Settings › Customer display, and connect the display with this code.',
+              tr('On the till, open Settings › Customer display, and connect the display with this code.'),
               textAlign: TextAlign.center,
               style: t.titleMedium?.copyWith(color: Colors.white70),
             ),
@@ -1013,7 +1016,7 @@ class _PairCode extends StatelessWidget {
             Row(mainAxisSize: MainAxisSize.min, children: [
               Container(width: 10, height: 10, decoration: BoxDecoration(shape: BoxShape.circle, color: linked ? Tp.lime : const Color(0xFFFF9F0A))),
               const SizedBox(width: 8),
-              Text(linked ? 'Waiting for the till${venue.isEmpty ? '' : ' at $venue'}' : 'Reaching the back office…', style: t.bodyMedium?.copyWith(color: Colors.white60)),
+              Text(linked ? tr('Waiting for the till{0}', [venue.isEmpty ? '' : ' at $venue']) : tr('Reaching the back office…'), style: t.bodyMedium?.copyWith(color: Colors.white60)),
             ]),
           ]),
         ),
@@ -1044,10 +1047,10 @@ class _Bill extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(basket.greeting ?? (basket.customerName == null ? (venue.isEmpty ? 'Your order' : venue) : 'Hello ${basket.customerName}'),
+          Text(basket.greeting ?? (basket.customerName == null ? (venue.isEmpty ? tr('Your order') : venue) : tr('Hello {0}', [basket.customerName])),
               style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
           if (basket.customerPoints != null)
-            Text('${basket.customerPoints} points', style: t.titleMedium?.copyWith(color: Tp.lime)),
+            Text(tr('{0} points', [basket.customerPoints]), style: t.titleMedium?.copyWith(color: Tp.lime)),
           const SizedBox(height: 16),
           Expanded(
             child: ListView.builder(
@@ -1075,7 +1078,7 @@ class _Bill extends StatelessWidget {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(l.name, style: (l.isModifier ? t.titleMedium : t.titleLarge)?.copyWith(color: l.isModifier ? Colors.white70 : Colors.white)),
                           if (l.allergens.isNotEmpty)
-                            Text('Contains ${l.allergens.join(', ')}', style: t.bodySmall?.copyWith(color: const Color(0xFFFF9F0A))),
+                            Text(tr('Contains {0}', [l.allergens.join(', ')]), style: t.bodySmall?.copyWith(color: const Color(0xFFFF9F0A))),
                         ]),
                       ),
                       if (showPrices && !l.isModifier) Text(money(l.totalMinor), style: t.titleLarge?.copyWith(fontFeatures: Tp.tabular)),
@@ -1086,10 +1089,10 @@ class _Bill extends StatelessWidget {
             ),
           ),
           const Divider(height: 28),
-          if (showDiscount && basket.discountMinor > 0) _TotalRow(label: 'Discount', minor: -basket.discountMinor),
-          if (basket.paidMinor > 0) _TotalRow(label: 'Paid', minor: basket.paidMinor),
+          if (showDiscount && basket.discountMinor > 0) _TotalRow(label: tr('Discount'), minor: -basket.discountMinor),
+          if (basket.paidMinor > 0) _TotalRow(label: tr('Paid'), minor: basket.paidMinor),
           Row(children: [
-            Expanded(child: Text(basket.paidMinor > 0 ? 'Left to pay' : 'Total', style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w700))),
+            Expanded(child: Text(basket.paidMinor > 0 ? tr('Left to pay') : tr('Total'), style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w700))),
             TweenAnimationBuilder<double>(
               tween: Tween(end: (basket.totalMinor - basket.paidMinor).toDouble()),
               duration: const Duration(milliseconds: 380),
@@ -1172,12 +1175,12 @@ class _CardScreen extends StatelessWidget {
             if (options.showCardMarks && !card.isResult)
               Padding(
                 padding: const EdgeInsets.only(top: 16),
-                child: Text('Visa · Mastercard · Maestro · Amex · Apple Pay · Google Pay', textAlign: TextAlign.center, style: t.bodyMedium),
+                child: Text(tr('Visa · Mastercard · Maestro · Amex · Apple Pay · Google Pay'), textAlign: TextAlign.center, style: t.bodyMedium),
               ),
             if (card.qr != null && options.showQr)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text('Scan with your phone\'s camera to pay, tip and get a receipt.', textAlign: TextAlign.center, style: t.bodyLarge?.copyWith(color: Colors.white60)),
+                child: Text(tr('Scan with your phone\'s camera to pay, tip and get a receipt.'), textAlign: TextAlign.center, style: t.bodyLarge?.copyWith(color: Colors.white60)),
               ),
           ]),
         ),
@@ -1209,7 +1212,7 @@ class _ThankYou extends StatelessWidget {
           if (basket.changeMinor > 0)
             Padding(
               padding: const EdgeInsets.only(top: 14),
-              child: Text('Your change: ${money(basket.changeMinor)}', style: t.headlineSmall?.copyWith(color: Tp.lime, fontFeatures: Tp.tabular)),
+              child: Text(tr('Your change: {0}', [money(basket.changeMinor)]), style: t.headlineSmall?.copyWith(color: Tp.lime, fontFeatures: Tp.tabular)),
             ),
         ]),
       ),
@@ -1284,7 +1287,7 @@ class _Idle extends StatelessWidget {
                   gradient: RadialGradient(center: Alignment(0, -0.3), radius: 1.1, colors: [Color(0xFF2A3410), Color(0xFF0B0E0A)]),
                 ),
                 child: Center(
-                  child: Text(venue.isEmpty ? 'Welcome' : venue, textAlign: TextAlign.center,
+                  child: Text(venue.isEmpty ? tr('Welcome') : venue, textAlign: TextAlign.center,
                       style: t.displayMedium?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -1)),
                 ),
               )
@@ -1301,9 +1304,9 @@ class _Idle extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               child: Wrap(spacing: 12, runSpacing: 8, alignment: WrapAlignment.center, children: [
                 if (onMemberCard != null)
-                  FilledButton.icon(onPressed: onMemberCard, icon: const Icon(Icons.nfc_rounded), label: const Text('Tap member card')),
+                  FilledButton.icon(onPressed: onMemberCard, icon: const Icon(Icons.nfc_rounded), label: Text(tr('Tap member card'))),
                 if (onScanPass != null)
-                  OutlinedButton.icon(onPressed: onScanPass, icon: const Icon(Icons.qr_code_scanner_rounded), label: const Text('Scan your pass')),
+                  OutlinedButton.icon(onPressed: onScanPass, icon: const Icon(Icons.qr_code_scanner_rounded), label: Text(tr('Scan your pass'))),
               ]),
             ),
           band,
@@ -1507,7 +1510,7 @@ class _WithTiles extends StatelessWidget {
         case 'special':
           if (control.specialTitle.isEmpty && control.specialText.isEmpty) return null;
           return _Tile(
-            label: control.specialTitle.isEmpty ? "Today's special" : control.specialTitle,
+            label: control.specialTitle.isEmpty ? tr('Today\'s special') : control.specialTitle,
             accent: true,
             fit: false,
             child: Text(control.specialText, maxLines: 4, overflow: TextOverflow.ellipsis, style: t.titleMedium),
@@ -1527,13 +1530,13 @@ class _WithTiles extends StatelessWidget {
           );
         case 'cards':
           return _Tile(
-            label: 'We take',
-            child: Text('Visa · Mastercard · Amex\nApple Pay · Google Pay', style: t.titleSmall?.copyWith(height: 1.35)),
+            label: tr('We take'),
+            child: Text(tr('Visa · Mastercard · Amex\nApple Pay · Google Pay'), style: t.titleSmall?.copyWith(height: 1.35)),
           );
         case 'total':
           if (!basket.hasSale || due <= 0) return null;
           return _Tile(
-            label: basket.paidMinor > 0 ? 'Left to pay' : 'Total',
+            label: basket.paidMinor > 0 ? tr('Left to pay') : tr('Total'),
             accent: true,
             child: Text(money(due), style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w900, color: Tp.lime, fontFeatures: Tp.tabular)),
           );

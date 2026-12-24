@@ -18,15 +18,15 @@
 /// to merge, and then meets a Transfer that refuses, has learned nothing.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/table_repository.dart';
 import '../main.dart';
 import 'table_picker.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// Ask which table, move the bill there, and offer to merge if it is taken.
 ///
 /// [orderId] is the bill being moved. Returns the table it ended up on, or
@@ -51,7 +51,7 @@ Future<int?> transferTable(
   try {
     await tables.transfer(orderId, to);
     if (context.mounted) {
-      PosMessenger.success(context, 'Moved to table $to.');
+      PosMessenger.success(context, tr('Moved to table {0}.', [to]));
     }
     return to;
   } on TableOccupied catch (busy) {
@@ -73,21 +73,18 @@ Future<int?> transferTable(
     final merge = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Merge table?'),
+        title: Text(tr('Merge table?')),
         content: Text(
-          'Table ${busy.tableNumber} already has a bill on it'
-          '${busy.existing.totalMinor > 0 ? ' for ${_money(busy.existing.totalMinor)}' : ''}.\n\n'
-          'Merging puts this bill’s items onto that one. The covers are '
-          'added together, and this bill closes.',
+          tr('Table {0} already has a bill on it{1}.\n\nMerging puts this bill’s items onto that one. The covers are added together, and this bill closes.', [busy.tableNumber, busy.existing.totalMinor > 0 ? tr(' for {0}', [_money(busy.existing.totalMinor)]) : '']),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('No'),
+            child: Text(tr('No')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Yes, merge'),
+            child: Text(tr('Yes, merge')),
           ),
         ],
       ),
@@ -97,7 +94,7 @@ Future<int?> transferTable(
       if (context.mounted) {
         PosMessenger.info(
           context,
-          'Nothing moved — table ${busy.tableNumber} still has its own bill.',
+          tr('Nothing moved — table {0} still has its own bill.', [busy.tableNumber]),
         );
       }
       return null;
@@ -107,7 +104,7 @@ Future<int?> transferTable(
     if (context.mounted) {
       PosMessenger.success(
         context,
-        'Merged onto table ${busy.tableNumber}.',
+        tr('Merged onto table {0}.', [busy.tableNumber]),
       );
     }
     return busy.tableNumber;
@@ -117,7 +114,7 @@ Future<int?> transferTable(
     // move and did not say so is a bill a clerk goes looking for on the wrong
     // table.
     if (context.mounted) {
-      PosMessenger.error(context, 'That transfer did not happen. $e');
+      PosMessenger.error(context, tr('That transfer did not happen. {0}', [e]));
     }
     return null;
   }

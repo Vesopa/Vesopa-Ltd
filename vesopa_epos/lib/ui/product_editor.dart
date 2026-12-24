@@ -26,7 +26,7 @@ library;
 
 import 'dart:math';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -39,8 +39,8 @@ import '../data/screens.dart';
 import '../data/stock_api.dart';
 import 'theme.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// Open the editor; with no [product] it adds one. Resolves true when
 /// something was saved.
 Future<bool> showProductEditor(
@@ -275,12 +275,12 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
   String? get _detailsProblem {
     final price = double.tryParse(_price.text.trim());
     final vat = double.tryParse(_vat.text.trim());
-    if (_name.text.trim().isEmpty) return 'A product needs a name.';
-    if (price == null || price < 0) return 'Give the product a price.';
-    if (vat == null || vat < 0 || vat > 100) return 'Give a VAT rate.';
+    if (_name.text.trim().isEmpty) return tr('A product needs a name.');
+    if (price == null || price < 0) return tr('Give the product a price.');
+    if (vat == null || vat < 0 || vat > 100) return tr('Give a VAT rate.');
     for (final c in _levels) {
       final t = c.text.trim();
-      if (t.isNotEmpty && ((double.tryParse(t) ?? -1) < 0)) return 'A price level is a price, or blank.';
+      if (t.isNotEmpty && ((double.tryParse(t) ?? -1) < 0)) return tr('A price level is a price, or blank.');
     }
     return null;
   }
@@ -316,17 +316,17 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
     for (final c in _children) {
       if (c.kind == 'new' && c.name.trim().isEmpty) {
         _go(_Step.children);
-        return PosMessenger.error(context, 'Give each new child product a name, or remove it.');
+        return PosMessenger.error(context, tr('Give each new child product a name, or remove it.'));
       }
       if (!((double.tryParse(c.ratio) ?? 0) > 0)) {
         _go(_Step.children);
-        return PosMessenger.error(context, '${c.name.isEmpty ? 'A child product' : c.name}: say how much of this product one uses — 0.5 for a half.');
+        return PosMessenger.error(context, tr('{0}: say how much of this product one uses — 0.5 for a half.', [c.name.isEmpty ? tr('A child product') : c.name]));
       }
     }
     for (final i in _recipe) {
       if (!((double.tryParse(i.quantity) ?? 0) > 0)) {
         _go(_Step.stock);
-        return PosMessenger.error(context, '${i.product.name}: give its measure.');
+        return PosMessenger.error(context, tr('{0}: give its measure.', [i.product.name]));
       }
     }
     setState(() => _saving = true);
@@ -446,7 +446,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
     if (page != null) {
       try {
         final r = await api.placeOnPage(page, plu);
-        placed = r.already ? ' Already on ${r.name}.' : ' Added to ${r.name}.';
+        placed = r.already ? tr(' Already on {0}.', [r.name]) : tr(' Added to {0}.', [r.name]);
       } catch (e) {
         failed.add('page: $e');
       }
@@ -454,9 +454,9 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (failed.isNotEmpty) {
-      PosMessenger.error(context, 'Saved, but not all of it: ${failed.join(' · ')}');
+      PosMessenger.error(context, tr('Saved, but not all of it: {0}', [failed.join(' · ')]));
     } else {
-      PosMessenger.success(context, '${_name.text.trim()} saved for every till.$placed');
+      PosMessenger.success(context, tr('{0} saved for every till.{1}', [_name.text.trim(), placed]));
     }
     Navigator.pop(context, true);
   }
@@ -486,10 +486,10 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
             child: Row(children: [
               Expanded(
-                child: Text(_isNew ? 'Add product' : 'Edit ${widget.product!.name}',
+                child: Text(_isNew ? tr('Add product') : tr('Edit {0}', [widget.product!.name]),
                     style: Theme.of(context).textTheme.titleLarge, overflow: TextOverflow.ellipsis),
               ),
-              if (_plu != null) Text('PLU $_plu', style: Theme.of(context).textTheme.bodySmall),
+              if (_plu != null) Text(tr('PLU {0}', [_plu]), style: Theme.of(context).textTheme.bodySmall),
             ]),
           ),
           SizedBox(
@@ -513,19 +513,19 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
           Padding(
             padding: const EdgeInsets.all(12),
             child: Row(children: [
-              TextButton(onPressed: _saving ? null : () => Navigator.pop(context, false), child: const Text('Cancel')),
+              TextButton(onPressed: _saving ? null : () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
               const Spacer(),
               OutlinedButton(
                 key: const Key('editor-back'),
                 onPressed: _saving || _at.index == 0 ? null : () => _go(_Step.values[_at.index - 1]),
-                child: const Text('Back'),
+                child: Text(tr('Back')),
               ),
               const SizedBox(width: 8),
               FilledButton(
                 key: const Key('editor-save'),
                 style: last ? null : FilledButton.styleFrom(backgroundColor: Pos.green, foregroundColor: Colors.white),
                 onPressed: _saving ? null : _save,
-                child: Text(_saving ? 'Saving…' : 'Save'),
+                child: Text(_saving ? tr('Saving…') : tr('Save')),
               ),
               if (!last) ...[
                 const SizedBox(width: 8),
@@ -533,7 +533,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
                   key: const Key('editor-continue'),
                   style: FilledButton.styleFrom(backgroundColor: Pos.brand, foregroundColor: Pos.inkOn(Pos.brand)),
                   onPressed: _saving ? null : _next,
-                  child: const Text('Continue'),
+                  child: Text(tr('Continue')),
                 ),
               ],
             ]),
@@ -570,7 +570,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             ),
             if (!compact || on) ...[
               const SizedBox(width: 8),
-              Text(step.label, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: on ? Pos.inkOn(Pos.brand) : null)),
+              Text(tr(step.label), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: on ? Pos.inkOn(Pos.brand) : null)),
             ],
           ]),
         ),
@@ -610,7 +610,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
           initialValue: _dept,
           isExpanded: true,
           decoration: InputDecoration(labelText: tr('Department'), border: OutlineInputBorder()),
-          items: [const DropdownMenuItem(value: null, child: Text('None')), for (final d in depts) DropdownMenuItem(value: d, child: Text(d))],
+          items: [DropdownMenuItem(value: null, child: Text(tr('None'))), for (final d in depts) DropdownMenuItem(value: d, child: Text(d))],
           onChanged: (v) => setState(() => _dept = v),
         ),
         DropdownButtonFormField<String?>(
@@ -618,12 +618,12 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
           initialValue: groups.contains(_group) ? _group : null,
           isExpanded: true,
           decoration: InputDecoration(labelText: tr('Sub-department'), border: OutlineInputBorder()),
-          items: [const DropdownMenuItem(value: null, child: Text('None')), for (final g in groups) DropdownMenuItem(value: g, child: Text(g))],
+          items: [DropdownMenuItem(value: null, child: Text(tr('None'))), for (final g in groups) DropdownMenuItem(value: g, child: Text(g))],
           onChanged: (v) => setState(() => _group = v),
         ),
       ),
       _pair(
-        TextField(key: const Key('editor-price'), controller: _price, inputFormatters: money, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: _weighted ? 'Price per kg' : 'Price', prefixText: '£ ', border: const OutlineInputBorder()), onChanged: (_) => setState(() {})),
+        TextField(key: const Key('editor-price'), controller: _price, inputFormatters: money, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: _weighted ? tr('Price per kg') : tr('Price'), prefixText: '£ ', border: const OutlineInputBorder()), onChanged: (_) => setState(() {})),
         TextField(controller: _vat, inputFormatters: money, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('VAT rate'), suffixText: '%', border: OutlineInputBorder()), onChanged: (_) => setState(() {})),
       ),
       Row(children: [
@@ -632,7 +632,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
         OutlinedButton(
           key: const Key('editor-make-ean'),
           onPressed: () => setState(() => _barcode.text = storeEan13()),
-          child: const Text('Generate'),
+          child: Text(tr('Generate')),
         ),
       ]),
       Wrap(spacing: 12, runSpacing: 12, children: [
@@ -651,47 +651,47 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
       SwitchListTile(
         key: const Key('editor-weighted'),
         contentPadding: EdgeInsets.zero,
-        title: const Text('Sold by weight'),
-        subtitle: const Text('The price is per kg; the till asks for the weight when it is rung up.'),
+        title: Text(tr('Sold by weight')),
+        subtitle: Text(tr('The price is per kg; the till asks for the weight when it is rung up.')),
         value: _weighted,
         onChanged: (v) => setState(() => _weighted = v),
       ),
       if (_weighted)
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Type the weight in'),
-          subtitle: const Text('Off: read it from the scale and type it in. Either way the till asks.'),
+          title: Text(tr('Type the weight in')),
+          subtitle: Text(tr('Off: read it from the scale and type it in. Either way the till asks.')),
           value: _manualWeight,
           onChanged: (v) => setState(() => _manualWeight = v),
         ),
       SwitchListTile(
         key: const Key('editor-open-price'),
         contentPadding: EdgeInsets.zero,
-        title: const Text('Ask the price at the till'),
-        subtitle: const Text('For things like “Open Food”: the till asks how much to charge each time.'),
+        title: Text(tr('Ask the price at the till')),
+        subtitle: Text(tr('For things like “Open Food”: the till asks how much to charge each time.')),
         value: _openPrice,
         onChanged: (v) => setState(() => _openPrice = v),
       ),
       if (_openPrice)
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Ask what it was for'),
-          subtitle: const Text('Staff type a short note, kept on the bill and the receipt.'),
+          title: Text(tr('Ask what it was for')),
+          subtitle: Text(tr('Staff type a short note, kept on the bill and the receipt.')),
           value: _openPriceNote,
           onChanged: (v) => setState(() => _openPriceNote = v),
         ),
       SwitchListTile(
         key: const Key('editor-staff-item'),
         contentPadding: EdgeInsets.zero,
-        title: const Text('Staff item'),
-        subtitle: const Text('For drinks bought for staff: paying for it prints a slip with a code, used once at the till.'),
+        title: Text(tr('Staff item')),
+        subtitle: Text(tr('For drinks bought for staff: paying for it prints a slip with a code, used once at the till.')),
         value: _staffItem,
         onChanged: (v) => setState(() => _staffItem = v),
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: const Text('Can only be sold attached to another item'),
-        subtitle: const Text('For things like “No ice” or “Extra shot”.'),
+        title: Text(tr('Can only be sold attached to another item')),
+        subtitle: Text(tr('For things like “No ice” or “Extra shot”.')),
         value: _attachedOnly,
         onChanged: (v) => setState(() => _attachedOnly = v),
       ),
@@ -701,10 +701,10 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
   Widget _stock() {
     if (_stockLoading) return const Center(child: CircularProgressIndicator());
     if (_stockError != null) {
-      return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('$_stockError\n\nDetails and printing can still be saved.', textAlign: TextAlign.center)));
+      return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(tr('{0}\n\nDetails and printing can still be saved.', [_stockError]), textAlign: TextAlign.center)));
     }
     final me = _me;
-    if (me == null && !_isNew) return const Center(child: Text('The back office does not know this product yet. Refresh the catalogue and try again.'));
+    if (me == null && !_isNew) return Center(child: Text(tr('The back office does not know this product yet. Refresh the catalogue and try again.')));
     final money = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))];
     final unit = _unitCostNow;
     final price = double.tryParse(_price.text.trim()) ?? 0;
@@ -720,7 +720,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             initialValue: _packs.any((k) => k.id == _packId) ? _packId : null,
             isExpanded: true,
             decoration: InputDecoration(labelText: tr('Case size'), helperText: tr('Only products with a case size appear on a stock take.'), border: OutlineInputBorder()),
-            items: [const DropdownMenuItem(value: null, child: Text('No case size')), for (final k in _packs) DropdownMenuItem(value: k.id, child: Text(k.label))],
+            items: [DropdownMenuItem(value: null, child: Text(tr('No case size'))), for (final k in _packs) DropdownMenuItem(value: k.id, child: Text(k.label))],
             onChanged: (v) => setState(() => _packId = v),
           ),
         ),
@@ -730,8 +730,8 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             key: const Key('editor-supplier'),
             initialValue: _suppliers.any((s) => s.id == _supplierId) ? _supplierId : null,
             isExpanded: true,
-            decoration: InputDecoration(labelText: tr('Supplier'), helperText: _suppliers.isEmpty ? 'Add suppliers in the back office.' : null, border: const OutlineInputBorder()),
-            items: [const DropdownMenuItem(value: null, child: Text('None')), for (final s in _suppliers.where((s) => s.active || s.id == _supplierId)) DropdownMenuItem(value: s.id, child: Text(s.name))],
+            decoration: InputDecoration(labelText: tr('Supplier'), helperText: _suppliers.isEmpty ? tr('Add suppliers in the back office.') : null, border: const OutlineInputBorder()),
+            items: [DropdownMenuItem(value: null, child: Text(tr('None'))), for (final s in _suppliers.where((s) => s.active || s.id == _supplierId)) DropdownMenuItem(value: s.id, child: Text(s.name))],
             onChanged: (v) => setState(() => _supplierId = v),
           ),
         ),
@@ -749,16 +749,16 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), color: Theme.of(context).colorScheme.surfaceContainerHighest),
         child: gp == null
-            ? const Text('Add a unit cost (or a case cost and case size) to see the GP and a recommended price.')
+            ? Text(tr('Add a unit cost (or a case cost and case size) to see the GP and a recommended price.'))
             : Wrap(spacing: 16, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Text('Unit cost £${unit!.toStringAsFixed(2)}'),
-                Text(gp.gp == null ? 'GP —' : 'GP now ${gp.gp!.toStringAsFixed(1)}%',
+                Text(tr('Unit cost £{0}', [unit!.toStringAsFixed(2)])),
+                Text(gp.gp == null ? tr('GP —') : tr('GP now {0}%', [gp.gp!.toStringAsFixed(1)]),
                     style: TextStyle(fontWeight: FontWeight.w700, color: (gp.gp ?? 0) < target ? Pos.red : null)),
-                Text('At ${fmtQty(target)}% charge £${gp.recommended.toStringAsFixed(2)} incl. VAT', key: const Key('editor-recommended')),
+                Text(tr('At {0}% charge £{1} incl. VAT', [fmtQty(target), gp.recommended.toStringAsFixed(2)]), key: const Key('editor-recommended')),
                 OutlinedButton(
                   key: const Key('editor-use-price'),
                   onPressed: () => setState(() => _price.text = gp.recommended.toStringAsFixed(2)),
-                  child: const Text('Use this price'),
+                  child: Text(tr('Use this price')),
                 ),
               ]),
       ),
@@ -768,17 +768,17 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
         SwitchListTile(
           key: const Key('editor-sold-out'),
           contentPadding: EdgeInsets.zero,
-          title: const Text('Sold out'),
+          title: Text(tr('Sold out')),
           subtitle: Text(_menu!.canMake == null
-              ? 'Off the QR menu and the kiosk until switched back.'
-              : 'Off the QR menu and the kiosk until switched back. ${fmtQty(_menu!.canMake!)} can still be made.'),
+              ? tr('Off the QR menu and the kiosk until switched back.')
+              : tr('Off the QR menu and the kiosk until switched back. {0} can still be made.', [fmtQty(_menu!.canMake!)])),
           value: _menu!.soldOut,
           onChanged: (v) async {
             try {
               await ref.read(stockApiProvider).setSoldOut(widget.product!.pluId, v);
               if (!mounted) return;
               setState(() => _menu = (onMenu: true, soldOut: v, canMake: _menu!.canMake));
-              PosMessenger.success(context, v ? '${widget.product!.name} is sold out on the QR menu and kiosk.' : '${widget.product!.name} is back on.');
+              PosMessenger.success(context, v ? tr('{0} is sold out on the QR menu and kiosk.', [widget.product!.name]) : tr('{0} is back on.', [widget.product!.name]));
             } catch (e) {
               if (mounted) PosMessenger.error(context, '$e');
             }
@@ -794,16 +794,16 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
       SwitchListTile(
         key: const Key('editor-non-stock'),
         contentPadding: EdgeInsets.zero,
-        title: const Text('Non-stock item'),
-        subtitle: const Text('Never counted on a stock take.'),
+        title: Text(tr('Non-stock item')),
+        subtitle: Text(tr('Never counted on a stock take.')),
         value: _nonStock,
         onChanged: (v) => setState(() => _nonStock = v),
       ),
       if (parent != null)
-        Text('Sells from ${parent.name}: each one takes ${fmtQty(me!.ratio ?? 0)} of it. Change that from ${parent.name}’s Child products.',
+        Text(tr('Sells from {0}: each one takes {1} of it. Change that from {2}’s Child products.', [parent.name, fmtQty(me!.ratio ?? 0), parent.name]),
             key: const Key('editor-sells-from')),
       if (_isNew)
-        Text('A recipe can be added once the product is saved.', style: Theme.of(context).textTheme.bodySmall)
+        Text(tr('A recipe can be added once the product is saved.'), style: Theme.of(context).textTheme.bodySmall)
       else
         _recipePanel(),
     ]);
@@ -815,9 +815,9 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
     final me = _me;
     final parent = me?.parentPlu == null ? null : _all.where((p) => p.pluId == me!.parentPlu).firstOrNull;
     return _pad([
-      Text('Halves, glasses and singles sold from this product’s stock.', style: Theme.of(context).textTheme.bodyMedium),
+      Text(tr('Halves, glasses and singles sold from this product’s stock.'), style: Theme.of(context).textTheme.bodyMedium),
       if (parent != null)
-        Text('Sells from ${parent.name}, so it cannot have children of its own.', key: const Key('editor-sells-from'))
+        Text(tr('Sells from {0}, so it cannot have children of its own.', [parent.name]), key: const Key('editor-sells-from'))
       else
         _childPanel(),
     ]);
@@ -832,7 +832,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
         .toList()
       ..sort((a, b) => a.name.compareTo(b.name));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text('A half pint uses 0.5 of the pint; a 175ml glass uses 0.25 of a 70cl bottle. A new child copies this product’s department, VAT and printers.',
+      Text(tr('A half pint uses 0.5 of the pint; a 175ml glass uses 0.25 of a 70cl bottle. A new child copies this product’s department, VAT and printers.'),
           style: Theme.of(context).textTheme.bodySmall),
       const SizedBox(height: 8),
       for (var i = 0; i < _children.length; i++) _childRow(i, unit),
@@ -841,7 +841,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
           key: const Key('editor-child-new'),
           onPressed: () => setState(() => _children.add(_Child.fresh())),
           icon: const Icon(Icons.add),
-          label: const Text('New child product'),
+          label: Text(tr('New child product')),
         ),
         PopupMenuButton<StockProduct>(
           key: const Key('editor-child-link'),
@@ -849,8 +849,8 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             _unlink.remove(p.id);
             _children.add(_Child.link(p));
           }),
-          itemBuilder: (_) => [for (final p in candidates) PopupMenuItem(value: p, child: Text('${p.name} — PLU ${p.pluId}'))],
-          child: const Chip(avatar: Icon(Icons.link, size: 18), label: Text('Link an existing product')),
+          itemBuilder: (_) => [for (final p in candidates) PopupMenuItem(value: p, child: Text(tr('{0} — PLU {1}', [p.name, p.pluId])))],
+          child: Chip(avatar: Icon(Icons.link, size: 18), label: Text(tr('Link an existing product'))),
         ),
       ]),
     ]);
@@ -867,7 +867,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
           flex: 3,
           child: c.kind == 'new'
               ? TextFormField(key: Key('child-name-$i'), initialValue: c.name, decoration: InputDecoration(labelText: tr('New child product'), isDense: true, border: OutlineInputBorder()), onChanged: (v) => c.name = v)
-              : Text('${c.name}  ·  PLU ${c.pluId}${c.kind == 'link' ? ' (links on save)' : ''}'),
+              : Text(tr('{0}  ·  PLU {1}{2}', [c.name, c.pluId, c.kind == 'link' ? tr(' (links on save)') : ''])),
         ),
         const SizedBox(width: 8),
         SizedBox(
@@ -907,8 +907,8 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
     final candidates = _all.where((p) => p.pluId != me.pluId && !_recipe.any((i) => i.product.pluId == p.pluId)).toList()..sort((a, b) => a.name.compareTo(b.name));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const Divider(),
-      Text('Recipe — made from other products', style: Theme.of(context).textTheme.titleSmall),
-      Text('Selling one takes each ingredient off by its measure, and its cost is the recipe’s.', style: Theme.of(context).textTheme.bodySmall),
+      Text(tr('Recipe — made from other products'), style: Theme.of(context).textTheme.titleSmall),
+      Text(tr('Selling one takes each ingredient off by its measure, and its cost is the recipe’s.'), style: Theme.of(context).textTheme.bodySmall),
       const SizedBox(height: 8),
       for (var i = 0; i < _recipe.length; i++)
         Padding(
@@ -945,10 +945,10 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             _recipeChanged = true;
           }),
           itemBuilder: (_) => [for (final p in candidates) PopupMenuItem(value: p, child: Text(p.name))],
-          child: const Chip(avatar: Icon(Icons.add, size: 18), label: Text('Add an ingredient')),
+          child: Chip(avatar: Icon(Icons.add, size: 18), label: Text(tr('Add an ingredient'))),
         ),
         const Spacer(),
-        if (_recipe.isNotEmpty) Text('Recipe cost £${cost.toStringAsFixed(2)}'),
+        if (_recipe.isNotEmpty) Text(tr('Recipe cost £{0}', [cost.toStringAsFixed(2)])),
       ]),
     ]);
   }
@@ -960,15 +960,15 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
     final left = set.groups.where((g) => !chosen.contains(g.id)).toList()..sort((a, b) => a.name.compareTo(b.name));
     void change(List<int> next) => setState(() => _mods = next);
     return _pad([
-      Text('The questions the till asks when this is rung up, in order. They are the QR menu’s add-ons too.', style: Theme.of(context).textTheme.bodyMedium),
-      if (chosen.isEmpty) const Text('None yet.'),
+      Text(tr('The questions the till asks when this is rung up, in order. They are the QR menu’s add-ons too.'), style: Theme.of(context).textTheme.bodyMedium),
+      if (chosen.isEmpty) Text(tr('None yet.')),
       for (var i = 0; i < chosen.length; i++)
         Card(
           key: ValueKey('mod-${chosen[i]}'),
           margin: EdgeInsets.zero,
           child: ListTile(
             leading: CircleAvatar(radius: 14, child: Text('${i + 1}')),
-            title: Text(byId[chosen[i]]?.name ?? 'A question that has been deleted'),
+            title: Text(byId[chosen[i]]?.name ?? tr('A question that has been deleted')),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               IconButton(tooltip: tr('Up'), onPressed: i == 0 ? null : () => change([...chosen]..insert(i - 1, chosen[i])..removeAt(i + 1)), icon: const Icon(Icons.arrow_upward)),
               IconButton(tooltip: tr('Down'), onPressed: i == chosen.length - 1 ? null : () => change([...chosen]..insert(i + 2, chosen[i])..removeAt(i)), icon: const Icon(Icons.arrow_downward)),
@@ -977,7 +977,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
           ),
         ),
       if (set.groups.isEmpty)
-        const Text('No questions yet. They are written in the back office, under Programming › Modifiers.')
+        Text(tr('No questions yet. They are written in the back office, under Programming › Modifiers.'))
       else
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final g in left)
@@ -989,16 +989,16 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
   Widget _printing() => _pad([
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Show on the customer receipt'),
+          title: Text(tr('Show on the customer receipt')),
           value: _onReceipt,
           onChanged: (v) => setState(() => _onReceipt = v),
         ),
-        const Text('Kitchen printers — prints when sold and when saved to a table'),
+        Text(tr('Kitchen printers — prints when sold and when saved to a table')),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (var n = 1; n <= 6; n++)
             FilterChip(
               key: Key('route-kp$n'),
-              label: Text('KP $n'),
+              label: Text(tr('KP {0}', [n])),
               selected: _routes.contains('kp$n'),
               onSelected: (on) => setState(() => on ? _routes.add('kp$n') : _routes.remove('kp$n')),
             ),
@@ -1014,7 +1014,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             for (final e in options.entries)
               FilterChip(
                 key: Key('$keyPrefix-${e.key}'),
-                label: Text(e.value),
+                label: Text(tr(e.value)),
                 selected: chosen.contains(e.key),
                 selectedColor: Pos.brand.withValues(alpha: 0.3),
                 onSelected: (on) => setState(() {
@@ -1030,11 +1030,11 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
     final served = ref.watch(allergenLabelsProvider).value ?? const <String, String>{};
     final labels = served.isEmpty ? allergenFallback : served;
     return _pad([
-      Text('Shown on the QR menu, the kiosk, kitchen tickets and the customer display. Saving with none ticked records that it contains none of them.',
+      Text(tr('Shown on the QR menu, the kiosk, kitchen tickets and the customer display. Saving with none ticked records that it contains none of them.'),
           style: Theme.of(context).textTheme.bodyMedium),
-      _tiles('Contains', labels, _allergens, 'allergen'),
-      _tiles('May contain traces of', labels, _mayContain, 'trace'),
-      _tiles('Suitable for', dietaryLabels, _dietary, 'diet'),
+      _tiles(tr('Contains'), labels, _allergens, 'allergen'),
+      _tiles(tr('May contain traces of'), labels, _mayContain, 'trace'),
+      _tiles(tr('Suitable for'), dietaryLabels, _dietary, 'diet'),
     ]);
   }
 
@@ -1059,20 +1059,20 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
         ),
       ),
       _pair(
-        TextField(key: const Key('editor-calories'), controller: _calories, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: InputDecoration(labelText: tr('Calories'), suffixText: tr('kcal'), border: OutlineInputBorder())),
+        TextField(key: const Key('editor-calories'), controller: _calories, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: InputDecoration(labelText: tr('Calories'), suffixText: 'kcal', border: OutlineInputBorder())),
         DropdownButtonFormField<int?>(
           key: const Key('editor-place'),
           initialValue: _placeOn,
           isExpanded: true,
           decoration: InputDecoration(labelText: tr('Add to a till page'), helperText: tr('A key in the first free space on that page.'), border: OutlineInputBorder()),
           items: [
-            DropdownMenuItem(value: null, child: Text(pages.isEmpty ? 'No sale pages yet' : 'Not now')),
+            DropdownMenuItem(value: null, child: Text(pages.isEmpty ? tr('No sale pages yet') : tr('Not now'))),
             for (final s in pages) DropdownMenuItem(value: s.id, child: Text(s.name)),
           ],
           onChanged: (v) => setState(() => _placeOn = v),
         ),
       ),
-      Text('Picture', style: Theme.of(context).textTheme.titleSmall),
+      Text(tr('Picture'), style: Theme.of(context).textTheme.titleSmall),
       SizedBox(
         height: 104,
         child: ListView(scrollDirection: Axis.horizontal, children: [
@@ -1080,7 +1080,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
           for (final url in pictures) _pictureTile(url),
         ]),
       ),
-      Text('Pick one the venue already has. New pictures are cropped and uploaded in the back office, so every till, the kiosk and the QR menu get the same one.',
+      Text(tr('Pick one the venue already has. New pictures are cropped and uploaded in the back office, so every till, the kiosk and the QR menu get the same one.'),
           style: Theme.of(context).textTheme.bodySmall),
     ]);
   }
@@ -1100,7 +1100,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
           ),
           clipBehavior: Clip.antiAlias,
           child: url == null
-              ? const Center(child: Text('No picture'))
+              ? Center(child: Text(tr('No picture')))
               : Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Center(child: Icon(Icons.broken_image_outlined))),
         ),
       ),
@@ -1119,38 +1119,38 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
     final pages = (ref.watch(screensProvider).value ?? ScreenSet.empty).screens;
     final cards = <(_Step, List<(String, String)>)>[
       (_Step.details, [
-        ('Name', _name.text.trim()),
-        ('Short description', _short.text.trim()),
-        ('Department', [?_dept, ?_group].join(' › ')),
-        (_weighted ? 'Price per kg' : 'Price', _price.text.trim().isEmpty ? '' : '£${_price.text.trim()}'),
+        (tr('Name'), _name.text.trim()),
+        (tr('Short description'), _short.text.trim()),
+        (tr('Department'), [?_dept, ?_group].join(' › ')),
+        (_weighted ? tr('Price per kg') : tr('Price'), _price.text.trim().isEmpty ? '' : '£${_price.text.trim()}'),
         ('VAT', '${_vat.text.trim()}%'),
-        ('Barcode', _barcode.text.trim()),
+        (tr('Barcode'), _barcode.text.trim()),
         for (var i = 0; i < 5; i++)
           if (_levels[i].text.trim().isNotEmpty) (ref.read(priceLevelNamesProvider).nameFor(i + 2), '£${_levels[i].text.trim()}'),
-        if (_attachedOnly) ('Sold', 'Attached to another item only'),
-        if (_openPrice) ('Open price', _openPriceNote ? 'Asked at the till, with a note' : 'Asked at the till'),
-        if (_staffItem) ('Staff item', 'Prints a slip with a code to redeem'),
+        if (_attachedOnly) (tr('Sold'), tr('Attached to another item only')),
+        if (_openPrice) (tr('Open price'), _openPriceNote ? tr('Asked at the till, with a note') : tr('Asked at the till')),
+        if (_staffItem) (tr('Staff item'), tr('Prints a slip with a code to redeem')),
       ]),
       (_Step.stock, [
-        ('Case size', pack?.label ?? ''),
-        ('Supplier', [?supplier?.name, if (_supplierCode.text.trim().isNotEmpty) _supplierCode.text.trim()].join(' · ')),
-        ('Unit cost', _unitCostNow == null ? '' : '£${_unitCostNow!.toStringAsFixed(2)}'),
-        ('Min / max', [_minStock.text.trim(), _maxStock.text.trim()].where((x) => x.isNotEmpty).join(' / ')),
-        if (_nonStock) ('Stock', 'Non-stock item'),
+        (tr('Case size'), pack?.label ?? ''),
+        (tr('Supplier'), [?supplier?.name, if (_supplierCode.text.trim().isNotEmpty) _supplierCode.text.trim()].join(' · ')),
+        (tr('Unit cost'), _unitCostNow == null ? '' : '£${_unitCostNow!.toStringAsFixed(2)}'),
+        (tr('Min / max'), [_minStock.text.trim(), _maxStock.text.trim()].where((x) => x.isNotEmpty).join(' / ')),
+        if (_nonStock) (tr('Stock'), tr('Non-stock item')),
       ]),
-      (_Step.modifiers, [if (mods.isNotEmpty) ('Asks', mods.map((id) => names[id] ?? '?').join(', '))]),
-      (_Step.printing, [('Receipt', _onReceipt ? 'Shown' : 'Hidden'), ('Kitchen', _routes.map((r) => r.toUpperCase()).join(', '))]),
-      (_Step.children, [if (_children.isNotEmpty) ('Children', _children.map((c) => c.name).join(', '))]),
+      (_Step.modifiers, [if (mods.isNotEmpty) (tr('Asks'), mods.map((id) => names[id] ?? '?').join(', '))]),
+      (_Step.printing, [(tr('Receipt'), _onReceipt ? tr('Shown') : tr('Hidden')), (tr('Kitchen'), _routes.map((r) => r.toUpperCase()).join(', '))]),
+      (_Step.children, [if (_children.isNotEmpty) (tr('Children'), _children.map((c) => c.name).join(', '))]),
       (_Step.allergens, [
-        ('Contains', _allergensSeen ? (_allergens.isEmpty ? 'None' : words(_allergens, labels)) : 'Not answered'),
-        ('May contain', words(_mayContain, labels)),
-        ('Suitable for', words(_dietary, dietaryLabels)),
+        (tr('Contains'), _allergensSeen ? (_allergens.isEmpty ? tr('None') : words(_allergens, labels)) : tr('Not answered')),
+        (tr('May contain'), words(_mayContain, labels)),
+        (tr('Suitable for'), words(_dietary, dietaryLabels)),
       ]),
       (_Step.information, [
-        ('Description', _description.text.trim()),
-        ('Calories', _calories.text.trim().isEmpty ? '' : '${_calories.text.trim()} kcal'),
-        ('Picture', (_image?.isNotEmpty ?? false) ? 'Yes' : ''),
-        ('Add to page', pages.where((x) => x.id == _placeOn).firstOrNull?.name ?? ''),
+        (tr('Description'), _description.text.trim()),
+        (tr('Calories'), _calories.text.trim().isEmpty ? '' : '${_calories.text.trim()} kcal'),
+        (tr('Picture'), (_image?.isNotEmpty ?? false) ? tr('Yes') : ''),
+        (tr('Add to page'), pages.where((x) => x.id == _placeOn).firstOrNull?.name ?? ''),
       ]),
     ];
     return LayoutBuilder(builder: (context, box) {
@@ -1168,11 +1168,11 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
                   padding: const EdgeInsets.all(12),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Row(children: [
-                      Expanded(child: Text(step.label, style: const TextStyle(fontWeight: FontWeight.w700))),
-                      TextButton(key: Key('review-${step.name}'), onPressed: () => _go(step), child: const Text('Change')),
+                      Expanded(child: Text(tr(step.label), style: const TextStyle(fontWeight: FontWeight.w700))),
+                      TextButton(key: Key('review-${step.name}'), onPressed: () => _go(step), child: Text(tr('Change'))),
                     ]),
                     if (rows.every((r) => r.$2.isEmpty))
-                      Text('Nothing set.', style: Theme.of(context).textTheme.bodySmall)
+                      Text(tr('Nothing set.'), style: Theme.of(context).textTheme.bodySmall)
                     else
                       for (final (k, v) in rows)
                         if (v.isNotEmpty)

@@ -89,6 +89,7 @@ async function main() {
     ['POST', '/reports/run', 403], // a report key, not just the dashboard
     ['POST', '/express/orders/7/ready', 200], // moving an order along by hand, as before
     ['POST', '/wallet/apple/loyalty/12', 200], // a customer's card on their phone
+    ['DELETE', '/wallet/apple/loyalty/12/lock', 200], // and off an old Apple Account
     ['POST', '/loyalty-app/audience', 200], // a count, not a change
     // The dashboard's own calls keep working on dashboard.view (2026-12-10).
     ['GET', '/analytics/overview', 200],

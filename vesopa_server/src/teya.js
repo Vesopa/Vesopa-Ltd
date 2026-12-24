@@ -367,6 +367,23 @@ function mobileSdkAllowed(env, office, list = process.env.TEYA_MOBILE_LIVE_OFFIC
   return allowed.includes(String(office || '').trim().toLowerCase());
 }
 
+/**
+ * Whether a phone or tablet at this venue can take cards with Teya: a Teya
+ * store connected in the back office, or a machine it pairs itself by a code
+ * (2026-12-23). Pairing uses Vesopa's own app and needs no store, so a venue
+ * with Teya on and no store was told "Teya is not set up for this venue" on
+ * its phones, and Teya's screen could not be reached at all.
+ */
+async function teyaOnPhones(db, office) {
+  const s = await settingsFor(db, office);
+  if (!Number(s.enabled)) return false;
+  const env = teya.cleanEnv(s.environment);
+  const conn = await connectionFor(db, office, env);
+  if (conn && conn.m2m_client_id) return true;
+  const p = teya.partner(env);
+  return !!(p.pairingId && p.pairingSecret) && mobileSdkAllowed(env, office);
+}
+
 function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
   const router = express.Router();
   const auth = requireAuth(secret);
@@ -1376,6 +1393,7 @@ function teyaAuthRoutes({ pool }) {
 module.exports = {
   teyaRoutes,
   mobileSdkAllowed,
+  teyaOnPhones,
   teyaAuthRoutes,
   settingsFor,
   connectionFor,

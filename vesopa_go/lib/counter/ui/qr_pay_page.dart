@@ -12,7 +12,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -27,8 +27,8 @@ import '../../data/models.dart';
 import '../../data/session.dart';
 import '../../ui/pay_motion.dart';
 import '../../ui/theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// What came of a QR payment: the Dojo intent when it was paid, else null.
 typedef QrPaid = ({String intentId, int amountMinor});
 
@@ -89,9 +89,9 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
     final card = ref.read(displayCardProvider.notifier);
     Future.microtask(() => card.show(url == null
         ? (_status == 'paid'
-            ? {'phase': 'result', 'title': 'Payment approved', 'outcome': 'approved', 'amount_minor': widget.amountMinor}
+            ? {'phase': 'result', 'title': tr('Payment approved'), 'outcome': 'approved', 'amount_minor': widget.amountMinor}
             : null)
-        : {'phase': 'progress', 'title': 'Scan to pay', 'detail': "Use your phone's camera", 'qr': url, 'amount_minor': widget.amountMinor, 'heading': 'QR Pay'},
+        : {'phase': 'progress', 'title': tr('Scan to pay'), 'detail': tr('Use your phone\'s camera'), 'qr': url, 'amount_minor': widget.amountMinor, 'heading': tr('QR Pay')},
         clearAfter: _status == 'paid' ? const Duration(seconds: 5) : null));
   }
 
@@ -204,7 +204,7 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
     final to = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Email the pay link'),
+        title: Text(tr('Email the pay link')),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -213,8 +213,8 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
           onSubmitted: (v) => Navigator.pop(c, v.trim()),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, controller.text.trim()), child: const Text('Send')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, controller.text.trim()), child: Text(tr('Send'))),
         ],
       ),
     );
@@ -222,7 +222,7 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(apiProvider).qrEmail(_id, to);
-      messenger.showSnackBar(SnackBar(content: Text('Pay link sent to $to')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Pay link sent to {0}', [to]))));
     } on TapApiError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }
@@ -259,13 +259,13 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
     );
 
     final (statusText, statusColour) = switch (_status) {
-      'paid' => ('Paid, thank you', Tp.lime),
-      'waiting' => ('Waiting for the payment…', context.goMuted),
-      'cancelled' => ('Cancelled. Nothing was taken.', Tp.danger),
-      'expired' => ('The link ran out. Nothing was taken.', Tp.danger),
-      'failed' => ('The payment did not go through. Nothing was taken.', Tp.danger),
-      _ when _problem != null => ('No code was made. Nothing was taken.', Tp.danger),
-      _ => ('Making the code…', context.goMuted),
+      'paid' => (tr('Paid, thank you'), Tp.lime),
+      'waiting' => (tr('Waiting for the payment…'), context.goMuted),
+      'cancelled' => (tr('Cancelled. Nothing was taken.'), Tp.danger),
+      'expired' => (tr('The link ran out. Nothing was taken.'), Tp.danger),
+      'failed' => (tr('The payment did not go through. Nothing was taken.'), Tp.danger),
+      _ when _problem != null => (tr('No code was made. Nothing was taken.'), Tp.danger),
+      _ => (tr('Making the code…'), context.goMuted),
     };
 
     final info = Column(
@@ -274,7 +274,7 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
       children: [
         if (venue.isNotEmpty) Text(venue.toUpperCase(), style: t.labelLarge?.copyWith(letterSpacing: 1.4, color: context.goMuted)),
         const SizedBox(height: 6),
-        Text(first.isNotEmpty ? '$first, scan to pay your bill' : 'Scan to pay your bill',
+        Text(first.isNotEmpty ? tr('{0}, scan to pay your bill', [first]) : tr('Scan to pay your bill'),
             textAlign: wide ? TextAlign.start : TextAlign.center,
             style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800, color: Colors.white)),
         const SizedBox(height: 6),
@@ -287,7 +287,7 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(color: const Color(0xFFFFF3CD), borderRadius: BorderRadius.circular(99)),
-            child: const Text('TEST PAYMENT · no real money', style: TextStyle(color: Color(0xFF7A5B00), fontWeight: FontWeight.w700, fontSize: 12)),
+            child: Text(tr('TEST PAYMENT · no real money'), style: TextStyle(color: Color(0xFF7A5B00), fontWeight: FontWeight.w700, fontSize: 12)),
           ),
         ],
         const SizedBox(height: 18),
@@ -302,7 +302,7 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
           const SizedBox(height: 10),
           Text(_problem!, style: t.bodyMedium?.copyWith(color: Tp.danger)),
           const SizedBox(height: 8),
-          OutlinedButton(onPressed: _start, child: const Text('Try again')),
+          OutlinedButton(onPressed: _start, child: Text(tr('Try again'))),
         ],
         const SizedBox(height: 22),
         Wrap(spacing: 10, runSpacing: 10, alignment: wide ? WrapAlignment.start : WrapAlignment.center, children: [
@@ -311,7 +311,7 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
               key: const ValueKey('qr-share'),
               onPressed: _url == null || _status != 'waiting' ? null : () => _share(anchor),
               icon: const Icon(Icons.ios_share_rounded),
-              label: const Text('Share link'),
+              label: Text(tr('Share link')),
             ),
           ),
           if (config.qrPay.emailLink)
@@ -319,13 +319,13 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
               key: const ValueKey('qr-email'),
               onPressed: _url == null || _status != 'waiting' ? null : _email,
               icon: const Icon(Icons.alternate_email_rounded),
-              label: const Text('Email link'),
+              label: Text(tr('Email link')),
             ),
           OutlinedButton.icon(
             key: const ValueKey('qr-cancel'),
             onPressed: _status == 'paid' ? null : _cancel,
             icon: const Icon(Icons.close_rounded),
-            label: Text(_status == 'waiting' ? 'Cancel' : 'Back'),
+            label: Text(_status == 'waiting' ? tr('Cancel') : tr('Back')),
           ),
         ]),
       ],
@@ -381,7 +381,7 @@ class _PayMarks extends StatelessWidget {
         );
     Widget mark(String name, {String? label}) => SvgPicture.asset('assets/marks/$name.svg', fit: BoxFit.contain, semanticsLabel: label);
     return Wrap(spacing: 6, runSpacing: 6, children: [
-      chip(mark('visa', label: 'Visa')),
+      chip(mark('visa', label: tr('Visa'))),
       chip(Center(
         child: SizedBox(
           width: 30,
@@ -392,9 +392,9 @@ class _PayMarks extends StatelessWidget {
           ]),
         ),
       )),
-      chip(mark('americanexpress', label: 'American Express'), width: 44),
-      chip(mark('applepay', label: 'Apple Pay')),
-      chip(mark('googlepay', label: 'Google Pay'), width: 64),
+      chip(mark('americanexpress', label: tr('American Express')), width: 44),
+      chip(mark('applepay', label: tr('Apple Pay'))),
+      chip(mark('googlepay', label: tr('Google Pay')), width: 64),
     ]);
   }
 }

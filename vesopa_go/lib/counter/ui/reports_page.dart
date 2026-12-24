@@ -12,7 +12,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/models.dart';
@@ -23,8 +23,8 @@ import '../data/day_report.dart';
 import '../data/journal.dart';
 import 'receipt_print.dart';
 import 'receipt_view.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class ReportsPage extends ConsumerWidget {
   const ReportsPage({super.key});
 
@@ -43,19 +43,19 @@ class ReportsPage extends ConsumerWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.lock_rounded, size: 48),
             const SizedBox(height: 12),
-            Text('Reports are for managers', style: t.titleLarge),
+            Text(tr('Reports are for managers'), style: t.titleLarge),
             const SizedBox(height: 6),
-            const Text('A manager can open them here with their PIN, or the venue can let every clerk see them in the back office.', textAlign: TextAlign.center),
+            Text(tr('A manager can open them here with their PIN, or the venue can let every clerk see them in the back office.'), textAlign: TextAlign.center),
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: () async {
-                final m = await askManager(context, ref, why: 'Open the reports', permission: TillPermission.xReport);
+                final m = await askManager(context, ref, why: tr('Open the reports'), permission: TillPermission.xReport);
                 if (m != null && context.mounted) {
-                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Scaffold(appBar: AppBar(title: const Text('Reports')), body: _ReportTabs(manager: m))));
+                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Scaffold(appBar: AppBar(title: Text(tr('Reports'))), body: _ReportTabs(manager: m))));
                 }
               },
               icon: const Icon(Icons.key_rounded),
-              label: const Text('Manager\'s PIN'),
+              label: Text(tr('Manager\'s PIN')),
             ),
           ]),
         ),
@@ -86,54 +86,54 @@ class _ReportBody extends ConsumerWidget {
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(since == null ? 'Today' : 'Since ${ddmmyy(since)} ${hhmm(since)}', style: t.bodySmall),
+              Text(since == null ? tr('Today') : tr('Since {0} {1}', [ddmmyy(since), hhmm(since)]), style: t.bodySmall),
               const SizedBox(height: 4),
-              Text('Net sales', style: t.titleSmall),
+              Text(tr('Net sales'), style: t.titleSmall),
               Money(r.netMinor, style: t.displaySmall?.copyWith(fontWeight: FontWeight.w900)),
               const SizedBox(height: 14),
               _StatGrid([
-                _Stat('Sales', '${r.sales}'),
-                _Stat('Average', money(r.averageMinor)),
-                _Stat('Discounts', money(r.discountMinor)),
-                _Stat('Refunds', r.refundCount == 0 ? money(0) : '${money(r.refundsMinor)} (${r.refundCount})'),
+                _Stat(tr('Sales'), '${r.sales}'),
+                _Stat(tr('Average'), money(r.averageMinor)),
+                _Stat(tr('Discounts'), money(r.discountMinor)),
+                _Stat(tr('Refunds'), r.refundCount == 0 ? money(0) : '${money(r.refundsMinor)} (${r.refundCount})'),
               ]),
             ]),
           ),
         ),
         const SizedBox(height: 12),
-        _Section(title: 'Payments', children: [
-          _Line('Cash', r.cashMinor),
-          _Line('Card', r.cardMinor),
+        _Section(title: tr('Payments'), children: [
+          _Line(tr('Cash'), r.cashMinor),
+          _Line(tr('Card'), r.cardMinor),
           if (r.tapMinor > 0 && r.machineMinor > 0) ...[
-            _Line('   on this device', r.tapMinor),
-            _Line('   on the card machine', r.machineMinor),
+            _Line(tr('   on this device'), r.tapMinor),
+            _Line(tr('   on the card machine'), r.machineMinor),
           ],
-          if (r.tipsMinor > 0) _Line('Tips (on top)', r.tipsMinor),
-          if (r.refundCashMinor > 0) _Line('Cash refunded', -r.refundCashMinor),
-          if (r.refundCardMinor > 0) _Line('Card refunded', -r.refundCardMinor),
+          if (r.tipsMinor > 0) _Line(tr('Tips (on top)'), r.tipsMinor),
+          if (r.refundCashMinor > 0) _Line(tr('Cash refunded'), -r.refundCashMinor),
+          if (r.refundCardMinor > 0) _Line(tr('Card refunded'), -r.refundCardMinor),
           const Divider(),
-          _Line('Cash in the drawer', r.cashInDrawerMinor, bold: true),
+          _Line(tr('Cash in the drawer'), r.cashInDrawerMinor, bold: true),
         ]),
         const SizedBox(height: 12),
         if (go.reportsStaff)
-          _Section(title: 'Staff', subtitle: 'Sales, tips, refunds', children: [
+          _Section(title: tr('Staff'), subtitle: tr('Sales, tips, refunds'), children: [
             for (final c in r.byClerk) ...[
               _Line('${c.label} (${c.count})', c.minor),
-              if ((r.tipsByClerk[c.label] ?? 0) > 0) _Line('   tips', r.tipsByClerk[c.label]!),
-              if ((r.refundsByClerk[c.label] ?? 0) > 0) _Line('   refunded', -r.refundsByClerk[c.label]!),
+              if ((r.tipsByClerk[c.label] ?? 0) > 0) _Line(tr('   tips'), r.tipsByClerk[c.label]!),
+              if ((r.refundsByClerk[c.label] ?? 0) > 0) _Line(tr('   refunded'), -r.refundsByClerk[c.label]!),
             ],
-            if (r.byClerk.isEmpty) Text('No sales yet', style: t.bodySmall),
+            if (r.byClerk.isEmpty) Text(tr('No sales yet'), style: t.bodySmall),
           ]),
       ];
       final right = <Widget>[
         if (go.reportsHourly) ...[
-          _Section(title: 'Sales by the hour', subtitle: 'Net', children: [_Hours(r.byHour)]),
+          _Section(title: tr('Sales by the hour'), subtitle: tr('Net'), children: [_Hours(r.byHour)]),
           const SizedBox(height: 12),
         ],
-        _Section(title: 'By category', subtitle: 'Before discounts', children: [_Bars(r.byCategory, total: r.grossMinor)]),
+        _Section(title: tr('By category'), subtitle: tr('Before discounts'), children: [_Bars(r.byCategory, total: r.grossMinor)]),
         if (go.reportsProducts) ...[
           const SizedBox(height: 12),
-          _Section(title: 'Product mix', subtitle: 'Top 15 by value', children: [_Bars(r.byProduct.take(15).toList(), total: r.grossMinor, counts: true)]),
+          _Section(title: tr('Product mix'), subtitle: tr('Top 15 by value'), children: [_Bars(r.byProduct.take(15).toList(), total: r.grossMinor, counts: true)]),
         ],
       ];
       final end = <Widget>[
@@ -141,9 +141,9 @@ class _ReportBody extends ConsumerWidget {
         Row(children: [
           Expanded(
             child: OutlinedButton.icon(
-              onPressed: j.sales.isEmpty ? null : () => printReport(context, ref, r, title: 'X report', since: since),
+              onPressed: j.sales.isEmpty ? null : () => printReport(context, ref, r, title: tr('X report'), since: since),
               icon: const Icon(Icons.print_rounded),
-              label: const Text('Print X report'),
+              label: Text(tr('Print X report')),
             ),
           ),
           if (go.reportsZ) ...[
@@ -154,19 +154,19 @@ class _ReportBody extends ConsumerWidget {
                 key: const ValueKey('end-of-day'),
                 onPressed: j.sales.isEmpty ? null : () => _endOfDay(context, ref, r),
                 icon: const Icon(Icons.lock_clock_rounded),
-                label: const Text('End of day (Z)'),
+                label: Text(tr('End of day (Z)')),
               ),
             ),
           ],
         ]),
         if (j.zs.isNotEmpty) ...[
           const SizedBox(height: 20),
-          Text('Past End of days', style: t.titleMedium),
+          Text(tr('Past End of days'), style: t.titleMedium),
           for (final z in j.zs.take(14))
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text('Z ${z.number} · ${ddmmyy(z.to)}'),
-              subtitle: Text('${z.sales} sales · cash ${money(z.cashMinor)} · card ${money(z.cardMinor)} · by ${z.by}'),
+              subtitle: Text(tr('{0} sales · cash {1} · card {2} · by {3}', [z.sales, money(z.cashMinor), money(z.cardMinor), z.by])),
               trailing: Money(z.netMinor),
             ),
         ],
@@ -186,23 +186,23 @@ class _ReportBody extends ConsumerWidget {
   }
 
   Future<void> _endOfDay(BuildContext context, WidgetRef ref, DayReport r) async {
-    final manager = await askManager(context, ref, why: 'End of day', permission: TillPermission.zReport);
+    final manager = await askManager(context, ref, why: tr('End of day'), permission: TillPermission.zReport);
     if (manager == null || !context.mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('End the day?'),
+        title: Text(tr('End the day?')),
         content: Text('${r.sales} sales, ${money(r.netMinor)}. Count ${money(r.cashInDrawerMinor)} in the drawer.\n\n'
             'Today\'s sales leave this device and a new day starts. The back office keeps every sale.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not yet')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('End the day')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Not yet'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('End the day'))),
         ],
       ),
     );
     if (ok != true) return;
     final j = ref.read(journalProvider);
-    final zTitle = 'Z report ${j.nextZ}';
+    final zTitle = tr('Z report {0}', [j.nextZ]);
     final zSince = j.dayStarted ?? r.from;
     ref.read(journalProvider.notifier).endOfDay(
           summary: ZSummary(
@@ -222,7 +222,7 @@ class _ReportBody extends ConsumerWidget {
       printReport(context, ref, r, title: zTitle, since: zSince, by: manager);
       final pending = ref.read(tapProvider).pendingSync;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(pending > 0 ? 'Day ended. $pending sales still to reach the back office: keep the device online.' : 'Day ended.'),
+        content: Text(pending > 0 ? tr('Day ended. {0} sales still to reach the back office: keep the device online.', [pending]) : tr('Day ended.')),
       ));
     }
   }
@@ -349,7 +349,7 @@ class _Bars extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final track = Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.5);
-    if (slices.isEmpty) return Text('No sales yet', style: t.bodySmall);
+    if (slices.isEmpty) return Text(tr('No sales yet'), style: t.bodySmall);
     final top = slices.first.minor <= 0 ? 1 : slices.first.minor;
     return Column(children: [
       for (final s in slices)
@@ -390,7 +390,7 @@ class _Hours extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    if (byHour.isEmpty) return Text('No sales yet', style: t.bodySmall);
+    if (byHour.isEmpty) return Text(tr('No sales yet'), style: t.bodySmall);
     final first = byHour.keys.reduce((a, b) => a < b ? a : b);
     final last = byHour.keys.reduce((a, b) => a > b ? a : b);
     final top = byHour.values.reduce((a, b) => a > b ? a : b);
@@ -402,7 +402,7 @@ class _Hours extends StatelessWidget {
           for (var h = first; h <= last; h++)
             Expanded(
               child: Tooltip(
-                message: tr('${h.toString().padLeft(2, '0')}:00  ${money(byHour[h] ?? 0)}'),
+                message: '${h.toString().padLeft(2, '0')}:00  ${money(byHour[h] ?? 0)}',
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: TweenAnimationBuilder<double>(
@@ -424,7 +424,7 @@ class _Hours extends StatelessWidget {
       Row(children: [
         Text('${first.toString().padLeft(2, '0')}:00', style: t.bodySmall),
         Expanded(
-          child: Text('Busiest ${busiest.toString().padLeft(2, '0')}:00 · ${money(top)}',
+          child: Text(tr('Busiest {0}:00 · {1}', [busiest.toString().padLeft(2, '0'), money(top)]),
               textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: t.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
         ),
         if (last != first) Text('${last.toString().padLeft(2, '0')}:00', style: t.bodySmall),
@@ -456,9 +456,9 @@ class _ReportTabsState extends ConsumerState<_ReportTabs> {
         child: SegmentedButton<int>(
           showSelectedIcon: false,
           segments: [
-            const ButtonSegment(value: 0, icon: Icon(Icons.storefront_rounded), label: Text('Today')),
-            if (!demo) const ButtonSegment(value: 1, icon: Icon(Icons.analytics_rounded), label: Text('All reports')),
-            const ButtonSegment(value: 2, icon: Icon(Icons.phone_iphone_rounded), label: Text('This device')),
+            ButtonSegment(value: 0, icon: Icon(Icons.storefront_rounded), label: Text(tr('Today'))),
+            if (!demo) ButtonSegment(value: 1, icon: Icon(Icons.analytics_rounded), label: Text(tr('All reports'))),
+            ButtonSegment(value: 2, icon: Icon(Icons.phone_iphone_rounded), label: Text(tr('This device'))),
           ],
           selected: {_tab},
           onSelectionChanged: (v) => setState(() => _tab = v.first),
@@ -530,13 +530,13 @@ class _VenueBodyState extends ConsumerState<_VenueBody> {
     final net = n(r['net_minor']);
     final gross = list('departments').fold<int>(0, (s, d) => s + n(d['total_minor']));
     String method(String m) => switch (m.toLowerCase()) {
-          'cash' => 'Cash',
-          'card' || 'dojo' || 'machine' || 'tap' => 'Card',
-          'teya' => 'Card (Teya)',
-          'voucher' => 'Voucher',
-          'gift_card' || 'gift' => 'Gift card',
-          'points' => 'Points',
-          _ => m.isEmpty ? 'Other' : '${m[0].toUpperCase()}${m.substring(1).replaceAll('_', ' ')}',
+          'cash' => tr('Cash'),
+          'card' || 'dojo' || 'machine' || 'tap' => tr('Card'),
+          'teya' => tr('Card (Teya)'),
+          'voucher' => tr('Voucher'),
+          'gift_card' || 'gift' => tr('Gift card'),
+          'points' => tr('Points'),
+          _ => m.isEmpty ? tr('Other') : '${m[0].toUpperCase()}${m.substring(1).replaceAll('_', ' ')}',
         };
     return LayoutBuilder(builder: (context, box) {
       final two = box.maxWidth >= 900;
@@ -546,53 +546,53 @@ class _VenueBodyState extends ConsumerState<_VenueBody> {
             padding: const EdgeInsets.all(18),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Expanded(child: Text('Today, every till and device', style: t.bodySmall)),
+                Expanded(child: Text(tr('Today, every till and device'), style: t.bodySmall)),
                 if (_at != null) ...[
                   const _LiveDot(),
                   const SizedBox(width: 6),
-                  Text('Live · ${hhmm(_at!)}', style: t.bodySmall),
+                  Text(tr('Live · {0}', [hhmm(_at!)]), style: t.bodySmall),
                 ],
               ]),
               const SizedBox(height: 4),
-              Text('Net sales', style: t.titleSmall),
+              Text(tr('Net sales'), style: t.titleSmall),
               RollingText(money(net), style: t.displaySmall?.copyWith(fontWeight: FontWeight.w900, fontFeatures: Tp.tabular)),
               const SizedBox(height: 14),
               _StatGrid([
-                _Stat('Sales', '${n(r['sales'])}', rolling: true),
-                _Stat('Average', money(n(r['average_minor'])), rolling: true),
-                _Stat('Discounts', money(n(r['discount_minor'])), rolling: true),
-                if (n(r['tips_minor']) > 0) _Stat('Tips', money(n(r['tips_minor'])), rolling: true),
-                if (n(r['covers']) > 0) _Stat('Covers', '${n(r['covers'])}', rolling: true),
+                _Stat(tr('Sales'), '${n(r['sales'])}', rolling: true),
+                _Stat(tr('Average'), money(n(r['average_minor'])), rolling: true),
+                _Stat(tr('Discounts'), money(n(r['discount_minor'])), rolling: true),
+                if (n(r['tips_minor']) > 0) _Stat(tr('Tips'), money(n(r['tips_minor'])), rolling: true),
+                if (n(r['covers']) > 0) _Stat(tr('Covers'), '${n(r['covers'])}', rolling: true),
               ]),
             ]),
           ),
         ),
         const SizedBox(height: 12),
-        _Section(title: 'Payments', children: [
+        _Section(title: tr('Payments'), children: [
           for (final p in list('payments')) _Line('${method('${p['method']}')} (${n(p['count'])})', n(p['total_minor'])),
-          if (list('payments').isEmpty) Text('No sales yet', style: t.bodySmall),
+          if (list('payments').isEmpty) Text(tr('No sales yet'), style: t.bodySmall),
         ]),
         if (go.reportsStaff) ...[
           const SizedBox(height: 12),
-          _Section(title: 'Staff', subtitle: 'Sales today', children: [
+          _Section(title: tr('Staff'), subtitle: tr('Sales today'), children: [
             for (final c in list('staff')) _Line('${c['name']} (${n(c['count'])})', n(c['total_minor'])),
-            if (list('staff').isEmpty) Text('No sales yet', style: t.bodySmall),
+            if (list('staff').isEmpty) Text(tr('No sales yet'), style: t.bodySmall),
           ]),
         ],
       ];
       final right = <Widget>[
         if (go.reportsHourly) ...[
-          _Section(title: 'Sales by the hour', subtitle: 'Net', children: [
+          _Section(title: tr('Sales by the hour'), subtitle: tr('Net'), children: [
             _Hours({for (final h in list('hours')) n(h['hour']): n(h['total_minor'])}),
           ]),
           const SizedBox(height: 12),
         ],
-        _Section(title: 'By department', subtitle: 'Before discounts', children: [
+        _Section(title: tr('By department'), subtitle: tr('Before discounts'), children: [
           _Bars([for (final d in list('departments')) Slice('${d['name']}', n(d['total_minor']))], total: gross),
         ]),
         if (go.reportsProducts) ...[
           const SizedBox(height: 12),
-          _Section(title: 'Product mix', subtitle: 'Top 15 by value', children: [
+          _Section(title: tr('Product mix'), subtitle: tr('Top 15 by value'), children: [
             _Bars([for (final p in list('products')) Slice('${p['name']}', n(p['total_minor']), count: n(p['quantity']))], total: gross, counts: true),
           ]),
         ],
@@ -740,7 +740,7 @@ class _AllReportsState extends ConsumerState<_AllReports> {
     final pin = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Manager\'s PIN'),
+        title: Text(tr('Manager\'s PIN')),
         content: TextField(
           controller: ctl,
           autofocus: true,
@@ -750,8 +750,8 @@ class _AllReportsState extends ConsumerState<_AllReports> {
           onSubmitted: (v) => Navigator.pop(c, v),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, ctl.text), child: const Text('Run')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, ctl.text), child: Text(tr('Run'))),
         ],
       ),
     );
@@ -774,7 +774,7 @@ class _AllReportsState extends ConsumerState<_AllReports> {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(_error!, textAlign: TextAlign.center),
                   const SizedBox(height: 12),
-                  OutlinedButton(onPressed: _loadCatalogue, child: const Text('Try again')),
+                  OutlinedButton(onPressed: _loadCatalogue, child: Text(tr('Try again'))),
                 ]),
               ),
       );
@@ -829,7 +829,7 @@ class _AllReportsState extends ConsumerState<_AllReports> {
             if (_period == 'custom' && _custom != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text('${ddmmyy(_custom!.start)} to ${ddmmyy(_custom!.end)}', style: t.bodySmall),
+                child: Text(tr('{0} to {1}', [ddmmyy(_custom!.start), ddmmyy(_custom!.end)]), style: t.bodySmall),
               ),
             if (terminals.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -838,7 +838,7 @@ class _AllReportsState extends ConsumerState<_AllReports> {
                 initialValue: _terminal,
                 decoration: InputDecoration(labelText: tr('Terminal')),
                 items: [
-                  const DropdownMenuItem<String?>(value: null, child: Text('All terminals')),
+                  DropdownMenuItem<String?>(value: null, child: Text(tr('All terminals'))),
                   for (final term in terminals) DropdownMenuItem<String?>(value: '${term['value'] ?? term['key'] ?? term['label']}', child: Text('${term['label']}')),
                 ],
                 onChanged: (v) => setState(() => _terminal = v),
@@ -848,7 +848,7 @@ class _AllReportsState extends ConsumerState<_AllReports> {
             FilledButton.icon(
               onPressed: _busy || _report == null ? null : () => _run(),
               icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.play_arrow_rounded),
-              label: Text(_busy ? 'Running…' : 'Run report'),
+              label: Text(_busy ? tr('Running…') : tr('Run report')),
             ),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: t.bodyMedium?.copyWith(color: Tp.danger))),
           ]),
@@ -888,7 +888,7 @@ class _ReportTable extends StatelessWidget {
         if ('${section['title'] ?? ''}'.isNotEmpty)
           Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 4), child: Text('${section['title']}', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
         if (rows.isEmpty)
-          const Padding(padding: EdgeInsets.all(16), child: Text('Nothing in this period.'))
+          Padding(padding: EdgeInsets.all(16), child: Text(tr('Nothing in this period.')))
         else
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

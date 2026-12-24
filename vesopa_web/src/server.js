@@ -8,10 +8,14 @@ const { createActivityLog } = require('./activity_log');
 
 const config = require('./config');
 const { assetVersions, staticCache } = require('./assets');
+const { welsh } = require('./welsh-site');
 const { pagesRouter } = require('./routes/pages');
 const { formsRouter } = require('./routes/forms');
 const { checkoutApiRouter } = require('./routes/checkout-api');
-const { blogPagesRouter } = require('./routes/blog-pages');
+const { blogPagesRouter, LIVE } = require('./routes/blog-pages');
+const { watchFeed } = require('./blog-feed');
+const blogImages = require('./blog-images');
+const { pool } = require('./db');
 const { subscriptionsRouter } = require('./routes/subscriptions');
 const { shopRouter } = require('./routes/shop');
 const { payRouter } = require('./routes/pay');
@@ -48,6 +52,9 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, '..', 'views'));
 
 app.use(compression());
+// Welsh (2026-12-22): /cy/ and the pages under it, and the accounts of visitors
+// who read in Welsh. Ahead of everything that reads the address. src/welsh-site.js.
+app.use(welsh.middleware);
 // 1 MB rather than 256 KB: a blog post body is a form field, and the editor
 // caps it at 200 KB of HTML, which a 256 KB limit clips once images are pasted
 // in as data URIs. File uploads do not come through here — multer streams
@@ -363,4 +370,10 @@ app.listen(PORT, () => {
   // load returns, the hardcoded table in config.js is what renders — so a slow
   // database at boot delays correct prices rather than serving none.
   plansStore.start();
+  blogImages.warm(pool, LIVE).catch((e) => console.error('[blog-images] warm-up:', e.message));
+  // Tells the RSS hub (and through it Google) when the blog changes. The live
+  // site only; BLOG_FEED_PING=0 switches it off.
+  if (process.env.NODE_ENV === 'production' && process.env.BLOG_FEED_PING !== '0') {
+    watchFeed({ pool, live: LIVE, site: CONFIGURED_ORIGIN || 'https://vesopaepos.com' });
+  }
 });

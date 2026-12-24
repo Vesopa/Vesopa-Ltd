@@ -3760,3 +3760,39 @@ a.tel-link:active { text-decoration: underline; }
 /* Import: Check and Import side by side, level (a wrapper drawn as contents
    left one aligned to the row's foot and the other to its top). */
 :root[data-shell="v2"] main .denom-actions > .btn { align-self: flex-end; }
+
+/* Settings > Test venue (test_venue.js, 2026-12-23). */
+.tv-body { display: grid; gap: var(--sp-4, 16px); max-width: 820px; }
+.tv-card { display: grid; gap: 14px; margin: 0; }
+.tv-card > *, :root[data-shell="v2"] main .tv-card h3 { margin: 0; }
+/* Buttons as wide as their words, not across the card. */
+:root[data-shell="v2"] main .tv-card .row { display: flex; flex-wrap: wrap; justify-content: flex-start; }
+:root[data-shell="v2"] main .tv-card .row .btn { flex: 0 0 auto; width: auto; min-height: 44px; padding: 0 20px; }
+.tv-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tv-head h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.tv-pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; background: var(--v2-soft); color: var(--text); }
+.tv-pill.good { background: #A5C715; color: #0B0E0A; }
+.tv-pill.bad { background: var(--red); color: #fff; }
+.tv-problem { color: var(--red); font-weight: 550; }
+.tv-steps { list-style: none; padding: 0; display: grid; gap: 14px; counter-reset: tv; }
+.tv-steps li { counter-increment: tv; display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 12px; }
+.tv-steps li::before { content: counter(tv); grid-row: 1 / span 2; width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; background: #A5C715; color: #0B0E0A; font-weight: 700; font-size: 14px; }
+.tv-steps b { font-size: 15px; font-weight: 650; line-height: 30px; }
+.tv-steps span { grid-column: 2; font-size: 14px; line-height: 20px; color: var(--muted); }
+.tv-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+.tv-counts div { border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
+.tv-counts dt { font-size: 13px; color: var(--muted); }
+.tv-counts dd { margin: 2px 0 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tv-auto { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; border-top: 1px solid var(--line); cursor: pointer; }
+.tv-auto span { display: grid; gap: 2px; }
+.tv-auto small { font-size: 13px; line-height: 18px; color: var(--muted); font-weight: 400; }
+.tv-auto b { color: var(--text); font-size: 15px; font-weight: 650; }
+/* The switch is only drawn on phones above; here it is one at every size. */
+:root[data-shell="v2"] .tv-auto .v2-switch { -webkit-appearance: none; appearance: none; position: relative; background: color-mix(in srgb, var(--text) 22%, transparent); cursor: pointer; transition: background-color .2s ease; }
+:root[data-shell="v2"] .tv-auto .v2-switch::after { content: ''; position: absolute; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .2); transition: transform .2s ease; }
+:root[data-shell="v2"] .tv-auto .v2-switch:checked { background: #A5C715; }
+:root[data-shell="v2"] .tv-auto .v2-switch:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.tv-people { list-style: none; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.tv-people li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.tv-people li:last-child { border-bottom: 0; }
+.tv-people b { font-variant-numeric: tabular-nums; letter-spacing: .06em; }

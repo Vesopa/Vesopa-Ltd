@@ -203,6 +203,32 @@ async function check(name, fn) {
     assert.strictEqual(mobileSdkAllowed('live', 'manager@vesopa.co.uk', ''), false);
   });
 
+  // 2026-12-23: the Teya tab on an iPhone or iPad stayed grey, "Teya is not
+  // set up for this venue", wherever no store was connected.
+  await check('a phone can choose Teya by pairing code, with no store connected', async () => {
+    const { teyaOnPhones } = require('../src/teya');
+    const db = (settings, conn) => ({
+      query: async (sql) => [/epos_teya_settings/.test(sql) ? (settings ? [settings] : []) : (conn ? [conn] : [])],
+    });
+    const on = { enabled: 1, environment: 'sandbox' };
+    const live = { enabled: 1, environment: 'live' };
+    const names = ['TEYA_PAIRING_CLIENT_ID', 'TEYA_PAIRING_CLIENT_SECRET', 'TEYA_LIVE_PAIRING_CLIENT_ID', 'TEYA_LIVE_PAIRING_CLIENT_SECRET', 'TEYA_MOBILE_LIVE_OFFICES'];
+    const was = names.map((n) => process.env[n]);
+    try {
+      names.forEach((n) => delete process.env[n]);
+      assert.strictEqual(await teyaOnPhones(db(on), 'club@y'), false, 'no store and no pairing app');
+      assert.strictEqual(await teyaOnPhones(db(on, { m2m_client_id: 'm' }), 'club@y'), true, 'a connected store, as before');
+      names.slice(0, 4).forEach((n) => { process.env[n] = 'x'; });
+      assert.strictEqual(await teyaOnPhones(db(on), 'club@y'), true, 'pairs by code');
+      assert.strictEqual(await teyaOnPhones(db({ ...on, enabled: 0 }), 'club@y'), false, 'Teya switched off');
+      assert.strictEqual(await teyaOnPhones(db(null), 'club@y'), false, 'never set up');
+      assert.strictEqual(await teyaOnPhones(db(live), 'club@y'), false, 'live waits for Teya to certify phones');
+      assert.strictEqual(await teyaOnPhones(db(live), 'manager@vesopa.co.uk'), true, 'live where it is allowed');
+    } finally {
+      names.forEach((n, i) => { if (was[i] == null) delete process.env[n]; else process.env[n] = was[i]; });
+    }
+  });
+
   console.log(`\nteya: ${passed} checks passed`);
 })();
 

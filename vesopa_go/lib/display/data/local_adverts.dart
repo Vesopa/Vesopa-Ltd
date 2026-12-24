@@ -16,15 +16,15 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../ui/theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 @immutable
 class LocalAdvert {
   const LocalAdvert({required this.path, required this.video, this.seconds = 10, this.name = ''});
@@ -163,7 +163,7 @@ class _LocalAdvertsPageState extends State<LocalAdvertsPage> {
       final added = await LocalAdverts.pick();
       if (added.isNotEmpty) await _keep([..._list, ...added]);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not open the files ($e).')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Could not open the files ({0}).', [e]))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -197,23 +197,22 @@ class _LocalAdvertsPageState extends State<LocalAdvertsPage> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Adverts on this device')),
+      appBar: AppBar(title: Text(tr('Adverts on this device'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _busy ? null : _add,
         icon: const Icon(Icons.add_photo_alternate_rounded),
-        label: const Text('Add pictures or films'),
+        label: Text(tr('Add pictures or films')),
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 104), children: [
         Text(
-          'Pictures and films from this device\'s files and photos, played between sales. '
-          'They are copied into Vesopa Go, so they keep playing if the original is deleted.',
+          tr('Pictures and films from this device\'s files and photos, played between sales. They are copied into Vesopa Go, so they keep playing if the original is deleted.'),
           style: t.bodyLarge?.copyWith(color: context.goMuted, height: 1.4),
         ),
         const SizedBox(height: 8),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Play only these'),
-          subtitle: Text(_only ? 'The venue\'s adverts from the back office are left out on this screen.' : 'These play after the venue\'s adverts from the back office.'),
+          title: Text(tr('Play only these')),
+          subtitle: Text(_only ? tr('The venue\'s adverts from the back office are left out on this screen.') : tr('These play after the venue\'s adverts from the back office.')),
           value: _only,
           onChanged: (v) async {
             setState(() => _only = v);
@@ -228,7 +227,7 @@ class _LocalAdvertsPageState extends State<LocalAdvertsPage> {
             child: Column(children: [
               Icon(Icons.perm_media_outlined, size: 56, color: context.goMuted),
               const SizedBox(height: 12),
-              Text('Nothing from this device yet', style: t.titleMedium),
+              Text(tr('Nothing from this device yet'), style: t.titleMedium),
             ]),
           ),
         for (final (i, a) in _list.indexed)
@@ -253,12 +252,12 @@ class _LocalAdvertsPageState extends State<LocalAdvertsPage> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(a.name.isEmpty ? (a.video ? 'Film' : 'Picture') : a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text(a.name.isEmpty ? (a.video ? tr('Film') : tr('Picture')) : a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
                     if (a.video)
-                      Text('Film, played to its end', style: t.bodySmall)
+                      Text(tr('Film, played to its end'), style: t.bodySmall)
                     else
                       Row(children: [
-                        Text('Shown for ${a.seconds} s', style: t.bodySmall),
+                        Text(tr('Shown for {0} s', [a.seconds]), style: t.bodySmall),
                         IconButton(
                           tooltip: tr('Shorter'),
                           visualDensity: VisualDensity.compact,
@@ -328,7 +327,7 @@ class _FilmPreviewState extends State<_FilmPreview> {
 
   @override
   Widget build(BuildContext context) {
-    if (_failed) return const Center(child: Text('This film cannot be played on this device.', style: TextStyle(color: Colors.white70)));
+    if (_failed) return Center(child: Text(tr('This film cannot be played on this device.'), style: TextStyle(color: Colors.white70)));
     if (!_film.value.isInitialized) return const Center(child: CircularProgressIndicator());
     return Center(child: AspectRatio(aspectRatio: _film.value.aspectRatio, child: VideoPlayer(_film)));
   }

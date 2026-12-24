@@ -83,6 +83,8 @@ const pool = {
     }
     if (s.startsWith('SELECT dojo_key_enc FROM epos_express_settings')) return [[]];
     if (s.startsWith('SELECT demo_of FROM offices')) return [[{ demo_of: null }]];
+    if (s.startsWith('SELECT slug, enabled FROM epos_loyalty_app')) return [loyaltyApps[args[0]] ? [loyaltyApps[args[0]]] : []];
+    if (s.startsWith('SELECT members_only FROM epos_loyalty_app')) return [loyaltyApps[args[0]] ? [loyaltyApps[args[0]]] : []];
     if (s.startsWith('SELECT environment FROM epos_dojo_settings')) {
       const row = settings.get(args[0]);
       return [row ? [{ environment: row.environment }] : []];
@@ -146,6 +148,13 @@ const pool = {
     }
     throw new Error('unexpected SQL in test: ' + s.slice(0, 80));
   },
+};
+
+// Loyalty apps: one people may join, one switched off, one for listed members.
+const loyaltyApps = {
+  'machine@venue.test': { slug: 'the-kitchen', enabled: 1, members_only: 0 },
+  'live@venue.test': { slug: 'not-yet', enabled: 0, members_only: 0 },
+  'club@venue.test': { slug: 'the-club', enabled: 1, members_only: 1 },
 };
 
 // ---- Dojo, faked ------------------------------------------------------------
@@ -214,6 +223,13 @@ async function main() {
     assert.strictEqual(config.body.android, false);
     // Not a Go-registered venue: no modes locked.
     assert.deepStrictEqual(config.body.locked_modes, []);
+    // "New here?" (2026-12-23): the venue's own loyalty app, or null. Never a
+    // made-up address: none, switched off, and members only all answer null.
+    assert.strictEqual(config.body.join_url, null);
+    const joinOf = async (office) => (await go('GET', '/api/tap/config', { auth: token(office) })).body.join_url;
+    assert.match(await joinOf('machine@venue.test'), /^https:\/\/[^/]+\/(app\/)?the-kitchen\/$/);
+    assert.strictEqual(await joinOf('live@venue.test'), null);
+    assert.strictEqual(await joinOf('club@venue.test'), null);
     // Card Machines tabs (2026-12-20): Dojo always, the others where set up; the device follows the venue.
     assert.deepStrictEqual(config.body.card_machines, { own: '', dojo: true, teya: false, stripe: false });
     const notSet = await go('PUT', '/api/tap/card-provider', { body: { provider: 'teya' } });

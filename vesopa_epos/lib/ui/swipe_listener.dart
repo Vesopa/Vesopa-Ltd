@@ -39,13 +39,12 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/mock_card_reader.dart';
 import '../data/swipe_cards.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 class SwipeCardListener extends StatefulWidget {
   const SwipeCardListener({
     required this.onCard,

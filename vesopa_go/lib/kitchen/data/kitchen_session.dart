@@ -16,6 +16,7 @@ import 'kitchen_api.dart';
 import 'kitchen_branding.dart';
 import 'providers.dart';
 import 'screen_profile.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class KitchenSession {
   const KitchenSession({
@@ -50,7 +51,7 @@ class KitchenSession {
   /// What this board's sites are called: "Every site" when it cooks for all.
   String get sitesLabel {
     final mine = screen.sites;
-    if (mine.isEmpty) return 'Every site';
+    if (mine.isEmpty) return tr('Every site');
     final names = [for (final s in sites) if (mine.contains(s.id)) s.name];
     return names.isEmpty ? '${mine.length} site${mine.length == 1 ? '' : 's'}' : names.join(', ');
   }

@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../data/receipt_repository.dart';
 import '../theme.dart';
 import 'basket_panel.dart' show money;
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// The right-hand side of a receipt row: how it was paid and where it stands.
 ///
 /// "At all the receipts at the right side, dojo paid can be seen card icon or
@@ -23,14 +23,14 @@ class ReceiptStatusBadge extends StatelessWidget {
 
   static ({IconData icon, String label}) method(String m, {bool dojo = false}) =>
       switch (m.toLowerCase()) {
-        'cash' => (icon: Icons.payments_outlined, label: 'Cash'),
+        'cash' => (icon: Icons.payments_outlined, label: tr('Cash')),
         'card' => (
           icon: Icons.credit_card,
-          label: dojo ? 'Card on Dojo' : 'Card',
+          label: dojo ? tr('Card on Dojo') : tr('Card'),
         ),
-        'giftcard' => (icon: Icons.card_giftcard, label: 'Gift card'),
-        'voucher' => (icon: Icons.confirmation_number_outlined, label: 'Voucher'),
-        'account' => (icon: Icons.account_balance_wallet_outlined, label: 'Account'),
+        'giftcard' => (icon: Icons.card_giftcard, label: tr('Gift card')),
+        'voucher' => (icon: Icons.confirmation_number_outlined, label: tr('Voucher')),
+        'account' => (icon: Icons.account_balance_wallet_outlined, label: tr('Account')),
         _ => (icon: Icons.receipt_outlined, label: m),
       };
 
@@ -57,20 +57,19 @@ class ReceiptStatusBadge extends StatelessWidget {
   static String explain(ReceiptSummary r) {
     final how = r.methods.isEmpty
         ? ''
-        : 'Paid by ${r.methods.map((m) => method(m, dojo: r.hasCard).label).join(' and ')}. ';
+        : tr('Paid by {0}. ', [r.methods.map((m) => method(m, dojo: r.hasCard).label).join(' and ')]);
     return switch (r.status) {
-      ReceiptStatus.paid => '${how}Nothing refunded.',
+      ReceiptStatus.paid => tr('{0}Nothing refunded.', [how]),
       ReceiptStatus.partRefunded =>
-        '$how${money(r.refundedMinor)} of ${money(r.totalMinor)} refunded'
-            '${_when(r)}. ${money(r.refundableMinor)} can still go back.',
+        tr('{0}{1} of {2} refunded{3}. {4} can still go back.', [how, money(r.refundedMinor), money(r.totalMinor), _when(r), money(r.refundableMinor)]),
       ReceiptStatus.refunded =>
-        '${how}Refunded in full${_when(r)}. It cannot be refunded again.',
+        tr('{0}Refunded in full{1}. It cannot be refunded again.', [how, _when(r)]),
     };
   }
 
   static String _when(ReceiptSummary r) => r.lastRefundAt == null
       ? ''
-      : ' (last on ${DateFormat('d MMM HH:mm').format(r.lastRefundAt!)})';
+      : tr(' (last on {0})', [DateFormat('d MMM HH:mm').format(r.lastRefundAt!)]);
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +108,7 @@ class ReceiptStatusBadge extends StatelessWidget {
                 Text(
                   compact || r.status != ReceiptStatus.partRefunded
                       ? r.status.label
-                      : '${money(r.refundedMinor)} refunded',
+                      : tr('{0} refunded', [money(r.refundedMinor)]),
                   style: TextStyle(
                     color: l.fg,
                     fontSize: 12,

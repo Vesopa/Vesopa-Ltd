@@ -1,6 +1,10 @@
-# Vesopa Go compiles, on both phones, before anything goes to testers:
-# flutter analyze, an Android debug app and an unsigned iOS debug app.
-# Runs on every pull request that changes vesopa_go/, and from the Actions tab.
+# Vesopa Go compiles, on both phones, before anything goes to testers.
+# Three jobs side by side, on every pull request that changes the app itself
+# (its website, store pictures and notes do not count), and from the Actions tab:
+#   analyze   every change: the Dart code, about two minutes
+#   android   every change: a debug app
+#   ios       only when the iPhone side can break: ios/, the packages or Flutter's
+#             version. Dart is the same on both phones and is checked above.
 # Nothing is signed or uploaded, and no secret is used.
 
 name: Go - build check
@@ -9,29 +13,84 @@ on:
   pull_request:
     paths:
       - 'vesopa_go/**'
+      - '!vesopa_go/web/**'
+      - '!vesopa_go/store/**'
+      - '!vesopa_go/store_shots/**'
+      - '!vesopa_go/TestingScreenshots/**'
+      - '!vesopa_go/**/*.md'
+      - '.github/workflows/go-build-check.yml'
+  # On main it keeps the caches warm, so a pull request does not start cold.
+  push:
+    branches: [main]
+    paths:
+      - 'vesopa_go/lib/**'
+      - 'vesopa_go/android/**'
+      - 'vesopa_go/ios/**'
+      - 'vesopa_go/pubspec.*'
       - '.github/workflows/go-build-check.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: go-build-check-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  FLUTTER: 3.47.8
+
 jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      ios: ${{ steps.what.outputs.ios }}
+    steps:
+      - name: Does this change touch the iPhone side?
+        id: what
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          ios=true; files=
+          if [ -n "$PR" ]; then
+            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
+          elif [ -n "$BEFORE" ]; then
+            files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq '.files[].filename')
+          fi
+          if [ -n "$files" ]; then
+            printf '%s\n' "$files" | grep -qE '^(vesopa_go/(ios/|pubspec\.|tool/fetch_spotify_ios_sdk)|\.github/workflows/go-build-check\.yml)' || ios=false
+          fi
+          echo "ios=$ios" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vesopa_go
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER }}
+          cache: true
+      - name: Analyze
+        working-directory: vesopa_go
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vesopa_go
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      # Gradle's downloads and build output, kept between runs (owner,
-      # 2026-11-19: "github workflows are taking too much time"). Written on
+      # Gradle's downloads and build output, kept between runs. Written on
       # main, read everywhere.
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -39,42 +98,56 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.47.8
+          flutter-version: ${{ env.FLUTTER }}
           cache: true
-      - name: Analyze
-        working-directory: vesopa_go
-        run: |
-          flutter pub get
-          flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Android debug app
         working-directory: vesopa_go
         run: |
+          # Side by side needs more memory than the office PC's 3 GB (GitHub has 16).
+          sed -i 's/-Xmx3G/-Xmx6G/' android/gradle.properties
           grep -q '^org.gradle.caching=' android/gradle.properties || echo 'org.gradle.caching=true' >> android/gradle.properties
+          grep -q '^org.gradle.parallel=' android/gradle.properties || echo 'org.gradle.parallel=true' >> android/gradle.properties
+          flutter pub get
           flutter build apk --debug --target-platform android-arm64
 
   ios:
+    needs: analyze
+    if: needs.analyze.outputs.ios == 'true'
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vesopa_go
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.47.8
+          flutter-version: ${{ env.FLUTTER }}
           cache: true
-      # The Swift packages (Stripe and the rest) kept between runs, so they
-      # are not fetched afresh on every build.
-      - uses: actions/cache@v4
+      # One copy, saved by runs on main and read everywhere: a copy per pull
+      # request (2.3 GB each) filled GitHub's 10 GB and pushed Gradle's out
+      # (2026-12-22). The key follows this app's own packages only.
+      - uses: actions/cache/restore@v4
+        id: spm
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/org.swift.swiftpm
-          key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved', '**/pubspec.lock') }}
+          key: spm-${{ runner.os }}-${{ hashFiles('vesopa_go/ios/**/Package.resolved', 'vesopa_go/pubspec.lock') }}
           restore-keys: spm-${{ runner.os }}-
-
       - name: iOS debug app, unsigned
         working-directory: vesopa_go
         run: |
           flutter pub get
           sh tool/fetch_spotify_ios_sdk.sh
           flutter build ios --debug --no-codesign
+          # The live boxes (ios/VesopaLive) are a target of their own inside it.
+          test -f build/ios/iphoneos/Runner.app/PlugIns/VesopaLive.appex/VesopaLive
+      - name: Keep the Swift packages for the next run
+        if: github.ref == 'refs/heads/main' && steps.spm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/org.swift.swiftpm
+          key: ${{ steps.spm.outputs.cache-primary-key }}

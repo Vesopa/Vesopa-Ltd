@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// A receipt in the history list.
 /// What a practice receipt says, top and bottom. See data/training_mode.dart.
@@ -448,7 +449,7 @@ class ReceiptRepository {
 
   Map<String, String> _headers({bool json = false}) => {
         if (json) 'Content-Type': 'application/json',
-        if ((terminalToken ?? '').isNotEmpty) 'Authorization': 'Bearer $terminalToken',
+        if ((terminalToken ?? '').isNotEmpty) 'Authorization': tr('Bearer {0}', [terminalToken]),
       };
 
   String get _officeParam => 'office=${Uri.encodeComponent(office)}';

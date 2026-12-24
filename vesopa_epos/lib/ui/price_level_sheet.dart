@@ -13,7 +13,7 @@
 /// on a Friday and watching the floor.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/price_level_controller.dart';
@@ -21,8 +21,8 @@ import '../data/price_levels.dart';
 import '../data/till_permissions.dart';
 import 'permission_gate.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// Offer the six levels and switch to whichever is chosen.
 Future<void> showPriceLevelSheet(BuildContext context, WidgetRef ref) async {
   // Changing what everything costs is the same kind of act as overriding one
@@ -57,9 +57,9 @@ class _PriceLevelSheet extends ConsumerWidget {
               children: [
                 const Icon(Icons.sell_outlined),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Price level',
+                    tr('Price level'),
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -73,8 +73,7 @@ class _PriceLevelSheet extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
             child: Text(
-              'What this terminal charges from the next item on. Bills already '
-              'open keep the prices they were rung up at.',
+              tr('What this terminal charges from the next item on. Bills already open keep the prices they were rung up at.'),
               style: TextStyle(color: scheme.onSurfaceVariant),
             ),
           ),
@@ -98,14 +97,14 @@ class _PriceLevelSheet extends ConsumerWidget {
               // key will say the name and the product form says the number.
               subtitle: names.nameFor(level) == 'Price $level'
                   ? null
-                  : Text('Price $level'),
+                  : Text(tr('Price {0}', [level])),
               onTap: () async {
                 await ref.read(priceLevelProvider.notifier).set(level);
                 if (!context.mounted) return;
                 Navigator.of(context).pop();
                 PosMessenger.success(
                   context,
-                  'Now charging ${names.nameFor(level)}.',
+                  tr('Now charging {0}.', [names.nameFor(level)]),
                 );
               },
             ),

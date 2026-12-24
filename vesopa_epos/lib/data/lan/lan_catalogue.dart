@@ -25,6 +25,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'lan_link.dart';
 import 'lan_service.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 class LanCatalogue {
   LanCatalogue._();
@@ -128,7 +129,7 @@ class LanCatalogue {
     final local = await fromMainTill(key);
     if (local != null) return local;
     if (res != null) return res;
-    throw failure ?? const SocketException('The back office could not be reached');
+    throw failure ?? SocketException(tr('The back office could not be reached'));
   }
 
   /// Keep the back office's answer, and tell the link when it is a new one.
@@ -189,9 +190,9 @@ class LanCatalogue {
   /// On the main till: another till asking for a copy.
   Future<Object?> answer(Object? data) async {
     final key = data is Map ? '${data['key'] ?? ''}' : '';
-    if (!keys.contains(key)) throw const LanUnavailable('Not a catalogue this till keeps');
+    if (!keys.contains(key)) throw LanUnavailable(tr('Not a catalogue this till keeps'));
     final f = await _file(key);
-    if (f == null || !await f.exists()) throw LanUnavailable('The main till has no copy of $key yet');
+    if (f == null || !await f.exists()) throw LanUnavailable(tr('The main till has no copy of {0} yet', [key]));
     return {'key': key, 'body': utf8.decode(await f.readAsBytes())};
   }
 

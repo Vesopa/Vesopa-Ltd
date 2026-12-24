@@ -2,7 +2,7 @@
 /// on the sale like any item, so it is paid, reported and refunded the same.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vesopa_go/data/models.dart';
@@ -11,8 +11,8 @@ import 'package:vesopa_go/ui/theme.dart';
 import '../../data/session.dart';
 import '../data/lite_state.dart';
 import 'pay_page.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class QuickSalePage extends ConsumerStatefulWidget {
   const QuickSalePage({super.key, this.onAdded, this.qr = false, this.terminal = false, this.tips});
 
@@ -110,7 +110,7 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
                             _add();
                             widget.onAdded?.call();
                           },
-                    child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Add to sale', maxLines: 1, softWrap: false)),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('Add to sale'), maxLines: 1, softWrap: false)),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -137,8 +137,8 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
                       fit: BoxFit.scaleDown,
                       child: Text(
                         widget.qr
-                            ? (_minor == 0 ? 'Type the amount' : 'Show pay QR ${money(_minor)}')
-                            : (_minor == 0 ? 'Charge' : 'Charge ${money(_minor)}'),
+                            ? (_minor == 0 ? tr('Type the amount') : tr('Show pay QR {0}', [money(_minor)]))
+                            : (_minor == 0 ? tr('Charge') : tr('Charge {0}', [money(_minor)])),
                         maxLines: 1,
                         softWrap: false,
                       ),

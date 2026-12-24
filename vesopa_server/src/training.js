@@ -28,6 +28,16 @@ const REFUSED =
   'Training mode: no gift card, deposit, voucher or points were used.';
 
 /**
+ * Whether this tenant key is a practice venue's (demo_venue.js).
+ *
+ * Asked of the address and not the database, because it is asked on every
+ * sale: `.invalid` cannot be registered (RFC 2606), so no real venue has one.
+ */
+function isPracticeOffice(office) {
+  return String(office || '').trim().toLowerCase().endsWith('@vesopa.invalid');
+}
+
+/**
  * Whether this till understands training accounts.
  *
  * Asked by the till, not guessed from a version string: `/till/staff?features=
@@ -41,7 +51,7 @@ function tillUnderstandsTraining(req) {
   // money, so any device signed in to one is given them -- Vesopa Go asks
   // without `features=training`, and found an empty staff list there, so no
   // PIN could sign on (owner, 2026-10-30).
-  return String(req.office || '').toLowerCase().endsWith('@vesopa.invalid');
+  return isPracticeOffice(req.office);
 }
 
 /**
@@ -86,9 +96,17 @@ async function isTrainingPin(db, office, pin) {
  * Either the till said so, or it was rung up by a training account -- the
  * second catches a till that marks nothing, which is the whole reason for a
  * server-side check.
+ *
+ * NEVER one inside a practice venue (2026-12-23). Only training accounts sign
+ * on there, so this used to answer yes to everything they did: every practice
+ * sale, table, void and kitchen ticket was answered 200 and thrown away, and
+ * the practice venue's reports, tables and kitchen screens stayed empty. The
+ * filter is for keeping practice out of a LIVE venue; a practice venue is
+ * where it is meant to be written down.
  */
 async function isTrainingSale(db, office, body) {
   if (!body) return false;
+  if (isPracticeOffice(office)) return false;
   if (body.training === true || body.training === 1) return true;
   if (await isTrainingStaff(db, office, body.staff_id)) return true;
   if (await isTrainingPin(db, office, body.clerk_pin)) return true;
@@ -98,6 +116,7 @@ async function isTrainingSale(db, office, body) {
 module.exports = {
   IGNORED,
   REFUSED,
+  isPracticeOffice,
   tillUnderstandsTraining,
   isTrainingStaff,
   isTrainingPin,

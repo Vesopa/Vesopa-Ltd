@@ -6,9 +6,8 @@
 /// the height there is. Only then, at [minSize], does it ellipsise.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class FitText extends StatelessWidget {
   const FitText(this.text, {super.key, required this.style, this.maxLines = 3, this.minSize = 10, this.textAlign = TextAlign.start});
 

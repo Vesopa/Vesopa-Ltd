@@ -20,7 +20,8 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -34,10 +35,12 @@ import '../data/lan/lan_service.dart';
 import '../data/session.dart';
 import '../payments/payment_service.dart';
 import '../payments/stripe_tap.dart';
+import '../ui/apple_tap_guide.dart';
+import '../ui/tap_to_pay_intro.dart';
 import '../ui/theme.dart';
 import 'mode_settings.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// One payment a till has sent.
 @immutable
 class TerminalAsk {
@@ -152,7 +155,7 @@ PaymentService tillPayments(TapApi api) => StripeTapToPay(api);
 
 /// What the till is told while this device cannot take its amounts by Tap to Pay.
 String tillRefusal(String why) =>
-    why.toLowerCase().contains('tap to pay') ? why : 'Vesopa Tap to Pay is not ready on this device: $why';
+    why.toLowerCase().contains('tap to pay') ? why : tr('Vesopa Tap to Pay is not ready on this device: {0}', [why]);
 
 class TerminalModePage extends ConsumerStatefulWidget {
   const TerminalModePage({super.key});
@@ -170,7 +173,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
   String? _why;
 
   /// Why amounts from tills cannot be taken: Vesopa Tap to Pay not ready here.
-  String? _tillWhy = 'Checking Vesopa Tap to Pay on this device.';
+  String? _tillWhy = tr('Checking Vesopa Tap to Pay on this device.');
   DateTime _checkedAt = DateTime.now();
   bool _checking = false;
 
@@ -241,7 +244,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
 
   void _stopListeningLocally() {
     final lan = LanService.instance;
-    Object? gone(Object? data, String from) => {'error': 'This device is no longer a card terminal.', 'gone': true};
+    Object? gone(Object? data, String from) => {'error': tr('This device is no longer a card terminal.'), 'gone': true};
     lan.onCall('term.pay', gone);
     lan.onCall('term.status', gone);
     lan.onCall('term.cancel', gone);
@@ -249,8 +252,8 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
 
   /// Why a till's amount is refused now, or null when it can be taken.
   String? get _refusal => !_config.takesTills
-      ? 'Set to standalone: it takes no amounts from tills.'
-      : (_tillWhy != null ? tillRefusal(_tillWhy!) : (_ownSale ? 'Taking a payment on the terminal.' : null));
+      ? tr('Set to standalone: it takes no amounts from tills.')
+      : (_tillWhy != null ? tillRefusal(_tillWhy!) : (_ownSale ? tr('Taking a payment on the terminal.') : null));
 
   Map<String, Object?> _stateOf(String id) {
     final done = _done[id];
@@ -262,14 +265,14 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
   }
 
   Object? _lanPay(Object? data) {
-    if (!mounted) return {'error': 'This device is no longer a card terminal.', 'gone': true};
+    if (!mounted) return {'error': tr('This device is no longer a card terminal.'), 'gone': true};
     final ask = TerminalAsk.fromJson(data, lan: true);
-    if (ask == null) return {'error': 'That is not an amount a card can pay.'};
+    if (ask == null) return {'error': tr('That is not an amount a card can pay.')};
     // Heard already (a retry, or the server's copy came first): one payment.
     if (_done.containsKey(ask.id) || _ask?.id == ask.id) return _stateOf(ask.id);
     final no = _refusal;
     if (no != null) return {'error': no, 'busy': _ownSale};
-    if (_ask != null) return {'error': '${ref.read(tapProvider.notifier).terminalName} is taking another payment.', 'busy': true};
+    if (_ask != null) return {'error': tr('{0} is taking another payment.', [ref.read(tapProvider.notifier).terminalName]), 'busy': true};
     unawaited(_take(ask));
     return {'id': ask.id, 'status': 'started', 'step': PayStep.preparing.name};
   }
@@ -296,12 +299,17 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
   Future<void> _resetTap() async {
     final pay = _tillPay;
     if (pay is! StripeTapToPay || _resetting) return;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      await showTapToPayIntro(context, reset: true);
+      if (mounted) await _ready();
+      return;
+    }
     setState(() => _resetting = true);
     final why = await pay.reset();
     if (!mounted) return;
     setState(() => _resetting = false);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(why == null ? 'Tap to Pay is set up again and ready.' : 'Tap to Pay could not start: $why'),
+      content: Text(why ?? tr('Tap to Pay is set up again and ready.')),
     ));
     await _ready();
   }
@@ -323,7 +331,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     try {
       tillWhy = await _tillPay.whyUnavailable();
     } catch (e) {
-      tillWhy = 'Vesopa Tap to Pay could not be checked ($e).';
+      tillWhy = tr('Vesopa Tap to Pay could not be checked ({0}).', [e]);
     }
     _checking = false;
     if (!mounted) return;
@@ -483,7 +491,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
             control: control,
           );
     } catch (e) {
-      outcome = PaymentOutcome(PayResult.uncertain, message: 'The payment stopped unexpectedly ($e). Check it before taking it again.');
+      outcome = PaymentOutcome(PayResult.uncertain, message: tr('The payment stopped unexpectedly ({0}). Check it before taking it again.', [e]));
     }
     final verdict = terminalVerdict(outcome);
     _done[ask.id] = {
@@ -526,7 +534,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     try {
       await Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (c) => Scaffold(
-          appBar: AppBar(title: const Text('New card payment')),
+          appBar: AppBar(title: Text(tr('New card payment'))),
           body: QuickSalePage(terminal: true, tips: _config.tips),
         ),
       ));
@@ -537,7 +545,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
 
   /// Recent payments on this device, to reprint or refund (a manager's PIN).
   void _recent() => Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (c) => Scaffold(appBar: AppBar(title: const Text('Recent payments')), body: const SalesPage()),
+        builder: (c) => Scaffold(appBar: AppBar(title: Text(tr('Recent payments'))), body: const SalesPage()),
       ));
 
   @override
@@ -552,16 +560,16 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
         child: Scaffold(
           body: CardPayScreen(
             amountMinor: ask.amountMinor,
-            heading: venue.isEmpty ? 'Pay by card' : venue,
+            heading: venue.isEmpty ? tr('Pay by card') : venue,
             step: result != null && result.paid ? CardStep.done : at.step,
             detail: _cancelling
-                ? 'Cancelling'
-                : (at.step == CardStep.present ? 'Hold your card or phone flat against the top of this device' : at.detail),
+                ? tr('Cancelling')
+                : (at.step == CardStep.present ? tr('Hold your card or phone flat against the top of this device') : at.detail),
             device: ask.from == null ? null : 'Sent from ${ask.from}',
             result: result != null && !result.paid ? result : null,
             cancelling: _cancelling,
             actions: result != null && !result.paid
-                ? [(icon: Icons.check_rounded, label: 'Done', onPressed: _clear, primary: true)]
+                ? [(icon: Icons.check_rounded, label: tr('Done'), onPressed: _clear, primary: true)]
                 : const [],
           ),
         ),
@@ -594,7 +602,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                 _ReadyMark(live: ready),
                 const SizedBox(height: 28),
                 Text(
-                  ready ? 'Ready for a payment' : (!_online ? 'No connection' : 'Not ready'),
+                  ready ? tr('Ready for a payment') : (!_online ? tr('No connection') : tr('Not ready')),
                   textAlign: TextAlign.center,
                   style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.6),
                 ),
@@ -604,28 +612,28 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                   child: Text(
                     ready
                         ? switch (_config.mode) {
-                            'standalone' => 'Tap New payment and type the amount.',
-                            'both' when !tillsOk => 'Tap New payment here. Tills cannot send amounts yet: ${_tillWhy ?? ''}',
-                            'both' when !keypadOk => 'Send the amount from a till. On the till, choose $name as the Vesopa Reader.',
-                            'both' => 'Send the amount from a till, or tap New payment here.',
-                            _ => 'Send the amount from a till. On the till, choose $name as the Vesopa Reader.',
+                            'standalone' => tr('Tap New payment and type the amount.'),
+                            'both' when !tillsOk => tr('Tap New payment here. Tills cannot send amounts yet: {0}', [_tillWhy ?? '']),
+                            'both' when !keypadOk => tr('Send the amount from a till. On the till, choose {0} as the Vesopa Reader.', [name]),
+                            'both' => tr('Send the amount from a till, or tap New payment here.'),
+                            _ => tr('Send the amount from a till. On the till, choose {0} as the Vesopa Reader.', [name]),
                           }
-                        : (!_online ? 'Reaching the back office. Check the Wi-Fi or mobile data.' : (notReady ?? 'Checking this device.')),
+                        : (!_online ? tr('Reaching the back office. Check the Wi-Fi or mobile data.') : (notReady ?? tr('Checking this device.'))),
                     textAlign: TextAlign.center,
                     style: t.titleMedium?.copyWith(color: context.goMuted, height: 1.35),
                   ),
                 ),
                 if (_online && (!ready || (_config.takesTills && !tillsOk))) ...[
                   const SizedBox(height: 18),
-                  OutlinedButton.icon(onPressed: _ready, icon: const Icon(Icons.refresh_rounded), label: const Text('Check again')),
+                  OutlinedButton.icon(onPressed: _ready, icon: const Icon(Icons.refresh_rounded), label: Text(tr('Check again'))),
                 ],
                 // Owner, 2026-12-17: a way to start Tap to Pay again from nothing.
-                if (_online && _config.takesTills && _tillPay is StripeTapToPay) ...[
+                if (_online && _config.takesTills && _tillPay is StripeTapToPay && tapToPayHere(context)) ...[
                   const SizedBox(height: 10),
                   TextButton.icon(
                     onPressed: _resetting ? null : _resetTap,
                     icon: const Icon(Icons.restart_alt_rounded),
-                    label: Text(_resetting ? 'Resetting Tap to Pay…' : 'Reset Tap to Pay'),
+                    label: Text(_resetting ? tr('Resetting Tap to Pay…') : tr('Reset Tap to Pay')),
                   ),
                 ],
                 if (ready && keypadOk) ...[
@@ -634,11 +642,11 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                     key: const ValueKey('term-new-payment'),
                     onPressed: _newPayment,
                     icon: const Icon(Icons.dialpad_rounded),
-                    label: const Text('New payment'),
+                    label: Text(tr('New payment')),
                   ),
                 ],
                 const SizedBox(height: 10),
-                TextButton.icon(onPressed: _recent, icon: const Icon(Icons.receipt_long_rounded), label: const Text('Recent payments')),
+                TextButton.icon(onPressed: _recent, icon: const Icon(Icons.receipt_long_rounded), label: Text(tr('Recent payments'))),
               ]),
             ),
           ),
@@ -664,7 +672,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
             left: 0,
             right: 0,
             bottom: 16,
-            child: Text('Card terminal · $name', textAlign: TextAlign.center, style: t.bodySmall?.copyWith(color: context.goMuted)),
+            child: Text(tr('Card terminal · {0}', [name]), textAlign: TextAlign.center, style: t.bodySmall?.copyWith(color: context.goMuted)),
           ),
         ]),
       ),
@@ -689,7 +697,7 @@ class _PairingCode extends StatelessWidget {
         Icon(Icons.link_rounded, size: 56, color: context.goLimeInk),
         const SizedBox(height: 16),
         Text(
-          'Pair with ${pairing.till}',
+          tr('Pair with {0}', [pairing.till]),
           textAlign: TextAlign.center,
           style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.4),
         ),
@@ -697,7 +705,7 @@ class _PairingCode extends StatelessWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Semantics(
-            label: 'Pairing code ${pairing.code.split('').join(' ')}',
+            label: tr('Pairing code {0}', [pairing.code.split('').join(' ')]),
             child: ExcludeSemantics(
               child: Text(
                 pairing.grouped,
@@ -714,7 +722,7 @@ class _PairingCode extends StatelessWidget {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
           child: Text(
-            'Type this code on ${pairing.till} to pair it with this Vesopa Go. Its card payments will then come here.',
+            tr('Type this code on {0} to pair it with this Vesopa Go. Its card payments will then come here.', [pairing.till]),
             textAlign: TextAlign.center,
             style: t.titleMedium?.copyWith(color: context.goMuted, height: 1.35),
           ),
@@ -722,7 +730,7 @@ class _PairingCode extends StatelessWidget {
         if (left != null) ...[
           const SizedBox(height: 14),
           Text(
-            'The code ends in ${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}',
+            tr('The code ends in {0}:{1}', [left ~/ 60, (left % 60).toString().padLeft(2, '0')]),
             style: t.bodyMedium?.copyWith(color: context.goMuted, fontFeatures: const [FontFeature.tabularFigures()]),
           ),
         ],

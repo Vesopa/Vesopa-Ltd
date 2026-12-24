@@ -4,14 +4,14 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 
 import '../config/constants.dart' show contactlessLimitMinor;
 import '../data/models.dart';
 import '../payments/payment_service.dart';
 import 'theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 /// The card's turn. On this device: waves rolling out from where the card
 /// goes (the top of an iPhone), the amount large. On the card machine: the
 /// machine, and what it is doing.
@@ -44,16 +44,16 @@ class _TapPromptState extends State<TapPrompt> with TickerProviderStateMixin {
   }
 
   String get _label => switch (widget.step) {
-        PayStep.preparing => 'Getting ready…',
-        PayStep.activating => 'Setting up card payments on this device…',
-        PayStep.linking => 'Linking the venue\'s account…',
-        PayStep.waitingForCard => 'Hold the card here',
-        PayStep.onMachine => 'Follow the card machine',
-        PayStep.pin => 'The customer is entering their PIN',
-        PayStep.signature => "Check the customer's signature",
-        PayStep.cancelling => 'Cancelling on the card machine…',
-        PayStep.confirming => 'Confirming with Dojo…',
-        PayStep.done => 'Done',
+        PayStep.preparing => tr('Getting ready…'),
+        PayStep.activating => tr('Setting up card payments on this device…'),
+        PayStep.linking => tr('Linking the venue\'s account…'),
+        PayStep.waitingForCard => tr('Hold the card here'),
+        PayStep.onMachine => tr('Follow the card machine'),
+        PayStep.pin => tr('The customer is entering their PIN'),
+        PayStep.signature => tr('Check the customer\'s signature'),
+        PayStep.cancelling => tr('Cancelling on the card machine…'),
+        PayStep.confirming => tr('Confirming with Dojo…'),
+        PayStep.done => tr('Done'),
       };
 
   @override
@@ -123,19 +123,19 @@ class _TapPromptState extends State<TapPrompt> with TickerProviderStateMixin {
               if (widget.amountMinor > contactlessLimitMinor && widget.step == PayStep.waitingForCard)
                 Padding(
                   padding: EdgeInsets.only(top: 8),
-                  child: Text('Over £100: the card will ask for its PIN.', style: TextStyle(color: context.goMuted)),
+                  child: Text(tr('Over £100: the card will ask for its PIN.'), style: TextStyle(color: context.goMuted)),
                 ),
               const SizedBox(height: 10),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Text('Visa · Mastercard · Maestro · Amex · Apple Pay · Google Pay',
+                child: Text(tr('Visa · Mastercard · Maestro · Amex · Apple Pay · Google Pay'),
                     textAlign: TextAlign.center, style: TextStyle(color: context.goMuted, fontSize: 13)),
               ),
               const Spacer(),
               if (widget.onCancel != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 20),
-                  child: TextButton(onPressed: widget.onCancel, child: const Text('Cancel')),
+                  child: TextButton(onPressed: widget.onCancel, child: Text(tr('Cancel'))),
                 ),
             ]),
             ),

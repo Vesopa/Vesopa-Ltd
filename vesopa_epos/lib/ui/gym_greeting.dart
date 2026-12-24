@@ -36,13 +36,13 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/gym.dart';
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 /// The greeting currently on screen, if any.
 ///
 /// A notifier rather than a `showDialog`, because the thing being modelled is
@@ -268,15 +268,12 @@ _Look _lookFor(GymAnswer a) {
         background: Pos.green,
         ink: Colors.white,
         icon: Icons.check_circle_outline,
-        headline: first.isEmpty ? 'Welcome in' : 'Welcome, $first',
+        headline: first.isEmpty ? tr('Welcome in') : tr('Welcome, {0}', [first]),
         detail: soon == null
-            ? 'Signed in at ${_clock()}. Swipe the same card on your way out.'
+            ? tr('Signed in at {0}. Swipe the same card on your way out.', [_clock()])
             : soon <= 0
-            ? 'Signed in at ${_clock()}. Your membership runs out today — '
-                  'please see us about renewing it.'
-            : 'Signed in at ${_clock()}. Your membership runs out in '
-                  '$soon day${soon == 1 ? '' : 's'} — please see us about '
-                  'renewing it.',
+            ? tr('Signed in at {0}. Your membership runs out today — please see us about renewing it.', [_clock()])
+            : tr('Signed in at {0}. Your membership runs out in {1} day{2} — please see us about renewing it.', [_clock(), soon, soon == 1 ? '' : 's']),
       );
 
     case GymOutcome.left:
@@ -285,10 +282,10 @@ _Look _lookFor(GymAnswer a) {
         background: Pos.chrome,
         ink: Colors.white,
         icon: Icons.logout,
-        headline: first.isEmpty ? 'Goodbye' : 'See you soon, $first',
+        headline: first.isEmpty ? tr('Goodbye') : tr('See you soon, {0}', [first]),
         detail: minutes == null || minutes <= 0
-            ? 'Signed out at ${_clock()}.'
-            : 'Signed out at ${_clock()} — ${_spell(minutes)} in the gym.',
+            ? tr('Signed out at {0}.', [_clock()])
+            : tr('Signed out at {0} — {1} in the gym.', [_clock(), _spell(minutes)]),
       );
 
     case GymOutcome.expired when a.refusedForState:
@@ -308,19 +305,18 @@ _Look _lookFor(GymAnswer a) {
         headline: [
           if (first.isNotEmpty) first,
           switch (a.reason) {
-            'frozen' => 'membership is frozen',
-            'pending' => 'membership is waiting for approval',
-            'cancelled' => 'membership is cancelled',
-            'no_gym' => 'your plan does not include the gym',
-            _ => 'not able to sign in',
+            'frozen' => tr('membership is frozen'),
+            'pending' => tr('membership is waiting for approval'),
+            'cancelled' => tr('membership is cancelled'),
+            'no_gym' => tr('your plan does not include the gym'),
+            _ => tr('not able to sign in'),
           },
         ].join(' — ').replaceFirstMapped(
           RegExp(r'^[a-z]'),
           (m) => m[0]!.toUpperCase(),
         ),
         detail:
-            '${_sentence(a.message ?? _fallbackMessage(a.reason))} '
-            'Please see a member of staff.',
+            tr('{0} Please see a member of staff.', [_sentence(a.message ?? _fallbackMessage(a.reason))]),
       );
 
     case GymOutcome.expired:
@@ -331,18 +327,18 @@ _Look _lookFor(GymAnswer a) {
         ink: Colors.white,
         icon: Icons.event_busy,
         headline: a.refused
-            ? 'Membership has run out'
+            ? tr('Membership has run out')
             : first.isEmpty
-            ? 'Membership has run out'
-            : '$first — membership has run out',
+            ? tr('Membership has run out')
+            : tr('{0} — membership has run out', [first]),
         detail:
             [
-              if (when != null) 'It expired on ${_pretty(when)}',
-              if (days != null && days > 0) '$days day${days == 1 ? '' : 's'} ago',
+              if (when != null) tr('It expired on {0}', [_pretty(when)]),
+              if (days != null && days > 0) tr('{0} day{1} ago', [days, days == 1 ? '' : 's']),
             ].join(', ') +
             (a.refused
-                ? '. Please see a member of staff to renew it.'
-                : '. You are signed in — please see a member of staff to renew.'),
+                ? tr('. Please see a member of staff to renew it.')
+                : tr('. You are signed in — please see a member of staff to renew.')),
       );
 
     case GymOutcome.unknown:
@@ -350,10 +346,9 @@ _Look _lookFor(GymAnswer a) {
         background: Pos.amber,
         ink: Pos.onBrand,
         icon: Icons.help_outline,
-        headline: 'Card not recognised',
+        headline: tr('Card not recognised'),
         detail:
-            'That card (${a.cardNumber ?? 'unknown'}) is not on this gym\'s '
-            'member list. The reader is working — please see a member of staff.',
+            tr('That card ({0}) is not on this gym\'s member list. The reader is working — please see a member of staff.', [a.cardNumber ?? tr('unknown')]),
       );
 
     case GymOutcome.ignored:
@@ -364,10 +359,9 @@ _Look _lookFor(GymAnswer a) {
         background: Pos.chrome,
         ink: Colors.white,
         icon: Icons.done_all,
-        headline: first.isEmpty ? 'Already signed in' : '$first — already in',
+        headline: first.isEmpty ? tr('Already signed in') : tr('{0} — already in', [first]),
         detail:
-            'That card was read a moment ago, so this swipe was ignored. Swipe '
-            'again when you leave.',
+            tr('That card was read a moment ago, so this swipe was ignored. Swipe again when you leave.'),
       );
 
     case GymOutcome.queued:
@@ -375,11 +369,9 @@ _Look _lookFor(GymAnswer a) {
         background: Pos.chrome,
         ink: Colors.white,
         icon: Icons.cloud_off,
-        headline: 'Recorded',
+        headline: tr('Recorded'),
         detail:
-            'The till cannot reach the back office at the moment, so it cannot '
-            'greet you by name. Your visit has been saved and will be sent '
-            'across when the connection returns.',
+            tr('The till cannot reach the back office at the moment, so it cannot greet you by name. Your visit has been saved and will be sent across when the connection returns.'),
       );
 
     case GymOutcome.notGym:
@@ -419,7 +411,7 @@ String _pretty(String iso) {
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December',
   ];
-  return '${parsed.day} ${months[parsed.month - 1]} ${parsed.year}';
+  return '${parsed.day} ${tr(months[parsed.month - 1])} ${parsed.year}';
 }
 
 /// The server's refusal as a sentence: its dates written out, and a full stop.
@@ -434,9 +426,9 @@ String _sentence(String text) {
 
 /// What to say when a server sent a reason and no words for it.
 String _fallbackMessage(String? reason) => switch (reason) {
-  'frozen' => 'Your membership is frozen',
-  'pending' => 'Your membership is waiting for approval',
-  'cancelled' => 'Your membership has been cancelled',
-  'no_gym' => 'Your plan does not include the gym',
-  _ => 'This card cannot be used at the door',
+  'frozen' => tr('Your membership is frozen'),
+  'pending' => tr('Your membership is waiting for approval'),
+  'cancelled' => tr('Your membership has been cancelled'),
+  'no_gym' => tr('Your plan does not include the gym'),
+  _ => tr('This card cannot be used at the door'),
 };

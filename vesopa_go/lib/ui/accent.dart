@@ -12,7 +12,7 @@
 /// colour picked on the page.
 library;
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,7 +20,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'theme.dart';
 import 'tv.dart';
 
-import 'package:vesopa_go/i18n/i18n.dart';
 class Accent extends Notifier<GoPalette> {
   static const _key = 'go_colour';
 

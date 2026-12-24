@@ -33,7 +33,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -44,8 +44,8 @@ import '../main.dart';
 import 'theme.dart';
 import 'widgets/on_screen_keyboard.dart' show PosKeyboardMode;
 import 'widgets/pos_text_field.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) => '£${(minor / 100).toStringAsFixed(2)}';
 
 /// "Today 19:30", "Tomorrow 14:00", "Sat 18 Oct 19:30".
@@ -56,9 +56,9 @@ String eventWhen(DateTime? at, {DateTime? now}) {
   final diff = day.difference(DateTime(today.year, today.month, today.day));
   final time = DateFormat('HH:mm').format(at);
   return switch (diff.inDays) {
-    0 => 'Today $time',
-    1 => 'Tomorrow $time',
-    -1 => 'Yesterday $time',
+    0 => tr('Today {0}', [time]),
+    1 => tr('Tomorrow {0}', [time]),
+    -1 => tr('Yesterday {0}', [time]),
     _ => DateFormat('EEE d MMM HH:mm').format(at),
   };
 }
@@ -93,7 +93,7 @@ GateLook gateLookFor(CheckinResult r, {DateTime? now}) {
       ].join(' · ');
       return GateLook(
         ok: true,
-        headline: who.isEmpty ? 'Admit' : 'Admit: $who',
+        headline: who.isEmpty ? tr('Admit') : tr('Admit: {0}', [who]),
         detail: event.isEmpty ? null : event,
       );
     case CheckinOutcome.alreadyUsed:
@@ -115,7 +115,7 @@ GateLook gateLookFor(CheckinResult r, {DateTime? now}) {
       ].join(' · ');
       return GateLook(
         ok: false,
-        headline: when == null ? 'Already scanned' : 'Already scanned at $when',
+        headline: when == null ? tr('Already scanned') : tr('Already scanned at {0}', [when]),
         detail: [
           if (who.isNotEmpty) who,
           if (event.isNotEmpty) event,
@@ -125,8 +125,8 @@ GateLook gateLookFor(CheckinResult r, {DateTime? now}) {
     case CheckinOutcome.invalid:
       return GateLook(
         ok: false,
-        headline: r.message ?? 'Not a valid ticket',
-        detail: 'Do not admit. Check the code, or send them to the box office.',
+        headline: r.message ?? tr('Not a valid ticket'),
+        detail: tr('Do not admit. Check the code, or send them to the box office.'),
       );
   }
 }
@@ -151,7 +151,7 @@ class _ModuleOff extends StatelessWidget {
   const _ModuleOff();
 
   @override
-  Widget build(BuildContext context) => const Center(
+  Widget build(BuildContext context) => Center(
     child: Padding(
       padding: EdgeInsets.all(40),
       child: Column(
@@ -160,14 +160,12 @@ class _ModuleOff extends StatelessWidget {
           Icon(Icons.confirmation_number, size: 56, color: Pos.graphite),
           SizedBox(height: 16),
           Text(
-            'Events & tickets is switched off',
+            tr('Events & tickets is switched off'),
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
           ),
           SizedBox(height: 8),
           Text(
-            'A manager switches the Events & tickets module on in the back '
-            'office under Modules. This page appears on every till in the '
-            'venue when they do.',
+            tr('A manager switches the Events & tickets module on in the back office under Modules. This page appears on every till in the venue when they do.'),
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13.5, color: Pos.graphite),
           ),
@@ -262,12 +260,11 @@ class _GateState extends ConsumerState<_Gate> {
     try {
       if (ref.read(trainingModeProvider)) {
         _show(
-          const GateLook(
+          GateLook(
             ok: false,
-            headline: 'Not in training mode',
+            headline: tr('Not in training mode'),
             detail:
-                'Checking a ticket in uses it for real, so practice cannot do '
-                'it. Sign off training to work the gate.',
+                tr('Checking a ticket in uses it for real, so practice cannot do it. Sign off training to work the gate.'),
           ),
         );
         return;
@@ -279,7 +276,7 @@ class _GateState extends ConsumerState<_Gate> {
             .checkIn(code, staff: ref.read(servedByProvider));
       } on TicketsException catch (e) {
         _show(
-          GateLook(ok: false, headline: 'Not checked', detail: e.message),
+          GateLook(ok: false, headline: tr('Not checked'), detail: e.message),
         );
         return;
       }
@@ -319,7 +316,7 @@ class _GateState extends ConsumerState<_Gate> {
     final code = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Type a ticket code'),
+        title: Text(tr('Type a ticket code')),
         content: SizedBox(
           width: 420,
           child: PosTextField(
@@ -327,7 +324,7 @@ class _GateState extends ConsumerState<_Gate> {
             autofocus: true,
             mode: PosKeyboardMode.text,
             textCapitalization: TextCapitalization.characters,
-            submitLabel: 'Check',
+            submitLabel: tr('Check'),
             decoration: InputDecoration(
               labelText: tr('Code'),
               hintText: tr('As printed under the QR code'),
@@ -338,11 +335,11 @@ class _GateState extends ConsumerState<_Gate> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(typed.text),
-            child: const Text('Check ticket'),
+            child: Text(tr('Check ticket')),
           ),
         ],
       ),
@@ -370,12 +367,12 @@ class _GateState extends ConsumerState<_Gate> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Tickets',
+                          tr('Tickets'),
                           style: TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.w700,
@@ -383,8 +380,7 @@ class _GateState extends ConsumerState<_Gate> {
                         ),
                         SizedBox(height: 4),
                         Text(
-                          'Scan each ticket at the gate. Green, let them in; '
-                          'red, do not.',
+                          tr('Scan each ticket at the gate. Green, let them in; red, do not.'),
                           style: TextStyle(fontSize: 13),
                         ),
                       ],
@@ -393,7 +389,7 @@ class _GateState extends ConsumerState<_Gate> {
                   OutlinedButton.icon(
                     onPressed: _typeCode,
                     icon: const Icon(Icons.keyboard),
-                    label: const Text('Type a code'),
+                    label: Text(tr('Type a code')),
                   ),
                   const SizedBox(width: 8),
                   IconButton(
@@ -419,11 +415,10 @@ class _GateState extends ConsumerState<_Gate> {
               else if (_error != null && _events == null)
                 _Notice(icon: Icons.cloud_off, text: _error!)
               else if (events.isEmpty)
-                const _Notice(
+                _Notice(
                   icon: Icons.event_busy,
                   text:
-                      'No events from yesterday to a week ahead. Events are '
-                      'set up in the back office under Events & tickets.',
+                      tr('No events from yesterday to a week ahead. Events are set up in the back office under Events & tickets.'),
                 )
               else ...[
                 if (_error != null)
@@ -540,8 +535,8 @@ class _Answer extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 28),
-                const Text(
-                  'Touch to clear, or scan the next ticket',
+                Text(
+                  tr('Touch to clear, or scan the next ticket'),
                   style: TextStyle(color: Colors.white70, fontSize: 14),
                 ),
               ],
@@ -609,11 +604,11 @@ class _EventCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                _Count(label: 'Sold', value: e.sold),
+                _Count(label: tr('Sold'), value: e.sold),
                 const SizedBox(width: 20),
-                _Count(label: 'In', value: e.checkedIn, colour: Pos.green),
+                _Count(label: tr('In'), value: e.checkedIn, colour: Pos.green),
                 const SizedBox(width: 20),
-                _Count(label: 'To come', value: e.toCome),
+                _Count(label: tr('To come'), value: e.toCome),
               ],
             ),
             const SizedBox(height: 10),
@@ -634,7 +629,7 @@ class _EventCard extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                       label: Text(
                         t.priceMinor == 0
-                            ? '${t.name} · free'
+                            ? tr('{0} · free', [t.name])
                             : '${t.name} · ${_money(t.priceMinor)}',
                       ),
                     ),
