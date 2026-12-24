@@ -334,7 +334,7 @@ function appleWebServiceRoutes({ pool, config, build }) {
 
       let built;
       try {
-        built = await build(pass.office, pass.kind, pass.subject_id, req, { nfc: pass.nfc });
+        built = await build(pass.office, pass.kind, pass.subject_id, req, { nfc: pass.nfc, held: true });
         walletLog.record(pool, {
           office: pass.office,
           event: 'refreshed',

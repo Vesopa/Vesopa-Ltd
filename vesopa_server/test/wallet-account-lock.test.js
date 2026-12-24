@@ -3,11 +3,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
 const http = require('http');
 const express = require('express');
+const jwt = require('jsonwebtoken');
 
 const L = require('../src/wallet_account_lock');
 const A = require('../src/wallet_apple');
@@ -81,44 +79,154 @@ test('the link and the account number', () => {
   assert.match(L.newSession(), /^\d{1,39}$/);
 });
 
-test('the trial page: one phone, one card, nothing without the key', async (t) => {
-  const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lock-'));
-  const KEY = 'trial_key_for_tests_only';
-  let now = Date.now(); const asked = [];
-  const real = A.buildPkpass;
-  A.buildPkpass = (o) => { asked.push(o); return { bytes: Buffer.from('PK') }; }; // signing has its own tests
-  t.after(() => { A.buildPkpass = real; });
-  const config = { configured: true, teamId: 'G238FR2ZC9', types: {}, passTypes: {}, webServiceUrl: 'https://live.test', nfcKinds: [] };
-  const serve = async (env) => {
-    const app = express(); app.use(express.json());
-    app.use(L.trialRoutes({ config, secret: 's', assetsDir: '.', env, logDir, clock: () => now }));
-    const s = http.createServer(app); await new Promise((r) => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
-    return `http://127.0.0.1:${s.address().port}`;
+
+test('who can be asked to tie a card', () => {
+  const ios = (v, rest = 'Version/26.5 Mobile/15E148 Safari/604.1') => `Mozilla/5.0 (iPhone; CPU iPhone OS ${v} like Mac OS X) AppleWebKit/605.1.15 ${rest}`;
+  assert.equal(L.canLink(ios('26_5_2')), true); assert.equal(L.canLink(ios('17_0')), true);
+  assert.equal(L.canLink(ios('26_5_2', 'CriOS/159.0 Mobile/15E148 Safari/604.1')), true);
+  assert.equal(L.canLink(ios('16_7')), false);
+  assert.equal(L.canLink('VesopaLoyalty (iPhone)'), false); assert.equal(L.canLink('VesopaLoyalty (iPhone; iOS 26.5)'), false);
+  assert.equal(L.canLink('Mozilla/5.0 (Linux; Android 16)'), false); assert.equal(L.canLink(undefined), false);
+});
+
+test('an answer that cannot be read is noted by its shape only', () => {
+  const s = L.shapeOf({ publicKey: 'SECRETSECRET', list: [1, { a: 'SECRET' }], n: null });
+  assert.equal(s, '{publicKey: text 12, list: [number, {a: text 6}], n: null}');
+});
+
+// ---- The members' own cards, through the real routes ------------------------------------
+
+const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_5_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1';
+const SECRET = 'test-secret';
+
+/** The lock table, and a pass row, as the statements in the code use them. */
+function database() {
+  const locks = new Map(); const events = []; let now = 1000;
+  const pass = { id: 'p1', office: 'club@x', kind: 'loyalty', subject_id: '7', apple_serial: 'serial-1', apple_auth_token: 'tok-1', card_number: '99', apple_updated_at: null, tag: 1 };
+  const run = async (sql, a = []) => {
+    const q = sql.replace(/\s+/g, ' ').trim();
+    const by = (s) => [...locks.values()].find((r) => r.session_id === s);
+    if (/^INSERT INTO epos_wallet_account_locks/.test(q)) {
+      const k = a.slice(0, 3).join('|'); const r = locks.get(k);
+      if (!r) locks.set(k, { office: a[0], kind: a[1], subject_id: a[2], generation: 1, session_id: a[3], until: now + 900, key_hash: null, binding: null, problem: null });
+      else if (!r.key_hash) { if (!r.until || r.until < now) { r.session_id = a[3]; r.problem = null; } r.until = now + 900; }
+      return [{ affectedRows: 1 }];
+    }
+    if (/^SELECT \* FROM epos_wallet_account_locks WHERE office/.test(q)) { const r = locks.get(a.join('|')); return [r ? [{ ...r }] : []]; }
+    if (/^SELECT \* FROM epos_wallet_account_locks WHERE session_id/.test(q)) { const r = by(a[0]); return [r && r.until >= now ? [{ ...r }] : []]; }
+    if (/SET problem = \? WHERE session_id/.test(q)) { const r = by(a[1]); if (r && !r.key_hash) r.problem = a[0]; return [{ affectedRows: 1 }]; }
+    if (/SET key_hash = \?/.test(q)) { const r = by(a[2]); if (!r || r.key_hash) return [{ affectedRows: 0 }]; Object.assign(r, { key_hash: a[0], binding: a[1], locked_at: new Date(), problem: null }); return [{ affectedRows: 1 }]; }
+    if (/SET generation = generation \+ 1/.test(q)) { const r = locks.get(a.join('|')); if (!r || !r.key_hash) return [{ affectedRows: 0 }]; Object.assign(r, { generation: r.generation + 1, key_hash: null, binding: null, session_id: null, until: 0 }); return [{ affectedRows: 1 }]; }
+    assert.doesNotMatch(q, /epos_wallet_account_locks/, 'a statement this test does not know');
+    if (/INTO epos_wallet_events/.test(q)) { events.push(a); return [{}]; }
+    if (/FROM epos_wallet_events/.test(q)) return [[{ added: 0, fetched: 0 }]];
+    if (/FROM epos_wallet_passes/.test(q)) return [[pass]];
+    if (/FROM epos_wallet_devices/.test(q)) return [[]];
+    return [[]];
   };
-  for (const env of [{}, { APPLE_WALLET_LOCK_TRIAL: 'short' }]) {
-    assert.equal((await fetch(`${await serve(env)}/wallet/lock/try/${KEY}`)).status, 404);
+  return { pool: { query: run, execute: run }, locks, events, wait: (s) => { now += s; } };
+}
+
+async function server(t, { mode, nfc, db = database() }) {
+  const was = { build: A.buildPkpass, config: A.cachedConfig, edition: A.nfcEdition, env: process.env.APPLE_WALLET_ACCOUNT_LOCK };
+  const built = [];
+  A.cachedConfig = () => ({ configured: true, problems: [], teamId: 'G238FR2ZC9', certDir: '.', webServiceUrl: '', nfcType: 'pass.test.nfc', nfcKey: 'k', nfcCer: 'x', nfcKinds: ['loyalty', 'customer'] });
+  A.nfcEdition = (c, kind) => nfc && kind === 'loyalty';
+  A.buildPkpass = (o) => { built.push(o); return { bytes: Buffer.from('PK'), serial: o.serial, authToken: 'tok-1', passTypeIdentifier: 'pass.test' }; };
+  if (mode) process.env.APPLE_WALLET_ACCOUNT_LOCK = mode; else delete process.env.APPLE_WALLET_ACCOUNT_LOCK;
+  const { appleWalletRoutes } = require('../src/wallet_apple_service');
+  const brand = { office: 'club@x', issuer_name: 'Pontardawe <RFC>', homepage_url: 'https://pontardawerfc.com', apple_enabled: 1 };
+  const app = express(); app.use(express.json());
+  app.use(appleWalletRoutes({ pool: db.pool, secret: SECRET, core: {
+    readBrand: async () => brand, readProgramBrand: async () => brand,
+    loadSubject: async (o, k, id) => ({ id, name: 'Test', card_number: '99' }), shortLink: () => 'https://x.test/wallet/s/t',
+  } }));
+  const s = http.createServer(app); await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  t.after(() => { s.close(); A.buildPkpass = was.build; A.cachedConfig = was.config; A.nfcEdition = was.edition; if (was.env === undefined) delete process.env.APPLE_WALLET_ACCOUNT_LOCK; else process.env.APPLE_WALLET_ACCOUNT_LOCK = was.env; });
+  const base = `http://127.0.0.1:${s.address().port}`;
+  const token = jwt.sign({ scope: 'wallet', office: 'club@x', kind: 'loyalty', sub: '7' }, SECRET);
+  const staff = jwt.sign({ email: 'club@x', role: 'owner' }, SECRET);
+  const get = (url, ua = UA, headers = {}) => fetch(base + url, { redirect: 'manual', headers: { 'User-Agent': ua, ...headers } });
+  const open = (ua, extra = '') => get(`/wallet/c/${token}?apple=1${extra}`, ua);
+  const page = async () => {
+    const h = await (await open()).text(); const m = /securePassSession#([\w+/=]+)/.exec(h);
+    return { html: h, ask: m && JSON.parse(Buffer.from(m[1], 'base64')) };
+  };
+  const answer = (ask, p) => fetch(`${base}${new URL(ask.callbackURL).pathname}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
+  return { base, db, built, open, page, answer, get, staff, last: () => built[built.length - 1] };
+}
+const signed = (p) => ({ ...p.proof, keyHash: p.keyHash });
+
+test('off: every card is given out as before, and there is nothing to answer', async (t) => {
+  for (const nfc of [false, true]) {
+    const s = await server(t, { mode: '', nfc });
+    const r = await s.open(); assert.equal(r.headers.get('content-type'), 'application/vnd.apple.pkpass');
+    assert.equal(s.last().lock, null); assert.equal(s.last().nfc, nfc);
+    assert.equal((await s.get('/wallet/c/lock/status/1')).status, 404);
   }
-  const base = await serve({ APPLE_WALLET_LOCK_TRIAL: KEY });
-  assert.equal((await fetch(`${base}/wallet/lock/try/wrong_key_wrong_key_wr`)).status, 404);
-  const page = await (await fetch(`${base}/wallet/lock/try/${KEY}`)).text();
-  const ask = JSON.parse(Buffer.from(/securePassSession#([\w+/=]+)/.exec(page)[1], 'base64'));
-  const id = ask.sessionIdentifier; const card = `${base}/wallet/lock/card/${id}.pkpass`;
-  const say = (body) => fetch(`${base}/wallet/lock/reply/${id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const status = async () => (await (await fetch(`${base}/wallet/lock/status/${id}`)).json()).status;
-  assert.ok(ask.callbackURL.endsWith(`/wallet/lock/reply/${id}`));
-  assert.equal((await fetch(card)).status, 404); assert.equal(await status(), 'waiting');
-  await say({ hello: 1 }); assert.equal(await status(), 'unread'); assert.equal((await fetch(card)).status, 404);
-  const p = phone();
-  assert.equal((await say({ ...p.proof, keyHash: p.keyHash })).status, 200); assert.equal(await status(), 'locked');
-  const q = phone(); assert.equal((await say({ ...q.proof, keyHash: q.keyHash })).status, 409, 'a second account is refused');
-  assert.equal((await fetch(card)).status, 200);
-  assert.equal(asked[0].lock.fidoProfile.keyHash, p.keyHash);
-  assert.equal(asked[0].lock.fidoProfile.accountHash, ask.fidoProfile.accountHash);
-  assert.equal(asked[0].lock.sharingProhibited, true);
-  assert.equal(asked[0].config.webServiceUrl, '');
-  assert.equal(fs.readdirSync(logDir).length > 0, true);
-  const code = await fetch(`${base}/wallet/lock/second/${id}.svg`);
-  assert.equal(code.status, 200); assert.match(await code.text(), /<svg/);
-  now += 11 * 60000; assert.equal(await status(), 'locked', 'a day for the second phone');
-  now += 24 * 3600000; assert.equal(await status(), 'ended'); assert.equal((await say({})).status, 404);
+});
+
+test('the tap card is only given out tied to one Apple Account', async (t) => {
+  const s = await server(t, { mode: 'tap', nfc: true });
+  const { html, ask } = await s.page();
+  assert.ok(ask, 'a browser is given the page'); assert.equal(s.built.length, 0);
+  assert.match(html, /Pontardawe &lt;RFC&gt; card/); assert.equal(ask.passTypeIdentifier, 'pass.test.nfc');
+  assert.match(new URL(ask.callbackURL).pathname, /^\/wallet\/c\//, "the club's own address lets only /wallet/c/ through");
+  // Everybody who cannot tie one gets the standard card, never an untied tap card.
+  for (const [ua, extra] of [['VesopaLoyalty (iPhone)', ''], [UA.replace('26_5_2', '16_7'), ''], [UA, '&card=standard'], [UA.replace('iPhone;', 'iPad;').replace('iPhone OS', 'OS'), '']]) {
+    assert.equal((await s.open(ua, extra)).headers.get('content-type'), 'application/vnd.apple.pkpass');
+    assert.equal(s.last().nfc, false); assert.equal(s.last().lock, null);
+  }
+  assert.equal((await s.get('/wallet/apple/club%40x/loyalty/7.pkpass')).status, 200); assert.equal(s.last().nfc, false, 'nor from a link built by hand');
+  // Safari loads the page again on the way back from Wallet: the same session.
+  assert.equal((await s.page()).ask.sessionIdentifier, ask.sessionIdentifier);
+
+  const status = async () => (await (await s.get(`/wallet/c/lock/status/${ask.sessionIdentifier}`)).json()).status;
+  assert.equal(await status(), 'waiting');
+  assert.equal((await s.answer(ask, { strange: 'thing' })).status, 200); assert.equal(await status(), 'unread');
+  const mine = phone(); const theirs = phone();
+  assert.equal((await s.answer(ask, signed(mine))).status, 200); assert.equal(await status(), 'locked');
+  assert.equal((await s.answer(ask, signed(mine))).status, 200, 'the same phone saying it twice');
+  assert.equal((await s.answer(ask, signed(theirs))).status, 409, 'another account is refused');
+  // Now the link gives the card, tied, to anybody who asks, the app too.
+  for (const ua of [UA, 'VesopaLoyalty (iPhone)']) {
+    await s.open(ua); assert.equal(s.last().nfc, true);
+    assert.equal(s.last().lock.fidoProfile.keyHash, mine.keyHash); assert.equal(s.last().lock.fidoProfile.accountHash, ask.fidoProfile.accountHash);
+    assert.equal(s.last().lock.sharingProhibited, true); assert.equal(s.last().lock.issuerBindingData.learnMoreURL, 'https://pontardawerfc.com');
+  }
+  assert.ok(!JSON.stringify(s.db.events).includes('thing'), 'what a phone said is not kept in the log');
+});
+
+test('staff untie a card: the old phone gets a void one, the next account its own key', async (t) => {
+  const s = await server(t, { mode: 'tap', nfc: true });
+  const first = (await s.page()).ask; await s.answer(first, signed(phone()));
+  const untie = (headers) => fetch(`${s.base}/api/wallet/apple/loyalty/7/lock`, { method: 'DELETE', headers });
+  assert.equal((await untie({})).status, 401, 'staff only');
+  assert.equal((await untie({ Authorization: `Bearer ${s.staff}` })).status, 200);
+  assert.equal((await untie({ Authorization: `Bearer ${s.staff}` })).status, 404, 'nothing left to untie');
+  const held = await s.get('/v1/passes/pass.test.nfc/serial-1.nfc', UA, { Authorization: 'ApplePass tok-1' });
+  assert.equal(held.status, 200); assert.equal(s.last().nfc, true); assert.equal(s.last().lock.voided, true);
+  assert.ok('nfc' in s.last().lock && s.last().lock.nfc === undefined, 'and no tap left on it');
+  assert.equal((await s.answer(first, signed(phone()))).status, 404, 'an old session is over');
+  const next = (await s.page()).ask;
+  assert.notEqual(next.fidoProfile.accountHash, first.fidoProfile.accountHash); assert.notEqual(next.sessionIdentifier, first.sessionIdentifier);
+  const p = phone(); await s.answer(next, signed(p)); await s.open(); assert.equal(s.last().lock.fidoProfile.keyHash, p.keyHash);
+});
+
+test('a page left open runs out, and no lock table means the standard card', async (t) => {
+  const s = await server(t, { mode: 'tap', nfc: true });
+  const { ask } = await s.page(); s.db.wait(1000);
+  assert.equal((await s.answer(ask, signed(phone()))).status, 404);
+  assert.notEqual((await s.page()).ask.sessionIdentifier, ask.sessionIdentifier);
+  const db = database(); const run = db.pool.query;
+  const none = async (q, a) => { if (/account_locks/.test(q)) throw Object.assign(new Error('no such table'), { code: 'ER_NO_SUCH_TABLE' }); return run(q, a); };
+  db.pool = { query: none, execute: none };
+  const b = await server(t, { mode: 'tap', nfc: true, db });
+  assert.equal((await b.open()).headers.get('content-type'), 'application/vnd.apple.pkpass'); assert.equal(b.last().nfc, false);
+});
+
+test('"all" ties the standard card too, for staging', async (t) => {
+  const s = await server(t, { mode: 'all', nfc: false });
+  const { ask } = await s.page(); assert.ok(ask); const p = phone(); await s.answer(ask, signed(p));
+  await s.open(); assert.equal(s.last().nfc, false); assert.equal(s.last().lock.fidoProfile.keyHash, p.keyHash);
 });

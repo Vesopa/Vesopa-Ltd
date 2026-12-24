@@ -12056,7 +12056,7 @@ document.addEventListener('click', async (e) => {
         `/wallet/apple/${encodeURIComponent(kind)}/${encodeURIComponent(subjectId)}`,
         { method: 'POST' }
       );
-      walletShowCode(name || subjectId, out.scan_url, out.card_number);
+      walletShowCode(name || subjectId, out.scan_url, out.card_number, { ...out, kind, id: subjectId });
     } catch (err) {
       toast(String(err && err.message ? err.message : err), 'error');
     } finally {
@@ -12065,8 +12065,24 @@ document.addEventListener('click', async (e) => {
   }
 });
 
+/** For a member who has changed Apple Account: the next iPhone to add the card links it. */
+async function unlinkAppleAccount(button, { kind, id }) {
+  if (!(await confirmDialog('The card stops working on the iPhone that has it now. The next iPhone to add it will be linked instead.',
+    { title: 'Unlink this card from its Apple Account?', confirmLabel: 'Unlink' }))) return;
+  button.disabled = true;
+  try {
+    await api(`/wallet/apple/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/lock`, { method: 'DELETE' });
+    const box = button.closest('[data-wal-lock]');
+    if (box) box.innerHTML = '<p class="small muted">Unlinked. Scan the code with the new iPhone to link it.</p>';
+  } catch (err) {
+    button.disabled = false;
+    toast(String(err && err.message ? err.message : err), 'error');
+  }
+}
+
 /** The code, big enough to scan off the screen. */
-async function walletShowCode(name, url, cardNumber) {
+async function walletShowCode(name, url, cardNumber, card = {}) {
+  const lock = card.account_lock;
   const wrap = document.createElement('div');
   wrap.className = 'wal-modal';
   wrap.innerHTML = `
@@ -12076,10 +12092,15 @@ async function walletShowCode(name, url, cardNumber) {
       <p class="small muted">Point a phone at this. An iPhone gets an Apple
         pass, anything else gets a Google one.</p>
       ${cardNumber ? `<p class="small"><code>${esc(cardNumber)}</code></p>` : ''}
+      ${lock ? `<div data-wal-lock><p class="small muted">${lock.linked
+        ? 'This card is linked to one Apple Account.'
+        : 'Not linked to an Apple Account yet. The iPhone that adds it will link it.'}</p>
+        ${lock.linked ? '<button class="btn" data-wal-unlink>Unlink Apple Account</button>' : ''}</div>` : ''}
       <button class="btn" data-wal-close>Close</button>
     </div>`;
   wrap.addEventListener('click', (ev) => {
     if (ev.target === wrap || ev.target.hasAttribute('data-wal-close')) wrap.remove();
+    if (ev.target.hasAttribute('data-wal-unlink')) unlinkAppleAccount(ev.target, card);
   });
   document.body.appendChild(wrap);
 
@@ -12171,7 +12192,7 @@ async function openRowPass(kind, id, name) {
     { method: 'POST' }
   );
   await walletShowCode(name || (ROW_PASS[kind] || {}).label || 'Card',
-    out.scan_url, out.card_number);
+    out.scan_url, out.card_number, { ...out, kind, id });
 }
 
 /**

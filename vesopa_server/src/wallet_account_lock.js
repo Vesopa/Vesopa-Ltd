@@ -3,8 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 
-const A = require('./wallet_apple');
-const QR = require('./qr');
+const walletLog = require('./wallet_log');
 
 /**
  * One card, one Apple Account (owner, 2026-12-24: "every single pass should be
@@ -25,15 +24,31 @@ const QR = require('./qr');
  * (2026-12-24): `keyHash` is SHA-256 of the 65-byte public key, and the
  * signatures check out as WebAuthn. Two things only a real iPhone can say: the
  * exact shape of what it sends back (readProof() looks for the pieces wherever
- * they are), and whether it does this for a pass type with an ordinary
- * certificate. Hence the trial below, and no member's card is locked yet.
+ * they are), and how it words its questions.
+ *
+ * ONLY A CARD WITH `nfc` IS HELD TO IT. On the iPhone simulator, 2026-12-24,
+ * Wallet refused PassKit's tap card without the right account ("Pass
+ * Disabled") and skipped the check on every card without `nfc`, PassKit's own
+ * included. So this goes with the Hold Near Reader card, and waits, as that
+ * does, for Apple's NFC certificate.
+ *
+ * APPLE_WALLET_ACCOUNT_LOCK
+ *   (blank)  off
+ *   tap      the Hold Near Reader card is only given out tied to an account
+ *   all      the standard card too. For staging: Wallet does not enforce it.
+ *
+ * WHO GETS WHAT WITH IT ON
+ *   A browser on an iPhone, iOS 17 or later: the page that ties the card, then
+ *     the card. Once tied, the same link gives the card, and only a phone on
+ *     that Apple Account can use it.
+ *   The club's app, older iPhones, ?card=standard: the standard card, as now.
+ *   Nobody: a Hold Near Reader card that is not tied.
+ *   A phone still holding the tap card after staff untied it: a void card.
  */
 
 const SESSION_URL = 'https://wallet.apple.com/securePassSession';
 const RELYING_PARTY = 'com.vesopa';
-const SESSION_MINUTES = 10;
-// A locked trial card stays a day, to be tried on a phone with another account.
-const LOCKED_MINUTES = 24 * 60;
+const SESSION_MINUTES = 15;
 
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest();
 
@@ -198,118 +213,184 @@ function lockFields({ account, keyHash, binding, helpUrl, relyingParty = RELYING
   };
 }
 
-// ---- The trial --------------------------------------------------------------------------
+// ---- The members' cards -----------------------------------------------------------------
+
+const KINDS = new Set(['loyalty', 'customer']);
 
 /**
- * A private page for one iPhone: a made-up member's card, locked to whoever
- * adds it. No member, no database. Off unless APPLE_WALLET_LOCK_TRIAL holds a
- * key of 20 characters or more, which is then the page's address.
- *
- * What the phone sends is kept in logs/wallet-lock/, because Apple does not say
- * what it looks like: it is a public key and a signature, not personal details.
+ * Whether what asked can tie a card: a browser on an iPhone with iOS 17. The
+ * club's app downloads the card file itself ("VesopaLoyalty (iPhone)") and
+ * could do nothing with a page.
  */
-function trialRoutes({ config, secret, assetsDir, env = process.env, logDir = path.join(__dirname, '..', 'logs', 'wallet-lock'), clock = () => Date.now() }) {
-  const router = express.Router();
-  const key = String(env.APPLE_WALLET_LOCK_TRIAL || '').trim();
-  if (!/^[\w-]{20,64}$/.test(key) || !config.configured) return router;
-
-  const look = require('./venue_looks').lookFor('pontardawe-rfc');
-  const sessions = new Map();
-  const sweep = () => { for (const [id, s] of sessions) if (clock() - s.made > (s.status === 'locked' ? LOCKED_MINUTES : SESSION_MINUTES) * 60000) sessions.delete(id); };
-  const open = (id) => { sweep(); return sessions.get(String(id)); };
-  const keep = (name, what) => {
-    try {
-      fs.mkdirSync(logDir, { recursive: true });
-      fs.writeFileSync(path.join(logDir, name), JSON.stringify(what, null, 1), { mode: 0o600 });
-    } catch (e) { console.warn('[wallet lock] could not keep the reply:', e.message); }
-  };
-  const fresh = (res) => res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' });
-
-  router.get(`/wallet/lock/try/${key}`, (req, res) => {
-    sweep();
-    if (sessions.size > 50) return res.status(429).send('Too many tries. Wait ten minutes.');
-    const id = newSession();
-    // One card per page opened, so a second Apple Account can be tried on it.
-    sessions.set(id, { made: clock(), account: accountHash(secret, 'trial', id), status: 'waiting' });
-    const link = sessionLink({
-      account: sessions.get(id).account,
-      session: id,
-      callbackURL: `https://${req.hostname}/wallet/lock/reply/${id}`,
-      passTypeIdentifier: A.appleTypeFor('loyalty', config, false),
-      teamIdentifier: config.teamId,
-      name: 'Pontardawe RFC test card',
-    });
-    return fresh(res).type('html').send(trialPage(link, id));
-  });
-
-  router.all('/wallet/lock/reply/:session', express.text({ type: () => true, limit: '64kb' }), (req, res) => {
-    const s = open(req.params.session);
-    if (!s) return res.status(404).json({ error: 'This session has ended.' });
-    const body = req.body && Object.keys(req.body).length ? req.body : req.query;
-    keep(`${clock()}-${req.method}.json`, { method: req.method, type: req.headers['content-type'] || '', agent: req.headers['user-agent'] || '', body });
-    if (s.status === 'locked') return res.status(409).json({ error: 'This card already has its account.' });
-    const proof = readProof(body);
-    if (proof.problem) { s.status = 'unread'; s.problem = proof.problem; } else Object.assign(s, proof, { status: 'locked' });
-    console.log(`[wallet lock] a phone answered: ${proof.problem || 'locked'}`);
-    return fresh(res).status(200).json({});
-  });
-
-  router.get('/wallet/lock/status/:session', (req, res) => {
-    const s = open(req.params.session);
-    fresh(res).json({ status: s ? s.status : 'ended' });
-  });
-
-  // The same card for the second phone: its address, as a QR to scan.
-  router.get('/wallet/lock/second/:session.svg', (req, res) => {
-    const s = open(req.params.session);
-    if (!s || s.status !== 'locked') return res.status(404).send('This card is not ready.');
-    return fresh(res).type('image/svg+xml').send(QR.svg(`https://${req.hostname}/wallet/lock/card/${req.params.session}.pkpass`, { size: 260, dark: '#111111', light: '#ffffff' }));
-  });
-
-  router.get('/wallet/lock/card/:session.pkpass', (req, res) => {
-    const s = open(req.params.session);
-    if (!s || s.status !== 'locked') return res.status(404).send('This card is not ready.');
-    const built = A.buildPkpass({
-      kind: 'loyalty',
-      config: { ...config, webServiceUrl: '' },
-      assetsDir,
-      serial: `lock-trial-${req.params.session}`,
-      brand: {
-        office: 'trial', issuer_name: look.name, look_art: 'pontardawe-rfc', look_phase: 'night',
-        latitude: look.location.lat, longitude: look.location.lon, terms: 'Test card. Not a real membership.',
-      },
-      subject: {
-        id: 'trial', name: 'Test Card', card_number: '000000000', member_no: '0', points: 105, tier: 'Test',
-        scheme: 'Test member', expires_on: new Date(clock() + 7 * 86400000).toISOString().slice(0, 10),
-      },
-      lock: lockFields({ account: s.account, keyHash: s.keyHash, binding: s.binding, helpUrl: look.website }),
-    });
-    return fresh(res).set({ 'Content-Type': 'application/vnd.apple.pkpass', 'Content-Disposition': 'inline; filename="test-card.pkpass"' }).send(built.bytes);
-  });
-
-  return router;
+function canLink(userAgent) {
+  const ios = /\biPhone OS (\d+)[_ ]/.exec(String(userAgent || ''));
+  return Boolean(ios) && Number(ios[1]) >= 17 && !/VesopaLoyalty/.test(userAgent);
 }
 
-function trialPage(link, session) {
+/** The names and lengths in a reply we could not read, never what they held. */
+function shapeOf(body, depth = 0) {
+  if (body == null || typeof body === 'number' || typeof body === 'boolean') return String(body === null ? 'null' : typeof body);
+  if (isText(body)) return `text ${body.length}`;
+  if (depth > 3) return '...';
+  if (Array.isArray(body)) return `[${body.slice(0, 3).map((v) => shapeOf(v, depth + 1)).join(', ')}]`;
+  return `{${Object.keys(body).slice(0, 12).map((k) => `${k.slice(0, 40)}: ${shapeOf(body[k], depth + 1)}`).join(', ')}}`;
+}
+
+function accountLocks({ pool, secret, env = process.env, logDir = path.join(__dirname, '..', 'logs', 'wallet-lock') }) {
+  const asked = String(env.APPLE_WALLET_ACCOUNT_LOCK || '').trim().toLowerCase();
+  const mode = asked === 'tap' || asked === 'all' ? asked : '';
+
+  /** Whether this card is one that must be tied. */
+  const wanted = (kind, nfc) => Boolean(mode) && KINDS.has(kind) && (mode === 'all' || Boolean(nfc));
+
+  const account = (row) => accountHash(secret, row.office, `${row.kind}/${row.subject_id}/${row.generation}`);
+
+  async function find(office, kind, subjectId) {
+    const [[row]] = await pool.query(
+      'SELECT * FROM epos_wallet_account_locks WHERE office = ? AND kind = ? AND subject_id = ?',
+      [office, kind, String(subjectId)]
+    );
+    return row || null;
+  }
+
+  /** What a tied card carries, or null when it is not tied. */
+  async function fields(office, kind, subjectId, helpUrl) {
+    const row = await find(office, kind, subjectId);
+    if (!row || !row.key_hash) return null;
+    return lockFields({ account: account(row), keyHash: row.key_hash, binding: row.binding, helpUrl: /^https:\/\//.test(helpUrl || '') ? helpUrl : '' });
+  }
+
+  /**
+   * A session for this member's phone to answer, or null when it is tied.
+   *
+   * An open one is kept: Safari loads the page again when the member comes back
+   * from Wallet, and their answer may still be on its way to the first one.
+   */
+  async function start(office, kind, subjectId) {
+    await pool.execute(
+      `INSERT INTO epos_wallet_account_locks (office, kind, subject_id, session_id, session_until)
+       VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ${SESSION_MINUTES} MINUTE))
+       ON DUPLICATE KEY UPDATE
+         problem       = IF(key_hash IS NULL AND (session_until IS NULL OR session_until < NOW()), NULL, problem),
+         session_id    = IF(key_hash IS NULL AND (session_until IS NULL OR session_until < NOW()), VALUES(session_id), session_id),
+         session_until = IF(key_hash IS NULL, VALUES(session_until), session_until)`,
+      [office, kind, String(subjectId), newSession()]
+    );
+    const row = await find(office, kind, subjectId);
+    return row && !row.key_hash ? { session: row.session_id, account: account(row) } : null;
+  }
+
+  const open = async (session) => {
+    if (!/^\d{1,40}$/.test(String(session))) return null;
+    const [[row]] = await pool.query(
+      'SELECT * FROM epos_wallet_account_locks WHERE session_id = ? AND session_until >= NOW()', [String(session)]
+    );
+    return row || null;
+  };
+
+  async function status(session) {
+    const row = await open(session);
+    return !row ? 'ended' : row.key_hash ? 'locked' : row.problem ? 'unread' : 'waiting';
+  }
+
+  /** What the phone sent. The first account to answer has the card. */
+  async function reply(session, body, req) {
+    const row = await open(session);
+    if (!row) return { code: 404, error: 'This session has ended.' };
+    const note = (event, detail, ok) => walletLog.record(pool, { office: row.office, event, kind: row.kind, subjectId: row.subject_id, detail, ok, req });
+    const proof = readProof(body);
+    if (proof.problem) {
+      await pool.execute('UPDATE epos_wallet_account_locks SET problem = ? WHERE session_id = ? AND key_hash IS NULL', [proof.problem, String(session)]);
+      note('lock_unread', `${proof.problem}: ${shapeOf(body)}`, false);
+      return { code: 200 };
+    }
+    const [done] = await pool.execute(
+      `UPDATE epos_wallet_account_locks SET key_hash = ?, binding = ?, locked_at = NOW(), problem = NULL
+        WHERE session_id = ? AND key_hash IS NULL`,
+      [proof.keyHash, proof.binding, String(session)]
+    );
+    if (done.affectedRows) {
+      note('locked', 'tied to one Apple Account', true);
+      return { code: 200 };
+    }
+    const now = await open(session); // the same phone again, or another one
+    return now && now.key_hash === proof.keyHash ? { code: 200 } : { code: 409, error: 'This card already has its account.' };
+  }
+
+  /** Staff untie a card, for a member who has changed Apple Account. */
+  async function unlink(office, kind, subjectId, req) {
+    const [done] = await pool.execute(
+      `UPDATE epos_wallet_account_locks
+          SET generation = generation + 1, key_hash = NULL, binding = NULL, locked_at = NULL,
+              session_id = NULL, session_until = NULL, problem = NULL
+        WHERE office = ? AND kind = ? AND subject_id = ? AND key_hash IS NOT NULL`,
+      [office, kind, String(subjectId)]
+    );
+    if (done.affectedRows) walletLog.record(pool, { office, event: 'unlocked', kind, subjectId: String(subjectId), detail: 'untied by staff', req });
+    return Boolean(done.affectedRows);
+  }
+
+  /** For the back office: null when this card is not one that is tied. */
+  async function state(office, kind, subjectId, nfc) {
+    if (!wanted(kind, nfc)) return null;
+    const row = await find(office, kind, subjectId).catch(() => null);
+    return { linked: Boolean(row && row.key_hash), since: (row && row.key_hash && row.locked_at) || null };
+  }
+
+  /**
+   * Under /wallet/c/, which is what the club's own address lets through to
+   * this server (loyalty_host.js).
+   */
+  function routes() {
+    const router = express.Router();
+    if (!mode) return router;
+    const fresh = (res) => res.set('Cache-Control', 'no-store');
+    router.all('/wallet/c/lock/reply/:session', express.text({ type: () => true, limit: '64kb' }), async (req, res, next) => {
+      try {
+        const body = req.body && Object.keys(req.body).length ? req.body : req.query;
+        // Staging only: Apple does not say what a phone sends. Keys and
+        // signatures, no personal details.
+        if (env.APPLE_WALLET_ACCOUNT_LOCK_KEEP === '1') {
+          fs.mkdirSync(logDir, { recursive: true });
+          fs.writeFileSync(path.join(logDir, `${Date.now()}-${req.method}.json`), JSON.stringify({ type: req.headers['content-type'] || '', agent: req.headers['user-agent'] || '', body }, null, 1), { mode: 0o600 });
+        }
+        const out = await reply(req.params.session, body, req);
+        fresh(res).status(out.code).json(out.error ? { error: out.error } : {});
+      } catch (e) { next(e); }
+    });
+    router.get('/wallet/c/lock/status/:session', async (req, res, next) => {
+      try { fresh(res).json({ status: await status(req.params.session) }); } catch (e) { next(e); }
+    });
+    return router;
+  }
+
+  return { mode, wanted, fields, start, status, reply, unlink, state, routes };
+}
+
+/** The page that ties a member's card, then gives it to them. */
+function lockPage({ link, session, card, brand }) {
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const colour = (v, or) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? v : or);
+  const back = colour(brand.background, '#111111'); const ink = colour(brand.ink, '#ffffff'); const soft = colour(brand.soft, '#c9ced6');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>Test card</title><style>
-body{margin:0;background:#240609;color:#fff;font:17px/1.5 -apple-system,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
-main{max-width:22rem;padding:2rem;text-align:center}h1{font-size:1.5rem;margin:0 0 .5rem}p{color:#f0cd96;margin:0 0 1.5rem}
-a{display:block;background:#000;color:#fff;border:1px solid #a6a6a6;border-radius:12px;padding:1rem;text-decoration:none;font-weight:600}[hidden]{display:none!important}img{display:block;margin:1rem auto;border-radius:12px}section{margin-top:2.5rem}
-</style></head><body><main><h1>Pontardawe RFC test card</h1>
-<p id="say">Use Safari on your iPhone. The card will be locked to your Apple Account.</p>
-<a id="lock" href="${link}">Lock to my Apple Account</a>
-<a id="add" href="/wallet/lock/card/${session}.pkpass" hidden>Add to Apple Wallet</a>
-<section id="second" hidden><p>Then scan this with an iPhone on a different Apple Account. That iPhone should refuse the card.</p>
-<img id="code" width="260" height="260" alt="QR for the second iPhone"></section></main><script>
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="${back}"><title>${esc(brand.name)} card</title><style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:${back};color:${ink};font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:23rem;padding:2rem 1.5rem;text-align:center}h1{font-size:1.5rem;line-height:1.25;margin:0 0 .75rem}p{margin:0 0 1.5rem;color:${soft}}
+.go{display:block;min-height:24px;background:#000;color:#fff;border:1px solid #a6a6a6;border-radius:12px;padding:.9rem 1rem;text-decoration:none;font-weight:600}
+.other{display:inline-block;margin-top:1.5rem;padding:.6rem;color:${soft};font-size:.95rem}[hidden]{display:none!important}
+</style></head><body><main><h1>${esc(brand.name)} card</h1>
+<p id="say" role="status">Your card will be linked to your Apple Account, so nobody else can use it. Your iPhone will ask for Face ID.</p>
+<a class="go" id="lock" href="${esc(link)}">Link and add to Apple Wallet</a>
+<a class="go" id="add" href="${esc(card)}" hidden>Add to Apple Wallet</a>
+<a class="other" href="${esc(card)}&amp;card=standard">Get the standard card instead</a></main><script>
 var say=document.getElementById('say'),lock=document.getElementById('lock'),add=document.getElementById('add');
-var words={unread:'Your iPhone answered, but the lock could not be read. Tell Vesopa.',ended:'This page has run out. Open the link again.'};
-function look(){fetch('/wallet/lock/status/${session}',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
-if(d.status==='locked'){say.textContent='Locked to your Apple Account. Now add the card.';lock.hidden=true;add.hidden=false;document.getElementById('code').src='/wallet/lock/second/${session}.svg';document.getElementById('second').hidden=false;return}
-if(words[d.status]){say.textContent=words[d.status];if(d.status==='ended'){lock.hidden=true;return}}
+function look(){fetch('/wallet/c/lock/status/${esc(session)}',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+if(d.status==='locked'){say.textContent='Your card is linked. Now add it to Wallet.';lock.hidden=true;add.hidden=false;return}
+if(d.status==='ended'){say.textContent='This page has run out. Go back and tap Add to Apple Wallet again.';lock.hidden=true;return}
+if(d.status==='unread')say.textContent='Your card could not be linked. Try again, or get the standard card.';
 setTimeout(look,1500)}).catch(function(){setTimeout(look,3000)})}
 look();
 </script></body></html>`;
 }
 
-module.exports = { accountHash, sessionLink, newSession, readProof, lockFields, trialRoutes, RELYING_PARTY };
+module.exports = { accountHash, sessionLink, newSession, readProof, lockFields, canLink, shapeOf, accountLocks, lockPage, RELYING_PARTY };
