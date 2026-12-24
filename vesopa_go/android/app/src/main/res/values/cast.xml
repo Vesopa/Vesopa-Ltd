@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A TV opened by casting (CastScreenActivity.kt), before its screen is there. -->
+<resources>
+    <string name="cast_opening">Opening Vesopa…</string>
+    <string name="cast_no_internet">This TV has no internet just now.\nVesopa keeps trying.</string>
+</resources>

@@ -109,7 +109,37 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="vesopago" android:host="link" />
             </intent-filter>
+            <!-- Google Cast's Intent to Join (owner, 2026-12-24): Google opens this
+                 to take up a TV that already shows Vesopa. The same address is in
+                 the Cast console (A4D52737, "Intent to Join URI"). CastBridge.kt. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="vesopago" android:host="cast" android:path="/join" />
+            </intent-filter>
         </activity>
+        <!-- A TV with Vesopa Go that is cast to opens this, not a web page
+             (Google's Cast Connect; owner, 2026-12-24). CastScreenActivity.kt. -->
+        <activity
+            android:name=".CastScreenActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.vesopa.go.cast"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode|navigation"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+            <intent-filter>
+                <action android:name="com.google.android.gms.cast.tv.action.LAUNCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.vesopa.go.CastOptionsProvider" />
+        <meta-data
+            android:name="com.google.android.gms.cast.tv.RECEIVER_OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.vesopa.go.CastScreenOptions" />
         <!-- Where the Vesopa sign-in page answers (2026-11-16): Go's own
              address, com.vesopa.go:/oauth/callback, so Android brings Go back
              to the front when sign-in is done. See lib/data/vesopa_sso.dart. -->
