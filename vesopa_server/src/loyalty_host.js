@@ -90,6 +90,25 @@ function appUrl(slug) {
   return `https://${(process.env.MENU_HOST || 'menu.vesopaepos.com').trim()}/app/${slug}/`;
 }
 
+/**
+ * Where a customer joins a venue's loyalty scheme on their own phone: its app's
+ * address, for the "New here?" code on Vesopa Go's card page (owner,
+ * 2026-12-23). Null when there is nowhere to send them: no app, an app that is
+ * switched off or has no address yet, or one only listed members may use
+ * (loyalty_members_only.js), which tells a stranger to ask the club.
+ */
+async function joinUrl(db, office) {
+  if (!office) return null;
+  try {
+    const [[app]] = await db.query('SELECT slug, enabled FROM epos_loyalty_app WHERE office = ?', [office]);
+    if (!app || !app.slug || !Number(app.enabled)) return null;
+    if (await require('./loyalty_members_only').membersOnly(db, office)) return null;
+    return appUrl(app.slug);
+  } catch {
+    return null; // a server without the loyalty app's table: no code to show
+  }
+}
+
 /** The host Vesopa Auth sends a web sign-in back to. */
 function callbackHost() {
   return LOYALTY_HOST || (process.env.MENU_HOST || 'menu.vesopaepos.com').trim();
@@ -313,6 +332,6 @@ function venueHostOf(req) {
 }
 
 module.exports = {
-  loyaltyHostGate, appPath, appUrl, callbackHost, venueHostOf, parseVenueHosts,
+  loyaltyHostGate, appPath, appUrl, joinUrl, callbackHost, venueHostOf, parseVenueHosts,
   RESERVED, LOYALTY_HOST, NOT_FOUND,
 };

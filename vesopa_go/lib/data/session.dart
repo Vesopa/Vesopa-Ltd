@@ -152,6 +152,7 @@ class TapConfig {
     this.fontSlug = '',
     this.qrPay = const QrPaySettings(),
     this.testVenue = false,
+    this.joinUrl = '',
     this.country = 'GB',
     this.currency = 'GBP',
     this.lockedPages,
@@ -197,6 +198,11 @@ class TapConfig {
   /// a practice copy): Go may take a pretend Tap to Pay where the device has
   /// none, such as an iPad (owner, 2026-11-02).
   final bool testVenue;
+
+  /// Where a customer joins the venue's loyalty scheme on their own phone (its
+  /// loyalty app), shown as a code beside the card reader. Empty when the back
+  /// office knows of nowhere to join: then no code is shown.
+  final String joinUrl;
   final bool tips;
   final List<double> tipPercents;
   final List<double> servicePercents;
@@ -330,6 +336,7 @@ class TapConfig {
       fontSlug: '${till['font_family'] ?? ''}'.trim(),
       qrPay: QrPaySettings.fromJson(j['qr_pay']),
       testVenue: j['test_venue'] == true,
+      joinUrl: '${j['join_url'] ?? ''}'.trim(),
       plan: j['plan'] is String ? j['plan'] as String : null,
       lockedModes: j['locked_modes'] is List ? {for (final m in j['locked_modes'] as List) '$m'} : const {},
       country: '${region['country'] ?? 'GB'}',

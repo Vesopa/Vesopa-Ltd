@@ -5,8 +5,8 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../nfc/code_camera.dart';
 import '../theme.dart';
 import '../tv.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -30,6 +30,7 @@ class _ScanSheet extends StatefulWidget {
 class _ScanSheetState extends State<_ScanSheet> {
   final _typed = TextEditingController();
   bool _done = false;
+  bool _camera = GoDevice.hasCamera;
 
   void _finish(String code) {
     if (_done || code.trim().isEmpty) return;
@@ -55,68 +56,23 @@ class _ScanSheetState extends State<_ScanSheet> {
           if (widget.hint.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(widget.hint, style: t.bodyMedium)),
           const SizedBox(height: 14),
           // No camera (a TV, a stick, a box): the number only.
-          if (GoDevice.hasCamera) ClipRRect(
-            borderRadius: BorderRadius.circular(Tp.radius),
-            child: SizedBox(
-              height: 300,
-              child: Stack(fit: StackFit.expand, children: [
-                MobileScanner(onDetect: (capture) {
-                  final raw = capture.barcodes.map((b) => b.rawValue).whereType<String>().firstOrNull;
-                  if (raw != null) _finish(raw);
-                }),
-                // The frame to aim at, pulsing so it reads as live.
-                const Center(child: _Reticle()),
-              ]),
-            ),
+          if (_camera) SizedBox(
+            height: 300,
+            child: CodeCameraView(onCode: _finish, radius: Tp.radius, onNone: () => setState(() => _camera = false)),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _typed,
-            autofocus: !GoDevice.hasCamera,
+            autofocus: !_camera,
             textInputAction: TextInputAction.done,
             onSubmitted: _finish,
             decoration: InputDecoration(
-              labelText: GoDevice.hasCamera ? tr('Or type the number') : tr('Type the number'),
-              suffixIcon: IconButton(icon: const Icon(Icons.arrow_forward_rounded), onPressed: () => _finish(_typed.text)),
+              labelText: _camera ? tr('Or type the number') : tr('Type the number'),
+              suffixIcon: IconButton(tooltip: tr('Use this number'), icon: const Icon(Icons.arrow_forward_rounded), onPressed: () => _finish(_typed.text)),
             ),
           ),
         ]),
       ),
     );
   }
-}
-
-class _Reticle extends StatefulWidget {
-  const _Reticle();
-  @override
-  State<_Reticle> createState() => _ReticleState();
-}
-
-class _ReticleState extends State<_Reticle> with SingleTickerProviderStateMixin {
-  late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (ambientMotion(context) && !_pulse.isAnimating) _pulse.repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _pulse,
-        builder: (_, _) => Container(
-          width: 200 + 12 * _pulse.value,
-          height: 200 + 12 * _pulse.value,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Tp.lime.withValues(alpha: 0.55 + 0.45 * _pulse.value), width: 3),
-          ),
-        ),
-      );
 }
