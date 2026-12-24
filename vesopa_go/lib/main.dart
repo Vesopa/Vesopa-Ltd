@@ -26,6 +26,7 @@ import 'counter/ui/brand.dart';
 import 'counter/ui/shell.dart';
 import 'counter/ui/start_pages.dart';
 import 'data/demo_venue.dart';
+import 'ui/pages/switch_venue.dart' show TestVenueFrame;
 import 'data/models.dart' show VenueMode;
 import 'display/data/display_feed.dart';
 import 'display/ui/display_mode_page.dart';
@@ -149,7 +150,7 @@ class GoApp extends ConsumerWidget {
           child: GoNotices(
             child: ResumeCover(
               onResume: () => unawaited(ref.read(tapProvider.notifier).refresh().catchError((Object _) {})),
-              child: GoSplash(child: !signup && phase == Phase.ready && (!modes || device.mode == DeviceMode.epos) ? GoFrame(child: PlayOverlay(navigator: goNavigator, child: child!)) : child!),
+              child: GoSplash(child: TestVenueFrame(child: !signup && phase == Phase.ready && (!modes || device.mode == DeviceMode.epos) ? GoFrame(child: PlayOverlay(navigator: goNavigator, child: child!)) : child!)),
             ),
           ),
         ),

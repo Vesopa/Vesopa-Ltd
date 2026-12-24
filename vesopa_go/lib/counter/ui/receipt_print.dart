@@ -83,6 +83,7 @@ List<PrintLine> receiptLines(SaleRecord sale, TapState s) {
   final venue = str('venue_name').isNotEmpty ? str('venue_name') : (s.venue?.name ?? '');
   const rule = PrintLine('------------------------------------------');
   final out = <PrintLine>[
+    if (s.venue?.test ?? false) PrintLine(tr('TEST VENUE: NOT A RECEIPT'), '', true, true),
     PrintLine(venue, '', true, true),
     for (final a in [str('address_line1'), str('address_line2'), [str('city'), str('postcode')].where((x) => x.isNotEmpty).join(' ')])
       if (a.isNotEmpty) PrintLine(a, '', true),

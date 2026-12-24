@@ -109,7 +109,7 @@
       { views: ['staff', 'permission_groups', 'timesheets', 'staff_drinks'] },
       { label: 'Back office logins', views: ['users', 'user_roles'] }] },
     { key: 'settings', name: 'Settings & Admin', short: 'Settings', icon: 'gear', sections: [
-      { views: ['settings_home', 'modules'] },
+      { views: ['settings_home', 'modules', 'test_venue'] },
       { label: 'Vesopa admin', views: ['offices', 'licences', 'admin_modules', 'support_staff', 'billing', 'backups', 'templates', 'subscriptions', 'feedback'] }] },
   ];
 
@@ -2033,6 +2033,7 @@
     [['takings', 'sales', 'revenue', 'income', 'turnover', 'figures', 'money'], ['run_report', 'report', 'sales_explorer']],
     [['price', 'prices', 'item', 'items', 'menu', 'product', 'dish', 'drink', 'drinks', 'plu'], ['products']],
     [['rota', 'shift', 'shifts', 'clock', 'clocking', 'hours', 'timesheet'], ['timesheets']],
+    [['test', 'testing', 'training', 'train', 'trainee', 'practice', 'practise', 'demo', 'sandbox'], ['test_venue']],
     [['staff', 'employee', 'employees', 'waiter', 'pin', 'pins', 'clerk', 'team'], ['staff']],
     [['login', 'logins', 'password', 'user', 'users', 'manager', 'access'], ['users', 'user_roles']],
     [['printer', 'printers', 'print', 'printing'], ['idle', 'virtual_printers', 'printer_categories']],
@@ -3832,6 +3833,7 @@
     user_roles: 'What each back office login may see and change.',
     settings_home: 'All of your venue\'s settings in one place.',
     modules: 'Extra parts of the system you can switch on.',
+    test_venue: 'A copy of your venue for staff to train in.',
   };
 
   // ---- Settings: one place for the venue's settings ---------------------------
@@ -3842,7 +3844,7 @@
     ['Payments', 'card', ['card_payments', 'tender', 'accounting', 'features']],
     ['Tills, printers & devices', 'chip', ['devices', 'idle', 'receipt_designer', 'virtual_printers', 'kitchen']],
     ['Till lists', 'till', ['tax', 'finalise_keys', 'error_reasons', 'printer_categories']],
-    ['Logins & access', 'team', ['users', 'user_roles', 'permission_groups']],
+    ['Logins, access & training', 'team', ['users', 'user_roles', 'permission_groups', 'test_venue']],
     ['Your venue online & apps', 'gear', ['dinein', 'loyalty_app', 'tap', 'express', 'modules']],
   ];
   function drawSettingsHome() {

@@ -88,7 +88,8 @@ const { recordSale } = require('./sales');
 const training = require('./training');
 const tillSeats = require('./till_seats');
 const { siteRoutes, resolveTillSite } = require('./sites');
-const { demoRoutes } = require('./demo_venue');
+const { demoRoutes, startDemoSync } = require('./demo_venue');
+const { goVenueRoutes } = require('./go_venues');
 const { licenceRoutes, adminLicenceRoutes } = require('./licences');
 const { adminHoldRoutes } = require('./admin_holds');
 const { adminOverviewRoutes } = require('./admin_overview');
@@ -247,6 +248,14 @@ function broadcast(message, options = {}) {
     if (office && ws.office !== office) continue;
     ws.send(ws.trustedOffice && ws.trustedOffice === ws.office ? full : payload);
   }
+}
+
+/**
+ * A practice venue was copied from the live one again, or emptied: every
+ * device practising in it reads its menu, staff and settings afresh.
+ */
+function practiceVenueChanged(office) {
+  for (const type of ['catalogue.updated', 'staff.updated', 'till-settings']) broadcast({ type }, { office });
 }
 
 /**
@@ -519,7 +528,10 @@ app.use('/api', siteRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // Sites within a venue: tills grouped into sites, and the live takings board.
 app.use('/api', require('./till_sites').tillSitesRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // Its own paths (/api/demo and /till/demo/token), so mounted at the root.
-app.use(demoRoutes({ pool, secret: JWT_SECRET }));
+app.use(demoRoutes({ pool, secret: JWT_SECRET, changed: practiceVenueChanged }));
+// Changing a Vesopa Go device's venue from its Settings, behind a manager's
+// PIN (src/go_venues.js, 2026-12-23).
+app.use(goVenueRoutes({ pool, secret: JWT_SECRET }));
 app.use('/api', licenceRoutes({ pool, secret: JWT_SECRET }));
 // Loyalty's open version check (it has no venue credential), at /loyalty/v1/
 // so it also answers on loyalty.vesopa.com. src/app_updates.js.
@@ -2842,6 +2854,10 @@ startLoyaltyScheduler({ pool });
 // Every venue's data, backed up each night at 03:00, venue by venue, with a
 // full database dump beside it (src/venue_backup.js; admin Offices > Backups).
 require('./venue_backup').startBackupScheduler({ pool });
+
+// Test venues, brought back in step with their live venue at 04:00, after the
+// backups (src/demo_venue.js). A venue can switch it off on its Test venue page.
+startDemoSync({ pool, changed: practiceVenueChanged });
 
 // Membership renewal reminders: once an hour, each member is emailed once per
 // expiry date, a week before it. Unref'd like the others.

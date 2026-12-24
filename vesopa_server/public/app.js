@@ -400,6 +400,7 @@ const ROUTES = {
   memberships: '/memberships',
   events: '/events',
   modules: '/modules',
+  test_venue: '/test-venue',
   // Added when the reachability check above found it missing. Price Levels has
   // had a nav button, a section and a loader since 1.6.9.0 and no URL, so the
   // address bar said /dashboard while you were looking at it and a refresh
@@ -1603,6 +1604,7 @@ const VIEW_LOADERS = {
     memberships: loadMemberships,
     events: loadEvents,
     modules: loadModules,
+    test_venue: loadTestVenue,
     admin_modules: loadAdminModules,
     support_staff: loadSupportStaff,
     wallet: loadWallet,
@@ -9299,7 +9301,7 @@ async function loadSites() {
   }
   // Practice venues are not in the drop-down (Nicky, Pontardawe RFC,
   // 2026-11-24: "Remove Demo sites from drop down from back office"). They are
-  // opened from Settings > Practice venue, and left from the banner inside one.
+  // opened from Settings > Test venue, and left from the banner inside one.
   // The one this session is in stays listed, so the menu says where it is.
   const sites = (data.sites || []).filter((s) => !s.demo || Number(s.id) === Number(data.current));
   if (sites.length < 2) {
@@ -9410,8 +9412,8 @@ document.addEventListener('change', async (e) => {
 // ---- The practice venue ---------------------------------------------------
 //
 // A copy of the venue for training, which is itself a venue (src/demo_venue.js).
-// Two jobs here: say loudly when this session is inside one, and let a manager
-// set one up, refresh it from live, or throw the practice data away.
+// Here: say loudly when this session is inside one, and the way back out.
+// Making one, syncing it and clearing it are the Test venue page, test_venue.js.
 
 /** Switch this session to a given site, the way the Site menu does. */
 async function switchToSite(officeId) {
@@ -9425,101 +9427,28 @@ async function switchToSite(officeId) {
   location.reload();
 }
 
+/** The banner that says this session is in the test venue. The page: test_venue.js. */
 async function loadDemoVenue() {
   const banner = $('demo-banner');
-  const state = $('demo-venue-state');
-  const card = $('demo-venue-card');
-  let data;
+  if (!banner) return;
   try {
-    data = await api('/demo');
+    const data = await api('/demo');
+    banner.hidden = !data.is_demo;
+    if (data.is_demo && data.live) $('demo-leave').dataset.officeId = data.live.id;
   } catch {
-    if (banner) banner.hidden = true;
-    if (card) card.hidden = true;
-    return;
+    banner.hidden = true;
   }
-
-  // Inside the practice venue: the banner goes up, and the card that offers to
-  // rebuild it goes away -- rebuilding is done from the live venue, where the
-  // products being copied actually are.
-  if (banner) banner.hidden = !data.is_demo;
-  if (data.is_demo) {
-    if (card) card.hidden = true;
-    const leave = $('demo-leave');
-    if (leave && data.live) leave.dataset.officeId = data.live.id;
-    return;
-  }
-
-  if (card) card.hidden = false;
-  const open = $('demo-open');
-  if (open) {
-    open.hidden = !data.demo;
-    if (data.demo) open.dataset.officeId = data.demo.id;
-  }
-  if (!state) return;
-  if (!data.demo) {
-    state.textContent =
-      'No practice venue yet. “Set up / refresh from live” makes one from this venue as it is now.';
-    return;
-  }
-  const when = (v) => (v ? new Date(v).toLocaleString('en-GB') : 'never');
-  state.textContent =
-    `Practice venue ready. Last copied from live: ${when(data.demo.refreshed_at)}. ` +
-    `Practice data last cleared: ${when(data.demo.reset_at)}.`;
 }
 
 document.addEventListener('click', async (e) => {
-  const leave = e.target.closest && (e.target.closest('#demo-leave') || e.target.closest('#demo-open'));
-  if (leave) {
-    const officeId = Number(leave.dataset.officeId);
-    if (!officeId) return;
-    try {
-      await switchToSite(officeId);
-    } catch (err) {
-      toast(err.message, 'error');
-    }
-    return;
-  }
-
-  const refresh = e.target.closest && e.target.closest('#demo-refresh');
-  if (refresh) {
-    const ok = await confirmDialog(
-      'Copy this venue’s products, screens, prices and tables into the practice venue? ' +
-        'Anything already set up there is replaced. Practice sales are not affected.',
-      { title: 'Refresh the practice venue', confirmLabel: 'Copy from live' }
-    );
-    if (!ok) return;
-    refresh.disabled = true;
-    try {
-      await api('/demo/refresh', { method: 'POST' });
-      toast('The practice venue now matches this one.');
-      loadDemoVenue();
-      loadSites();
-    } catch (err) {
-      toast(err.message, 'error');
-    } finally {
-      refresh.disabled = false;
-    }
-    return;
-  }
-
-  const reset = e.target.closest && e.target.closest('#demo-reset');
-  if (reset) {
-    const ok = await confirmDialog(
-      'Delete every practice sale, bill, ticket and customer in the practice venue? ' +
-        'Its products, screens and prices stay. Nothing in this venue is touched.',
-      { title: 'Clear the practice data', confirmLabel: 'Clear it', danger: true }
-    );
-    if (!ok) return;
-    reset.disabled = true;
-    try {
-      await api('/demo/reset', { method: 'POST' });
-      toast('The practice data has gone.');
-      loadDemoVenue();
-    } catch (err) {
-      toast(err.message, 'error');
-    } finally {
-      reset.disabled = false;
-    }
+  if (!e.target.closest) return;
+  if (e.target.closest('#staff-test-venue')) { show('test_venue', { userInitiated: true }); return; }
+  const leave = e.target.closest('#demo-leave');
+  if (!leave || !Number(leave.dataset.officeId)) return;
+  try {
+    await switchToSite(Number(leave.dataset.officeId));
+  } catch (err) {
+    toast(err.message, 'error');
   }
 });
 

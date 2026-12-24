@@ -306,6 +306,31 @@ class Journal extends Notifier<JournalState> {
     }
   }
 
+  /// This device moved from one venue to another (Settings, Switch venue):
+  /// the day's sales are put away under the venue they were taken in, and the
+  /// other venue's come out. A practice sale in a test venue must never be in
+  /// the real day's figures, nor on its Z.
+  Future<void> changeVenue(String from, String to) async {
+    if (from == to) return;
+    await _loading;
+    await _save();
+    if (persist) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        for (final key in const [_salesKey, _zKey, _dayKey]) {
+          final mine = prefs.getString(key);
+          mine == null ? await prefs.remove('$key@$from') : await prefs.setString('$key@$from', mine);
+          final theirs = prefs.getString('$key@$to');
+          theirs == null ? await prefs.remove(key) : await prefs.setString(key, theirs);
+        }
+      } catch (_) {
+        // a full or locked store: the back office still has every sale
+      }
+    }
+    state = const JournalState();
+    if (persist) await (_loading = _load());
+  }
+
   Future<void> _save() async {
     if (!persist) return;
     await _loading;

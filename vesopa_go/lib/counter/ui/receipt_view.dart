@@ -84,6 +84,7 @@ class ReceiptView extends ConsumerWidget {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: SizedBox(height: 64, child: CachedNetworkImage(imageUrl: logoUrl, fit: BoxFit.contain, errorWidget: (_, _, _) => const SizedBox.shrink())),
               ),
+            if (s.venue?.test ?? false) centre(tr('TEST VENUE: NOT A RECEIPT'), bold),
             centre(venue, bold.copyWith(fontSize: 16)),
             for (final a in address) centre(a),
             if (str('phone').isNotEmpty) centre(tr('Tel {0}', [str('phone')])),

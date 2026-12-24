@@ -42,7 +42,7 @@ class TapApi {
   /// The venue's contact email: what the till endpoints are scoped by.
   String? office;
 
-  Future<Map<String, dynamic>> _send(String method, String path, [Object? body]) async {
+  Future<Map<String, dynamic>> _send(String method, String path, [Object? body, Duration timeout = const Duration(seconds: 20)]) async {
     final req = http.Request(method, Uri.parse('$base$path'))
       ..headers.addAll({
         'Accept': 'application/json',
@@ -52,7 +52,7 @@ class TapApi {
     if (body != null) req.body = jsonEncode(body);
     final http.Response res;
     try {
-      res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 20)));
+      res = await http.Response.fromStream(await _client.send(req).timeout(timeout));
     } catch (_) {
       throw TapApiError(0, tr('No connection to Vesopa. Check the wifi or mobile data.'));
     }
@@ -237,6 +237,15 @@ class TapApi {
         'device_name': device,
         'device_id': deviceId,
       });
+
+  /// Settings, Switch venue (vesopa_server/src/go_venues.js): a manager's PIN
+  /// for the venues on this device's Vesopa account, and a five-minute pass.
+  Future<Map<String, dynamic>> venueUnlock(String pin) => _send('POST', '/till/venues/unlock', {'pin': pin});
+
+  /// Move this device to [venue], or to its test venue: a new terminal token.
+  /// A test venue is copied the first time, which takes longer than most calls.
+  Future<Map<String, dynamic>> venueSwitch({required String pass, required int venue, required bool test, required String device, required String deviceId}) =>
+      _send('POST', '/till/venues/switch', {'pass': pass, 'venue': venue, 'test': test, 'device_name': device, 'device_id': deviceId}, const Duration(seconds: 90));
 
   /// Every Go licence in use: sign [seatId] out with the ten-minute pass that
   /// came with the refusal, and this device takes its seat.
