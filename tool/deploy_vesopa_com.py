@@ -7,11 +7,13 @@
 Only the home page and its own files are answered; every other address keeps the
 panel's redirect. Read vesopa_com/README.md first.
 """
+import hashlib
 import os
 import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -22,12 +24,13 @@ CONF = "/home/vesopasoftware/conf/web/vesopa.com/nginx.ssl.conf_0vesopa_show"
 NGINX = r"""# The Christmas film on vesopa.com's home page (tool/deploy_vesopa_com.py).
 # Answered before this domain's redirect; delete this file and reload to undo.
 rewrite ^/$ /_show/index.html last;
-rewrite ^/((?:show\.(?:css|js)|opening\.js|archivo-latin\.woff2|favicon\.svg|img/[a-z]+\.(?:webp|png)|film/[a-z0-9-]+\.(?:mp4|jpg)))$ /_show/$1 last;
+rewrite ^/((?:show\.(?:css|js)|opening\.js|archivo-latin\.woff2|favicon\.svg|img/[a-z]+\.(?:webp|png)|film/[a-z0-9-]+\.(?:mp4|m4a|jpg)))$ /_show/$1 last;
 location ^~ /_show/ {
     alias SHOW/;
-    types { text/html html; text/css css; text/javascript js; font/woff2 woff2; image/svg+xml svg; image/webp webp; image/png png; image/jpeg jpg; video/mp4 mp4; }
+    types { text/html html; text/css css; text/javascript js; font/woff2 woff2; image/svg+xml svg; image/webp webp; image/png png; image/jpeg jpg; video/mp4 mp4; audio/mp4 m4a; }
     charset utf-8;
     add_header Cache-Control "public, max-age=300";
+    add_header Strict-Transport-Security "max-age=31536000;" always;
     add_header X-Content-Type-Options nosniff;
     add_header Referrer-Policy strict-origin-when-cross-origin;
 }
@@ -97,9 +100,21 @@ def main():
     if mode != "live":
         sys.exit(__doc__)
     shutil.copy2(ROOT / "shared/season/opening.js", SITE / "opening.js")
-    p = subprocess.run([sys.executable, SSH, "put", str(SITE), SHOW + ".new"], text=True)
-    if p.returncode:
-        sys.exit("upload failed: nothing changed")
+    # Only what is new or different goes up; the rest is copied on the server.
+    there = dict(reversed(l.split(None, 1)) for l in ssh(f"cd {SHOW} 2>/dev/null && find . -type f -exec sha256sum {{}} +")[1].splitlines() if len(l.split(None, 1)) == 2 and len(l.split()[0]) == 64)
+    with tempfile.TemporaryDirectory() as t:
+        up = pathlib.Path(t) / "up"
+        up.mkdir()
+        for f in (x for x in SITE.rglob("*") if x.is_file()):
+            r = f.relative_to(SITE)
+            if there.get("./" + r.as_posix()) != hashlib.sha256(f.read_bytes()).hexdigest():
+                (up / r).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, up / r)
+        n = sum(1 for x in up.rglob("*") if x.is_file())
+        print(f"{n} files to send")
+        print(ssh(f"rm -rf {SHOW}.new; [ -d {SHOW} ] && cp -a {SHOW} {SHOW}.new || mkdir -p {SHOW}.new")[1])
+        if n and subprocess.run([sys.executable, SSH, "put", str(up), SHOW + ".new"], text=True).returncode:
+            sys.exit("upload failed: nothing changed")
     conf = NGINX.replace("'", "'\\''")
     code, out = ssh(
         f"set -e; chown -R vesopasoftware:www-data {SHOW}.new; find {SHOW}.new -type d -exec chmod 755 {{}} +; find {SHOW}.new -type f -exec chmod 644 {{}} +; "

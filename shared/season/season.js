@@ -185,7 +185,7 @@
 
   // Paying, ordering and accounts stay plain; so do pages whose words run wider
   // than the space the small baubles hang in.
-  var PLAIN = /^(\/cy)?\/(admin|account|trial|checkout|pay|payment|hardware\/(checkout|order|invoice)|received|download|help|training|career)/;
+  var PLAIN = /^(\/cy)?\/(admin|account|trial|subscribe|checkout|pay|payment|hardware\/(checkout|order|invoice)|received|download|help|training|career)/;
 
   var made = [], hidden = [], shown = 'off', watcher = null;
 
@@ -274,7 +274,7 @@
     if (!forced && /^https:\/\/(www\.)?(vesopa\.com|vesopaepos\.com|vesopasoftware\.com)\//.test(document.referrer)) return;
     cover = document.createElement('div'); cover.style.cssText = 'position:fixed;inset:0;z-index:2147483500;background:#0B0E0A'; root.appendChild(cover);
     var s = document.createElement('script'); s.src = BASE + 'opening.js' + (/\?.*/.exec(me.src) || [''])[0];
-    s.onload = function () { if (cover && window.VesopaOpening) opened = window.VesopaOpening.play({ go: cy ? 'Gweld ein 2026' : 'See our 2026', href: FILM }); uncover(); };
+    s.onload = function () { if (cover && window.VesopaOpening) opened = window.VesopaOpening.play({ go: cy ? 'Gweld ein 2026' : 'See our 2026', href: FILM }); setTimeout(uncover, 600); };
     s.onerror = uncover; setTimeout(uncover, 3000);
     document.head.appendChild(s);
   }

@@ -98,6 +98,8 @@
     function keys(e) {
       if (e.key === 'Escape') { e.preventDefault(); stop(); }
       if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === go ? skip : go).focus(); }
+      // A button of the page underneath may still hold the focus: a key is for the opening, not for it.
+      if ((e.key === 'Enter' || e.key === ' ') && !box.contains(document.activeElement)) { e.preventDefault(); e.stopPropagation(); stop(); }
     }
     skip.addEventListener('click', stop); if (!o.href) go.addEventListener('click', stop);
     document.addEventListener('keydown', keys, true);
