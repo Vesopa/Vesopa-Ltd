@@ -36,21 +36,24 @@ function usualItem(visits) {
 }
 
 /** The items on each order, in the order they were rung in, each name once. */
-async function itemsOf(pool, ids) {
+async function itemsOf(pool, office, ids) {
   const out = new Map(ids.map((id) => [id, []]));
   if (!ids.length) return out;
   let rows = [];
   try {
     [rows] = await pool.query(
-      `SELECT order_id, name, quantity, is_modifier
-         FROM epos_order_lines WHERE order_id IN (?) ORDER BY order_id, line_no`,
-      [ids]
+      `SELECT l.order_id, l.name, l.quantity, l.is_modifier
+         FROM epos_order_lines l JOIN epos_orders o ON o.id = l.order_id
+        WHERE o.email = ? AND l.order_id IN (?) ORDER BY l.order_id, l.line_no`,
+      [office, ids]
     );
   } catch (e) {
     if (!missing(e)) throw e;
     // Before schema_screens_modifiers_lines.sql: no line numbers or extras.
     [rows] = await pool.query(
-      'SELECT order_id, name, quantity FROM epos_order_lines WHERE order_id IN (?)', [ids]);
+      `SELECT l.order_id, l.name, l.quantity
+         FROM epos_order_lines l JOIN epos_orders o ON o.id = l.order_id
+        WHERE o.email = ? AND l.order_id IN (?)`, [office, ids]);
   }
   for (const r of rows) {
     const items = out.get(r.order_id);
@@ -84,7 +87,7 @@ async function visitsFor(pool, office, customerId) {
     if (missing(e)) return { visits: [], usual: null };
     throw e;
   }
-  const items = await itemsOf(pool, orders.map((o) => o.id));
+  const items = await itemsOf(pool, office, orders.map((o) => o.id));
   return {
     visits: orders.map((o) => {
       const all = items.get(o.id) || [];

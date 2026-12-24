@@ -129,18 +129,19 @@ test('a list holds 200 unless more is asked for, and never over 1000', () => {
 test('a row for Vesopa Go: the items sold, without their choices, and paid by QR', async () => {
   const pool = {
     async query(sql, params) {
-      assert.deepStrictEqual(params, [[A, B]]);
+      assert.deepStrictEqual(params, ['v@x.y', [A, B]]);
+      assert.match(sql, /JOIN epos_orders o .* WHERE o\.email = \?/s);
       if (sql.includes('FROM epos_order_lines')) {
-        assert.match(sql, /COALESCE\(is_modifier, 0\) = 0/);
+        assert.match(sql, /COALESCE\(l\.is_modifier, 0\) = 0/);
         return [[{ order_id: A, items: '4.00' }]];
       }
       return [[{ order_id: B }]];
     },
   };
-  const x = await rowExtras(pool, [A, B]);
+  const x = await rowExtras(pool, 'v@x.y', [A, B]);
   assert.deepStrictEqual(x.get(A), { items: 4, paid_online: false });
   assert.deepStrictEqual(x.get(B), { items: 0, paid_online: true });
-  assert.strictEqual((await rowExtras({ query() { throw new Error('asked for nothing'); } }, [])).size, 0);
+  assert.strictEqual((await rowExtras({ query() { throw new Error('asked for nothing'); } }, 'v@x.y', [])).size, 0);
 });
 
 test('names on the list are for a signed terminal only', () => {
