@@ -17,6 +17,8 @@ const P = require('./wallet_apple_push');
 const { appleWebServiceRoutes } = require('./wallet_apple_webservice');
 const { PAGE_FOR, pageLink } = require('./wallet_pages');
 const walletLog = require('./wallet_log');
+const PassKit = require('./wallet_passkit');
+const Lock = require('./wallet_account_lock');
 
 /**
  * Apple Wallet, beside Google Wallet rather than instead of it.
@@ -67,6 +69,13 @@ function appleWalletRoutes({ pool, secret, core }) {
   const uploadsDir = path.join(__dirname, '..', 'public', 'uploads');
 
   const { readBrand, readProgramBrand, loadSubject, shortLink } = core;
+
+  // The tap card from PassKit, for the members named in the settings.
+  const passkit = PassKit.passkitCards({ core });
+  PassKit.setLive(passkit);
+
+  // One card, one Apple Account (off unless APPLE_WALLET_ACCOUNT_LOCK is set).
+  const locks = Lock.accountLocks({ pool, secret });
 
   /*
    * Keep the log from growing for ever.
@@ -128,10 +137,24 @@ function appleWalletRoutes({ pool, secret, core }) {
     // The NFC edition ("Hold Near Reader") when this server can issue it: new
     // cards get it, and the web service asks for whichever edition a phone
     // holds (opts.nfc). See NFC_SERIAL_SUFFIX in wallet_apple.js.
-    const nfc = opts.nfc === undefined ? A.nfcEdition(config, kind) : Boolean(opts.nfc);
+    let nfc = opts.nfc === undefined ? A.nfcEdition(config, kind) : Boolean(opts.nfc);
     if (nfc && !A.nfcEdition(config, kind)) {
       throw Object.assign(new Error('This card has no NFC edition on this server.'), { status: 404 });
     }
+
+    // Tied to one Apple Account. A tap card is never given out untied: whoever
+    // did not say which card they want gets the standard one, and a phone that
+    // still holds a tap card staff have untied is sent a void one.
+    let lock = null;
+    if (locks.wanted(kind, nfc)) {
+      lock = await locks.fields(office, kind, subjectId, brand.homepage_url);
+      if (!lock && nfc) {
+        if (opts.held) lock = { voided: true, nfc: undefined };
+        else if (opts.nfc === undefined) nfc = false;
+        else throw Object.assign(new Error('This card must be linked to an Apple Account first.'), { status: 409 });
+      }
+    }
+
     const serial = nfc ? baseSerial + A.NFC_SERIAL_SUFFIX : baseSerial;
     const authToken =
       (row && row.apple_auth_token) || crypto.randomBytes(24).toString('hex');
@@ -169,6 +192,7 @@ function appleWalletRoutes({ pool, secret, core }) {
       authToken,
       link: link && link.url ? link : null,
       nfc,
+      lock,
     });
 
     // Recorded whether or not a Google object exists. A venue that only ever
@@ -309,6 +333,9 @@ function appleWalletRoutes({ pool, secret, core }) {
    */
   router.use(appleWebServiceRoutes({ pool, config, build }));
 
+  // What a phone answers when a card is tied to its Apple Account.
+  router.use(locks.routes());
+
   // ---------------------------------------------------------------------------
   // The customer-facing link
   // ---------------------------------------------------------------------------
@@ -340,7 +367,30 @@ function appleWalletRoutes({ pool, secret, core }) {
     }
 
     try {
-      const nfc = await editionToOffer({ pool, config, claims, asked: String(req.query.card || '') });
+      const asked = String(req.query.card || '');
+      const tapPage = asked === 'standard' ? null : await passkit.pageFor({
+        office: claims.office,
+        kind: claims.kind,
+        subjectId: claims.sub,
+        userAgent: req.headers['user-agent'],
+      });
+      if (tapPage) {
+        walletLog.record(pool, {
+          office: claims.office,
+          event: 'downloaded',
+          kind: claims.kind,
+          subjectId: String(claims.sub),
+          detail: 'PassKit page',
+          req,
+        });
+        return res.set('Cache-Control', 'no-store').redirect(302, tapPage);
+      }
+      let nfc = await editionToOffer({ pool, config, claims, asked });
+      if (asked !== 'standard' && locks.wanted(claims.kind, nfc)) {
+        const page = await linkPage(req, claims, nfc);
+        if (page.html) return res.set('Cache-Control', 'no-store').type('html').send(page.html);
+        if (!page.linked) nfc = false;
+      }
       const built = await build(claims.office, claims.kind, claims.sub, req, { nfc });
       walletLog.record(pool, {
         office: claims.office,
@@ -361,6 +411,49 @@ function appleWalletRoutes({ pool, secret, core }) {
         .send(simplePage('That card could not be issued', e.message));
     }
   });
+
+  /**
+   * The page that ties this card to the Apple Account of the phone asking, or
+   * whether it is tied already. Neither, and the standard card is given: a
+   * phone that cannot do it, or a database that cannot answer.
+   */
+  async function linkPage(req, claims, nfc) {
+    const { office, kind, sub } = claims;
+    try {
+      const brand = await readProgramBrand(office, kind);
+      if (await locks.fields(office, kind, sub)) return { linked: true };
+      if (!Lock.canLink(req.headers['user-agent'])) return {};
+      const session = await locks.start(office, kind, sub);
+      if (!session) return { linked: true };
+      const name = brand.issuer_name || 'Vesopa';
+      const own = (nfc && brand.nfc_card) || {};
+      // A fresh token: the member's own may run out while Face ID is asked for.
+      const token = jwt.sign({ scope: 'wallet', office, kind, sub: String(sub) }, secret, { expiresIn: '30m' });
+      return {
+        html: Lock.lockPage({
+          session: session.session,
+          card: `/wallet/c/${token}?apple=1`,
+          link: Lock.sessionLink({
+            account: session.account,
+            session: session.session,
+            callbackURL: `https://${req.hostname}/wallet/c/lock/reply/${session.session}`,
+            passTypeIdentifier: A.appleTypeFor(kind, config, nfc),
+            teamIdentifier: config.teamId,
+            name: `${name} card`,
+          }),
+          brand: {
+            name,
+            background: own.background || brand.hex_background,
+            ink: own.foreground || brand.hex_foreground,
+            soft: own.label || brand.hex_label,
+          },
+        }),
+      };
+    } catch (e) {
+      console.warn('[wallet] could not link a card to an Apple Account, the standard card instead:', e.message);
+      return {};
+    }
+  }
 
   /** The same thing by its parts, for a link built by hand. */
   router.get('/wallet/apple/:office/:kind/:subjectId.pkpass', async (req, res) => {
@@ -636,11 +729,33 @@ function appleWalletRoutes({ pool, secret, core }) {
           `/wallet/apple/${encodeURIComponent(office)}/` +
           `${encodeURIComponent(kind)}/${encodeURIComponent(subjectId)}.pkpass`,
         bytes: built.bytes.length,
+        // Whether it is tied to an Apple Account, where cards are.
+        account_lock: await locks.state(office, kind, subjectId, A.nfcEdition(config, kind)),
       });
     } catch (e) {
       if (e.status) {
         return res.status(e.status).json({ error: e.message });
       }
+      next(e);
+    }
+  });
+
+  /**
+   * Untie a card, for a member who has changed Apple Account. The phone that
+   * had it is told, and its tap card goes void; the next phone to open the
+   * member's link ties the card to its own account.
+   */
+  router.delete('/api/wallet/apple/:kind/:subjectId/lock', auth, async (req, res, next) => {
+    try {
+      const office = await tenantEmail(req);
+      const kind = String(req.params.kind);
+      const subjectId = String(req.params.subjectId);
+      if (!(await locks.unlink(office, kind, subjectId, req))) {
+        return res.status(404).json({ error: 'This card is not linked to an Apple Account.' });
+      }
+      const told = await P.notifyPassChanged({ pool, office, kind, subjectId, config: pushConfig, host: pushConfig.host });
+      res.json({ ok: true, phones_told: told.pushed || 0 });
+    } catch (e) {
       next(e);
     }
   });

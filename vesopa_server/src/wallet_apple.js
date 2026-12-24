@@ -1948,7 +1948,7 @@ function zip(files) {
  * so the pass can be recognised and updated later.
  */
 function buildPkpass({
-  kind, config, brand, subject, assetsDir, serial, authToken, link, uploadsDir, nfc = false,
+  kind, config, brand, subject, assetsDir, serial, authToken, link, uploadsDir, nfc = false, lock = null,
 }) {
   const useSerial = serial || crypto.randomUUID();
   const useToken = authToken || crypto.randomBytes(24).toString('hex');
@@ -1963,6 +1963,8 @@ function buildPkpass({
     link,
     nfc,
   });
+  // Tied to one Apple Account (wallet_account_lock.js).
+  if (lock) Object.assign(passJson, lock);
 
   // How far along the loyalty card's bar is. Only meaningful when the venue has
   // set a redemption floor — without one there is no "along" to be, and the
@@ -2020,6 +2022,8 @@ module.exports = {
   NFC_SERIAL_SUFFIX,
   compactReaderKey,
   enhancedCertificate,
+  memberNumber,
+  dayMonthYear,
   splitSerial,
   nfcEdition,
   appleTypeFor,

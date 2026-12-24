@@ -31,7 +31,9 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.vesopaepos.drop"
+        // The store ID on Google Play (owner, 2026-12-24: "set the bundle id to
+        // com.vesopa.drop"). The code's own namespace stays com.vesopaepos.drop.
+        applicationId = "com.vesopa.drop"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

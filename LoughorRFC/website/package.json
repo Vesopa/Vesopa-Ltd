@@ -16,7 +16,7 @@
     "dotenv": "^16.6.1",
     "express": "^4.22.2",
     "multer": "^2.5.0",
-    "sanitize-html": "^2.18.1",
+    "sanitize-html": "^2.18.2",
     "sharp": "^0.35.5"
   }
 }

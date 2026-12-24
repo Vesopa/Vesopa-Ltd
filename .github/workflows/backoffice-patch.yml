@@ -64,10 +64,10 @@ on:
       run:
         description: After the deploy, run one of the server's set-up tools (back office targets only; blog-publish and blog-true-dates are for website)
         type: choice
-        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors, claude-sso, blog-publish, blog-true-dates]
+        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, grant-backoffice, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors, claude-sso, blog-publish, blog-true-dates]
         default: none
       email:
-        description: For runs grant-venue-apps, venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
+        description: For runs grant-venue-apps, grant-backoffice (the back office only), venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
         required: false
         default: ''
       overwrite:
@@ -151,7 +151,7 @@ jobs:
       # creates an account, only adds memberships, sends no email. Nothing
       # else on the server is copied or restarted.
       - name: Account tools (venue access, sign-in check, developer access)
-        if: ${{ contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        if: ${{ contains(fromJSON('["grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -215,6 +215,11 @@ jobs:
           case "$RUN_TOOL" in
             grant-venue-apps)
               auth_script grant-venue-apps.js "'$email'" | tee -a "$RUNNER_TEMP/out" ;;
+            grant-backoffice)
+              # The back office alone: Vesopa's own support logins, who need no
+              # till, kitchen, display or kiosk (owner, 2026-12-22:
+              # support@vesopa.com, then the company picker in Back Office V2).
+              auth_script grant-venue-apps.js "'$email'" vesopa-backoffice | tee -a "$RUNNER_TEMP/out" ;;
             grant-developer-all)
               # Admin in auth.vesopa.com/developers on every application
               # (owner, 2026-12-09: support@vesopa.com).
@@ -308,7 +313,7 @@ jobs:
           { echo "### compare ($TARGET)"; echo '```'; cat "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: The server's files match git (nothing is changed if not)
-        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -367,7 +372,7 @@ jobs:
       # The new client id (a public OAuth id, not a secret) goes to the step
       # below, which writes it into .env as VESOPA_AUTH_DELIVERY_CLIENT_ID.
       - name: Scrum V Express database (backs up first)
-        if: ${{ inputs.settings == 'scrumv-express' && !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        if: ${{ inputs.settings == 'scrumv-express' && !contains(fromJSON('["compare","grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -423,7 +428,7 @@ jobs:
           [ "$n" = 4 ] || { echo "::error::the Drop tables are not all there; no file was copied"; exit 1; }
 
       - name: Back up, copy, settings, restart, check (restores on failure)
-        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}

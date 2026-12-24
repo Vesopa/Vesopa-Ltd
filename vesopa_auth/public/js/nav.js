@@ -61,7 +61,48 @@
    * optional in the strictest sense: these two calls are no-ops if the script
    * was blocked.
    */
-  var bar = window.VesopaLoadbar || { start: function () {}, done: function () {} };
+  var bar = window.VesopaLoadbar || { start: function () {}, done: function () {}, settle: function () {} };
+
+  /** The form being sent, if there is one. A second press while it is on its way is ignored. */
+  var sending = null;
+  var answered = false;
+
+  function finished() {
+    var form = sending;
+    sending = null;
+    if (form && bar.settle) bar.settle(form);
+  }
+
+  /** Where the server said to go, or null. See src/middleware.js. */
+  function movedTo(response) {
+    var moved = response.headers.get('x-vesopa-location');
+    return moved ? new URL(moved, window.location.href) : null;
+  }
+
+  /**
+   * Leave for another address.
+   *
+   * An app's own address (com.vesopa.go:/…) opens the app and leaves this page
+   * exactly where it is, so nothing would ever take the bar or the veil off
+   * again, and coming back to it found a page that did not answer.
+   */
+  function leave(url) {
+    window.location.assign(url.href);
+    var web = url.protocol === 'http:' || url.protocol === 'https:';
+    setTimeout(function () {
+      finished();
+      bar.done();
+    }, web ? 8000 : 600);
+  }
+
+  // Back to this page as it was left: whatever was being sent is long gone.
+  window.addEventListener('pageshow', function () { finished(); });
+
+  /** On this site, and a page rather than a hand-off to Google, Apple and the rest. */
+  function isOurs(url) {
+    return url.origin === window.location.origin
+      && !/^\/(auth|webauthn|api|health|jwks|\.well-known)(\/|$)/.test(url.pathname);
+  }
 
   /** Should this click be handled here, or left to the browser? */
   function shouldIntercept(link, event) {
@@ -308,6 +349,7 @@
           document.body.setAttribute(incomingAttributes[i].name, incomingAttributes[i].value);
         }
 
+        sending = null;
         replaceBody(incoming.body.innerHTML);
         runScripts(document.body);
 
@@ -331,14 +373,29 @@
     });
   }
 
-  function go(url, push) {
+  /*
+   * `x-vesopa-nav` ON LINKS TOO, not only on forms.
+   *
+   * Without it a redirect is followed silently. /oauth/authorize ends in one,
+   * to the application's address, which this page may not fetch: the browser
+   * refused, and the whole authorisation was then asked for a second time. That
+   * was an extra wait and a second sign-in code on every account switch.
+   */
+  function go(url, push, hops) {
     bar.start();
     fetch(url, {
-      headers: { 'x-requested-with': 'vesopa-nav' },
+      headers: { 'x-vesopa-nav': '1', 'x-requested-with': 'vesopa-nav' },
       credentials: 'same-origin',
       redirect: 'follow',
     })
       .then(function (response) {
+        var next = movedTo(response);
+        if (next) {
+          // Back and Forward, a long chain, or somewhere else: the browser's job.
+          if (push && isOurs(next) && (hops || 0) < 5) go(next.href, true, (hops || 0) + 1);
+          else leave(next);
+          return null;
+        }
         /*
          * A redirect that landed somewhere else — a session expiring and
          * bouncing to /login, say — is handed to the browser rather than
@@ -349,7 +406,8 @@
           window.location.assign(response.url);
           return null;
         }
-        if (!response.ok && response.status !== 404) {
+        // 403 is a page too: "this account has not been given access".
+        if (!response.ok && response.status !== 404 && response.status !== 403) {
           window.location.assign(url);
           return null;
         }
@@ -456,6 +514,15 @@
     var body = multipart ? fields : new URLSearchParams(fields);
 
     event.preventDefault();
+    event.vesopaRouted = true;
+    if (sending) {
+      // loadbar.js has just set its timers again for this press. Undo them.
+      if (form !== sending) bar.settle(form);
+      else if (answered) clearTimeout(form.__stuck);
+      return;
+    }
+    sending = form;
+    answered = false;
     bar.start();
 
     fetch(action.href, {
@@ -466,21 +533,14 @@
       redirect: 'follow',
     })
       .then(function (response) {
-        var moved = response.headers.get('x-vesopa-location');
-        if (moved) {
-          var next;
-          try {
-            next = new URL(moved, window.location.href);
-          } catch (e) {
-            window.location.assign(moved);
-            return null;
-          }
-          if (next.origin !== window.location.origin) {
-            // Leaving. The browser does this one, and should.
-            window.location.assign(next.href);
-            return null;
-          }
-          go(next.href, true);
+        // Answered, so loadbar.js must not send the form again after its wait.
+        answered = true;
+        clearTimeout(form.__stuck);
+
+        var next = movedTo(response);
+        if (next) {
+          if (isOurs(next)) go(next.href, true);
+          else leave(next);
           return null;
         }
 
@@ -504,6 +564,7 @@
 
         var type = response.headers.get('content-type') || '';
         if (type.indexOf('text/html') === -1) {
+          finished();
           submitNatively(form, submitter);
           return null;
         }
@@ -521,6 +582,7 @@
         // Offline, or the request never left. Let the browser do it, so the
         // person sees the browser's own error rather than a page that quietly
         // did nothing.
+        finished();
         bar.done();
         submitNatively(form, submitter);
       });

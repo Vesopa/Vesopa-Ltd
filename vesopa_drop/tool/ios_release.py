@@ -6,7 +6,7 @@ Reuses Vesopa's App Store Connect tool (vesopa_loyalty/tool/app_store_connect.py
 the same API key, and the same long-lived CI distribution certificate
 (ASC_DIST_KEY_PEM), so nothing is revoked and Apple sends no email.
 
-  prepare            make sure the App ID com.vesopaepos.drop is
+  prepare            make sure the App ID com.vesopa.drop is
                      registered (no capabilities: the app uses none)
   signing OUT        an App Store profile for this run, the certificate and its
                      key in OUT, and ExportOptions.plist that EXPORTS the .ipa
@@ -27,7 +27,8 @@ import re
 import sys
 from pathlib import Path
 
-BUNDLE = "com.vesopaepos.drop"
+BUNDLE = "com.vesopa.drop"
+SKU = "VesopaDrop"  # owner, 2026-12-24
 NAME = "Vesopa Drop"
 TEAM = "G238FR2ZC9"  # Vesopa's Apple team, as in every venue.json
 
@@ -49,7 +50,7 @@ def status():
         asc.note(f"  App Store Connect app record: {app['attributes']['name']} (Apple ID {app['id']})")
     else:
         asc.note(f"  No App Store Connect app record for {BUNDLE} yet. Make it once by hand before the first upload: "
-                 f"Apps > + > New App, iOS, name \"{NAME}\", English (U.K.), bundle ID {BUNDLE}, SKU {BUNDLE}.")
+                 f"Apps > + > New App, iOS, name \"{NAME}\", English (U.K.), bundle ID {BUNDLE}, SKU {SKU}.")
     return app
 
 
