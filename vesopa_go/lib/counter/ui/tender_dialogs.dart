@@ -11,11 +11,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/api.dart';
+import '../../data/customer.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
 import '../../nfc/card_read_sheet.dart';
 import '../../reader/vesopa_reader.dart';
-import '../../ui/pages/customers_page.dart' show GoCustomer;
 import '../../ui/theme.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
@@ -356,13 +356,13 @@ Future<void> attachCustomer(BuildContext context, WidgetRef ref, String billId) 
     messenger.showSnackBar(SnackBar(content: Text(tr('{0}\'s membership has run out. Renew it before they use it.', [c.name]))));
     return;
   }
-  final number = c.memberNumber;
-  if (number == null) {
+  if (!c.hasCard) {
     messenger.showSnackBar(SnackBar(content: Text(tr('{0} has no loyalty card yet.', [c.name]))));
     return;
   }
   try {
-    final member = await ref.read(apiProvider).member(number);
+    // Not by the short member number, which finds nobody.
+    final member = await ref.read(apiProvider).member(c.lookup);
     ref.read(tapProvider.notifier).setMember(billId, member);
     messenger.showSnackBar(SnackBar(content: Text(tr('{0} is on the bill · {1} points', [c.name, c.points]))));
   } on TapApiError catch (e) {

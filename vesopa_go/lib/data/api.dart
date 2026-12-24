@@ -465,10 +465,23 @@ class TapApi {
   }
 
   /// Customers by name, phone, email or card, as the till's Customer key.
-  Future<List<dynamic>> customers(String q) async {
+  /// [show] is the list's filter (CustomerShow.wire); a back office from
+  /// before it answers everybody.
+  Future<List<dynamic>> customers(String q, {String show = ''}) async {
     // A list, which _send hands back under `items`.
-    final r = await _send('GET', '/till/customers?office=$_o${q.trim().isEmpty ? '' : '&q=${Uri.encodeQueryComponent(q.trim())}'}');
+    final r = await _send('GET', '/till/customers?office=$_o${q.trim().isEmpty ? '' : '&q=${Uri.encodeQueryComponent(q.trim())}'}${show.isEmpty ? '' : '&show=$show'}');
     return r['items'] as List? ?? const [];
+  }
+
+  /// A customer's last visits and what they usually have (vesopa_server
+  /// customer_visits.js); null from a back office without the route.
+  Future<Map<String, dynamic>?> customerVisits(String id) async {
+    try {
+      return await _send('GET', '/till/customers/${Uri.encodeComponent(id)}/visits?office=$_o');
+    } on TapApiError catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
   }
 
   /// A new customer, joined to the venue's loyalty scheme as the till does.

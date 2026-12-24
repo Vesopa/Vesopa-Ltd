@@ -74,6 +74,7 @@ const { reportRoutes, toPdf } = require('./reports');
 const receiptStatus = require('./receipt_status');
 // The open till routes: a terminal token is taken when sent (src/till_guard.js).
 const tillGuard = require('./till_guard');
+const customerVisits = require('./customer_visits');
 const { stockRoutes } = require('./stock');
 const {
   reportScheduleRoutes,
@@ -1138,10 +1139,12 @@ app.get('/till/customers', tillToken, async (req, res, next) => {
     // so a typed run of digits is also matched against the end of the card.
     const digits = String(req.query.q || '').replace(/\s+/g, '');
     const tail = /^\d+$/.test(digits) ? `%${digits}` : null;
-    const where = `
+    // `show` is Vesopa Go's filter (members, no_card, ended); a till sends none.
+    const where = (memberNo) => `
        FROM epos_customers
        WHERE email_key = ?
        ${q ? `AND (name LIKE ? OR phone LIKE ? OR email LIKE ? OR card_number LIKE ?${tail ? ' OR card_number LIKE ?' : ''})` : ''}
+       ${customerVisits.showOnly(req.query.show, { memberNo })}
        ORDER BY name LIMIT 50`;
     const params = q ? [office, q, q, q, q, ...(tail ? [tail] : [])] : [office];
 
@@ -1149,6 +1152,7 @@ app.get('/till/customers', tillToken, async (req, res, next) => {
     // The scheme and the member number arrive with schema_loyalty_schemes.sql
     // and schema_swipe_cards.sql; narrowed one step at a time when missing.
     const selects = [
+      `${base}, photo_url, member_no, scheme_id, marketing_opt_in`,
       `${base}, photo_url, member_no, scheme_id`,
       `${base}, photo_url, member_no`,
       `${base}, photo_url`,
@@ -1156,7 +1160,7 @@ app.get('/till/customers', tillToken, async (req, res, next) => {
     ];
     for (const select of selects) {
       try {
-        [rows] = await pool.query(`SELECT ${select} ${where}`, params);
+        [rows] = await pool.query(`SELECT ${select} ${where(select.includes('member_no'))}`, params);
         break;
       } catch (e) {
         if (e.code !== 'ER_BAD_FIELD_ERROR' || select === base) throw e;
@@ -1169,6 +1173,12 @@ app.get('/till/customers', tillToken, async (req, res, next) => {
     next(e);
   }
 });
+
+/**
+ * One customer's last visits, for their page on Vesopa Go: the sales they were
+ * on, newest first, and what they usually have (src/customer_visits.js).
+ */
+app.get('/till/customers/:id/visits', tillToken, customerVisits.visitsRoute(pool));
 
 /** Add a customer from the till. Idempotent on the id the till mints. */
 app.post('/till/customers', tillToken, async (req, res, next) => {
