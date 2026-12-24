@@ -28,6 +28,8 @@ import 'package:vesopa_go/play/play_state.dart';
 import 'package:vesopa_go/play/play_trouble.dart';
 import 'package:vesopa_go/play/spotify_device.dart';
 import 'package:vesopa_go/play/spotify_home.dart';
+import 'package:vesopa_go/ui/deep_links.dart';
+import 'package:vesopa_go/ui/go_frame.dart' show goNavigator;
 import 'package:vesopa_go/ui/pages/play_alexa.dart';
 import 'package:vesopa_go/ui/pages/play_cast_button.dart';
 import 'package:vesopa_go/ui/pages/play_covers.dart';
@@ -772,10 +774,18 @@ void main() {
     final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, key, tvs: const [counterTv], lit: const [counterTv]);
     await press(tester, 'play-screens');
     await tapOn(tester, find.descendant(of: find.byKey(const ValueKey('play-tv-tv1')), matching: find.text('Counter TV')));
-    for (final r in ['customer', 'kitchen', 'nowplaying', 'stop']) {
+    for (final r in ['customer', 'kitchen', 'nowplaying', 'stop', 'app']) {
       expect(find.byKey(ValueKey('show-$r')), findsOneWidget, reason: r);
     }
-    Navigator.of(tester.element(find.byKey(const ValueKey('show-stop')))).pop();
+    await _shot(tester, key, dir, 'tv-menu');
+    // The app for the TV: said to be extra, and the way to the Play Store.
+    await tapOn(tester, find.byKey(const ValueKey('show-app')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Put Vesopa Go on Counter TV'), findsOneWidget);
+    expect(find.textContaining('casting works without it'), findsOneWidget);
+    expect(find.byKey(const ValueKey('tv-app-store')), findsOneWidget);
+    await _shot(tester, key, dir, 'tv-app');
+    await tapOn(tester, find.text('Not now'));
     await tester.pump(const Duration(milliseconds: 500));
     // Its own keys: one tap.
     await tapOn(tester, find.byKey(const ValueKey('set-e2-nowplaying')));
@@ -1469,6 +1479,39 @@ void main() {
     await tapOn(tester, find.byKey(const ValueKey('tv-app-store')));
     expect('${opened.single}', 'https://play.google.com/store/apps/details?id=com.vesopa.go');
     expect(tester.takeException(), isNull);
+    await _close(tester, box);
+  });
+
+  testWidgets('Google Cast\'s join link opens Vesopa Play, once, and only for somebody signed on', (tester) async {
+    tester.view.physicalSize = const Size(1194, 834);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    debugNetworkImageHttpClientProvider = _Covers.new;
+    const links = EventChannel('com.llfbandit.app_links/events');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    late MockStreamHandlerEventSink google;
+    messenger.setMockStreamHandler(links, MockStreamHandler.inline(onListen: (_, sink) { google = sink; }));
+    final box = ProviderContainer(overrides: [apiProvider.overrideWithValue(_FakeApi())]);
+    await tester.pumpWidget(UncontrolledProviderScope(container: box, child: MaterialApp(theme: Tp.theme(Brightness.light), navigatorKey: goNavigator, home: const GoLinks(child: Scaffold()))));
+    await tester.pump();
+    Future<void> tap() async {
+      google.success('vesopago://cast/join');
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    await tap();
+    expect(find.byType(PlayPage), findsNothing, reason: 'nobody is signed on');
+    box.read(tapProvider.notifier).debugLoad(const {'staff': [], 'products': [], 'config': {}}, venue: _venue, clerk: _clerk);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.byType(PlayPage), findsOneWidget);
+    await tap();
+    expect(find.byType(PlayPage, skipOffstage: false), findsOneWidget, reason: 'already open');
+    expect(tester.takeException(), isNull);
+    messenger.setMockStreamHandler(links, null);
     await _close(tester, box);
   });
 

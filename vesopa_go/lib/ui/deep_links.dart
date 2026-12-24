@@ -12,6 +12,9 @@
 /// using your mobile application"): Go asks "Connect to Alexa?"
 /// (pages/play_alexa.dart). Without Go it is the ordinary web sign-in. The
 /// answer to Connect Alexa, pressed in Go, comes back to the same address.
+///
+/// Google Cast opens vesopago://cast/join for a TV that shows Vesopa (Intent to
+/// Join, owner, 2026-12-24): CastBridge.kt joins it, and Go opens Vesopa Play.
 library;
 
 import 'dart:async';
@@ -21,9 +24,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/session.dart';
+import '../play/cast.dart' show VesopaCast;
+import '../play/play_state.dart' show playNowProvider;
 import 'go_frame.dart' show goNavigator;
 import 'pages/link_screen_page.dart' show connectScreenCode, linkCodeFrom;
 import 'pages/play_alexa.dart' show AlexaAllowPage, alexaAnswer, alexaAsk, alexaOnTheWeb, finishAlexa;
+import 'pages/play_page.dart' show PlayPage;
 import 'tv.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
@@ -39,12 +45,14 @@ class _GoLinksState extends ConsumerState<GoLinks> {
   String? _waiting;
   Map<String, String>? _alexa;
   Map<String, String>? _answer;
+  bool _join = false;
 
   @override
   void initState() {
     super.initState();
     // A TV is the screen being connected, never the one connecting.
     if (GoDevice.isTv) return;
+    VesopaCast.listen();
     try {
       _links = AppLinks().uriLinkStream.listen(_open, onError: (_) {});
     } catch (_) {
@@ -72,6 +80,11 @@ class _GoLinksState extends ConsumerState<GoLinks> {
       _tryAlexa();
       return;
     }
+    if (uri.scheme == 'vesopago' && uri.host == 'cast') {
+      _join = uri.path == '/join';
+      _tryJoin();
+      return;
+    }
     // https://go.vesopa.com/link/?c=CODE (the QR, a universal link), or
     // vesopago://link?c=CODE (the web page handing over when a browser opened
     // the QR anyway: iPad camera, or Safari chosen once for the site).
@@ -82,6 +95,16 @@ class _GoLinksState extends ConsumerState<GoLinks> {
     if (code == null) return;
     _waiting = code;
     _tryConnect();
+  }
+
+  /// Vesopa Play, which finds the TV and shows what is on it, once somebody is
+  /// signed on. Already open, it needs no second one.
+  void _tryJoin() {
+    if (!_join || ref.read(tapProvider).phase != Phase.ready) return;
+    _join = false;
+    if (ref.read(playNowProvider.notifier).pageOpen) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => goNavigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const PlayPage())));
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   /// Once somebody is signed on: connecting a venue is not for whoever finds
@@ -135,6 +158,7 @@ class _GoLinksState extends ConsumerState<GoLinks> {
     ref.listen(tapProvider.select((s) => s.phase), (_, _) {
       if (_waiting != null) unawaited(_tryConnect());
       _tryAlexa();
+      _tryJoin();
     });
     return widget.child;
   }

@@ -120,6 +120,7 @@ class PlayNowNotifier extends Notifier<PlayNow> {
   }
 
   /// The Play page asks more often while it is open.
+  bool get pageOpen => _pageOpen;
   set pageOpen(bool open) {
     _pageOpen = open;
     playPageOpen.value = open;

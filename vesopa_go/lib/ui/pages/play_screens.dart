@@ -508,8 +508,15 @@ Future<void> setForEcho(BuildContext context, WidgetRef ref, Map<String, dynamic
 /// it, false when it was taken off, null when nothing changed. [busy] is told
 /// while the TV is being opened.
 Future<bool?> chooseForTv(BuildContext context, WidgetRef ref, CastTv tv, {required bool on, required List<Map<String, dynamic>> tills, void Function(bool)? busy, void Function(String)? say}) async {
-  final pick = await _options(context, title: tv.name, about: tv.model ?? tr('Google Cast'), roles: screenRoles, current: VesopaCast.on == tv ? VesopaCast.role : null, extra: [if (on) ('stop', 'Stop showing', Icons.stop_screen_share_rounded)]);
+  final pick = await _options(context, title: tv.name, about: tv.model ?? tr('Google Cast'), roles: screenRoles, current: VesopaCast.on == tv ? VesopaCast.role : null, extra: [
+    if (on) ('stop', 'Stop showing', Icons.stop_screen_share_rounded),
+    if (tv.takesApps) ('app', 'Get the Vesopa Go app on this TV', Icons.shop_rounded),
+  ]);
   if (pick == null || !context.mounted) return null;
+  if (pick == 'app') {
+    await offerTvApp(context, tv, refused: false);
+    return null;
+  }
   if (pick == 'stop') {
     try {
       await VesopaCast.stop(tv);
@@ -611,11 +618,12 @@ Future<bool> castTo(BuildContext context, WidgetRef ref, CastTv tv, String role,
   return false;
 }
 
-/// A TV that will not open Vesopa by casting can have the Vesopa Go app itself
-/// (owner, 2026-12-24: "why it's not going to the play store if not
-/// installed?"). A phone cannot open the Play Store on a TV: from the app's own
-/// page there it can be sent to the TV, or it is looked for on the TV.
-Future<void> offerTvApp(BuildContext context, CastTv tv, {Future<bool> Function(Uri)? open}) => playSheet<void>(
+/// A TV can have the Vesopa Go app itself (owner, 2026-12-24: "why it's not
+/// going to the play store if not installed?"): from its menu, or by itself when
+/// it was [refused] what was cast to it. Casting cannot open the Play Store on a
+/// TV: from the app's page here it can be sent to the TV, or it is looked for
+/// there.
+Future<void> offerTvApp(BuildContext context, CastTv tv, {bool refused = true, Future<bool> Function(Uri)? open}) => playSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -626,10 +634,10 @@ Future<void> offerTvApp(BuildContext context, CastTv tv, {Future<bool> Function(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Semantics(header: true, child: Text(tr('Put Vesopa Go on {0}', [tv.name]), style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
             const SizedBox(height: 8),
-            Text(tr('This TV does not open Vesopa by casting yet. A Google TV or Android TV can have the Vesopa Go app instead.'), style: const TextStyle(fontSize: 16, height: 1.35)),
+            Text(refused ? tr('This TV does not open Vesopa by casting yet. A Google TV or Android TV can have the Vesopa Go app instead.') : tr('For a Google TV or Android TV. You do not need it to show a screen from here: casting works without it.'), style: const TextStyle(fontSize: 16, height: 1.35)),
             const SizedBox(height: 12),
             for (final step in [
-              tr('1. Open the Play Store here and send Vesopa Go to the TV, or look for "Vesopa Go" in the Play Store on the TV.'),
+              tr('1. Open the Play Store here with the TV\'s Google account, and install Vesopa Go on the TV. Or look for "Vesopa Go" in the Play Store on the TV.'),
               tr('2. Open Vesopa Go on the TV and sign in.'),
               tr('3. Choose Kitchen Display or Customer Display.'),
             ])

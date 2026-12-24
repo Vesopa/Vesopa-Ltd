@@ -97,4 +97,9 @@ dependencies {
     // nothing more (Stripe's Tap to Pay on Android guide).
     // Same version the build pins for the plugin (android/build.gradle.kts).
     implementation("com.stripe:stripeterminal-taptopay:5.8.2")
+    // Google Cast (owner, 2026-12-24), as Google's guides ask. The phone: the
+    // sender framework, Cast Connect and Intent to Join (CastBridge.kt). The TV:
+    // Vesopa Go opens itself when it is cast to (CastScreenActivity.kt).
+    implementation("com.google.android.gms:play-services-cast-framework:23.0.0")
+    implementation("com.google.android.gms:play-services-cast-tv:21.1.1")
 }
