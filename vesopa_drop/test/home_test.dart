@@ -128,8 +128,8 @@ void main() {
     tallPhone(tester);
     await tester.pumpWidget(app(client: serving(openMenu())));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Account'));
+    await tester.tap(find.bySemanticsLabel('Search'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('You can already order as a guest'), findsOneWidget);
+    expect(find.textContaining('Search on Home works now'), findsOneWidget);
   });
 }

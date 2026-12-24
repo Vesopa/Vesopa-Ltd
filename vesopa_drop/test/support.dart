@@ -19,7 +19,7 @@ const config = AppConfig(apiBase: 'https://menu.vesopa.com', venues: ['pontardaw
 
 /// An iPhone-sized screen, tall enough that the whole home page is built.
 void tallPhone(WidgetTester tester) {
-  tester.view.physicalSize = const Size(390, 1600);
+  tester.view.physicalSize = const Size(390, 1800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 }
