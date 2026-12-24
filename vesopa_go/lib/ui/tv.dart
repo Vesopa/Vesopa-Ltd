@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import 'device_prefs.dart' show NfcState, nfcState;
 import 'theme.dart';
 
 class GoDevice {
@@ -73,6 +74,14 @@ class GoDevice {
     if (!_listening) {
       _listening = true;
       HardwareKeyboard.instance.addHandler(_noticeKey);
+    }
+    // Every iPad, and an iPod touch, has no NFC: without this Go would offer
+    // to read a tapped card on them (owner, 2026-12-23).
+    if (Platform.isIOS) {
+      try {
+        _nfc = await nfcState().timeout(const Duration(seconds: 2)) != NfcState.none;
+      } catch (_) {}
+      return;
     }
     if (!Platform.isAndroid) return;
     try {

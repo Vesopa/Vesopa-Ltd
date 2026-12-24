@@ -1,17 +1,17 @@
 /// Every card in one place (owner, 2026-10-30): payment cards and the card
 /// machine, staff cards, membership and loyalty cards, and gift cards.
-/// A card can be tapped on the device (NFC) or its number typed.
+/// A card is read on the one reading page (tapped, shown to the camera or
+/// typed) and says whose it is, or what is on it.
 library;
 
 import 'package:flutter/material.dart';
 import '../../nfc/card_read_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../data/api.dart';
-import '../../data/models.dart';
 import '../../data/session.dart';
 import '../theme.dart';
 import 'card_machine_page.dart';
+import 'member_sheet.dart';
 import 'more.dart';
 import '../gateway_mark.dart';
 import 'stripe_reader_page.dart';
@@ -100,7 +100,7 @@ class CardsPage extends ConsumerWidget {
           leading: const Icon(Icons.card_membership_rounded),
           title: Text(tr('Check a member\'s card')),
           trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => _lookup(context, ref, member: true),
+          onTap: () => MemberSheet.open(context),
         ),
       ]),
       group(tr('Gift cards'), [
@@ -108,66 +108,9 @@ class CardsPage extends ConsumerWidget {
           leading: const Icon(Icons.card_giftcard_rounded),
           title: Text(tr('Check a gift card\'s balance')),
           trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => _lookup(context, ref, member: false),
+          onTap: () => MemberSheet.open(context, gift: true),
         ),
       ]),
     ]);
-  }
-
-  /// A card's number, tapped (NFC) or typed, then what it holds.
-  Future<void> _lookup(BuildContext context, WidgetRef ref, {required bool member}) async {
-    final ctl = TextEditingController();
-    final number = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        scrollable: true,
-        title: Text(member ? tr('Member\'s card') : tr('Gift card')),
-        content: TextField(
-          controller: ctl,
-          autofocus: true,
-          decoration: InputDecoration(
-            labelText: tr('Card number'),
-            suffixIcon: IconButton(
-              tooltip: tr('Tap the card'),
-              icon: const Icon(Icons.contactless_rounded),
-              onPressed: () async {
-                final id = await readCard(c, title: tr('Tap or scan the card'));
-                if (id != null) ctl.text = id;
-              },
-            ),
-          ),
-          onSubmitted: (v) => Navigator.pop(c, v.trim()),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim()), child: Text(tr('Look up'))),
-        ],
-      ),
-    );
-    if (number == null || number.isEmpty || !context.mounted) return;
-    String title;
-    String body;
-    try {
-      if (member) {
-        final m = await ref.read(apiProvider).member(number);
-        title = m.name;
-        final pts = m.pointsBalance % 1 == 0 ? m.pointsBalance.toInt().toString() : m.pointsBalance.toStringAsFixed(2);
-        body = '${m.number.isEmpty ? '' : 'Member ${m.number}\n'}$pts points, worth ${money(m.balanceWorthMinor)}';
-      } else {
-        final g = await ref.read(apiProvider).giftCard(number);
-        num n(Object? v) => v is num ? v : num.tryParse('${v ?? ''}') ?? 0;
-        title = tr('Gift card {0}', [g['code'] ?? number]);
-        body = '${money(n(g['available_minor'] ?? g['balance_minor']).toInt())} on the card'
-            '${g['expired'] == true ? '\nExpired' : ''}';
-      }
-    } on TapApiError catch (e) {
-      title = tr('Not found');
-      body = e.message;
-    }
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (c) => AlertDialog(title: Text(title), content: Text(body), actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Done')))]),
-    );
   }
 }

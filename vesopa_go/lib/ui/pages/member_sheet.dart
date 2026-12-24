@@ -1,7 +1,11 @@
-/// A Vesopa Loyalty member on the bill: tap their card on the Vesopa Reader,
-/// scan the code their app shows, or type the number on their card. Their
-/// standing discount applies at once and the sale earns them points, by the
-/// till's own rules.
+/// Whose card is it? Read it (card_read_sheet.dart), say whose it is or what is
+/// on it (card_found.dart), and put a member on the sale: their standing
+/// discount applies at once and the sale earns them points, by the till's own
+/// rules.
+///
+/// One page for a member on a bill, "Check a member's card" and "Check a gift
+/// card's balance": membership, loyalty and gift cards all work in each, so
+/// nobody has to know which kind they are holding first.
 library;
 
 import 'dart:async';
@@ -9,70 +13,67 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../counter/data/lite_state.dart' show currentSaleProvider;
 import '../../data/api.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
+import '../../nfc/card_read_sheet.dart';
 import '../../reader/vesopa_reader.dart';
 import '../theme.dart';
+import 'card_found.dart';
+import 'card_names.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 class MemberSheet extends ConsumerStatefulWidget {
-  const MemberSheet({super.key, required this.billId});
-  final String billId;
+  const MemberSheet({super.key, this.billId, this.gift = false});
+
+  /// The bill to put them on; the counter's own sale when null.
+  final String? billId;
+
+  /// Opened for a gift card: that is looked for first.
+  final bool gift;
+
+  /// Opens the page; true once a member is on the sale.
+  static Future<bool?> open(BuildContext context, {String? billId, bool gift = false}) =>
+      Navigator.of(context).push<bool>(MaterialPageRoute<bool>(fullscreenDialog: true, builder: (_) => MemberSheet(billId: billId, gift: gift)));
+
   @override
   ConsumerState<MemberSheet> createState() => _MemberSheetState();
 }
 
+enum _At { reading, looking, member, ended, giftCard, unknown, notAsked }
+
 class _MemberSheetState extends ConsumerState<MemberSheet> {
-  final _number = TextEditingController();
-  bool _scan = false;
-  bool _busy = false;
-  String? _error;
-  Member? _found;
+  _At _at = _At.reading;
+  bool _typing = false;
+  String _code = '';
+  String _why = '';
+  Member? _member;
+  Map<String, dynamic> _card = const {};
+
+  /// What a button on the found page came to (a card that would not link).
+  String? _note;
 
   // Vesopa Reader (owner, 2026-12-08: "Vesopa Reader modes"): a tap names the member when the
   // card is linked; an unlinked card can be linked to the member found next.
-  bool _tapping = false;
-  String? _tapPrompt;
   String? _unlinkedJob;
-  Completer<void>? _tapCancel;
 
-  Future<void> _tapCard() async {
-    final reader = VesopaReaders.current;
-    if (reader == null || _tapping) return;
-    final cancel = Completer<void>();
-    setState(() {
-      _tapping = true;
-      _tapPrompt = 'Tap the member card on the reader';
-      _error = null;
-      _unlinkedJob = null;
-      _tapCancel = cancel;
-    });
-    final res = await VesopaReaders.identify(ref.read(apiProvider), reader, purpose: 'member', prompt: tr('Tap member card'),
-        cancel: cancel.future, onPrompt: (p, _) { if (mounted) setState(() => _tapPrompt = p); });
-    if (!mounted) return;
-    setState(() {
-      _tapping = false;
-      _tapCancel = null;
-    });
-    if (res.status != 'read') {
-      if (res.status != 'cancelled') setState(() => _error = res.message ?? 'No card was read.');
-      return;
-    }
+  /// What the reader made of a tap: words for the page, and whether it goes
+  /// on listening.
+  Future<ReaderNote> _identified(ReaderResult res) async {
     if (res.isPhoneTap) {
-      setState(() => _error = 'That was a phone: its ID changes on every tap. Scan the member QR in their app instead.');
-    } else if (res.outcome == 'ok' && res.holderKind == 'member' && res.holderId != null) {
-      await _look(res.holderId!);
-    } else if (res.outcome == 'refused') {
-      setState(() => _error = 'This card is ${res.reason ?? 'blocked'}. Find the member by number or QR.');
-    } else {
-      setState(() {
-        _unlinkedJob = res.jobId;
-        _error = 'This card is not linked to a member yet. Find them below, then link it.';
-      });
+      return (words: tr('That was a phone: its ID changes on every tap. Scan the code in their app instead.'), again: true);
     }
+    if (res.outcome == 'ok' && res.holderKind == 'member' && res.holderId != null) {
+      unawaited(_look(res.holderId!));
+      return (words: null, again: false);
+    }
+    if (res.outcome == 'refused') {
+      return (words: tr('This card is {0}. Find them by number, name or code.', [res.reason ?? tr('blocked')]), again: true);
+    }
+    _unlinkedJob = res.jobId;
+    return (words: tr('This card is not linked to a member yet. Find them, then link it.'), again: false);
   }
 
   Future<void> _linkTapped(Member m) async {
@@ -84,7 +85,7 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
       await api.linkReaderCard(reader.id, job, holderId: m.id);
     } on TapApiError catch (e) {
       if (e.status != 409 || !mounted) {
-        if (mounted) setState(() => _error = e.message);
+        if (mounted) setState(() => _note = e.message);
         return;
       }
       final move = await showDialog<bool>(
@@ -102,122 +103,135 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
       try {
         await api.linkReaderCard(reader.id, job, holderId: m.id, move: true);
       } on TapApiError catch (e2) {
-        if (mounted) setState(() => _error = e2.message);
+        if (mounted) setState(() => _note = e2.message);
         return;
       }
     }
     if (!mounted) return;
     setState(() {
       _unlinkedJob = null;
-      _error = null;
+      _note = null;
     });
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr('Card linked to {0}', [m.name]))));
   }
 
-  @override
-  void dispose() {
-    if (_tapCancel != null && !_tapCancel!.isCompleted) _tapCancel!.complete();
-    super.dispose();
+  /// Null when the back office answers that there is no such card.
+  static Future<T?> _orNone<T>(Future<T> asked) async {
+    try {
+      return await asked;
+    } on TapApiError catch (e) {
+      if (e.status == 404 || e.status == 400) return null;
+      rethrow;
+    }
   }
 
-  Future<void> _look(String number) async {
-    final n = number.trim();
-    if (n.isEmpty || _busy) return;
+  Future<Member?> _memberOf(String code) async => ref.read(tapProvider).demo
+      ? Member(id: 'demo-9', name: 'Jo Member', number: code, cardNumber: code, pointsBalance: 120, discountType: 'percent', discountValue: 10, earns: true, pointsPerPound: 1)
+      : await _orNone(ref.read(apiProvider).member(code));
+
+  Future<Map<String, dynamic>?> _giftOf(String code) async => ref.read(tapProvider).demo
+      ? {'code': code, 'balance_minor': 2500, 'available_minor': 2500, 'redeemable': true}
+      : await _orNone(ref.read(apiProvider).giftCard(code));
+
+  Future<void> _look(String code) async {
+    final n = code.trim();
+    if (n.isEmpty) return;
     setState(() {
-      _busy = true;
-      _error = null;
-      _scan = false;
+      _code = n;
+      _note = null;
+      _at = _At.looking;
     });
     try {
-      final m = ref.read(tapProvider).demo
-          ? Member(id: 'demo-9', name: 'Jo Member', number: n, pointsBalance: 120, discountType: 'percent', discountValue: 10, earns: true, pointsPerPound: 1)
-          : await ref.read(apiProvider).member(n);
-      HapticFeedback.mediumImpact();
-      setState(() => _found = m);
+      final Member? m;
+      Map<String, dynamic>? card;
+      if (widget.gift) {
+        card = await _giftOf(n);
+        m = card == null ? await _memberOf(n) : null;
+      } else {
+        m = await _memberOf(n);
+        card = m == null ? await _giftOf(n) : null;
+      }
+      if (!mounted) return;
+      unawaited(HapticFeedback.mediumImpact());
+      setState(() {
+        _member = m;
+        _card = card ?? const {};
+        _at = m != null ? (m.endedOn(DateTime.now()) ? _At.ended : _At.member) : (card != null ? _At.giftCard : _At.unknown);
+      });
     } on TapApiError catch (e) {
-      setState(() => _error = e.status == 404 ? 'No member holds that card.' : e.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _why = e.message;
+          _at = _At.notAsked;
+        });
+      }
     }
+  }
+
+  void _readAgain({bool typing = false}) => setState(() {
+        _typing = typing;
+        _note = null;
+        _at = _At.reading;
+      });
+
+  Future<void> _byName() async {
+    final code = await findByName(context);
+    if (code != null && mounted) await _look(code);
+  }
+
+  /// The sale as it would be with them on it: what it earns them, by the
+  /// till's own rule (points on what is left after the discount).
+  int _earns(Member m) {
+    final id = widget.billId ?? ref.read(currentSaleProvider);
+    final bill = id == null ? null : ref.read(tapProvider).bills[id];
+    if (bill == null) return 0;
+    final with_ = bill.copyWith(member: m);
+    return m.pointsFor(with_.totalMinor - with_.serviceMinor);
+  }
+
+  void _add(Member m) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final id = widget.billId ?? ref.read(currentSaleProvider.notifier).ensure();
+    if (!ref.read(tapProvider).bills.containsKey(id)) return Navigator.pop(context);
+    ref.read(tapProvider.notifier).setMember(id, m);
+    Navigator.pop(context, true);
+    messenger?.showSnackBar(SnackBar(content: Text(tr('{0} is on the sale', [m.name]))));
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final m = _found;
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(tr('Member'), style: t.titleLarge),
-          const SizedBox(height: 12),
-          if (m != null) ...[
-            Card(
-              child: ListTile(
-                leading: Icon(Icons.card_membership_rounded, color: context.goLimeInk, size: 32),
-                title: Text(m.name, style: t.titleMedium),
-                subtitle: Text([
-                  if (m.number.isNotEmpty) m.number,
-                  '${m.pointsBalance.toStringAsFixed(m.pointsBalance % 1 == 0 ? 0 : 2)} points',
-                  if (m.discountType == 'percent') '${m.discountValue}% off',
-                  if (m.discountType == 'amount') '${money(m.discountValue)} off',
-                ].join(' · ')),
-              ),
-            ),
-            if (_unlinkedJob != null) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(onPressed: () => _linkTapped(m), icon: const Icon(Icons.nfc_rounded), label: Text(tr('Link the tapped card to {0}', [m.name]))),
-            ],
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () {
-                ref.read(tapProvider.notifier).setMember(widget.billId, m);
-                Navigator.pop(context, true);
-              },
-              child: Text(tr('Put on the bill')),
-            ),
-          ] else if (_scan)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(Tp.radius),
-              child: SizedBox(
-                height: 280,
-                child: MobileScanner(
-                  onDetect: (capture) {
-                    final raw = capture.barcodes.map((b) => b.rawValue).whereType<String>().firstOrNull;
-                    if (raw != null) _look(raw);
-                  },
-                ),
-              ),
-            )
-          else if (_tapping) ...[
-            const SizedBox(height: 8),
-            const Center(child: Icon(Icons.nfc_rounded, size: 56)),
-            const SizedBox(height: 8),
-            Text(_tapPrompt ?? tr('Tap the member card on the reader'), textAlign: TextAlign.center, style: t.titleMedium),
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: () { final c = _tapCancel; if (c != null && !c.isCompleted) c.complete(); }, child: Text(tr('Cancel'))),
-          ] else ...[
-            if (VesopaReaders.current != null && !ref.read(tapProvider).demo) ...[
-              FilledButton.tonalIcon(onPressed: _tapCard, icon: const Icon(Icons.nfc_rounded), label: Text(tr('Tap member card'))),
-              const SizedBox(height: 12),
-            ],
-            TextField(
-              controller: _number,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: tr('Card or member number')),
-              onSubmitted: _look,
-            ),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(child: OutlinedButton.icon(onPressed: () => setState(() => _scan = true), icon: const Icon(Icons.qr_code_scanner_rounded), label: Text(tr('Scan their app')))),
-              const SizedBox(width: 10),
-              Expanded(child: FilledButton(onPressed: _busy ? null : () => _look(_number.text), child: Text(_busy ? tr('Looking…') : tr('Find')))),
-            ]),
-          ],
-          if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: t.bodyMedium?.copyWith(color: Tp.danger))),
-        ]),
-      ),
-    );
+    final ways = CardWays(again: _readAgain, byName: widget.gift ? null : () => unawaited(_byName()), byNumber: () => _readAgain(typing: true));
+    final m = _member;
+    return switch (_at) {
+      _At.reading => CardReadView(
+          title: widget.gift ? tr('Which gift card is it?') : tr('Whose card is it?'),
+          scanTitle: widget.gift ? tr('Which gift card is it?') : null,
+          about: tr('Membership, loyalty and gift cards all work here.'),
+          numberLabel: widget.gift ? tr('Gift card number') : null,
+          startTyping: _typing,
+          names: !widget.gift,
+          join: !widget.gift,
+          note: _unlinkedJob == null ? null : tr('This card is not linked to a member yet. Find them, then link it.'),
+          identify: widget.gift ? null : 'member',
+          onIdentified: _identified,
+          onRead: (code) => unawaited(_look(code)),
+          onClose: () => Navigator.pop(context),
+        ),
+      _At.looking => const CardLooking(),
+      _At.member => MemberFound(
+          member: m!,
+          earns: _earns(m),
+          note: _note,
+          onAdd: () => _add(m),
+          onNot: _readAgain,
+          linkWords: tr('Link the tapped card to {0}', [m.name]),
+          onLink: _unlinkedJob == null ? null : () => unawaited(_linkTapped(m)),
+        ),
+      _At.ended => MembershipEnded(member: m!, ways: ways),
+      _At.giftCard => GiftCardFound(card: _card, onDone: () => Navigator.pop(context), onAnother: _readAgain),
+      _At.unknown => CardUnknown(code: _code, gift: widget.gift, ways: ways),
+      _At.notAsked => CardNotAsked(why: _why, onRetry: () => unawaited(_look(_code)), onAnother: _readAgain),
+    };
   }
 }
 

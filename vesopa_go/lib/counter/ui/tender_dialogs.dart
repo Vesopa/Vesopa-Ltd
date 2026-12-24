@@ -17,6 +17,7 @@ import '../../nfc/card_read_sheet.dart';
 import '../../reader/vesopa_reader.dart';
 import '../../ui/pages/customers_page.dart' show GoCustomer;
 import '../../ui/theme.dart';
+import '../../ui/tv.dart' show GoDevice;
 import 'package:vesopa_go/l10n/tr.dart';
 
 /// A money tender found by a code (a gift card or a deposit): look it up,
@@ -117,19 +118,23 @@ class _CodeTenderState extends ConsumerState<_CodeTender> {
               // Tap the card, scan its code, or type it (2026-11-16).
               suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
                 IconButton(
-                  tooltip: _gift ? tr('Tap or scan the card') : tr('Scan the reference'),
+                  tooltip: _gift ? (GoDevice.hasNfc ? tr('Tap or scan the card') : tr('Scan the gift card')) : tr('Scan the reference'),
                   onPressed: _busy
                       ? null
                       : () async {
                           final code = await readCard(
                             context,
                             title: _gift ? tr('Tap or scan the gift card') : tr('Scan the deposit reference'),
+                            scanTitle: _gift ? tr('Scan the gift card') : tr('Scan the deposit reference'),
+                            numberLabel: _gift ? tr('Gift card number') : tr('Deposit reference'),
+                            join: false,
                           );
                           if (code == null || !mounted) return;
                           _code.text = code;
                           _look();
                         },
-                  icon: const Icon(Icons.contactless_rounded),
+                  // Nothing about tapping on a device that cannot (an iPad).
+                  icon: Icon(GoDevice.hasNfc ? Icons.contactless_rounded : Icons.qr_code_scanner_rounded),
                 ),
                 IconButton(tooltip: tr('Look up'), onPressed: _busy ? null : _look, icon: const Icon(Icons.search_rounded)),
               ]),
