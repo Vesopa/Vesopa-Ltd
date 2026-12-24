@@ -20,15 +20,23 @@ final class WalletTests: XCTestCase {
     try? (old + s + "\n").write(toFile: p, atomically: true, encoding: .utf8)
   }
 
+  // One reading of the whole screen, so nothing can change half way through it.
+  func labels(_ app: XCUIApplication) -> [String] {
+    let tree = app.debugDescription
+    let r = try! NSRegularExpression(pattern: "(StaticText|Button|Link|Alert|NavigationBar)[^\\n]*?label: '([^\\n]*?)'")
+    let ns = tree as NSString
+    var seen = Set<String>()
+    return r.matches(in: tree, range: NSRange(location: 0, length: ns.length)).prefix(80).compactMap {
+      let t = ns.substring(with: $0.range(at: 1)) + ":" + ns.substring(with: $0.range(at: 2))
+      return seen.insert(t).inserted ? t : nil
+    }
+  }
+
   func look(_ name: String) {
     try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(out)/\(name).png"))
     note("## \(name)")
-    for (n, app) in [("safari", safari), ("wallet", wallet), ("sheet", sheet), ("board", board)] {
-      guard app.state == .runningForeground else { continue }
-      let texts = app.staticTexts.allElementsBoundByIndex.prefix(40).map { $0.label }.filter { !$0.isEmpty }
-      let buttons = app.buttons.allElementsBoundByIndex.prefix(40).map { $0.label }.filter { !$0.isEmpty }
-      note("[\(n)] texts: \(texts)")
-      note("[\(n)] buttons: \(buttons)")
+    for (n, app) in [("safari", safari), ("wallet", wallet), ("sheet", sheet), ("board", board)] where app.state == .runningForeground {
+      note("[\(n)] \(labels(app))")
     }
   }
 
@@ -59,8 +67,8 @@ final class WalletTests: XCTestCase {
     }
     note("\(name): link on the page \(link.waitForExistence(timeout: 10))")
     look("\(name)-1-page")
-    if link.exists { link.tap() }
-    sleep(8); look("\(name)-2-after-tap")
+    if link.exists { link.tap(); note("\(name): lock link tapped") }
+    sleep(3); look("\(name)-2-just-tapped"); sleep(8); look("\(name)-2b-after-tap")
     if press(["Open"], wait: 2) { sleep(6); look("\(name)-3-opened") }
     if press(["Continue", "Agree", "Next"], wait: 3) { sleep(8); look("\(name)-4-after-continue") }
     safari.terminate(); wallet.terminate(); sleep(1)
@@ -78,7 +86,7 @@ final class WalletTests: XCTestCase {
     wallet.launch(); sleep(5); press(["Continue", "Not Now", "OK"], wait: 2); look("\(name)-3-in-wallet")
     let c = wallet.cells.firstMatch.exists ? wallet.cells.firstMatch : wallet.otherElements.matching(NSPredicate(format: "label CONTAINS[c] 'Pontardawe'")).firstMatch
     if c.exists && c.isHittable { c.tap(); sleep(4); look("\(name)-4-card-open") }
-    let said = wallet.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Hold Near Reader' OR label CONTAINS[c] 'Hold near'")).firstMatch.exists
+    let said = wallet.debugDescription.range(of: "hold near", options: .caseInsensitive) != nil
     note("\(name): HOLD NEAR READER \(said)")
     wallet.terminate(); sleep(1)
   }
