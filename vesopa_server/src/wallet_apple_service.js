@@ -309,6 +309,9 @@ function appleWalletRoutes({ pool, secret, core }) {
    */
   router.use(appleWebServiceRoutes({ pool, config, build }));
 
+  // One card, one Apple Account: a private trial page, off unless it is set.
+  router.use(require('./wallet_account_lock').trialRoutes({ config, secret, assetsDir }));
+
   // ---------------------------------------------------------------------------
   // The customer-facing link
   // ---------------------------------------------------------------------------
