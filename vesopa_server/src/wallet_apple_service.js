@@ -17,6 +17,7 @@ const P = require('./wallet_apple_push');
 const { appleWebServiceRoutes } = require('./wallet_apple_webservice');
 const { PAGE_FOR, pageLink } = require('./wallet_pages');
 const walletLog = require('./wallet_log');
+const PassKit = require('./wallet_passkit');
 
 /**
  * Apple Wallet, beside Google Wallet rather than instead of it.
@@ -67,6 +68,10 @@ function appleWalletRoutes({ pool, secret, core }) {
   const uploadsDir = path.join(__dirname, '..', 'public', 'uploads');
 
   const { readBrand, readProgramBrand, loadSubject, shortLink } = core;
+
+  // The tap card from PassKit, for the members named in the settings.
+  const passkit = PassKit.passkitCards({ core });
+  PassKit.setLive(passkit);
 
   /*
    * Keep the log from growing for ever.
@@ -340,7 +345,25 @@ function appleWalletRoutes({ pool, secret, core }) {
     }
 
     try {
-      const nfc = await editionToOffer({ pool, config, claims, asked: String(req.query.card || '') });
+      const asked = String(req.query.card || '');
+      const page = asked === 'standard' ? null : await passkit.pageFor({
+        office: claims.office,
+        kind: claims.kind,
+        subjectId: claims.sub,
+        userAgent: req.headers['user-agent'],
+      });
+      if (page) {
+        walletLog.record(pool, {
+          office: claims.office,
+          event: 'downloaded',
+          kind: claims.kind,
+          subjectId: String(claims.sub),
+          detail: 'PassKit page',
+          req,
+        });
+        return res.set('Cache-Control', 'no-store').redirect(302, page);
+      }
+      const nfc = await editionToOffer({ pool, config, claims, asked });
       const built = await build(claims.office, claims.kind, claims.sub, req, { nfc });
       walletLog.record(pool, {
         office: claims.office,
