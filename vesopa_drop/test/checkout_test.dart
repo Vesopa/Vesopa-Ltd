@@ -219,14 +219,30 @@ void main() {
     expect(find.byKey(const Key('pay')), findsOneWidget);
   });
 
-  testWidgets('no delivery right now: the reason, and collection one tap away', (tester) async {
+  testWidgets('no restaurant delivers right now: the app starts on collection, and delivery says why', (tester) async {
     final seen = Seen();
     await toCheckout(tester, fakeServer(seen: seen, delivery: {'available': false, 'reason': 'Delivery is off for now.'}));
+    // Never offered as if it could be delivered.
+    expect(find.byKey(const Key('line1')), findsNothing);
+    expect(find.text('Pay when you collect'), findsOneWidget);
+    await tester.tap(find.text('Delivery').first);
+    await tester.pumpAndSettle();
     expect(find.text('Delivery is off for now.'), findsOneWidget);
     await tester.tap(find.text('Collect instead'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('line1')), findsNothing);
-    expect(find.text('Pay when you collect'), findsOneWidget);
+  });
+
+  testWidgets('a restaurant that does not deliver says so on its card and its page', (tester) async {
+    tallPhone(tester);
+    await tester.pumpWidget(appWith(fakeServer(seen: Seen(), delivery: {'available': false})));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delivery').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Collection only'), findsOneWidget);
+    await tester.tap(find.text('Scrum V Café & Bistro').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Not now'), findsOneWidget);
   });
 
   testWidgets('a restaurant offer shows on the menu and comes off before the delivery fee', (tester) async {

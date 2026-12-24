@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app/theme.dart';
 import '../core/api.dart';
@@ -97,7 +98,26 @@ class _SignedOut extends StatelessWidget {
         style: TextStyle(color: Drop.soft, fontSize: 13),
       ),
       if (error != null) ...[const SizedBox(height: 10), Text(error!, style: const TextStyle(color: Color(0xFFFFB4A8)))],
+      const SizedBox(height: 6),
+      const Center(child: PrivacyLink()),
     ],
+  );
+}
+
+/// The Vesopa Drop privacy policy, account deletion and support page.
+const privacyUrl = 'https://vesopasoftware.com/apps/vesopa-drop';
+
+class PrivacyLink extends StatelessWidget {
+  const PrivacyLink({super.key});
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    key: const Key('privacy-link'),
+    onPressed: () => launchUrl(Uri.parse(privacyUrl), mode: LaunchMode.inAppBrowserView),
+    child: const Text(
+      'Privacy and support',
+      style: TextStyle(color: Drop.soft, fontSize: 13, decoration: TextDecoration.underline),
+    ),
   );
 }
 
@@ -232,6 +252,8 @@ class _SignedIn extends ConsumerWidget {
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          const Center(child: PrivacyLink()),
         ],
       ),
     );

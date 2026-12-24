@@ -151,6 +151,13 @@ async function main() {
     assert.strictEqual((await call(base, 'POST', '/api/public/drop/otp/verify', { body: { challenge: s.body.challenge, code } })).status, 429);
   });
 
+  await check('code requests are kept one day only', async () => {
+    await conn.query("INSERT INTO drop_otp (public_id, email, code_hash, code_salt, expires_at, ip, created_at) VALUES ('old1', 'old@example.com', 'x', 'y', NOW() - INTERVAL 2 DAY, '10.9.9.9', NOW() - INTERVAL 2 DAY)");
+    await call(base, 'POST', '/api/public/drop/otp/send', { body: { email: 'fresh@example.com' } });
+    const [[r]] = await conn.query("SELECT COUNT(*) AS n FROM drop_otp WHERE public_id = 'old1'");
+    assert.strictEqual(Number(r.n), 0);
+  });
+
   await check('an expired code is refused', async () => {
     const s = await call(base, 'POST', '/api/public/drop/otp/send', { body: { email: 'late@example.com' } });
     const code = codeOf(sent[sent.length - 1]);

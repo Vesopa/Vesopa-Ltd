@@ -77,7 +77,13 @@ class BasketPage extends ConsumerWidget {
                       style: const TextStyle(fontSize: 14, color: Color(0xFF5E5E57), fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 12),
-                    _Mode(mode: mode, restaurant: restaurant, onChanged: (m) => ref.read(orderModeProvider.notifier).set(m)),
+                    _Mode(
+                      mode: mode,
+                      restaurant: restaurant,
+                      delivers: b.slug == null ? null : ref.watch(deliversProvider(b.slug!)),
+                      deliveryMinutes: b.slug == null ? null : ref.watch(deliveryMinutesProvider(b.slug!)),
+                      onChanged: (m) => ref.read(orderModeProvider.notifier).set(m),
+                    ),
                     const SizedBox(height: 16),
                     Container(
                       decoration: BoxDecoration(
@@ -159,11 +165,13 @@ class BasketPage extends ConsumerWidget {
 }
 
 class _Mode extends StatelessWidget {
-  const _Mode({required this.mode, required this.restaurant, required this.onChanged});
+  const _Mode({required this.mode, required this.restaurant, required this.onChanged, this.delivers, this.deliveryMinutes});
 
   final OrderMode mode;
   final Restaurant? restaurant;
   final ValueChanged<OrderMode> onChanged;
+  final bool? delivers;
+  final int? deliveryMinutes;
 
   @override
   Widget build(BuildContext context) {
@@ -199,7 +207,7 @@ class _Mode extends StatelessWidget {
       decoration: BoxDecoration(color: const Color(0xFFEDEDE8), borderRadius: BorderRadius.circular(16)),
       child: Row(
         children: [
-          tab(OrderMode.delivery, 'Delivery', restaurant?.deliveryMinutes),
+          tab(OrderMode.delivery, delivers == false ? 'No delivery now' : 'Delivery', deliveryMinutes),
           tab(OrderMode.collection, 'Collection', restaurant?.collectionMinutes),
         ],
       ),

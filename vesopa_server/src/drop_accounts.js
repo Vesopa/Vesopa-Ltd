@@ -111,6 +111,10 @@ function dropAccountRoutes({ pool, secret, sendMail }) {
       const email = cleanEmail((req.body || {}).email);
       if (!email) return res.status(400).json({ error: 'That does not look like an email address.' });
       const ip = ipOf(req);
+      // Code requests (an email and an internet address each) are kept one
+      // day only, as the Drop privacy policy says: long enough for the hourly
+      // limits below, then gone.
+      await pool.execute('DELETE FROM drop_otp WHERE created_at < NOW() - INTERVAL 24 HOUR');
       const [[perEmail]] = await pool.query(
         'SELECT COUNT(*) AS n FROM drop_otp WHERE email = ? AND created_at > NOW() - INTERVAL 1 HOUR', [email]
       );

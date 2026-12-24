@@ -314,6 +314,11 @@ class _ModeToggle extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(anyDeliversProvider) == false) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) ref.read(orderModeProvider.notifier).noDeliveryAnywhere();
+      });
+    }
     final mode = ref.watch(orderModeProvider);
     Widget tab(OrderMode m, String label) {
       final on = mode == m;
@@ -412,7 +417,9 @@ class _RestaurantCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final r = restaurant;
     final mode = ref.watch(orderModeProvider);
-    final minutes = mode == OrderMode.delivery ? r.deliveryMinutes : r.collectionMinutes;
+    final delivers = ref.watch(deliversProvider(r.slug));
+    final minutes = mode == OrderMode.delivery ? ref.watch(deliveryMinutesProvider(r.slug)) : r.collectionMinutes;
+    final pill = minutes != null ? '$minutes min' : (mode == OrderMode.delivery && delivers == false ? 'Collection only' : null);
     return Padding(
       padding: const EdgeInsets.only(right: 12),
       child: Material(
@@ -449,7 +456,7 @@ class _RestaurantCard extends ConsumerWidget {
                             style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                           ),
                         ),
-                      if (r.canOrder && minutes != null) Positioned(right: 10, bottom: 10, child: _Pill('$minutes min', dark: true)),
+                      if (r.canOrder && pill != null) Positioned(right: 10, bottom: 10, child: _Pill(pill, dark: true)),
                     ],
                   ),
                 ),
