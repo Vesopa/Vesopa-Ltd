@@ -20,6 +20,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,6 +35,8 @@ import '../data/lan/lan_service.dart';
 import '../data/session.dart';
 import '../payments/payment_service.dart';
 import '../payments/stripe_tap.dart';
+import '../ui/apple_tap_guide.dart';
+import '../ui/tap_to_pay_intro.dart';
 import '../ui/theme.dart';
 import 'mode_settings.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -296,6 +299,11 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
   Future<void> _resetTap() async {
     final pay = _tillPay;
     if (pay is! StripeTapToPay || _resetting) return;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      await showTapToPayIntro(context, reset: true);
+      if (mounted) await _ready();
+      return;
+    }
     setState(() => _resetting = true);
     final why = await pay.reset();
     if (!mounted) return;
@@ -620,7 +628,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                   OutlinedButton.icon(onPressed: _ready, icon: const Icon(Icons.refresh_rounded), label: Text(tr('Check again'))),
                 ],
                 // Owner, 2026-12-17: a way to start Tap to Pay again from nothing.
-                if (_online && _config.takesTills && _tillPay is StripeTapToPay) ...[
+                if (_online && _config.takesTills && _tillPay is StripeTapToPay && tapToPayHere(context)) ...[
                   const SizedBox(height: 10),
                   TextButton.icon(
                     onPressed: _resetting ? null : _resetTap,

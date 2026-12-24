@@ -16,6 +16,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/constants.dart' show authIssuer;
 import '../../payments/payment_service.dart' show tapToPayOnThisPlatform;
+import '../apple_tap_guide.dart';
 import '../../payments/stripe_tap.dart' show StripeTapToPay;
 import '../add_printers_tile.dart';
 import '../tap_to_pay_mark.dart';
@@ -404,7 +405,7 @@ class _TapToPayCardState extends ConsumerState<_TapToPayCard> {
         child: ListTile(
           leading: Icon(Icons.contactless_rounded, color: context.goLimeInk),
           title: Text(tr('Vesopa Tap to Pay')),
-          subtitle: Text(_iPhone && ref.watch(cardGatewayProvider) != CardGateway.stripe
+          subtitle: Text(_iPhone
               ? tr('Tap to Pay on iPhone works on iPhone only, not iPad. Use the card machine or QR Pay here.')
               : (widget.status ?? tr('Checking…'))),
           trailing: const GatewayBadge(label: ''),
@@ -447,6 +448,9 @@ class _TapToPayCardState extends ConsumerState<_TapToPayCard> {
                       });
                       final why = await stripe.prepare();
                       if (!mounted) return;
+                      // Apple's own screens, straight after its terms.
+                      if (why == null) await showAppleTapGuide(this.context);
+                      if (!mounted) return;
                       setState(() {
                         _busy = false;
                         _note = why ?? 'Ready. Take a payment: the customer taps on the top of this iPhone.';
@@ -456,6 +460,12 @@ class _TapToPayCardState extends ConsumerState<_TapToPayCard> {
               label: Text(tr('Set up Tap to Pay on this iPhone')),
             ),
           ],
+          TextButton.icon(
+            key: const ValueKey('ttp-how'),
+            onPressed: () => showAppleTapGuide(context),
+            icon: const Icon(Icons.help_outline_rounded, size: 20),
+            label: Text(tr('How to use Tap to Pay on iPhone')),
+          ),
         ]),
       ),
     );

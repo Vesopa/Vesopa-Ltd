@@ -49,6 +49,7 @@ class _FakeApi extends TapApi {
   bool partyAwake = false;
   List<Map<String, dynamic>> tills = const [];
   List<Map<String, dynamic>> moreEchos = const [];
+  List<Map<String, dynamic>>? kitchenEchos; // instead of the usual ones
 
   // The states a venue can be in.
   bool enabled = true, down = false, playing = true, films = false;
@@ -173,7 +174,7 @@ class _FakeApi extends TapApi {
         'settings': {'look': 'vesopa', 'motion': true, 'adverts': true, 'sounds': true, 'locked': false},
         'venue_look': {'accent': '#E8A33D', 'logo': null},
         'devices': [
-          if (echos != false) ...[
+          if (kitchenEchos != null) ...kitchenEchos! else if (echos != false) ...[
             {'id': 'e1', 'name': 'Kitchen Echo Show 15', 'role': 'kitchen', 'last_seen': DateTime.now().toUtc().toIso8601String()},
             {'id': 'e2', 'name': 'Counter Echo Show 8', 'role': 'customer'},
             ...moreEchos,
@@ -237,6 +238,13 @@ Future<void> _fonts() async {
 
   await load('Roboto', ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf', 'Roboto-Black.ttf']);
   await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
+  // The Vesopa Kitchen's own lettering, a good deal wider than Roboto: a page
+  // that fits in Roboto did not on the owner's iPad (2026-12-24).
+  final rubik = FontLoader('Rubik');
+  for (final f in ['400', '700']) {
+    rubik.addFont(Future.value(ByteData.view(File('../vesopa_server/public/assets/fonts/rubik/rubik-$f.ttf').readAsBytesSync().buffer)));
+  }
+  await rubik.load();
 }
 
 Future<void> _shot(WidgetTester tester, GlobalKey key, String? dir, String name) async {
@@ -342,7 +350,7 @@ void main() {
 
   const counterTv = CastTv(id: 'tv1', name: 'Counter TV', host: '192.168.1.40', port: 8009, model: 'Google TV Streamer');
 
-  Future<(_FakeApi, ProviderContainer)> open(WidgetTester tester, Size size, Brightness b, GlobalKey key, {_FakeApi? fake, double text = 1, List<CastTv> tvs = const [], List<CastTv> lit = const []}) async {
+  Future<(_FakeApi, ProviderContainer)> open(WidgetTester tester, Size size, Brightness b, GlobalKey key, {_FakeApi? fake, double text = 1, List<CastTv> tvs = const [], List<CastTv> lit = const [], String font = 'Roboto'}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = text;
@@ -359,7 +367,7 @@ void main() {
         // Pushed, as it is in Go, so it has its way back.
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: Tp.theme(b, font: 'Roboto'),
+          theme: Tp.theme(b, font: font),
           initialRoute: '/play',
           routes: {'/': (_) => const Scaffold(), '/play': (_) => PlayPage(findTvs: (found) async => tvs, tvShowing: (tv) async => lit.contains(tv))},
         ),
@@ -381,6 +389,15 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
+  /// On a tablet the screens are a line at the foot, and the speakers are with
+  /// the volume: each opened as a person does.
+  Future<void> press(WidgetTester tester, String key) async {
+    await tester.tap(find.byKey(ValueKey(key)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
   Future<void> tapOn(WidgetTester tester, Finder f) async {
     await tester.ensureVisible(f);
     await tester.pump(const Duration(milliseconds: 300));
@@ -397,8 +414,8 @@ void main() {
       expect(tester.takeException(), isNull);
       // No sidebar and no tabs.
       expect(find.byType(TabBar), findsNothing);
-      for (final name in ['Vesopa Play', 'Late Service', 'The Night Kitchen', 'Recently played', 'Velvet Ferry', 'Favourites', 'Marigold Road', 'Playlists', 'Friday night', 'Speakers', 'Basement Echo Pop', 'This iPad', 'Screens', 'Counter TV', 'Meirion Davies', 'Change account', 'Search']) {
-        // The TV is under Screens and Speakers; the speaker by the song too.
+      for (final name in ['Vesopa Play', 'Late Service', 'The Night Kitchen', 'Recently played', 'Velvet Ferry', 'Favourites', 'Marigold Road', 'Playlists', 'Friday night', 'Basement Echo Pop', 'Screens', 'Counter TV', 'Meirion Davies', 'Change account', 'Search']) {
+        // The speaker is named with the volume.
         expect(find.text(name), findsWidgets, reason: name);
       }
       expect(find.byTooltip('Back'), findsOneWidget);
@@ -408,6 +425,8 @@ void main() {
       final tops = [for (final n in ['Recently played', 'Favourites', 'Playlists']) tester.getTopLeft(find.text(n)).dy];
       expect(tops.toSet(), hasLength(1));
       // The screens show the venue's own orders and bill.
+      await _shot(tester, key, dir, 'ipad-landscape-${b.name}');
+      await press(tester, 'play-screens');
       final kitchen = find.byKey(const ValueKey('play-echo-e1'));
       for (final t in ['#12', '#13', '#14', 'Table 4', '2 Burger']) {
         expect(find.descendant(of: kitchen, matching: find.text(t)), findsOneWidget, reason: t);
@@ -419,7 +438,13 @@ void main() {
       }
       expect(find.descendant(of: counter, matching: find.text('Oat milk')), findsNothing, reason: 'the small lines are left to the real one');
       expect(find.descendant(of: counter, matching: find.byType(OnNow)), findsNothing);
-      await _shot(tester, key, dir, 'ipad-landscape-${b.name}');
+      await _shot(tester, key, dir, 'ipad-screens-${b.name}');
+      await press(tester, 'play-screens');
+      await press(tester, 'play-speaker');
+      for (final name in ['Speakers', 'This iPad', 'Whole venue', 'Terrace Echo', 'Counter TV', 'Up next']) {
+        expect(find.descendant(of: find.byType(BottomSheet), matching: find.textContaining(name)), findsWidgets, reason: name); // a favourite has its star after it
+      }
+      await _shot(tester, key, dir, 'ipad-speakers-${b.name}');
       await _close(tester, box);
       debugDefaultTargetPlatformOverride = null;
     });
@@ -458,6 +483,78 @@ void main() {
     });
   }
 
+  final places = <List<Rect>>[];
+  for (final (name, service) in const [('refused', 'spotify'), ('apple', 'apple')]) {
+    testWidgets('the owner\'s iPad, in the venue\'s own lettering: $name', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final key = GlobalKey();
+      final fake = _FakeApi()
+        ..playing = false
+        ..apple = {'connected': true}
+        ..spotify = {'connected': false, 'status': 'refused', 'refused': true, 'account': null}
+        ..kitchenEchos = [
+          {'id': 'e1', 'name': 'Echo Show 5', 'role': 'kitchen', 'screen': true, 'last_seen': DateTime.now().toUtc().toIso8601String()},
+          {'id': 'e2', 'name': 'Echo Show 8', 'role': 'customer', 'screen': true},
+        ];
+      final (_, box) = await open(tester, const Size(1080, 810), Brightness.dark, key, fake: fake, font: 'Rubik', tvs: const [CastTv(id: 'tv1', name: 'Google TV', host: 'h', port: 8009, model: 'Chromecast')]);
+      if (service == 'apple') await tapOn(tester, find.byKey(const ValueKey('service-apple')));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      await _shot(tester, key, dir, 'owner-ipad-$name');
+      RenderParagraph at(Finder f) => tester.renderObject<RenderParagraph>(f);
+      void whole(Finder within, String words) {
+        final it = at(find.descendant(of: within, matching: find.text(words)));
+        expect(it.didExceedMaxLines, isFalse, reason: words);
+        expect(it.textScaler.scale(it.text.style!.fontSize!), lessThanOrEqualTo(15), reason: words);
+      }
+
+      // The screens are one short line at the foot, every name and job in full.
+      final line = find.byKey(const ValueKey('play-screens'));
+      final bar = tester.getRect(find.byKey(const ValueKey('play-bar'))).top;
+      for (final w in ['Echo Show 5', 'Kitchen Display', 'Echo Show 8', 'Customer Display', 'Google TV', 'Choose']) {
+        whole(line, w);
+      }
+      expect(find.byKey(const ValueKey('set-e1-kitchen')), findsNothing);
+      expect(tester.getRect(line).bottom, closeTo(bar, 1));
+      whole(find.byKey(const ValueKey('play-speaker')), service == 'apple' ? 'This iPad' : 'Choose a speaker');
+      // The same place on Spotify and on Apple Music.
+      places.add([for (final f in [line, find.byKey(const ValueKey('play-search')), find.byKey(const ValueKey('play-speaker')), find.byKey(const ValueKey('play-toggle'))]) tester.getRect(f)]);
+      if (places.length == 2) expect(places.first, places.last);
+
+      // Opened: over the covers, which stay where they are; each screen in its
+      // own place, and no finger moves them out of it.
+      final top = find.byKey(const ValueKey('service-apple'));
+      final before = tester.getRect(top);
+      await tapOn(tester, line);
+      await _shot(tester, key, dir, 'owner-ipad-$name-screens');
+      expect(tester.getRect(top), before);
+      List<Rect> cards() => [for (final k in ['play-echo-e1', 'play-echo-e2', 'play-tv-tv1']) tester.getRect(find.byKey(ValueKey(k)))];
+      final shown = cards();
+      for (final (n, r) in shown.indexed) {
+        expect(r.left >= 30 && r.right <= 1050 && r.bottom <= bar, isTrue);
+        for (final o in shown.skip(n + 1)) {
+          expect(r.overlaps(o), isFalse);
+        }
+      }
+      await tester.drag(find.byKey(const ValueKey('play-echo-e2')), const Offset(-300, 0), warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(cards(), shown);
+      await tapOn(tester, line);
+      expect(find.byKey(const ValueKey('set-e1-kitchen')), findsNothing);
+
+      // The volume's own button opens every speaker, beside the song.
+      await tapOn(tester, find.byKey(const ValueKey('play-speaker')));
+      await tester.pump(const Duration(milliseconds: 500));
+      for (final k in ['speaker-here', 'speaker-echo-e1', 'speaker-echo-e2', 'speaker-cast-tv1']) {
+        expect(find.byKey(ValueKey(k)), findsOneWidget, reason: k);
+      }
+      expect(tester.takeException(), isNull);
+      await _shot(tester, key, dir, 'owner-ipad-$name-speakers');
+      await _close(tester, box);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
   for (final (name, size) in const [('phone-small', Size(360, 740)), ('phone', Size(390, 844)), ('phone-turned', Size(844, 390)), ('ipad-portrait', Size(834, 1194)), ('ipad', Size(1194, 834)), ('tv', Size(960, 540)), ('tv-1080', Size(1920, 1080))]) {
     for (final text in const [1.0, 1.3, 2.0]) {
       testWidgets('everything fits: $name, letters at $text', (tester) async {
@@ -468,12 +565,21 @@ void main() {
           ..films = true
           ..moreEchos = const [{'id': 'e3', 'name': 'An Echo with quite a long name by the door', 'role': '', 'screen': true}, {'id': 'e4', 'name': 'Echo Pop', 'role': 'sounds', 'screen': false}]
           ..tills = const [{'device': 't1', 'name': 'Bar till'}, {'device': 't2', 'name': 'Food till'}];
-        final (_, box) = await open(tester, size, b, key, fake: fake, text: text, tvs: const [counterTv, CastTv(id: 'tv2', name: 'Function room television', host: 'h', port: 1)], lit: const [counterTv]);
+        final (_, box) = await open(tester, size, b, key, fake: fake, text: text, font: 'Rubik', tvs: const [counterTv, CastTv(id: 'tv2', name: 'Function room television', host: 'h', port: 1)], lit: const [counterTv]);
         expect(tester.takeException(), isNull);
         await _shot(tester, key, dir, 'fit-$name-$text');
         await toTheEnd(tester);
         expect(tester.takeException(), isNull);
         if (text == 2.0) await _shot(tester, key, dir, 'fit-$name-$text-end');
+        if (find.byKey(const ValueKey('play-screens')).evaluate().isNotEmpty) {
+          await press(tester, 'play-screens');
+          expect(tester.takeException(), isNull);
+          await _shot(tester, key, dir, 'fit-$name-$text-screens');
+          await press(tester, 'play-screens-turn');
+        }
+        await press(tester, find.byKey(const ValueKey('play-open')).evaluate().isEmpty ? 'play-song' : 'play-open');
+        expect(tester.takeException(), isNull);
+        await _shot(tester, key, dir, 'fit-$name-$text-player');
         await _close(tester, box);
       });
     }
@@ -513,7 +619,7 @@ void main() {
   final states = <String, (void Function(_FakeApi), List<String>, List<String>)>{
     'off': ((a) => a.enabled = false, ['Vesopa Play is switched off'], ['Screens']),
     'unreachable': ((a) => a.down = true, ['The back office cannot be reached.', 'Try again'], []),
-    'not-connected': ((a) => a.spotify = {'connected': false}, ['Connect with', 'Use another phone instead', 'Speakers', 'This tablet', 'Screens'], ['Playlists', 'Late Service']),
+    'not-connected': ((a) => a.spotify = {'connected': false}, ['Connect with', 'Use another phone instead', 'Screens'], ['Playlists', 'Late Service']),
     'expired': ((a) => a.spotify = {'connected': false, 'status': 'expired'}, ['Spotify asked to be connected again.', 'Connect with'], []),
     'not-set-up': ((a) { a.configured = const {'spotify': false, 'apple': false}; a.spotify = {'connected': false}; }, ['Not set up on this back office yet.'], ['Connect with']),
     'not-premium': ((a) => a.spotify = {'connected': true, 'premium': false, 'account': 'M'}, ['This account is not Premium: Spotify does not let it be controlled.', 'Use another account'], ['Playlists']),
@@ -535,6 +641,8 @@ void main() {
       e.value.$1(fake);
       final (_, box) = await open(tester, const Size(1194, 834), e.key.length.isEven ? Brightness.light : Brightness.dark, key, fake: fake);
       expect(tester.takeException(), isNull);
+      if (const ['old-back-office', 'old-screens', 'no-screens', 'idle-screens', 'collect'].contains(e.key)) await press(tester, 'play-screens');
+      if (e.key == 'no-speakers') await press(tester, 'play-speaker');
       for (final t in e.value.$2) {
         expect(find.text(t), findsWidgets, reason: t);
       }
@@ -582,8 +690,12 @@ void main() {
     for (final t in ['Recently played', 'Morning Mix', 'Favourites', 'Third Helping']) {
       expect(find.text(t), findsOneWidget, reason: t);
     }
-    expect(find.text('Spotify only'), findsWidgets);
     await _shot(tester, key, dir, 'apple-ipad');
+    await press(tester, 'play-speaker');
+    expect(find.text('Spotify only'), findsWidgets);
+    Navigator.of(tester.element(find.byType(PlayerSheet))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     await tapOn(tester, find.byKey(const ValueKey('play-toggle')));
     expect(calls, contains('pause'));
     song = const {};
@@ -658,6 +770,7 @@ void main() {
   testWidgets('a screen changes with one tap on its keys; its picture has the rest; + has the code and Alexa', (tester) async {
     final key = GlobalKey();
     final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, key, tvs: const [counterTv], lit: const [counterTv]);
+    await press(tester, 'play-screens');
     await tapOn(tester, find.descendant(of: find.byKey(const ValueKey('play-tv-tv1')), matching: find.text('Counter TV')));
     for (final r in ['customer', 'kitchen', 'nowplaying', 'stop']) {
       expect(find.byKey(ValueKey('show-$r')), findsOneWidget, reason: r);
@@ -686,6 +799,7 @@ void main() {
     addTearDown(() => VesopaCast.debugOn(null, null));
     VesopaCast.debugOn(counterTv, 'kitchen');
     final (_, box) = await open(tester, const Size(1194, 834), Brightness.dark, GlobalKey());
+    await press(tester, 'play-screens');
     final tv = find.byKey(const ValueKey('play-tv-tv1'));
     for (final t in ['Counter TV', 'Kitchen Display', '#12']) {
       expect(find.descendant(of: tv, matching: find.text(t)), findsOneWidget, reason: t);
@@ -706,6 +820,7 @@ void main() {
   testWidgets('a TV stopped with its own remote is no longer on now', (tester) async {
     addTearDown(() => VesopaCast.debugOn(null, null));
     final (_, box) = await open(tester, const Size(1194, 834), Brightness.dark, GlobalKey(), tvs: const [counterTv], lit: const [counterTv]);
+    await press(tester, 'play-screens');
     final on = find.descendant(of: find.byKey(const ValueKey('play-tv-tv1')), matching: find.byType(OnNow));
     expect(on, findsOneWidget);
     VesopaCast.debugOn(counterTv, 'customer');
@@ -899,7 +1014,8 @@ void main() {
 
   testWidgets('Wake: says the words, and plays there once the speaker is awake', (tester) async {
     final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());
-    expect(find.text('Asleep'), findsOneWidget);
+    await press(tester, 'play-speaker');
+    expect(find.text('Asleep, tap to wake'), findsOneWidget);
     await tapOn(tester, find.text('Terrace Echo'));
     expect(api.moves, ['d3'], reason: 'some wake by themselves');
     expect(find.text('"Alexa, Spotify Connect"'), findsOneWidget);
@@ -917,6 +1033,7 @@ void main() {
 
   testWidgets('a Customer Display that follows one till is pictured with that till\'s bill', (tester) async {
     final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());
+    await press(tester, 'play-screens');
     expect(find.text('£99.00'), findsNothing);
     api.moreEchos = const [
       {'id': 'e9', 'name': 'Far till', 'role': 'customer', 'till': 't2', 'shows': {'title': 'Your order', 'line1': 'Total £99.00', 'bill': {'lines': [{'name': 'Party platter', 'more': false, 'price': '£99.00'}], 'total': '£99.00', 'label': 'Total', 'paid': false}}},
@@ -1218,6 +1335,7 @@ void main() {
     SpotifyOnDevice.debugConnect = (_) async => null; // the Spotify app opened
     addTearDown(() => SpotifyOnDevice.debugConnect = null);
     final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey(), fake: _FakeApi()..playing = false);
+    await press(tester, 'play-speaker');
     Future<void> here() async {
       await tapOn(tester, find.byKey(const ValueKey('speaker-here')));
       for (var i = 0; i < 9; i++) {
@@ -1250,9 +1368,13 @@ void main() {
       expect(find.byKey(const ValueKey('spotify-refused')), findsOneWidget);
       expect(find.text('Use another account'), findsOneWidget);
       expect(find.textContaining('developer.spotify.com'), findsNothing);
-      expect(find.text('This tablet'), findsWidgets);
       expect(find.text('Counter TV'), findsWidgets);
       expect(find.text('Kitchen Echo Show 15'), findsWidgets);
+      await press(tester, 'play-speaker');
+      expect(find.text('This tablet'), findsWidgets);
+      Navigator.of(tester.element(find.byType(PlayerSheet))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       await _shot(tester, key, dir, 'refused-${name.contains('newer') ? 'new' : 'old'}');
       await tapOn(tester, find.text('How to fix'));
       expect(find.text('Spotify only allows accounts Vesopa has added. Ask Vesopa to add this account\'s email, then try again.'), findsOneWidget);
@@ -1266,7 +1388,7 @@ void main() {
     final (_, box) = await open(tester, const Size(1080, 810), Brightness.light, GlobalKey(), fake: fake);
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Spotify has paused Vesopa Play'), findsOneWidget);
-    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('Try again'), findsWidgets); // in the notice, and by the account's place
     expect(find.text('Use another account'), findsNothing);
     expect(tester.takeException(), isNull);
     await _close(tester, box);
@@ -1396,6 +1518,7 @@ void main() {
         'older_echos': [{'id': 9, 'name': 'Echo Show 2', 'kind': 'show', 'last_seen': '2026-12-01T10:00:00.000Z'}],
       };
     final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey(), fake: fake);
+    await press(tester, 'play-screens');
     expect(find.byKey(const ValueKey('play-echo-k1')), findsOneWidget);
     expect(find.text('Kitchen Echo Show 15'), findsNothing, reason: 'the old list has it too');
     expect(find.text('Echo Show 2'), findsNothing);
@@ -1512,27 +1635,30 @@ void main() {
           'devices': [{'id': 'e1', 'name': 'Echo Show 5', 'role': 'kitchen', 'last_seen': DateTime.now().toUtc().toIso8601String()}],
         };
       final key = GlobalKey();
-      final (_, box) = await open(tester, size, b, key, fake: fake, tvs: const [counterTv], lit: const [counterTv]);
+      final (_, box) = await open(tester, size, b, key, fake: fake, font: 'Rubik', tvs: const [counterTv], lit: const [counterTv]);
       expect(tester.takeException(), isNull);
       final bar = tester.getRect(find.byKey(const ValueKey('play-bar'))).top;
-      for (final f in [find.byType(CoverTile), find.byKey(const ValueKey('speaker-here')), find.byKey(const ValueKey('speaker-cast-tv1')), find.byKey(const ValueKey('speaker-echo-e1')), find.byKey(const ValueKey('set-e1-kitchen')), find.byKey(const ValueKey('set-tv1-customer'))]) {
+      final foot = tester.getRect(find.byKey(const ValueKey('play-screens'))).top;
+      for (final (f, most) in [(find.byType(CoverTile), foot), (find.byKey(const ValueKey('play-screens')), bar)]) {
         expect(f, findsWidgets);
         for (final e in f.evaluate()) {
           final r = tester.getRect(find.byElementPredicate((x) => x == e));
-          expect(r.bottom, lessThanOrEqualTo(bar), reason: '$f');
+          expect(r.bottom, lessThanOrEqualTo(most), reason: '$f');
           expect(r.right, lessThanOrEqualTo(size.width), reason: '$f');
         }
       }
       expect(tester.getSize(find.byType(CoverTile).first).width, greaterThanOrEqualTo(130));
       expect(size.height - bar, lessThanOrEqualTo(117 + (size.width == 1194 ? 20 : 0)));
-      // One speaker is lit: the chosen service's. The other says what it plays.
-      final lit = find.byType(PlayingBars).evaluate().length;
-      expect(lit, apple ? 1 : 2, reason: 'the speaker, and on Spotify the cover too');
-      if (apple) expect(find.text('Playing Spotify'), findsOneWidget);
       // What each screen shows is there in full words.
-      final words = tester.renderObject<RenderParagraph>(find.descendant(of: find.byKey(const ValueKey('play-echo-e1')), matching: find.text('Kitchen Display')));
+      final words = tester.renderObject<RenderParagraph>(find.descendant(of: find.byKey(const ValueKey('play-screens')), matching: find.text('Kitchen Display')));
       expect(words.didExceedMaxLines, isFalse);
       await _shot(tester, key, dir, name);
+      // One speaker is lit: the chosen service's. The other says what it plays.
+      await press(tester, 'play-speaker');
+      expect(find.descendant(of: find.byType(PlayerSheet), matching: find.byType(PlayingBars)), findsOneWidget);
+      if (apple) expect(find.text('Playing Spotify'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _shot(tester, key, dir, '$name-player');
       await _close(tester, box);
       debugDefaultTargetPlatformOverride = null;
     });
@@ -1545,6 +1671,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     AppleMusicOnDevice.now.value = const AppleMusicState(playing: true, title: 'Second Sitting');
     final (_, box) = await open(tester, const Size(1366, 1024), Brightness.light, GlobalKey());
+    await press(tester, 'play-speaker');
     expect(find.text('Playing Apple Music'), findsOneWidget);
     playing = false;
     await tester.pump(const Duration(seconds: 5));

@@ -105,7 +105,7 @@ class PlayerView {
         low: low,
       );
 
-  Widget volume({bool thick = false}) => apple ? DeviceVolume(thick: thick) : PlayVolume(thick: thick);
+  Widget volume({bool thick = false, bool bare = false}) => apple ? DeviceVolume(thick: thick) : PlayVolume(thick: thick, bare: bare);
 
   void openSpeakers(BuildContext context, {required bool connected}) => showPlaySpeakers(context, service: apple ? 'apple' : 'spotify', connected: connected);
 }
@@ -429,7 +429,13 @@ class PlayBar extends StatelessWidget {
         const SizedBox(width: 36),
         Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [v.buttons(spread: true, low: low), v.seek()])),
         const SizedBox(width: 36),
-        Expanded(child: Row(children: [Expanded(child: v.volume(thick: true)), const SizedBox(width: 8), const _Open()])),
+        Expanded(
+          child: Row(children: [
+            Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [v.volume(thick: true, bare: true), _Where(v)])),
+            const SizedBox(width: 8),
+            const _Open(),
+          ]),
+        ),
       ]);
 
   Widget _two(BuildContext context, PlayerView v) => Column(mainAxisSize: MainAxisSize.min, children: [
@@ -580,6 +586,40 @@ class ServiceLink extends StatelessWidget {
       );
 }
 
+/// Where it plays, under how loud: opens the player, which has every speaker.
+class _Where extends StatelessWidget {
+  const _Where(this.v);
+  final PlayerView v;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        button: true,
+        hint: tr('Opens the speakers'),
+        child: Material(
+          color: context.playWell,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            key: const ValueKey('play-speaker'),
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => showPlayer(context),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
+              child: SizedBox(
+                height: 40,
+                child: Row(children: [
+                  Icon(v.speakerIcon, size: 22, color: v.speaker == null ? context.playQuiet : context.playInk),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(v.speaker ?? tr('Choose a speaker'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+                  Icon(Icons.unfold_more_rounded, size: 20, color: context.playQuiet),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
 class _Open extends StatelessWidget {
   const _Open();
   @override
@@ -594,7 +634,7 @@ class _Open extends StatelessWidget {
 }
 
 /// The full player: the cover large, every control, and what comes next.
-Future<void> showPlayer(BuildContext context) => showModalBottomSheet<void>(
+Future<void> showPlayer(BuildContext context) => playSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: _ground,
@@ -635,6 +675,8 @@ class _PlayerSheetState extends ConsumerState<PlayerSheet> {
               final side = box.maxWidth / context.playText >= 700;
               // A TV or a phone turned: the cover stands beside its controls.
               final low = side && box.maxHeight < 620;
+              // Beside the song: every speaker, then what comes next.
+              final speakers = side && !low;
               final cover = low
                   ? math.min(box.maxWidth * 0.36, box.maxHeight - 110)
                   : side
@@ -661,10 +703,13 @@ class _PlayerSheetState extends ConsumerState<PlayerSheet> {
                 v.seek(),
                 v.buttons(spread: true),
                 const SizedBox(height: 12),
-                SpeakerAndVolume(
-                  speaker: SpeakerButton(icon: v.speakerIcon, name: v.speaker ?? tr('Choose a speaker'), onTap: () => v.openSpeakers(context, connected: connected)),
-                  volume: v.volume(),
-                ),
+                if (speakers)
+                  v.volume(thick: true, bare: true)
+                else
+                  SpeakerAndVolume(
+                    speaker: SpeakerButton(icon: v.speakerIcon, name: v.speaker ?? tr('Choose a speaker'), onTap: () => v.openSpeakers(context, connected: connected)),
+                    volume: v.volume(),
+                  ),
               ]);
               final next = _next.isEmpty
                   ? null
@@ -705,13 +750,23 @@ class _PlayerSheetState extends ConsumerState<PlayerSheet> {
                             Expanded(child: SingleChildScrollView(padding: const EdgeInsets.only(bottom: 24), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [song, if (next != null) ...[const SizedBox(height: 26), next]]))),
                           ]),
                         )
-                      : side && next != null
+                      : speakers
                       ? Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 32),
                           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Expanded(child: SingleChildScrollView(padding: const EdgeInsets.only(bottom: 24), child: song)),
                             const SizedBox(width: 48),
-                            Expanded(child: SingleChildScrollView(padding: const EdgeInsets.only(bottom: 24), child: next)),
+                            Expanded(
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.only(bottom: 24),
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                                  Semantics(header: true, child: Text(tr('Speakers'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800))),
+                                  const SizedBox(height: 10),
+                                  SpeakersList(look: SpeakersLook.all, connected: connected, refused: ref.read(playHomeProvider.notifier).refused, service: v.apple ? 'apple' : 'spotify'),
+                                  if (next != null) ...[const SizedBox(height: 24), next],
+                                ]),
+                              ),
+                            ),
                           ]),
                         )
                       : SingleChildScrollView(
