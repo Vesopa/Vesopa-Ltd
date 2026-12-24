@@ -239,8 +239,9 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
       // The key along the foot gives way to one beside the search when there
       // is no height for it: a phone on its side, or the keyboard up.
       final foot = !wide && box.maxHeight >= 440;
-      final list = _list(shown, wide: wide, chosen: wide ? chosen : null, scanBeside: !foot);
-      return Scaffold(
+      final width = (box.maxWidth * 0.35 * max(1.0, letters * 0.85)).clamp(340.0, 412.0);
+      final list = _list(shown, wide: wide, tight: wide && width < 390, chosen: wide ? chosen : null, scanBeside: !foot);
+      return CustomerType(child: Scaffold(
         // Under Go's own bar, or a page of its own from a bill. The name is
         // the heading, large, as drawn.
         appBar: widget.billId == null ? null : AppBar(),
@@ -252,12 +253,12 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
           child: !wide
               ? list
               : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  SizedBox(width: (box.maxWidth * 0.35 * max(1.0, letters * 0.85)).clamp(320.0, 412.0), child: list),
+                  SizedBox(width: width, child: list),
                   VerticalDivider(width: 1, thickness: 1, color: context.goLine),
                   Expanded(child: ColoredBox(color: context.goDark ? context.goDeep : context.goRaised, child: _beside(chosen))),
                 ]),
         ),
-      );
+      ));
     });
   }
 
@@ -280,7 +281,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
     );
   }
 
-  Widget _list(List<GoCustomer> shown, {required bool wide, required GoCustomer? chosen, required bool scanBeside}) {
+  Widget _list(List<GoCustomer> shown, {required bool wide, required bool tight, required GoCustomer? chosen, required bool scanBeside}) {
     final surface = Theme.of(context).colorScheme.surface;
     final side = wide ? 18.0 : 16.0;
     final quiet = TextStyle(fontSize: 15, color: context.goMuted);
@@ -349,7 +350,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                 (CustomerShow.noCard, tr('No card')),
                 (CustomerShow.ended, tr('Ended')),
               ])
-                _ShowKey(key: ValueKey('customers-show-${show.name}'), label: label, on: _show == show, onTap: () => _filter(show)),
+                _ShowKey(key: ValueKey('customers-show-${show.name}'), label: label, on: _show == show, tight: tight, onTap: () => _filter(show)),
             ]),
           ),
         ),
@@ -438,7 +439,10 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
 
 /// A filter: dark while it is on.
 class _ShowKey extends StatelessWidget {
-  const _ShowKey({super.key, required this.label, required this.on, required this.onTap});
+  const _ShowKey({super.key, required this.label, required this.on, required this.onTap, this.tight = false});
+
+  /// All four on one line beside somebody on an upright iPad.
+  final bool tight;
   final String label;
   final bool on;
   final VoidCallback onTap;
@@ -457,7 +461,7 @@ class _ShowKey extends StatelessWidget {
           onTap: onTap,
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: EdgeInsets.symmetric(horizontal: tight ? 11 : 15, vertical: 8),
             child: Center(
               widthFactor: 1,
               heightFactor: 1,
@@ -580,7 +584,7 @@ class _PersonPageState extends State<_PersonPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => CustomerType(child: Scaffold(
         appBar: AppBar(actions: [
           TextButton(
             key: const ValueKey('customer-edit'),
@@ -608,5 +612,5 @@ class _PersonPageState extends State<_PersonPage> {
             ),
           ),
         ),
-      );
+      ));
 }

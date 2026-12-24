@@ -6,7 +6,6 @@
 //   SHOTS=dir flutter test test/customers_test.dart
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -334,10 +333,18 @@ void main() {
       for (final words in ['Rhys Morgan', '10% off', 'Call', 'Email', 'Last visits', 'Add to sale', 'Edit']) {
         expect(find.text(words), findsOneWidget, reason: words);
       }
-      // No phone app under a test: they are told the number instead.
+      final opened = <String>[];
+      final before = CustomerView.launch;
+      addTearDown(() => CustomerView.launch = before);
+      // A phone with a mail app, and an iPad that cannot make calls.
+      CustomerView.launch = (uri) async {
+        opened.add('$uri');
+        return uri.scheme == 'mailto';
+      };
+      await tap(tester, 'customer-email');
+      expect(find.byType(SnackBar), findsNothing);
       await tap(tester, 'customer-call');
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-      await tester.pump();
+      expect(opened, ['mailto:rhys@example.com', 'tel:07700900123']);
       expect(find.text('This device cannot make calls. Their number is 07700 900123.'), findsOneWidget);
     });
 
@@ -492,6 +499,15 @@ void main() {
         });
       }
     }
+
+    testWidgets('the four filters stay on one line beside somebody, and on a phone', (tester) async {
+      for (final size in [const Size(834, 1194), const Size(768, 1024), phone, ipad]) {
+        await open(tester, size);
+        final tops = {for (final s in CustomerShow.values) tester.getTopLeft(find.byKey(ValueKey('customers-show-${s.name}'))).dy};
+        expect(tops, hasLength(1), reason: '$size');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
 
     testWidgets('and in Welsh', (tester) async {
       SharedPreferences.setMockInitialValues({'vesopa_lang': 'cy'});

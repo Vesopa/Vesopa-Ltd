@@ -25,6 +25,23 @@ double footInset(BuildContext context) {
   return max(MediaQuery.paddingOf(context).bottom, view.viewPadding.bottom / view.devicePixelRatio);
 }
 
+/// The page's letters set as drawn: Material spaces its body text out, which
+/// makes a venue's wide lettering wider still.
+class CustomerType extends StatelessWidget {
+  const CustomerType({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final t = theme.textTheme;
+    return Theme(
+      data: theme.copyWith(textTheme: t.copyWith(bodyMedium: t.bodyMedium?.copyWith(letterSpacing: 0), bodyLarge: t.bodyLarge?.copyWith(letterSpacing: 0))),
+      child: child,
+    );
+  }
+}
+
 /// Their photo, else their initials on a soft colour that is always the same
 /// for the same name; grey once their membership has ended.
 class CustomerFace extends StatelessWidget {
@@ -36,10 +53,10 @@ class CustomerFace extends StatelessWidget {
 
   /// The ground and the letters on it, for [name], in light or dark.
   static (Color, Color) colours(String name, {required bool dark}) {
-    final hue = _hues[name.trim().toLowerCase().runes.fold<int>(7, (h, r) => (h * 31 + r) & 0xFFFFFF) % _hues.length];
+    final hue = _hues[name.trim().toLowerCase().runes.fold<int>(7, (h, r) => (h * 24677 + r) % 1000003) % _hues.length];
     return dark
         ? (HSLColor.fromAHSL(1, hue, 0.32, 0.24).toColor(), HSLColor.fromAHSL(1, hue, 0.55, 0.84).toColor())
-        : (HSLColor.fromAHSL(1, hue, 0.52, 0.86).toColor(), HSLColor.fromAHSL(1, hue, 0.62, 0.19).toColor());
+        : (HSLColor.fromAHSL(1, hue, 0.52, 0.83).toColor(), HSLColor.fromAHSL(1, hue, 0.62, 0.19).toColor());
   }
 
   @override
@@ -78,7 +95,7 @@ class CustomerLabel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: ended ? Tp.danger.withValues(alpha: context.goDark ? 0.24 : 0.15) : context.goRaised,
+        color: ended ? Tp.danger.withValues(alpha: context.goDark ? 0.24 : 0.15) : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(99),
       ),
       child: Text(
@@ -133,9 +150,13 @@ class CustomerView extends StatelessWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onAdd;
 
+  /// Opens the phone or the mail app; a test's own under a test.
+  @visibleForTesting
+  static Future<bool> Function(Uri) launch = launchUrl;
+
   Future<void> _open(BuildContext context, Uri uri, String otherwise) async {
     final messenger = ScaffoldMessenger.of(context);
-    final opened = await launchUrl(uri).catchError((Object _) => false);
+    final opened = await launch(uri).catchError((Object _) => false);
     if (!opened) messenger.showSnackBar(SnackBar(content: Text(otherwise)));
   }
 
@@ -152,7 +173,7 @@ class CustomerView extends StatelessWidget {
     return LayoutBuilder(builder: (context, box) {
       final room = box.maxWidth / MediaQuery.textScalerOf(context).scale(1);
       final two = beside && room >= 540;
-      final card = c.hasCard ? CustomerCard(customer: c, venue: venue, room: two ? (room - 20) / 2 : room) : const _NoCard();
+      final card = c.hasCard ? CustomerCard(customer: c, venue: venue, room: two ? (room - 20) / 2 : room, wide: two) : const _NoCard();
       final reach = _Reach(customer: c, onCall: () => _call(context), onMail: () => _mail(context));
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _head(context, room, beside),
@@ -239,9 +260,12 @@ class CustomerView extends StatelessWidget {
 /// Their loyalty card: the venue, the points, the number and how long it runs,
 /// and the QR their Wallet card shows, so another till or a reader can scan it.
 class CustomerCard extends StatelessWidget {
-  const CustomerCard({super.key, required this.customer, required this.venue, required this.room});
+  const CustomerCard({super.key, required this.customer, required this.venue, required this.room, this.wide = false});
   final GoCustomer customer;
   final String venue;
+
+  /// Level with another box on an iPad: taller, with a smaller code.
+  final bool wide;
 
   /// Its width in letters' own points: large letters leave less. Told rather
   /// than measured, as it stands level with the box beside it and a
@@ -253,7 +277,7 @@ class CustomerCard extends StatelessWidget {
     final c = customer;
     final head = Row(children: [
       const CustomPaint(size: Size(30, 21.42), painter: _VPainter()),
-      const SizedBox(width: 10),
+      const SizedBox(width: 8),
       Expanded(child: Text(venue, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, height: 1.2, fontWeight: FontWeight.w600))),
     ]);
     // Points mean something only where the venue gives them.
@@ -294,8 +318,8 @@ class CustomerCard extends StatelessWidget {
               foot,
             ]),
           ),
-          const SizedBox(width: 16),
-          Center(child: qr(104)),
+          const SizedBox(width: 10),
+          Center(child: qr(wide ? 92 : 104)),
         ]),
       );
     } else {
@@ -313,8 +337,9 @@ class CustomerCard extends StatelessWidget {
       ]);
     }
     return Container(
-      constraints: const BoxConstraints(minHeight: 176),
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+      constraints: BoxConstraints(minHeight: wide ? 218 : 176),
+      // The code sits a little nearer the edge, so the venue has its line.
+      padding: EdgeInsets.fromLTRB(22, 20, room >= 330 ? 13 : 22, 20),
       decoration: BoxDecoration(
         // The accent's own ink, dark by day and by night, as the card in
         // their Wallet; a hairline keeps it from the dark page.
