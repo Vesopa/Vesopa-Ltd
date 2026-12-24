@@ -581,6 +581,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.18.0"
+  go_notice:
+    dependency: "direct main"
+    description:
+      path: "packages/go_notice"
+      relative: true
+    source: path
+    version: "1.0.0"
   hooks:
     dependency: transitive
     description:

@@ -388,8 +388,8 @@ function startDailySummary({ pool, every = 60 * 1000 } = {}) {
 
 // ---- Routes -------------------------------------------------------------------------
 
-function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
-  const router = express.Router();
+/** Who is asking, for the routes a phone calls: here and in go_live.js. */
+function deviceAuth({ pool, secret }) {
   const auth = requireAuth(secret);
   const officeOf = async (req) => {
     if (req.user.officeId) {
@@ -398,6 +398,30 @@ function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
     }
     return req.user.email;
   };
+  /*
+   * Vesopa Go holds its device's till token, not a back-office session (its
+   * session is thrown away once the phone is commissioned), so these two take
+   * either: a session (a person, their role checked when each message is
+   * sent) or a till token (the venue's own device: the venue from the token,
+   * no person, so every kind its owner leaves on).
+   */
+  const terminal = requireTerminal(secret);
+  const sessionOrTill = (req, res, next) => {
+    const header = req.headers.authorization || '';
+    let scoped = false;
+    try { scoped = !!JSON.parse(Buffer.from(header.slice(7).split('.')[1] || '', 'base64url').toString()).scope; } catch { /* not a JWT */ }
+    return (scoped ? terminal : auth)(req, res, next);
+  };
+  const deviceOffice = async (req) => (req.user && !req.user.scope ? officeOf(req) : (req.terminal && req.terminal.office) || (req.user && req.user.office) || null);
+  return { auth, officeOf, sessionOrTill, deviceOffice };
+}
+
+/** What a phone's Firebase token looks like. */
+const FCM_TOKEN = /^[A-Za-z0-9_:\-.]{20,4096}$/;
+
+function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
+  const router = express.Router();
+  const { auth, officeOf, sessionOrTill, deviceOffice } = deviceAuth({ pool, secret });
 
   // Public: the VAPID public key is meant to be public, and this says whether push is set up.
   router.get('/push/config', (_req, res) => {
@@ -450,29 +474,13 @@ function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
     } catch (e) { next(e); }
   });
 
-  /*
-   * Vesopa Go holds its device's till token, not a back-office session (its
-   * session is thrown away once the phone is commissioned), so these two take
-   * either: a session (a person, their role checked when each message is
-   * sent) or a till token (the venue's own device: the venue from the token,
-   * no person, so every kind its owner leaves on).
-   */
-  const terminal = requireTerminal(secret);
-  const sessionOrTill = (req, res, next) => {
-    const header = req.headers.authorization || '';
-    let scoped = false;
-    try { scoped = !!JSON.parse(Buffer.from(header.slice(7).split('.')[1] || '', 'base64url').toString()).scope; } catch { /* not a JWT */ }
-    return (scoped ? terminal : auth)(req, res, next);
-  };
-  const deviceOffice = async (req) => (req.user && !req.user.scope ? officeOf(req) : (req.terminal && req.terminal.office) || (req.user && req.user.office) || null);
-
   // Vesopa Go: its FCM token, under the signed-in person or the device's venue.
   router.post('/push/device', sessionOrTill, express.json(), async (req, res, next) => {
     try {
       const token = String((req.body && req.body.token) || '').trim();
       const platform = String((req.body && req.body.platform) || '').toLowerCase();
       const app = String((req.body && req.body.app) || 'go').toLowerCase().slice(0, 16);
-      if (!/^[A-Za-z0-9_:\-.]{20,4096}$/.test(token)) return res.status(400).json({ error: 'That is not a notification token.' });
+      if (!FCM_TOKEN.test(token)) return res.status(400).json({ error: 'That is not a notification token.' });
       if (!['android', 'ios'].includes(platform)) return res.status(400).json({ error: 'Platform must be android or ios.' });
       await ensureTables(pool);
       const office = await deviceOffice(req);
@@ -528,4 +536,6 @@ function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
 module.exports = {
   boPushRoutes, notifyVenue, refundTaken, voidTaken, orderPlaced, readerOffline,
   saleTaken, startOfflineSweep, dailySummary, startDailySummary, shortName, KINDS, ukNow,
+  // For the live boxes (go_live.js): the same phones, the same people, the same choices.
+  deviceAuth, ensureTables, readPrefs, allowed, hash, FCM_TOKEN,
 };

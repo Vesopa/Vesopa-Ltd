@@ -1400,6 +1400,7 @@ Columns:
 | GET | `/till/receipts/:id` | device if sent |  |  |
 | GET | `/till/customers` | device if sent |  |  |
 | POST | `/till/customers` | device if sent |  |  |
+| GET | `/till/customers/:id/visits` | device if sent |  |  |
 | GET | `/till/error-reasons` | public |  |  |
 | GET | `/till/void-reasons` | public |  |  |
 | POST | `/till/voids` | device if sent |  |  |
