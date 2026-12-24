@@ -1,0 +1,160 @@
+/*
+ * The seasonal look (see season.js). Loaded only while there is one to show.
+ * CANONICAL COPY: shared/season/season.css.
+ *
+ * Wide screens: the baubles hang in the space either side of the words, --g
+ * wide, and are sized from it, so they never reach the text. Narrower ones
+ * (under 1200px): fewer and smaller, in a band above the words (--band).
+ */
+.sn {
+  --g: calc((100vw - 1000px) / 2);
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  animation: sn-in .9s ease both;
+}
+@keyframes sn-in { from { opacity: 0; } }
+@media screen { .sn-hidden { display: none !important; } }
+
+/* ---- Baubles ---- */
+.sn-b { position: absolute; top: 0; width: var(--w); height: calc(var(--y) + var(--w) * 1.16); transform-origin: 50% 0; animation: sn-sway var(--s, 10s) ease-in-out infinite; }
+.sn-b i { position: absolute; left: calc(50% - .6px); top: 0; width: 1.2px; height: calc(var(--y) + 4px); background: linear-gradient(#6d5a2c, #e6c57c); }
+.sn-b img { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; max-width: none; }
+@keyframes sn-sway { 0%, 100% { transform: rotate(-1.1deg); } 50% { transform: rotate(1.1deg); } }
+
+.sn-l1 { --w: clamp(150px, calc(var(--g) * 1.32), 400px); --y: 27vh; --s: 9s; left: calc(var(--g) - var(--w) - 4px); }
+.sn-l2 { --w: clamp(56px, calc(var(--g) * .50), 150px); --y: 34px; --s: 8s; left: calc(var(--g) * .96); }
+.sn-l3 { --w: clamp(54px, calc(var(--g) * .50), 150px); --y: 74px; --s: 11.5s; left: calc(var(--g) * .30); }
+.sn-r1 { --w: clamp(150px, calc(var(--g) * 1.28), 390px); --y: 40vh; --s: 11.5s; left: calc(100vw - var(--g) + 4px); }
+.sn-r2 { --w: clamp(80px, calc(var(--g) * .72), 220px); --y: 64px; --s: 9s; left: calc(100vw - var(--g) * .62); }
+.sn-r3 { --w: clamp(50px, calc(var(--g) * .45), 136px); --y: 20px; --s: 13s; left: calc(100vw - var(--g) * 1.42); }
+.sn-is-eve .sn-l1 { --w: clamp(130px, calc(var(--g) * 1.12), 340px); --y: 38vh; }
+.sn-is-eve .sn-l3 { --w: clamp(60px, calc(var(--g) * .56), 170px); --y: 54px; left: calc(var(--g) * .33); }
+.sn-is-eve .sn-r1 { --w: clamp(150px, calc(var(--g) * 1.32), 400px); --y: 44px; --s: 13s; }
+
+/* ---- What is in the air ---- */
+.sn-snow, .sn-confetti { position: absolute; left: -40px; right: -40px; bottom: 0; top: -600px; background: url(img/snow.png) 0 0 / 600px 600px; opacity: .6; animation: sn-fall 34s linear infinite; }
+.sn-confetti { top: -700px; background: url(img/confetti.png) 0 0 / 700px 700px; opacity: .9; animation: sn-drop 17s linear infinite; }
+@keyframes sn-fall { from { transform: none; } to { transform: translate(-40px, 600px); } }
+@keyframes sn-drop { from { transform: none; } to { transform: translate(30px, 700px); } }
+.sn-spots { position: absolute; inset: 0 -90px; background: url(img/spots-1.svg) center / cover; animation: sn-sweep 15s ease-in-out infinite alternate; }
+.sn-spots.two { background-image: url(img/spots-2.svg); animation: sn-sweep 21s ease-in-out infinite alternate-reverse; }
+@keyframes sn-sweep { from { transform: translateX(-90px); } to { transform: translateX(90px); } }
+
+/* Light falling from the big pieces on what is behind them. */
+.sn-is-christmas { background: radial-gradient(38% 60% at 5% 42%, rgba(165, 199, 21, .17), transparent 70%), radial-gradient(38% 60% at 96% 52%, rgba(255, 186, 90, .17), transparent 70%); }
+.sn-is-eve { background: radial-gradient(46% 60% at 86% 24%, rgba(255, 236, 200, .20), transparent 70%); }
+.sn-is-newyear { background: radial-gradient(50% 42% at 50% 22%, rgba(200, 220, 90, .17), transparent 72%); }
+
+/* ---- The words ---- */
+/* The hero has a fixed height; with a foil or a band above the words it may grow. */
+.season .container_1 { height: auto; min-height: max(630px, calc(100vh - 75px)); }
+.sn-greet {
+  display: inline-block;
+  margin: 0 auto 26px;
+  padding: 9px 18px;
+  border: 1px solid rgba(165, 199, 21, .45);
+  border-radius: 100px;
+  background: rgba(8, 10, 6, .62);
+  color: #dcea9c;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.sn-greet .sn-two { color: #fff; font-weight: 400; }
+.sn-foil { display: block; width: clamp(230px, 39vw, 560px); height: auto; margin: 0 auto 18px; animation: sn-float 7s ease-in-out infinite; }
+@keyframes sn-float { 0%, 100% { transform: translateY(-4px); } 50% { transform: translateY(5px); } }
+
+.sn-clock { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px 26px; margin-top: 30px; padding-top: 26px; border-top: 1px solid rgba(255, 255, 255, .16); width: min(720px, 100%); }
+.sn-clock div { min-width: 58px; text-align: center; }
+.sn-clock div[hidden] { display: none; }
+.sn-clock b { display: block; font: 800 34px/1 Sora, Roboto, sans-serif; color: #fff; font-variant-numeric: tabular-nums; }
+.sn-clock span { display: block; margin-top: 7px; font-size: 12px; letter-spacing: .09em; text-transform: uppercase; color: #c3cab7; }
+.sn-clock em { font: 600 18px/1.2 Sora, Roboto, sans-serif; color: #a5c715; }
+
+/* ---- vesopasoftware.com ---- */
+#s0 > .sn { z-index: 0; -webkit-mask-image: linear-gradient(transparent 48px, #000 104px); mask-image: linear-gradient(transparent 48px, #000 104px); }
+#s0 .sn-greet { margin: 0 0 1.9rem; padding: 0; border: 0; background: none; font: 400 .82rem/1.6 "Martian Mono", monospace; letter-spacing: .02em; color: #dfeb9e; max-width: none; }
+#s0 .sn-greet .sn-two { color: #f2efe6; }
+#s0 .sn-foil { width: clamp(220px, 35vw, 500px); margin-bottom: 1.2rem; }
+#s0 .sn-clock { border: 0; margin-top: 2.4rem; padding: 0; }
+#s0 .sn-clock b { font: 500 2rem/1 "Martian Mono", monospace; color: #f2efe6; }
+#s0 .sn-clock span { font: 400 .62rem/1 "Martian Mono", monospace; letter-spacing: .06em; color: #f2efe6; }
+#s0 .sn-clock em { font: 400 .86rem/1 "Martian Mono", monospace; color: #c9e052; }
+#gl { transition: opacity .8s ease; }
+.season-here #gl { opacity: .22; }
+
+/* ---- Inside pages of vesopaepos.com: a few small ones beside the text, on screens with room ---- */
+.sn-corner { position: relative; z-index: 1; height: 0; pointer-events: none; animation: sn-in .9s ease both; }
+.sn-corner .sn-b { display: none; }
+@media (min-width: 1360px) {
+  .sn-corner { --g: calc((100vw - 1200px) / 2); }
+  .sn-corner .sn-b { display: block; }
+  .sn-c1 { --w: clamp(44px, calc(var(--g) * .50), 92px); --y: 54px; --s: 9s; left: calc(var(--g) * .12); }
+  .sn-c2 { --w: clamp(28px, calc(var(--g) * .30), 56px); --y: 18px; --s: 11s; left: calc(var(--g) * .60); }
+  .sn-c3 { --w: clamp(44px, calc(var(--g) * .50), 92px); --y: 40px; --s: 10s; right: calc(var(--g) * .12); }
+  .sn-c4 { --w: clamp(28px, calc(var(--g) * .30), 56px); --y: 84px; --s: 12.5s; right: calc(var(--g) * .64); }
+}
+
+/* ---- Tablets, small laptops and phones ---- */
+@media (max-width: 1199px) {
+  .season-christmas .vh-inner, .season-eve .vh-inner { padding-top: var(--band); }
+  .season { --band: clamp(104px, 15vw, 150px); }
+  .season-eve { --band: clamp(128px, 19vw, 190px); }
+  .sn-l1, .sn-is-eve .sn-l1 { --w: clamp(128px, 24vw, 230px); --y: 22px; left: calc(var(--w) * -.34); }
+  .sn-l2 { --w: clamp(48px, 8vw, 78px); --y: 14px; left: 29%; }
+  .sn-l3, .sn-is-eve .sn-l3 { display: none; }
+  .sn-r1 { --w: clamp(108px, 20vw, 190px); --y: 12px; left: auto; right: calc(var(--w) * -.30); }
+  .sn-r2 { display: none; }
+  .sn-r3 { --w: clamp(40px, 7vw, 70px); --y: 46px; left: auto; right: 27%; }
+  .sn-is-eve .sn-l1 { --w: clamp(84px, 15vw, 150px); --y: 34px; }
+  .sn-is-eve .sn-r1 { --w: clamp(150px, 26vw, 250px); --y: 12px; right: 4%; }
+  .season-christmas #s0 .col, .season-eve #s0 .col { padding-top: var(--band); }
+}
+@media (max-width: 700px) {
+  .sn-greet { font-size: 13.5px; padding: 7px 14px; margin-bottom: 18px; }
+  .sn-clock { gap: 12px 14px; }
+  .sn-clock b { font-size: 28px; }
+  .sn-clock div { min-width: 50px; }
+  .sn-clock span { font-size: 11px; letter-spacing: .05em; }
+  .sn-clock em { font-size: 15px; }
+  /* Small, so the trial button stays clear of the cookie notice. */
+  .season .container_1 { padding-top: 40px; }
+  .season, .season-eve { --band: 104px; }
+  .sn-l1 { --w: 104px; }
+  .sn-r1 { --w: 92px; }
+  .sn-is-eve .sn-r1 { --w: 112px; }
+}
+/* A tablet on its side, or a small window: less height, so a lower band. */
+@media (min-width: 701px) and (max-width: 1199px) and (max-height: 900px) {
+  .season, .season-eve { --band: 96px; }
+  .sn-l1, .sn-is-eve .sn-l1 { --w: 132px; --y: 6px; }
+  .sn-l2 { --w: 54px; --y: 10px; left: 21%; }
+  .sn-r1 { --w: 116px; --y: 4px; }
+  .sn-r3 { --w: 48px; --y: 26px; right: 20%; }
+  .sn-is-eve .sn-l1 { --w: 96px; }
+  .sn-is-eve .sn-r1 { --w: 128px; --y: 4px; right: 5%; }
+}
+@media (min-width: 1200px) and (max-height: 1000px) { .sn-l2, .sn-r3 { display: none; } }
+/* vesopasoftware.com: the small ones hang whole, below its bar. */
+@media (max-width: 1199px) {
+  #s0 > .sn { -webkit-mask-image: linear-gradient(transparent 44px, #000 66px); mask-image: linear-gradient(transparent 44px, #000 66px); }
+  #s0 .sn-l2 { --y: 62px; }
+  #s0 .sn-r3 { --y: 72px; }
+}
+/* Zoomed in a long way: words only. */
+@media (max-width: 700px) and (max-height: 360px) { .sn-b { display: none; } }
+/* Low windows: the foil gives way to the words. */
+@media (min-width: 701px) and (max-height: 820px) { .sn-foil, #s0 .sn-foil { width: clamp(230px, 27vw, 380px); margin-bottom: 12px; } }
+@media (min-width: 701px) and (max-height: 880px) { #s0 .sn-foil { width: 240px; margin-top: -40px; } }
+@media (min-width: 701px) and (max-height: 719px) { #s0 .sn-foil { display: none; } }
+
+/* ---- Still: chosen in admin, out of sight, or asked for by the visitor ---- */
+.season-still .sn *, .season-still .sn-corner *, .season-still .sn-foil { animation: none !important; }
+.sn-rest * { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  .sn, .sn *, .sn-corner, .sn-corner *, .sn-foil { animation: none !important; }
+}
+@media print { .sn, .sn-corner, .sn-foil, .sn-greet, .sn-clock { display: none !important; } }

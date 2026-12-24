@@ -1,0 +1,33 @@
+/* The Seasonal look card on Websites (views/websites.ejs). */
+.season { display: flex; flex-direction: column; gap: 20px; padding: 22px; }
+.season h2 { font-size: 20px; margin: 0 0 4px; }
+.season p { margin: 0; }
+.season-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.season-art { display: flex; flex: none; align-items: flex-start; }
+.season-art img { width: 50px; height: auto; }
+.season-art img:nth-child(2) { width: 36px; margin: 0 -4px; }
+.season-art img:nth-child(3) { width: 43px; margin-top: 6px; }
+.season-set { border: 0; margin: 0; padding: 0; min-width: 0; }
+.season-set legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.season-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: var(--grey-soft); }
+.season-pick label { position: relative; display: block; }
+.season-pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.season-pick span { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 6px 10px; border-radius: 9px; font-weight: 600; text-align: center; color: var(--muted); }
+.season-pick input:hover + span { color: var(--ink); }
+.season-pick input:checked + span { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .16); }
+.season-pick input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px; }
+.season-dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.season-dates label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; }
+.season-dates input { min-height: 44px; font-size: 16px; font-weight: 400; width: 100%; }
+.season-ticks { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 4px 28px; }
+.season-ticks label.tick { margin: 0; padding: 8px 0; min-height: 44px; }
+.season-do { display: flex; flex-wrap: wrap; gap: 10px; }
+.season-do .btn { min-height: 44px; padding-inline: 20px; }
+.season-see { border-top: 1px solid var(--line); padding-top: 16px; }
+.season-see summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+.season-see ul { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.season-see li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.season-see li b { min-width: 160px; }
+.season-see .chip { display: inline-flex; align-items: center; min-height: 40px; }
+.season-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 480px) { .season { padding: 18px 16px; } .season-art { display: none; } }

@@ -39,6 +39,8 @@ function build() {
   app.use(require('./online_install').router);
   // go.vesopa.com reads its switches here (src/go_site.js): JSON, no cookies.
   app.use(require('./go_site').router);
+  // vesopaepos.com and vesopasoftware.com read their seasonal look here (src/season.js).
+  app.use(require('./season').router);
   app.use(express.urlencoded({ extended: true, limit: '100kb' }));
   app.use(cookieParser());
   app.use(router);

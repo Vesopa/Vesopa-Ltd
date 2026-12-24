@@ -42,6 +42,7 @@ test('the Websites page shows each switch as it is saved', async () => {
   const html = await ejs.renderFile(path.join(__dirname, '..', 'views', 'websites.ejs'), {
     me: { csrf: 'x', name: 'T', roleLabel: 'Owner', apps: '*' }, flash: null, title: 'Websites', path: '/websites',
     can: () => true, roles: { APPS: {} }, go: { intro: false, announce: true },
+    season: require('../src/season').clean(null), seasonStatus: '',
   });
   assert.match(html, /name="intro" value="1">/);
   assert.match(html, /name="announce" value="1" checked>/);

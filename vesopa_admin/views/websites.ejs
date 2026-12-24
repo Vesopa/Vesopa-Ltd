@@ -1,11 +1,62 @@
 <%- include('_top') %>
+<link rel="stylesheet" href="/season.css">
 <div class="bar">
-  <span class="muted">Switches the public websites read. A change shows on the site within a minute.</span>
-  <a class="btn" href="https://go.vesopa.com/" rel="noopener" target="_blank">Open go.vesopa.com</a>
+  <span class="muted">Switches the public websites read. A change shows within a minute when a site is opened or reloaded; a page already open can take a few minutes.</span>
 </div>
 
+<form method="post" action="/websites/season" class="card season">
+  <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+  <div class="season-head">
+    <div>
+      <h2>Seasonal look</h2>
+      <p class="muted"><%= seasonStatus %></p>
+    </div>
+    <span class="season-art" aria-hidden="true"><img src="/season/lime.webp" alt="" width="150" height="174"><img src="/season/black.webp" alt="" width="150" height="174"><img src="/season/gold.webp" alt="" width="150" height="174"></span>
+  </div>
+
+  <fieldset class="season-set">
+    <legend>What shows now</legend>
+    <div class="season-pick">
+      <% for (const [key, text] of [['auto', 'Follow the dates'], ['christmas', 'Christmas'], ['eve', 'New Year’s Eve'], ['newyear', 'New Year'], ['off', 'Regular']]) { %>
+        <label><input type="radio" name="show" value="<%= key %>"<%= season.show === key ? ' checked' : '' %>><span><%= text %></span></label>
+      <% } %>
+    </div>
+  </fieldset>
+
+  <fieldset class="season-set">
+    <legend>The dates, in UK time</legend>
+    <div class="season-dates">
+      <% for (const [key, text] of [['christmas', 'Christmas from'], ['eve', 'New Year’s Eve from'], ['newyear', 'New Year from'], ['end', 'Back to regular on']]) { %>
+        <label><%= text %><input type="date" name="<%= key %>" value="<%= season.dates[key] %>" required></label>
+      <% } %>
+    </div>
+  </fieldset>
+
+  <div class="season-ticks">
+    <label class="tick"><input type="checkbox" name="epos" value="1"<%= season.epos ? ' checked' : '' %>><span><b>vesopaepos.com</b><br><small class="muted">The home page in full, small baubles beside the other pages. Checkout, trial and accounts stay plain.</small></span></label>
+    <label class="tick"><input type="checkbox" name="software" value="1"<%= season.software ? ' checked' : '' %>><span><b>vesopasoftware.com</b><br><small class="muted">The home page. The client portal stays plain.</small></span></label>
+    <label class="tick"><input type="checkbox" name="motion" value="1"<%= season.motion ? ' checked' : '' %>><span><b>Moving parts</b><br><small class="muted">Snow, swinging baubles and confetti. Always still for visitors whose device asks for less motion.</small></span></label>
+    <label class="tick"><input type="checkbox" name="countdown" value="1"<%= season.countdown ? ' checked' : '' %>><span><b>Countdown on New Year’s Eve</b><br><small class="muted">Hours, minutes and seconds to midnight, UK time.</small></span></label>
+  </div>
+
+  <div class="season-do">
+    <button class="btn primary">Save</button>
+    <% if (season.show !== 'off') { %><button class="btn" name="do" value="off" formnovalidate>Back to regular now</button><% } %>
+  </div>
+
+  <details class="season-see">
+    <summary>See a look before it is live</summary>
+    <p class="muted">These open the real site with one look on. Only you see it.</p>
+    <ul>
+      <% for (const [site, url] of [['vesopaepos.com', 'https://vesopaepos.com/'], ['vesopasoftware.com', 'https://vesopasoftware.com/']]) { %>
+        <li><b><%= site %></b> <% for (const [key, text] of [['christmas', 'Christmas'], ['eve', 'New Year’s Eve'], ['newyear', 'New Year'], ['off', 'Regular']]) { %><a class="chip" href="<%= url %>?season=<%= key %>" target="_blank" rel="noopener"><%= text %><span class="season-hide">, <%= site %></span></a> <% } %></li>
+      <% } %>
+    </ul>
+  </details>
+</form>
+
 <form method="post" action="/websites/go" class="card">
-  <h3>go.vesopa.com</h3>
+  <div class="bar"><h2>go.vesopa.com</h2><a class="btn" href="https://go.vesopa.com/" rel="noopener" target="_blank">Open go.vesopa.com</a></div>
   <input type="hidden" name="_csrf" value="<%= me.csrf %>">
   <label class="tick">
     <input type="checkbox" name="intro" value="1"<%= go.intro ? ' checked' : '' %>>
