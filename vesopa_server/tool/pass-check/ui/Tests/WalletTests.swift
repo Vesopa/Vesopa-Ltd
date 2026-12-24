@@ -49,15 +49,20 @@ final class WalletTests: XCTestCase {
   /// Our page or PassKit's: the lock link pressed in Safari, then what follows.
   func lockScreen(_ name: String, page: String) {
     guard let u = URL(string: page) else { return }
-    XCUIDevice.shared.system.open(u); sleep(6)
-    press(["Continue", "Not Now", "Close"], wait: 1)
+    safari.launch(); sleep(4)
+    let field = safari.textFields.firstMatch
+    XCUIDevice.shared.system.open(u); sleep(5)
     let link = safari.links["LOCK"].firstMatch
-    note("\(name): link on the page \(link.waitForExistence(timeout: 15))")
+    if !link.waitForExistence(timeout: 12) { // typed, as a person would
+      look("\(name)-0-no-page")
+      if field.exists { field.tap(); safari.typeText(page + "\n"); sleep(6) }
+    }
+    note("\(name): link on the page \(link.waitForExistence(timeout: 10))")
+    look("\(name)-1-page")
     if link.exists { link.tap() }
-    sleep(8); look("\(name)-1-after-tap")
-    if press(["Open"], wait: 2) { sleep(6); look("\(name)-1b-opened") }
-    if press(["Continue", "Agree", "Next"], wait: 5) { sleep(8); look("\(name)-2-after-continue") }
-    press(["OK", "Cancel", "Close", "Done"], wait: 2)
+    sleep(8); look("\(name)-2-after-tap")
+    if press(["Open"], wait: 2) { sleep(6); look("\(name)-3-opened") }
+    if press(["Continue", "Agree", "Next"], wait: 3) { sleep(8); look("\(name)-4-after-continue") }
     safari.terminate(); wallet.terminate(); sleep(1)
   }
 
@@ -80,6 +85,5 @@ final class WalletTests: XCTestCase {
 
   func test1_control_lock() { lockScreen("control-lock", page: "http://localhost:8099/control.html") }
   func test2_our_lock() { lockScreen("our-lock", page: "http://localhost:8099/ours.html") }
-  func test3_control_card() { addCard("control-card", card: env["CONTROL_CARD"] ?? "") }
-  func test4_our_card() { addCard("our-card", card: env["OUR_CARD"] ?? "") }
+  func test3_tap_card() { addCard("tap-card", card: env["OUR_CARD"] ?? "") }
 }
