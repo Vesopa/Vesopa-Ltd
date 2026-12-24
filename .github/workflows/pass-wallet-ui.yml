@@ -1,5 +1,6 @@
-# Wallet used as a member would, in the iPhone simulator: the Apple Account
-# screen, adding a card, Hold Near Reader. Test cards only: logs are public.
+# Wallet used as a member would, in the iPhone simulator: is a card tied to an
+# Apple Account refused, each card on its own clean iPhone. Test cards only:
+# logs are public.
 name: Wallet pass - use Wallet in the simulator
 on:
   push:
@@ -8,14 +9,25 @@ on:
 permissions:
   contents: read
 jobs:
+  names:
+    runs-on: ubuntu-latest
+    outputs: { list: "${{ steps.n.outputs.list }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: vesopa_server/tool/pass-check }
+      - id: n
+        run: echo "list=$(awk '{print $1}' vesopa_server/tool/pass-check/ui/links.txt | jq -Rsc 'split("\n")|map(select(length>0))')" >> "$GITHUB_OUTPUT"
   wallet:
+    needs: names
+    strategy: { fail-fast: false, matrix: { name: "${{ fromJSON(needs.names.outputs.list) }}" } }
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: vesopa_server/tool/pass-check }
       - name: Use Wallet
+        env: { NAME: "${{ matrix.name }}" }
         run: bash vesopa_server/tool/pass-check/ui/run.sh "$PWD/vesopa_server/tool/pass-check/ui/links.txt" /tmp/out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: wallet-ui, path: /tmp/out, retention-days: 7 }
+        with: { name: "wallet-${{ matrix.name }}", path: /tmp/out, retention-days: 7 }

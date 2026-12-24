@@ -91,7 +91,12 @@ final class WalletTests: XCTestCase {
     wallet.terminate(); sleep(1)
   }
 
-  func test1_control_lock() { lockScreen("control-lock", page: "http://localhost:8099/control.html") }
-  func test2_our_lock() { lockScreen("our-lock", page: "http://localhost:8099/ours.html") }
-  func test3_tap_card() { addCard("tap-card", card: env["OUR_CARD"] ?? "") }
+  func test1_control_lock() { if env["CARD"] == nil { lockScreen("control-lock", page: "http://localhost:8099/control.html") } }
+  func test2_our_lock() { if env["CARD"] == nil { lockScreen("our-lock", page: "http://localhost:8099/ours.html") } }
+  func test3_card() {
+    guard let card = env["CARD"] ?? env["OUR_CARD"], !card.isEmpty else { return }
+    addCard(env["NAME"] ?? "tap-card", card: card)
+    let tree = try? String(contentsOfFile: "\(out)/seen.txt", encoding: .utf8)
+    note("\(env["NAME"] ?? "tap-card"): PASS DISABLED \(tree?.contains("Pass Disabled") ?? false)")
+  }
 }

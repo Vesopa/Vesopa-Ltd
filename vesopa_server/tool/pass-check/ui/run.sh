@@ -1,6 +1,7 @@
 #!/bin/bash
 # run.sh <links.txt> <out>. links.txt, one "name value" a line: control (a
 # PassKit test member's page), ours (our lock link), card (our locked card).
+# With NAME set: only the card on the line of that name.
 here=$(cd "$(dirname "$0")" && pwd); links=$1; out=$2; mkdir -p "$out" /tmp/web; chmod 777 "$out"
 get() { awk -v k="$1" '$1==k{print $2}' "$links"; }
 ua='Mozilla/5.0 (iPhone; CPU iPhone OS 26_5_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1'
@@ -27,6 +28,7 @@ for n in control ours; do
 done
 ( cd /tmp/web && python3 -m http.server 8099 > /dev/null 2>&1 ) & web=$!
 s=$(date '+%Y-%m-%d %H:%M:%S')
+if [ -n "$NAME" ]; then export TEST_RUNNER_NAME="$NAME" TEST_RUNNER_CARD="$(get "$NAME")"; fi
 TEST_RUNNER_OUT="$out" TEST_RUNNER_CONTROL_CARD="$(get control).pkpass" TEST_RUNNER_OUR_CARD="$(get card)" \
   xcodebuild test-without-building -project WalletUI.xcodeproj -scheme WalletUI -destination "id=$id" -derivedDataPath /tmp/dd > "$out/test.log" 2>&1
 grep -E "SEEN|error:" "$out/test.log" | cut -c1-700
