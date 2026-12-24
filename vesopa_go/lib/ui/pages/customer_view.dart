@@ -138,9 +138,13 @@ class CustomerView extends StatelessWidget {
     required this.visits,
     this.onEdit,
     this.onAdd,
+    this.sendCard,
   });
   final GoCustomer customer;
   final String venue;
+
+  /// Emails them their card for their phone; null when it cannot (demo).
+  final Future<void> Function()? sendCard;
 
   /// Asks for their visits; null when there are none to ask for (demo).
   final Future<GoVisits?> Function()? visits;
@@ -160,6 +164,30 @@ class CustomerView extends StatelessWidget {
     if (!opened) messenger.showSnackBar(SnackBar(content: Text(otherwise)));
   }
 
+  /// Asked first, with the address in the question: it goes to somebody.
+  Future<void> _send(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr('Send their card?')),
+        content: Text(tr('It goes to {0}. They open it on their phone and add it to their wallet.', [customer.email])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+          FilledButton(key: const ValueKey('customer-send-yes'), onPressed: () => Navigator.pop(c, true), child: Text(tr('Send'))),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    try {
+      await sendCard!();
+      messenger.showSnackBar(SnackBar(content: Text(tr('Their card is on its way to {0}', [customer.email]))));
+    } on TapApiError catch (e) {
+      // A back office from before it could (404 with no words of its own).
+      messenger.showSnackBar(SnackBar(content: Text(e.status == 404 && !e.message.contains('customer') ? tr('The back office cannot send cards yet.') : e.message)));
+    }
+  }
+
   void _call(BuildContext context) =>
       _open(context, Uri(scheme: 'tel', path: customer.phone!.replaceAll(RegExp(r'[^0-9+]'), '')), tr('This device cannot make calls. Their number is {0}.', [customer.phone]));
 
@@ -174,6 +202,7 @@ class CustomerView extends StatelessWidget {
       final room = box.maxWidth / MediaQuery.textScalerOf(context).scale(1);
       final two = beside && room >= 540;
       final card = c.hasCard ? CustomerCard(customer: c, venue: venue, room: two ? (room - 20) / 2 : room, wide: two) : const _NoCard();
+      final sends = sendCard != null && c.hasCard && !c.expired && c.email != null;
       final reach = _Reach(customer: c, onCall: () => _call(context), onMail: () => _mail(context));
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _head(context, room, beside),
@@ -214,9 +243,36 @@ class CustomerView extends StatelessWidget {
                   label: Text(tr('Email')),
                 ),
               ),
+            if (sends && room >= 330) ...[
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const ValueKey('customer-send'),
+                  style: softButton(context, sides: 8),
+                  onPressed: () => _send(context),
+                  icon: const Icon(Icons.credit_card_rounded),
+                  label: Text(tr('Send')),
+                ),
+              ),
+            ],
           ]),
         ],
         if (visits != null) _Visits(ask: visits!, gap: beside ? 20 : 16),
+        // Under the visits, as drawn; on a very narrow phone too, where three
+        // keys beside each other would not fit their words.
+        if (sends && (beside || room < 330)) ...[
+          SizedBox(height: beside ? 20 : 16),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const ValueKey('customer-send'),
+              style: softButton(context),
+              onPressed: () => _send(context),
+              icon: const Icon(Icons.credit_card_rounded),
+              label: Text(tr('Send their card to their phone')),
+            ),
+          ),
+        ],
       ]);
     });
   }

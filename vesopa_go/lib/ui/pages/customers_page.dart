@@ -222,6 +222,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
         customer: c,
         venue: ref.read(tapProvider).venue?.name ?? '',
         visits: demo ? null : () => _visitsOf(c),
+        sendCard: demo ? null : (now) => ref.read(apiProvider).sendCustomerCard(now.id),
         onEdit: (now) => _editor(c: now),
         onAdd: (now) => _attach(now, person: route),
       ),
@@ -275,6 +276,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
         customer: c,
         venue: s.venue?.name ?? '',
         visits: s.demo ? null : () => _visitsOf(c),
+        sendCard: s.demo ? null : () => ref.read(apiProvider).sendCustomerCard(c.id),
         onEdit: () => _editor(c: c),
         onAdd: () => _attach(c),
       ),
@@ -562,10 +564,11 @@ class _FootKey extends StatelessWidget {
 
 /// One customer on a phone: back, Edit, everything about them, and Add to sale.
 class _PersonPage extends StatefulWidget {
-  const _PersonPage({required this.customer, required this.venue, required this.visits, required this.onEdit, required this.onAdd});
+  const _PersonPage({required this.customer, required this.venue, required this.visits, required this.sendCard, required this.onEdit, required this.onAdd});
   final GoCustomer customer;
   final String venue;
   final Future<GoVisits?> Function()? visits;
+  final Future<void> Function(GoCustomer)? sendCard;
 
   /// Answers them as they now are, or null when nothing was changed.
   final Future<GoCustomer?> Function(GoCustomer) onEdit;
@@ -607,7 +610,7 @@ class _PersonPageState extends State<_PersonPage> {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
-                child: CustomerView(customer: _c, venue: widget.venue, visits: widget.visits),
+                child: CustomerView(customer: _c, venue: widget.venue, visits: widget.visits, sendCard: widget.sendCard == null ? null : () => widget.sendCard!(_c)),
               ),
             ),
           ),

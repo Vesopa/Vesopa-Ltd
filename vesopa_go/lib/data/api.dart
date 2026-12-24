@@ -473,6 +473,10 @@ class TapApi {
     return r['items'] as List? ?? const [];
   }
 
+  /// Emails a customer the link to their card for their phone's wallet
+  /// (vesopa_server customer_card_email.js), to the address the venue has.
+  Future<void> sendCustomerCard(String id) => _send('POST', '/till/customers/${Uri.encodeComponent(id)}/card', {'office': office});
+
   /// A customer's last visits and what they usually have (vesopa_server
   /// customer_visits.js); null from a back office without the route.
   Future<Map<String, dynamic>?> customerVisits(String id) async {

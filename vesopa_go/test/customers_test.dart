@@ -65,6 +65,15 @@ class _FakeApi extends TapApi {
   final looked = <String>[];
   final edits = <Object?>[];
   final visitsAsked = <String>[];
+  final cardsSent = <String>[];
+  TapApiError? cardFails;
+
+  @override
+  Future<void> sendCustomerCard(String id) async {
+    if (cardFails != null) throw cardFails!;
+    cardsSent.add(id);
+  }
+
   List<Map<String, Object?>> people = _people;
 
   /// A back office from before the filter answers everybody.
@@ -347,6 +356,44 @@ void main() {
       expect(opened, ['mailto:rhys@example.com', 'tel:07700900123']);
       expect(find.text('This device cannot make calls. Their number is 07700 900123.'), findsOneWidget);
     });
+
+    for (final phone in [true, false]) {
+      testWidgets('Send their card asks first, with the address, on ${phone ? 'a phone' : 'an iPad'}', (tester) async {
+        final (api, box) = await open(tester, phone ? const Size(393, 852) : const Size(1180, 820));
+        if (phone) {
+          await tester.tap(find.text('Rhys Morgan').first);
+          await tester.pumpAndSettle();
+        }
+        Future<void> send() async {
+          await tester.ensureVisible(find.byKey(const ValueKey('customer-send')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('customer-send')));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('rhys@example.com'), findsWidgets);
+        }
+
+        await send();
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(api.cardsSent, isEmpty);
+        await send();
+        await tester.tap(find.byKey(const ValueKey('customer-send-yes')));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(api.cardsSent, hasLength(1));
+        expect(find.text('Their card is on its way to rhys@example.com'), findsOneWidget);
+        // In, then its four seconds, then out.
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        api.cardFails = const TapApiError(404, 'Not found');
+        await send();
+        await tester.tap(find.byKey(const ValueKey('customer-send-yes')));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('The back office cannot send cards yet.'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 6));
+        box.dispose();
+      });
+    }
 
     testWidgets('nothing to call or write to: no key for it, and Edit is offered', (tester) async {
       await open(tester, ipad, fake: _FakeApi()..people = [_row(1, 'Madonna')]);
