@@ -2,6 +2,7 @@ package com.vesopa.go
 
 import android.app.Application
 import com.stripe.stripeterminal.taptopay.TapToPay
+import com.vesopa.go_notice.GoChannels
 
 /**
  * Vesopa Go's Application (2026-12-17).
@@ -22,5 +23,8 @@ class VesopaGoApplication : Application() {
         super.onCreate()
         // Stripe's Tap to Pay process: nothing of Vesopa Go's may start here.
         if (TapToPay.isInTapToPayProcess()) return
+        // A channel for each kind of notification, there before the first one
+        // arrives: Firebase starts this process for it with Go closed.
+        GoChannels.make(this)
     }
 }

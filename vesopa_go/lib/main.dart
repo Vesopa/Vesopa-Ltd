@@ -64,13 +64,18 @@ void main() {
   // this build has its settings. Never awaited and never fatal: without it Go
   // starts exactly as before. Nothing is asked here; the question waits for a
   // clerk to sign on.
-  unawaited(GoPush.start().catchError((Object _) => false));
+  final firebase = GoPush.start().catchError((Object _) => false);
   DevicePrefs.load();
   // Whether this is a television, before the first frame: a TV draws its
   // focus ring from the start and opens on a code, not a sign-in page.
   GoTerminalChoice.load();
   // English or Welsh before the first frame (l10n/tr.dart).
-  Future.wait([GoDevice.load(), Lang.load()]).whenComplete(() => runApp(const ProviderScope(child: GoApp())));
+  Future.wait([GoDevice.load(), Lang.load()]).whenComplete(() {
+    // While a TV shows Vesopa, its notification is kept right with Go closed
+    // (data/live_cast.dart). Not on a TV itself, nor without Firebase.
+    if (!GoDevice.isTv) unawaited(firebase.then((on) => on ? GoPush.listenWhileClosed() : null));
+    runApp(const ProviderScope(child: GoApp()));
+  });
 }
 
 /// The demo venue: The Vesopa Kitchen's menu at the counter, and a floor of

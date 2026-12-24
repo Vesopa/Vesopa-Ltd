@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vesopa Go's kinds of notification, as the phone's Settings list them
+     (GoChannels.kt), in the phone's language. -->
+<resources>
+    <string name="go_channel_orders">New orders</string>
+    <string name="go_channel_orders_about">Online, table and kiosk orders</string>
+    <string name="go_channel_sales">Sales</string>
+    <string name="go_channel_sales_about">Money taken on a till or in Vesopa Go</string>
+    <string name="go_channel_refunds">Refunds and voids</string>
+    <string name="go_channel_refunds_about">Money given back, and items taken off a bill</string>
+    <string name="go_channel_offline">Till offline</string>
+    <string name="go_channel_offline_about">A till or a card reader that has gone quiet</string>
+    <string name="go_channel_daily">Day\'s takings</string>
+    <string name="go_channel_daily_about">The day in one line, late in the evening</string>
+    <string name="go_channel_tv">On the TV</string>
+    <string name="go_channel_tv_about">While a TV shows one of your screens or the music. It makes no sound.</string>
+</resources>
