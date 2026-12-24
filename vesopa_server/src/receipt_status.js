@@ -228,22 +228,24 @@ function listLimit(asked) {
  * sold (a choice is not one), and whether any of it was paid online, by QR.
  * Returns a Map of order id → { items, paid_online }.
  */
-async function rowExtras(pool, ids) {
+async function rowExtras(pool, office, ids) {
   const out = new Map(ids.map((id) => [id, { items: 0, paid_online: false }]));
   if (!ids.length) return out;
   const [counts] = await pool.query(
-    `SELECT order_id, SUM(quantity) AS items FROM epos_order_lines
-      WHERE order_id IN (?) AND COALESCE(is_modifier, 0) = 0
-      GROUP BY order_id`,
-    [ids]
+    `SELECT l.order_id, SUM(l.quantity) AS items
+       FROM epos_order_lines l JOIN epos_orders o ON o.id = l.order_id
+      WHERE o.email = ? AND l.order_id IN (?) AND COALESCE(l.is_modifier, 0) = 0
+      GROUP BY l.order_id`,
+    [office, ids]
   );
   for (const c of counts) {
     if (out.has(c.order_id)) out.get(c.order_id).items = Math.round(Number(c.items) || 0);
   }
   const [online] = await pool.query(
-    `SELECT DISTINCT order_id FROM epos_payments
-      WHERE order_id IN (?) AND (entry_mode = 'online' OR reference LIKE 'qr:%')`,
-    [ids]
+    `SELECT DISTINCT p.order_id
+       FROM epos_payments p JOIN epos_orders o ON o.id = p.order_id
+      WHERE o.email = ? AND p.order_id IN (?) AND (p.entry_mode = 'online' OR p.reference LIKE 'qr:%')`,
+    [office, ids]
   );
   for (const o of online) {
     if (out.has(o.order_id)) out.get(o.order_id).paid_online = true;

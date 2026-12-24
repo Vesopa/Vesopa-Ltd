@@ -52,7 +52,10 @@ function pool({ orders = [], lines = [], customerColumn = true, lineNumbers = tr
       }
       if (/FROM epos_order_lines/.test(sql)) {
         if (!lineNumbers && /line_no/.test(sql)) throw noColumn('line_no');
-        return [lines.filter((l) => params[0].includes(l.order_id))
+        const [office, ids] = params;
+        assert.match(sql, /WHERE o\.email = \?/);
+        const theirs = new Set(orders.filter((o) => o.email === office).map((o) => o.id));
+        return [lines.filter((l) => ids.includes(l.order_id) && theirs.has(l.order_id))
           .map((l) => (lineNumbers ? l : { order_id: l.order_id, name: l.name, quantity: l.quantity }))];
       }
       throw new Error('unexpected SQL ' + sql.slice(0, 60));

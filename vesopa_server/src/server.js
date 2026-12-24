@@ -1074,7 +1074,7 @@ app.get('/till/receipts', tillToken, async (req, res, next) => {
     // How each was paid and whether any of it has gone back, for the status
     // on the right of every receipt (EPOS 1.17). Older tills ignore it.
     const status = await receiptStatus.statusFor(pool, office, rows);
-    const extras = signed ? await receiptStatus.rowExtras(pool, rows.map((r) => r.id)) : null;
+    const extras = signed ? await receiptStatus.rowExtras(pool, office, rows.map((r) => r.id)) : null;
     res.json(rows.map((r) => ({
       ...r,
       ...receiptStatus.brief(status.get(r.id)),
