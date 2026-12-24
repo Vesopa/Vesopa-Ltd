@@ -11,7 +11,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC = ROOT / "shared" / "season"
 SITES = [ROOT / "vesopa_web/public/library/season", ROOT / "vesopasoftware/site/season"]
-FILES = ["season.js", "season.css", *(f"img/{p.name}" for p in sorted((SRC / "img").iterdir()))]
+FILES = ["season.js", "season.css", "opening.js", *(f"img/{p.name}" for p in sorted((SRC / "img").iterdir()))]
 
 
 def main():
