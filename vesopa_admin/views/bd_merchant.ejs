@@ -1,167 +1,218 @@
-<%- include('_top') %>
+<%- include('_top', { heading: m ? m.venue || m.office : title, back: { href: '/bd', text: 'Bangladesh merchants' } }) %>
 <% if (error) { %><div class="flash bad">The back office did not answer: <%= error %></div><% } %>
-<% const sell = can('licences.sell', 'epos'); const hidden = `<input type="hidden" name="_csrf" value="${me.csrf}"><input type="hidden" name="office" value="${office.replace(/"/g, '&quot;')}">`; %>
-<div class="bar">
-  <span><a href="/bd">← Bangladesh merchants</a></span>
-</div>
+<%
+  const sell = can('licences.sell', 'epos');
+  const hidden = `<input type="hidden" name="_csrf" value="${me.csrf}"><input type="hidden" name="office" value="${office.replace(/"/g, '&quot;')}">`;
+  const plain = (w) => { const s = String(w || '').replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
+  const amount = (n) => (Number(n) < 0 ? `\u2212${taka(-n)}` : taka(n)); // a minus in front, not after the sign
+  const METHOD = { bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket', bank: 'Bank transfer' };
+  const ID = { verified: ['green', 'Verified'], manual_review: ['amber', 'Being checked by hand'], not_started: ['amber', 'Not started'], requires_input: ['amber', 'Needs a new photo'], processing: ['amber', 'Being checked'] };
+  const APPROVAL = { approved: ['green', 'Approved'], pending: ['amber', 'Waiting for approval'], rejected: ['red', 'Sent back'], not_started: ['amber', 'Not started'] };
+  const FEATURE = { approved: ['green', 'Switched on'], declined: ['red', 'Declined'], requested: ['amber', 'Asked for'] };
+  // What the audit trail says, in plain words. Anything new says its own name.
+  const DID = {
+    approve: 'Approved', reject: 'Sent back', verify: 'Payment verified', adjust: 'Correction recorded', refund: 'Refund recorded', test_payment: 'Test payment made', pay_link: 'Pay link made', signed_up: 'Signed up',
+    payout: 'Payout made', payout_paid: 'Payout marked paid', payout_run: 'Daily payouts made', alert_resolved: 'Alert resolved', feature_request: 'Asked for a feature', feature_approve: 'Feature switched on', feature_approved: 'Feature switched on', feature_decline: 'Feature declined', feature_declined: 'Feature declined',
+    refused_delete: 'Refused: delete a payment', refused_refund: 'Refused: refund', refused_card_refund: 'Refused: card refund',
+  };
+%>
 <% if (!m) { %>
-  <section class="card"><p class="muted">No Bangladesh sign-up for <%= office %>.</p></section>
-<% } else { %>
-<section class="card">
-  <h2><%= m.venue || m.office %></h2>
-  <p class="muted"><%= m.office %> · <%= m.legal_name || '' %> (<%= String(m.business_type || '').replace(/_/g, ' ') %>)<%= m.trade_licence ? ' · Trade licence ' + m.trade_licence : '' %></p>
-  <p>
-    <span class="pill <%= m.identity === 'verified' ? 'green' : 'amber' %>">ID: <%= String(m.identity).replace(/_/g, ' ') %></span>
-    <span class="pill <%= m.approval === 'approved' ? 'green' : m.approval === 'rejected' ? 'red' : 'amber' %>"><%= String(m.approval).replace(/_/g, ' ') %></span>
-    <span class="pill <%= testPassed ? 'green' : 'grey' %>"><%= testPassed ? 'Test payment verified' : 'No verified test payment yet' %></span>
-  </p>
-  <% if (m.approval_note) { %><p class="muted small">Note: <%= m.approval_note %></p><% } %>
-  <% if (details) { %>
-    <h3>Pay the venue to</h3>
-    <p><b><%= ({ bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket', bank: 'Bank transfer' })[details.method] || details.method %></b> · <%= details.account_name %>
-      <% if (details.wallet_number) { %> · <%= details.wallet_number %><% } %>
-      <% if (details.bank_name) { %> · <%= details.bank_name %>, <%= details.branch %> · routing <%= details.routing_number %> · account <%= details.account_number %><% } %></p>
-  <% } %>
+  <section class="card empty"><b>Nothing to show</b><p>There is no Bangladesh sign-up for <%= office || 'that venue' %>, or it could not be read.</p></section>
+<% } else {
+  const approved = m.approval === 'approved';
+  const held = entries.filter((e) => e.environment === 'live' && e.verification === 'held').length;
+  const [idTone, idWord] = ID[m.identity] || ['amber', plain(m.identity)];
+  const [apTone, apWord] = APPROVAL[m.approval] || ['amber', plain(m.approval)];
+%>
+<% if (pay) { %><div class="flash ok">Pay it now: <a href="<%= pay %>" target="_blank" rel="noopener"><%= pay %></a>. This page shows it verified once BosheBoshe confirms it.</div><% } %>
+
+<section class="card merchant">
+  <div class="head">
+    <div class="is-who"><span class="label">Venue</span><b><%= m.venue || m.office %></b><p class="muted"><%= m.office %></p></div>
+    <% if (apTone === 'green') { %><span class="state green"><%= apWord %></span><% } else { %><span class="pill <%= apTone %>"><%= apWord %></span><% } %>
+  </div>
+  <% if (m.approval_note) { %><p class="note">Note: <%= m.approval_note %></p><% } %>
+  <div class="sides">
+    <dl class="kv">
+      <dt>Business</dt><dd><%= m.legal_name || 'Not given yet' %><% if (m.business_type) { %><small class="muted block"><%= plain(m.business_type) %></small><% } %></dd>
+      <% if (m.trade_licence) { %><dt>Trade licence</dt><dd><%= m.trade_licence %></dd><% } %>
+      <dt>ID check</dt><dd><span class="state <%= idTone %>"><%= idWord %></span></dd>
+      <dt>Test payment</dt><dd><span class="state <%= testPassed ? 'green' : '' %>"><%= testPassed ? 'Test payment verified' : 'No verified test payment yet' %></span></dd>
+    </dl>
+    <% if (details) { %>
+    <div>
+      <h3>Pay the venue to</h3>
+      <dl class="kv">
+        <dt>By</dt><dd><b><%= METHOD[details.method] || details.method %></b></dd>
+        <dt>Name</dt><dd><%= details.account_name %></dd>
+        <% if (details.wallet_number) { %><dt>Number</dt><dd class="num copy"><b id="pay-to"><%= details.wallet_number %></b> <button class="btn small" type="button" data-copy="pay-to">Copy</button></dd><% } %>
+        <% if (details.bank_name) { %>
+        <dt>Bank</dt><dd><%= [details.bank_name, details.branch].filter(Boolean).join(', ') %></dd>
+        <dt>Routing number</dt><dd class="num"><b><%= details.routing_number %></b></dd>
+        <dt>Account number</dt><dd class="num copy"><b id="pay-to-account"><%= details.account_number %></b> <button class="btn small" type="button" data-copy="pay-to-account">Copy</button></dd>
+        <% } %>
+      </dl>
+    </div>
+    <% } %>
+  </div>
 </section>
 
+<%# The test payment and the decision: the first thing on a venue that waits, put away once it is approved. %>
+<% const steps = () => { %>
+  <div class="step">
+    <h3>1. Vesopa’s test payment</h3>
+    <p class="muted small">Before approving, Vesopa pays a small amount on this venue’s account with its own bKash or card, so the whole path is checked. It is never paid out to the venue.</p>
+    <% if (sell) { %>
+    <form method="post" action="/bd/merchant/test-payment" class="with-label">
+      <%- hidden %>
+      <label for="test-amount">Amount in taka</label>
+      <div class="with-btn"><input id="test-amount" name="amount" value="10" inputmode="decimal"><button class="btn <%= approved || testPassed ? '' : 'primary' %>">Make a test payment</button></div>
+    </form>
+    <% } %>
+    <% if (tests.length) { %>
+    <ul class="tests">
+      <% for (const t of tests) { const live = t.environment === 'live'; %><li><span class="num"><b><%= amount(t.gross_minor) %></b></span><span><%= t.method || 'Not known' %><%= live ? '' : ' (practice)' %></span><span><% if (live && t.verification === 'verified') { %><span class="state green">Verified</span><% } else { %><span class="pill amber"><%= live ? plain(t.verification) : 'Practice' %></span><% } %></span><time class="muted"><%= when(t.created_at) %></time></li><% } %>
+    </ul>
+    <% } else { %><p class="muted small none">None made yet.</p><% } %>
+  </div>
+  <div class="step">
+    <h3>2. Approve</h3>
+    <% if (sell) { %>
+    <% if (!testPassed) { %><p class="muted small">Make a test payment and see it verified first. Then the venue can be approved.</p><% } %>
+    <form method="post" action="/bd/merchant/approve" class="with-label">
+      <%- hidden %>
+      <label for="approve-note">Note (optional)</label>
+      <div class="with-btn"><input id="approve-note" name="note"><button class="btn <%= !approved && testPassed ? 'primary' : '' %>" <%= testPassed ? '' : 'disabled title="Make a test payment and see it verified first"' %>>Approve</button></div>
+    </form>
+    <form method="post" action="/bd/merchant/reject" class="with-label">
+      <%- hidden %>
+      <label for="reject-note">Or send it back: what the venue needs to change</label>
+      <div class="with-btn"><input id="reject-note" name="note" required minlength="3"><button class="btn red">Send back</button></div>
+    </form>
+    <% } else { %><p class="muted small">Your role can look but not decide.</p><% } %>
+  </div>
+<% }; %>
+<% if (!approved) { %>
 <section class="card">
-  <h3>Pay sticker</h3>
-  <% if (sticker) { %>
-  <p class="muted small">A5 (148 × 210 mm), half an A4 sheet. The QR opens this venue's own pay link, <a href="<%= sticker.url %>" target="_blank" rel="noopener"><%= sticker.url %></a>: it never changes, so a printed sticker keeps working.</p>
-  <p><img src="<%= sticker.img %>" alt="Pay sticker for <%= m.venue || m.office %>" width="280" height="398" class="sticker-preview"></p>
-  <p>
-    <a class="btn primary" href="/bd/merchant/sticker.pdf?office=<%= encodeURIComponent(office) %>">Download PDF</a>
-    <a class="btn" href="/bd/merchant/sticker.png?office=<%= encodeURIComponent(office) %>">Download PNG</a>
-  </p>
-  <% } else if (stickerError) { %>
-  <div class="flash bad">The sticker could not be made: <%= stickerError %></div>
-  <% } else { %>
-  <p class="muted small">Ready once the venue is approved: its own permanent pay link, as an A5 sticker to print (PDF or PNG).</p>
-  <% } %>
+  <h2>Approve this venue</h2>
+  <div class="steps"><% steps(); %></div>
 </section>
-
-<section class="card">
-  <h3>1. Vesopa's test payment</h3>
-  <p class="muted small">Before approving, Vesopa pays a small amount on this venue's account with its own bKash or card, so the whole path is checked. It is never paid out to the venue.</p>
-  <% if (pay) { %><div class="flash ok">Pay it now: <a href="<%= pay %>" target="_blank" rel="noopener"><%= pay %></a>. This page shows it verified once BosheBoshe confirms it.</div><% } %>
-  <% if (sell) { %>
-  <form method="post" action="/bd/merchant/test-payment" class="inline">
-    <%- hidden %>
-    <label>Amount ৳ <input name="amount" value="10" size="6" inputmode="decimal"></label>
-    <button class="btn primary">Make a test payment</button>
-  </form>
-  <% } %>
-  <% if (tests.length) { %>
-  <table class="list">
-    <thead><tr><th>When</th><th>Amount</th><th>How</th><th>Checked</th></tr></thead>
-    <tbody><% for (const t of tests) { %><tr><td><%= when(t.created_at) %></td><td><%= taka(t.gross_minor) %></td><td><%= t.method || '' %> (<%= t.environment %>)</td><td><span class="pill <%= t.verification === 'verified' && t.environment === 'live' ? 'green' : 'amber' %>"><%= t.environment === 'live' ? t.verification : 'practice' %></span></td></tr><% } %></tbody>
-  </table>
-  <% } %>
-</section>
-
-<section class="card">
-  <h3>2. Approve</h3>
-  <% if (sell) { %>
-  <form method="post" action="/bd/merchant/approve" class="inline">
-    <%- hidden %>
-    <input name="note" placeholder="Note (optional)" size="30">
-    <button class="btn primary" <%= testPassed ? '' : 'disabled title="Make a test payment and see it verified first"' %>>Approve</button>
-  </form>
-  <form method="post" action="/bd/merchant/reject" class="inline">
-    <%- hidden %>
-    <input name="note" placeholder="What the venue needs to change" size="34" required minlength="3">
-    <button class="btn red">Send back</button>
-  </form>
-  <% } else { %><p class="muted small">Your role can look but not decide.</p><% } %>
-</section>
+<% } %>
 
 <section class="card flush">
-  <div class="pad"><h3>Payments</h3><p class="muted small">Every QR payment, as Vesopa's server checked it. Held ones stay out of payouts until verified. A paid payment is never deleted: a refund or correction is a new line.</p></div>
-  <table class="list">
-    <thead><tr><th>When</th><th>Kind</th><th>Paid</th><th>Fee</th><th>Venue gets</th><th>How</th><th>Checked</th><th>Payout</th><% if (sell) { %><th></th><% } %></tr></thead>
+  <h2 class="pad">Payments <% if (entries.length) { %><span class="count"><%= entries.length %><%= held ? `, ${held} held` : '' %></span><% } %></h2>
+  <p class="muted small pad">Every QR payment, as Vesopa’s server checked it. Held ones stay out of payouts until verified. A paid payment is never deleted: a refund or correction is a new line.</p>
+  <% if (!entries.length) { %><div class="empty"><b>No payments yet</b><p>The first QR payment shows here.</p></div><% } else { %>
+  <table class="list fold ledger">
+    <thead><tr><th>Payment</th><th class="num">Paid</th><th class="num">Venue gets</th><th>Checked</th><% if (sell) { %><th class="do"></th><% } %></tr></thead>
     <tbody>
-    <% for (const e of entries) { %>
+    <% for (const e of entries) { const live = e.environment === 'live'; %>
       <tr>
-        <td title="<%= e.tran_id || '' %>"><%= when(e.created_at) %></td>
-        <td><%= e.kind === 'adjustment' ? (e.verify_note === 'refund' ? 'Refund' : 'Correction') : e.kind %><%= e.environment !== 'live' ? ' (practice)' : '' %><% if (e.reason) { %><br><span class="muted small"><%= e.reason %><%= e.reference ? ' · ' + e.reference : '' %></span><% } %></td>
-        <td><%= taka(e.gross_minor) %></td>
-        <td><%= taka(e.vesopa_fee_minor) %><% if (e.fee_bps) { %> <span class="muted small"><%= e.fee_bps / 100 %>%<%= Number(e.international) ? ' intl ' + (e.issuer_country || '') : '' %></span><% } %></td>
-        <td><%= taka(e.net_minor) %></td>
-        <td><%= e.method || '' %><br><span class="muted small"><%= e.source || '' %></span></td>
-        <td><span class="pill <%= e.verification === 'verified' ? 'green' : 'amber' %>"><%= e.verification %></span><% if (e.verify_note && e.verify_note !== 'refund' && e.verify_note !== 'adjustment') { %><br><span class="muted small"><%= e.verify_note %></span><% } %></td>
-        <td><%= e.payout_id ? '#' + e.payout_id : (e.environment === 'live' && e.kind !== 'test' ? 'next' : '—') %></td>
-        <% if (sell) { %><td>
-          <% if (e.environment === 'live' && e.verification === 'held') { %>
-            <form method="post" action="/bd/ledger/<%= e.id %>/verify" class="inline"><%- hidden %><input name="note" placeholder="How you checked it" required minlength="3" size="18"><button class="btn primary">Verify</button></form>
-          <% } %>
-          <% if (e.environment === 'live' && e.kind === 'sale') { %>
-            <details class="pop"><summary class="btn">Refund or correct…</summary>
+        <td class="name" title="<%= e.tran_id || '' %>"><b><%= e.kind === 'adjustment' ? (e.verify_note === 'refund' ? 'Refund' : 'Correction') : plain(e.kind) %><%= e.method ? ' by ' + e.method : '' %><%= live ? '' : ' (practice)' %></b><small class="muted block"><%= when(e.created_at) %><%= e.source ? ', ' + String(e.source).replace(/_/g, ' ') : '' %></small><% if (e.reason) { %><small class="muted block"><%= e.reason %><%= e.reference ? ' · ' + e.reference : '' %></small><% } %></td>
+        <td class="num" data-label="Paid"><%= amount(e.gross_minor) %><small class="muted block">Fee <%= amount(e.vesopa_fee_minor) %><% if (e.fee_bps) { %>, <%= e.fee_bps / 100 %>%<% } %></small><% if (e.fee_bps && Number(e.international)) { %><small class="muted block">From abroad<%= e.issuer_country ? ', ' + e.issuer_country : '' %></small><% } %></td>
+        <td class="num" data-label="Venue gets"><b><%= amount(e.net_minor) %></b><small class="muted block"><% if (e.payout_id) { %>Payout <%= e.payout_id %><% } else if (live && e.kind !== 'test') { %><%= e.verification === 'held' ? 'Once verified' : 'In the next payout' %><% } else { %>Not paid out<% } %></small></td>
+        <td data-label="Checked"><% if (e.verification === 'verified') { %><span class="state green">Verified</span><% } else { %><span class="pill amber"><%= plain(e.verification) %></span><% } %><% if (e.verify_note && e.verify_note !== 'refund' && e.verify_note !== 'adjustment') { %><small class="muted block"><%= plain(e.verify_note) %></small><% } %></td>
+        <% if (sell) { %><td class="do"><% if (live && e.verification === 'held') { %><details class="pop"><summary class="btn small">Verify…</summary>
+              <form method="post" action="/bd/ledger/<%= e.id %>/verify" class="stack"><%- hidden %>
+                <b>Verify <%= amount(e.gross_minor) %></b><span class="muted small">Check it in BosheBoshe’s panel first. It then goes in the next payout.<% if (e.tran_id) { %><span class="block">Transaction <%= e.tran_id %></span><% } %></span>
+                <label>How you checked it <input name="note" required minlength="3"></label>
+                <div class="row"><button class="btn primary">Verify</button><button class="btn" type="button" data-close="pop">Not now</button></div>
+              </form></details><% } %><% if (live && e.kind === 'sale') { %><details class="pop"><summary class="btn small">Refund or correct…</summary>
               <form method="post" action="/bd/ledger/<%= e.id %>/refund" class="stack"><%- hidden %>
-                <b>Refund</b><span class="muted small">Refund it in BosheBoshe's panel first, then record it here.</span>
-                <label>Amount ৳ <input name="amount" required inputmode="decimal" size="8"></label>
-                <input name="reason" placeholder="Reason" required minlength="3">
-                <input name="reference" placeholder="BosheBoshe refund reference" required minlength="3">
+                <b>Refund</b><span class="muted small">Refund it in BosheBoshe’s panel first, then record it here.<% if (e.tran_id) { %><span class="block">Transaction <%= e.tran_id %></span><% } %></span>
+                <label>Amount in taka <input name="amount" required inputmode="decimal"></label>
+                <label>Reason <input name="reason" required minlength="3"></label>
+                <label>BosheBoshe refund reference <input name="reference" required minlength="3"></label>
                 <button class="btn red">Record the refund</button>
               </form>
               <form method="post" action="/bd/ledger/<%= e.id %>/adjust" class="stack"><%- hidden %>
                 <b>Correction</b>
-                <label><select name="direction"><option value="plus">Add to the venue</option><option value="minus">Take from the venue</option></select> ৳ <input name="amount" required inputmode="decimal" size="8"></label>
-                <input name="reason" placeholder="Reason" required minlength="3">
-                <input name="reference" placeholder="Reference (optional)">
+                <label>Which way <select name="direction"><option value="plus">Add to the venue</option><option value="minus">Take from the venue</option></select></label>
+                <label>Amount in taka <input name="amount" required inputmode="decimal"></label>
+                <label>Reason <input name="reason" required minlength="3"></label>
+                <label>Reference (optional) <input name="reference"></label>
                 <button class="btn">Record the correction</button>
-              </form>
-            </details>
-          <% } %>
-        </td><% } %>
+              </form></details><% } %></td><% } %>
       </tr>
     <% } %>
-    <% if (!entries.length) { %><tr><td colspan="9" class="muted">No payments yet.</td></tr><% } %>
     </tbody>
   </table>
-</section>
-
-<section class="card flush">
-  <div class="pad"><h3>Features</h3></div>
-  <table class="list">
-    <thead><tr><th>Feature</th><th>State</th><th>Note</th><th></th></tr></thead>
-    <tbody>
-    <% for (const r of requests) { %>
-      <tr><td><%= r.label %></td><td><span class="pill <%= r.status === 'approved' ? 'green' : r.status === 'declined' ? 'red' : 'amber' %>"><%= r.status %></span></td><td class="detail"><%= r.note || '' %></td>
-        <td><% if (sell && r.status !== 'approved') { %>
-          <form method="post" action="/bd/feature/<%= r.id %>/approve" class="inline"><%- hidden %><button class="btn primary">Switch on</button></form>
-          <% if (r.status === 'requested') { %><form method="post" action="/bd/feature/<%= r.id %>/decline" class="inline"><%- hidden %><button class="btn">Decline</button></form><% } %>
-        <% } %></td></tr>
-    <% } %>
-    <% if (!requests.length) { %><tr><td colspan="4" class="muted">QR starter set only; nothing requested.</td></tr><% } %>
-    </tbody>
-  </table>
-</section>
-
-<section class="card flush">
-  <div class="pad"><h3>Payouts</h3></div>
-  <table class="list">
-    <thead><tr><th>#</th><th>Made</th><th>Amount</th><th>Payments</th><th>Status</th><th>Reference</th></tr></thead>
-    <tbody>
-    <% for (const p of payouts) { %><tr><td><%= p.id %></td><td><%= when(p.created_at) %></td><td><%= taka(p.amount_minor) %></td><td><%= p.payments %></td><td><span class="pill <%= p.status === 'paid' ? 'green' : 'amber' %>"><%= p.status %></span></td><td><%= p.reference || '' %></td></tr><% } %>
-    <% if (!payouts.length) { %><tr><td colspan="6" class="muted">None yet.</td></tr><% } %>
-    </tbody>
-  </table>
-  <% if (sell && m.approval === 'approved') { %>
-  <div class="pad" style="padding-bottom:16px">
-    <form method="post" action="/bd/payouts" class="inline"><%- hidden %><button class="btn">Make a payout now</button><span class="muted small">The daily run does this at 23:00 UK time by itself.</span></form>
-  </div>
   <% } %>
 </section>
 
-<section class="card flush">
-  <div class="pad"><h3>Audit trail</h3><p class="muted small">Everything Vesopa did on this account, and anything the venue tried that only Vesopa may do.</p></div>
-  <table class="list">
-    <thead><tr><th>When</th><th>Who</th><th>What</th><th>Detail</th></tr></thead>
-    <tbody>
-    <% for (const a of trail) { %><tr><td><%= when(a.created_at) %></td><td><%= a.actor %></td><td><span class="pill <%= String(a.action).startsWith('refused') ? 'red' : 'grey' %>"><%= String(a.action).replace(/_/g, ' ') %></span></td><td class="detail"><%= a.note || '' %></td></tr><% } %>
-    <% if (!trail.length) { %><tr><td colspan="4" class="muted">Nothing yet.</td></tr><% } %>
-    </tbody>
-  </table>
-</section>
+<div class="merchant-cols">
+  <div class="merchant-col">
+    <section class="card flush">
+      <div class="card-head pad"><h2>Payouts <% if (payouts.length) { %><span class="count"><%= payouts.length %></span><% } %></h2></div>
+      <% if (!payouts.length) { %><p class="empty">None yet.</p><% } else { %>
+      <table class="list made">
+        <thead><tr><th>Payout</th><th>Status</th><th class="num">Amount</th></tr></thead>
+        <tbody>
+        <% for (const p of payouts) { %><tr>
+          <td><b>Payout <%= p.id %></b><small class="muted block"><%= when(p.created_at) %></small><small class="muted block"><%= p.payments %> payment<%= Number(p.payments) === 1 ? '' : 's' %></small></td>
+          <td class="ref"><% if (p.status === 'paid') { %><span class="state green">Paid</span><% } else { %><span class="pill amber"><%= p.status === 'pending' ? 'To send' : plain(p.status) %></span><% } %><% if (p.reference) { %><small class="muted block"><%= p.reference %></small><% } %></td>
+          <td class="num"><b><%= amount(p.amount_minor) %></b></td>
+        </tr><% } %>
+        </tbody>
+      </table>
+      <% } %>
+      <% if (sell && approved) { %>
+      <form method="post" action="/bd/payouts" class="line"><%- hidden %><span class="muted small">The daily run does this at 23:00 UK time by itself.</span><button class="btn">Make a payout now</button></form>
+      <% } %>
+    </section>
+
+    <section class="card flush">
+      <h2 class="pad">Features <% if (requests.length) { %><span class="count"><%= requests.length %></span><% } %></h2>
+      <% if (!requests.length) { %><p class="empty">QR starter set only; nothing requested.</p><% } %>
+      <% for (const r of requests) { const [tone, word] = FEATURE[r.status] || ['amber', plain(r.status)]; %>
+      <div class="line">
+        <div class="say"><b><%= r.label %></b> <% if (tone === 'amber') { %><span class="pill amber"><%= word %></span><% } else { %><span class="state <%= tone %>"><%= word %></span><% } %><% if (r.note) { %><small class="muted block"><%= r.note %></small><% } %></div>
+        <% if (sell && r.status !== 'approved') { %><div class="do">
+          <form method="post" action="/bd/feature/<%= r.id %>/approve" class="inline"><%- hidden %><button class="btn small">Switch on</button></form>
+          <% if (r.status === 'requested') { %><form method="post" action="/bd/feature/<%= r.id %>/decline" class="inline"><%- hidden %><button class="btn small plain">Decline</button></form><% } %>
+        </div><% } %>
+      </div>
+      <% } %>
+    </section>
+
+    <section class="card flush trail">
+      <h2 class="pad">Audit trail</h2>
+      <p class="muted small pad">Everything Vesopa did on this account, and anything the venue tried that only Vesopa may do.</p>
+      <% if (!trail.length) { %><p class="empty">Nothing yet.</p><% } else { %>
+      <% const did = (a) => { const no = String(a.action).startsWith('refused'); %><li class="<%= no ? 'red' : '' %>"><b><%= DID[a.action] || plain(a.action) %></b><% if (a.note) { %><span class="block"><%= a.note %></span><% } %><small class="muted block"><%= when(a.created_at) %>, by <%= a.actor %></small></li><% }; %>
+      <ul class="alerts"><% trail.slice(0, 8).forEach(did); %></ul>
+      <% if (trail.length > 8) { %><details class="more"><summary><%= trail.length - 8 %> earlier</summary><ul class="alerts"><% trail.slice(8).forEach(did); %></ul></details><% } %>
+      <% } %>
+    </section>
+  </div>
+
+  <div class="merchant-col">
+    <section class="card sticker">
+      <h2>Pay sticker</h2>
+      <% if (sticker) { %>
+      <img src="<%= sticker.img %>" alt="Pay sticker for <%= m.venue || m.office %>" width="280" height="398" class="sticker-preview">
+      <div class="about">
+        <p class="muted small">A5 (148 × 210 mm), half an A4 sheet. The QR opens this venue’s own pay link, <a href="<%= sticker.url %>" target="_blank" rel="noopener"><%= sticker.url %></a>: it never changes, so a printed sticker keeps working.</p>
+        <div class="acts">
+          <a class="btn" href="/bd/merchant/sticker.pdf?office=<%= encodeURIComponent(office) %>">Download PDF</a>
+          <a class="btn" href="/bd/merchant/sticker.png?office=<%= encodeURIComponent(office) %>">Download PNG</a>
+        </div>
+      </div>
+      <% } else if (stickerError) { %>
+      <div class="flash bad">The sticker could not be made: <%= stickerError %></div>
+      <% } else { %>
+      <p class="muted small">Ready once the venue is approved: its own permanent pay link, as an A5 sticker to print (PDF or PNG).</p>
+      <% } %>
+    </section>
+
+    <% if (approved) { %>
+    <details class="card help decided">
+      <summary>Test payments and approval</summary>
+      <p class="muted small">This venue is approved. Test it again, or send it back, here.</p>
+      <div class="steps one"><% steps(); %></div>
+    </details>
+    <% } %>
+  </div>
+</div>
 <% } %>
 <%- include('_bottom') %>

@@ -485,9 +485,8 @@ router.post('/venues/:id/terminals/:tid/copy', signedIn, csrf, allow('licences.s
   try {
     await epos.copyTerminal(venueId, req.params.tid, { to: [Number(b.to)], category: b.category, name: b.name }, req.me.email);
     await audit.record({ actor: req.me.email, action: 'terminal.copy', venueId, detail: `to ${Number(b.to)}` });
-  } catch (e) {
-    return res.redirect(303, `${back}?error=${encodeURIComponent(e.message)}`);
-  }
+    flash(res, 'ok', b.name ? 'That setting is copied.' : 'The settings are copied.');
+  } catch (e) { flash(res, 'bad', `Not copied. ${e.message}`); }
   res.redirect(303, back);
 });
 
@@ -1155,7 +1154,7 @@ router.post('/versions', signedIn, csrf, allow('versions.manage', 'epos'), async
         detail: { venues: ids, version: body.version === undefined ? 'follow default' : body.version || 'no auto updates', when: body.version ? when : undefined } });
       n += ids.length;
     }
-    flash(res, 'ok', `${app.short}: ${n} venue${n === 1 ? '' : 's'} changed. ${when.mode === 'now' ? 'They install it now, between sales.' : when.mode === 'at' ? `They install it at the time chosen.` : 'Each device asks on screen.'}`);
+    flash(res, 'ok', `${app.short}: ${n} venue${n === 1 ? '' : 's'} changed. ${when.mode === 'now' ? (when.force ? 'They install it now, even with a bill open.' : 'They install it now, between sales.') : when.mode === 'at' ? `They install it at the time chosen.` : 'Each device asks on screen.'}`);
   } catch (e) {
     flash(res, 'bad', e.message);
   }

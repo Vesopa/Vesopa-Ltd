@@ -1,55 +1,59 @@
 <%- include('_top') %>
-<section class="card">
-  <h2>The owner</h2>
-  <p><b><%= owner %></b> is Owner of everything, always. That account cannot be removed or changed here.</p>
-</section>
-
-<section class="card">
-  <h2>Add an admin</h2>
-  <p class="muted">They sign in with Connect with Vesopa using this address. A role is limited to the apps you tick.</p>
-  <form method="post" action="/admins" class="grid-form">
-    <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-    <label>Email <input name="email" type="email" required></label>
-    <label>Name <input name="name"></label>
-    <label>Role
-      <select name="role"><% for (const [k, r] of Object.entries(roles.ROLES)) { if (k === 'owner' && !me.isOwner) continue; %><option value="<%= k %>" <%= k === 'support' ? 'selected' : '' %>><%= r.label %>: <%= r.summary %></option><% } %></select>
-    </label>
-    <fieldset class="apps"><legend>Apps</legend>
-      <label class="check"><input type="checkbox" name="apps" value="*" checked> Every app</label>
-      <% for (const [k, a] of Object.entries(roles.APPS)) { %><label class="check"><input type="checkbox" name="apps" value="<%= k %>"> <%= a %></label><% } %>
-    </fieldset>
-    <button class="btn primary" type="submit">Add admin</button>
-  </form>
-</section>
-
+<% const active = rows.filter((a) => a.status === 'active').length + 1; %>
 <section class="card flush">
-  <table class="list">
+  <div class="card-head pad"><h2>Who can sign in <span class="count"><%= active %></span></h2><a class="btn" href="#add-admin"><%- include('_icon', { name: 'plus', px: 18 }) %>Add an admin</a></div>
+  <table class="list fold adm-list">
     <thead><tr><th>Admin</th><th>Role</th><th>Apps</th><th>Last seen</th><th></th></tr></thead>
+    <tbody>
+    <tr>
+      <td class="name"><b><%- include('_address', { text: owner }) %></b><small class="muted block">The owner of everything, always. This account cannot be removed or changed here.</small></td>
+      <td data-label="Role">Owner</td>
+      <td data-label="Apps">Every app</td>
+      <td></td><td class="do"></td>
+    </tr>
     <% for (const a of rows) { const apps = roles.parseApps(a.apps); %>
-    <tr class="<%= a.status === 'active' ? '' : 'failed' %>">
-      <td><b><%= a.email %></b><small class="muted block"><%= a.name || '' %> · added by <%= a.added_by || '?' %></small></td>
-      <td><%= (roles.ROLES[a.role] || {}).label || a.role %><%= a.status === 'active' ? '' : ' (suspended)' %></td>
-      <td><%= apps === '*' ? 'Every app' : apps.map((x) => roles.APPS[x]).join(', ') %></td>
-      <td class="muted"><%= a.last_seen_at ? ago(a.last_seen_at) : 'never' %></td>
+    <tr class="<%= a.status === 'active' ? '' : 'off' %>">
+      <td class="name"><b><%- include('_address', { text: a.email }) %></b><% if (a.status !== 'active') { %> <span class="pill">Suspended</span><% } %><small class="muted block"><%= a.name ? a.name + ' · ' : '' %>added by <%- include('_address', { text: a.added_by || '?' }) %></small></td>
+      <td data-label="Role"><%= (roles.ROLES[a.role] || {}).label || a.role %></td>
+      <td data-label="Apps"><%= apps === '*' ? 'Every app' : apps.map((x) => roles.APPS[x]).join(', ') %></td>
+      <td class="muted" data-label="Last seen"><%= a.last_seen_at ? ago(a.last_seen_at) : 'never' %></td>
       <td class="do">
         <details class="pop"><summary class="btn">Change…</summary>
-          <form method="post" action="/admins/<%= a.id %>" class="stack">
+          <form method="post" action="/admins/<%= a.id %>" class="stack adm-change">
             <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+            <b class="adm-who"><%= a.email %></b>
             <label>Role <select name="role"><% for (const [k, r] of Object.entries(roles.ROLES)) { if (k === 'owner' && !me.isOwner) continue; %><option value="<%= k %>" <%= k === a.role ? 'selected' : '' %>><%= r.label %></option><% } %></select></label>
             <fieldset class="apps"><legend>Apps</legend>
               <label class="check"><input type="checkbox" name="apps" value="*" <%= apps === '*' ? 'checked' : '' %>> Every app</label>
               <% for (const [k, x] of Object.entries(roles.APPS)) { %><label class="check"><input type="checkbox" name="apps" value="<%= k %>" <%= apps !== '*' && apps.includes(k) ? 'checked' : '' %>> <%= x %></label><% } %>
             </fieldset>
             <label>Status <select name="status"><option value="active">Active</option><option value="suspended" <%= a.status === 'suspended' ? 'selected' : '' %>>Suspended</option></select></label>
-            <div class="row">
-              <button class="btn primary" type="submit">Save</button>
-              <button class="btn red" type="submit" name="action" value="remove" data-confirm="Remove <%= a.email %>? They are signed out now.">Remove</button>
-            </div>
+            <span class="muted small">Removing somebody signs them out now. To stop them for a while, choose Suspended and save.</span>
+            <div class="row"><button class="btn primary" type="submit">Save</button><button class="btn red" type="submit" name="action" value="remove" data-confirm="Remove <%= a.email %>? They are signed out now.">Remove</button></div>
           </form>
         </details>
       </td>
     </tr>
     <% } %>
+    </tbody>
   </table>
+</section>
+
+<section class="card" id="add-admin">
+  <h2>Add an admin</h2>
+  <p class="muted">They sign in with Connect with Vesopa using this address. A role is limited to the apps you tick.</p>
+  <form method="post" action="/admins" class="grid-form adm-add">
+    <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+    <label>Email <input name="email" type="email" required autocomplete="off"></label>
+    <label>Name <input name="name" autocomplete="off"></label>
+    <fieldset class="adm-roles"><legend>Role: what they may do</legend>
+      <% for (const [k, r] of Object.entries(roles.ROLES)) { if (k === 'owner' && !me.isOwner) continue; %><label class="check"><input type="radio" name="role" value="<%= k %>" <%= k === 'support' ? 'checked' : '' %>><span><b><%= r.label %></b><small><%= r.summary %></small></span></label><% } %>
+    </fieldset>
+    <fieldset class="apps"><legend>Apps: where they may do it</legend>
+      <label class="check"><input type="checkbox" name="apps" value="*" checked> Every app</label>
+      <% for (const [k, a] of Object.entries(roles.APPS)) { %><label class="check"><input type="checkbox" name="apps" value="<%= k %>"> <%= a %></label><% } %>
+    </fieldset>
+    <button class="btn primary" type="submit">Add admin</button>
+  </form>
 </section>
 <%- include('_bottom') %>

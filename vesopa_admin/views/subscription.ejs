@@ -1,91 +1,185 @@
-<%- include('_top') %>
+<%- include('_top', { heading: d ? d.sub.venue_name : title, back: { href: '/subscriptions', text: 'All subscriptions' } }) %>
 <%
-  const PILL = { active: 'green', trial: 'grey', pending_card: 'grey', past_due: 'amber', suspended: 'red', cancelled: 'grey', ended: 'grey' };
+  const PILL = { past_due: 'amber', suspended: 'red' };
+  const DOT = { active: 'green', trial: '' };
   const WORD = { active: 'Active', trial: 'Trial', pending_card: 'Card check not done', past_due: 'Payment failed', suspended: 'Suspended', cancelled: 'Cancelled', ended: 'Ended' };
+  const day = (v) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' }) : '-');
   const d8 = (v) => (v ? new Date(v).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) : '-');
   const may = (a) => can(actions[a]);
+  const plain = (w) => { const s = String(w || '').replace(/[._]+/g, ' ').trim(); return s.charAt(0).toUpperCase() + s.slice(1); };
+  const INVOICE = { paid: 'Paid', failed: 'Failed', open: 'Not paid yet', void: 'Cancelled', refunded: 'Refunded' };
+  // What happened, in plain words. Anything new says its own name.
+  const DID = {
+    signup: 'Signed up', 'signup.cancelled': 'Sign-up cancelled', 'trial.started': 'Trial started', suspended: 'Suspended',
+    'invoice.paid': 'Payment taken', 'invoice.failed': 'Payment failed', 'charge.saved_failed': 'Saved card refused', 'charge.error': 'Payment could not be tried', 'paylink.failed': 'Payment link could not be made',
+    'card.retry': 'Customer tried another card', 'card.new_setup': 'New card check started', 'verify.new_intent': 'New card check started', 'verify.retry': 'Card check tried again', 'verify.refunded': 'Card check refunded', 'verify.refund_failed': 'Card check refund failed',
+    'venue.provisioned': 'Back office venue made', 'venue.provision_failed': 'Back office venue could not be made',
+    'admin.retry': 'Payment tried again by Vesopa', 'admin.card_link': 'Payment link emailed', 'admin.extend_trial': 'Trial made longer', 'admin.change_plan': 'Plan changed', 'admin.refund': 'Refund made',
+    'admin.cancel': 'Cancelled by Vesopa', 'admin.reactivate': 'Cancellation undone', 'admin.link_venue': 'Back office venue changed', 'admin.note': 'Notes saved',
+  };
+  const did = (k) => DID[k] || (/^mail\..*\.failed$/.test(k) ? `Email could not be sent: ${plain(k.slice(5, -7)).toLowerCase()}` : /^mail\./.test(k) ? `Email sent: ${plain(k.slice(5)).toLowerCase()}` : plain(k));
+  const tone = (k) => (/^mail\.(?!.*\.failed$)/.test(k) ? '' : /failed|suspend|error/.test(k) ? 'red' : /refund|cancel/.test(k) ? 'amber' : '');
 %>
-<p><a href="/subscriptions">← All subscriptions</a></p>
-<% if (error) { %><div class="flash bad"><%= error %></div><% } %>
-<% if (d) { const s = d.sub; const open = d.invoices.find((i) => i.status === 'open' || i.status === 'failed'); const addons = JSON.parse(s.addons_json || '[]'); %>
-<section class="card">
-  <div class="head">
-    <div><h2><%= s.venue_name %></h2><p class="muted"><%= s.contact_name || '' %> <%= s.email %> <%= s.phone || '' %></p></div>
-    <span class="pill <%= PILL[s.status] || 'grey' %>"><%= WORD[s.status] || s.status %></span>
+<% if (error) { %>
+<section class="card away">
+  <h2>This subscription cannot be shown</h2>
+  <p class="muted">The reason given: <%= error %></p>
+  <a class="btn primary" href="<%= path %>">Try again</a>
+</section>
+<% } %>
+<% if (d) { const s = d.sub; const open = d.invoices.find((i) => i.status === 'open' || i.status === 'failed'); const addons = JSON.parse(s.addons_json || '[]'); const failed = open && open.status === 'failed'; const running = !['cancelled','ended'].includes(s.status); %>
+<%
+  const paid = d.invoices.some((i) => i.status === 'paid');
+  const canRefund = may('refund') && paid;
+  const canCancel = may('cancel') && running;
+  const canUndo = may('reactivate') && (s.cancel_at_period_end || s.status === 'cancelled');
+  const canChange = plans && may('change_plan') && running;
+  const canExtend = s.status === 'trial' && may('extend_trial');
+%>
+<div class="sub">
+  <div class="sub-col">
+    <section class="card sub-now">
+      <div class="head">
+        <div class="is-who"><span class="label">Venue</span><b><%= s.venue_name %></b></div>
+        <% if (s.status in DOT) { %><span class="state <%= DOT[s.status] %>"><%= WORD[s.status] %></span><% } else { %><span class="pill <%= PILL[s.status] || 'grey' %>"><%= WORD[s.status] || s.status %></span><% } %>
+      </div>
+      <p class="contact"><% for (const c of [s.contact_name, s.email, s.phone]) { if (c) { %><span><%= c %></span><% } } %></p>
+      <% if (s.cancel_at_period_end || canUndo) { %>
+      <div class="part ask">
+        <p><b><%= s.cancel_at_period_end ? 'Cancels at the end of the term' : 'This subscription is cancelled' %></b><% if (s.cancel_at_period_end && s.period_end) { %><span class="muted block"><%= d8(s.period_end) %></span><% } %></p>
+        <% if (canUndo) { %><form method="post" action="/subscriptions/<%= s.id %>/reactivate"><input type="hidden" name="_csrf" value="<%= me.csrf %>"><button class="btn" type="submit">Undo the cancellation</button></form><% } %>
+      </div>
+      <% } %>
+      <% if (open) { %>
+      <div class="part owed">
+        <span class="label"><%= failed ? 'Owed now' : 'Next payment' %></span>
+        <b class="figure"><%= money(open.total_minor) %></b>
+        <small class="muted"><%= open.number %>, VAT included, due <%= d8(open.due_at) %></small>
+        <% if (failed) { %>
+        <p class="why"><span class="dot red"></span><span><b>Failed <%= open.attempts %> time<%= open.attempts === 1 ? '' : 's' %><%= open.last_error ? ': ' : '' %></b><%= open.last_error || '' %><span class="muted block"><%= open.next_attempt_at ? 'Next try ' + d8(open.next_attempt_at) : 'No more tries by itself' %></span></span></p>
+        <% } %>
+        <div class="acts">
+          <% if (may('retry')) { %>
+          <form method="post" action="/subscriptions/<%= s.id %>/retry"><input type="hidden" name="_csrf" value="<%= me.csrf %>"><button class="btn <%= failed ? 'primary' : '' %>" type="submit"<%- failed ? '' : ' data-confirm="Take this payment now, before it is due?"' %>><%= failed ? 'Retry payment now' : 'Take the payment now' %></button></form>
+          <% } %>
+          <% if (may('card_link')) { %>
+          <form method="post" action="/subscriptions/<%= s.id %>/card_link"><input type="hidden" name="_csrf" value="<%= me.csrf %>"><button class="btn" type="submit">Email a new payment link</button></form>
+          <% } %>
+          <% if (open.pay_url) { %><a class="btn" href="<%= open.pay_url %>" target="_blank" rel="noopener">Open the payment link</a><% } %>
+        </div>
+      </div>
+      <% } %>
+    </section>
+
+    <section class="card flush sub-invoices">
+      <h2 class="pad">Invoices <% if (d.invoices.length) { %><span class="count"><%= d.invoices.length %></span><% } %></h2>
+      <% if (!d.invoices.length) { %><p class="empty">No invoices yet.</p><% } else { %>
+      <ul class="bills">
+        <% for (const i of d.invoices) { %>
+        <li>
+          <div><b><%= i.number %></b><small class="muted block"><%= i.kind === 'first' ? 'First payment' : plain(i.kind) %>, <span class="nowrap"><%= day(i.period_start) %></span> to <span class="nowrap"><%= day(i.period_end) %></span></small></div>
+          <div class="sum"><b class="num"><%= money(i.total_minor) %></b><span class="how"><% if (i.status === 'paid') { %><span class="state green">Paid<%= i.paid_at ? ' ' + d8(i.paid_at) : '' %></span><% } else { %><span class="pill <%= i.status === 'failed' ? 'red' : 'grey' %>"><%= INVOICE[i.status] || plain(i.status) %></span><% if (i.paid_at) { %> <span class="muted">Paid <%= d8(i.paid_at) %></span><% } %><% } %></span><% if (i.refunded_minor) { %><small class="muted block"><%= money(i.refunded_minor) %> refunded</small><% } %></div>
+        </li>
+        <% } %>
+      </ul>
+      <% } %>
+    </section>
+
+    <% const happened = (e) => { %><li class="<%= tone(e.kind) %>"><b><%= did(e.kind) %></b><% if (e.detail) { %><span class="block"><%= e.detail %></span><% } %><small class="muted block"><%= d8(e.at) %>, <%= e.actor === 'system' ? 'automatic' : e.actor === 'customer' ? 'by the customer' : 'by ' + e.actor %></small></li><% }; %>
+    <section class="card flush sub-history">
+      <h2 class="pad">History</h2>
+      <% if (!d.events.length) { %><p class="empty">Nothing has happened yet.</p><% } else { %>
+      <ul class="alerts"><% d.events.slice(0, 6).forEach(happened); %></ul>
+      <% if (d.events.length > 6) { %><details class="more"><summary><%= d.events.length - 6 %> earlier</summary><ul class="alerts"><% d.events.slice(6).forEach(happened); %></ul></details><% } %>
+      <% } %>
+    </section>
   </div>
-  <dl class="facts">
-    <dt>Plan</dt><dd><%= s.plan_name %>, <%= s.period_months %> month term · renews at <%= money(s.renewal_minor + s.addons_minor) %> + VAT</dd>
-    <dt>Add-ons</dt><dd><%= addons.length ? addons.map((a) => a.qty + ' × ' + a.name).join(', ') : 'none' %></dd>
-    <dt>Trial</dt><dd><%= s.trial_ends_at ? 'ends ' + d8(s.trial_ends_at) : '-' %></dd>
-    <dt>Paid until</dt><dd><%= s.period_end ? d8(s.period_end) : '-' %><%= s.cancel_at_period_end ? ' · cancels then' : '' %></dd>
-    <dt>Card</dt><dd><%= s.card_label || '-' %> (held by Dojo, <%= s.dojo_mode %>)</dd>
-    <dt>Back office venue</dt><dd><%= s.venue_id ? 'venue ' + s.venue_id : 'not linked: link it so a suspension pauses the right tills' %></dd>
-  </dl>
-  <% if (open) { %>
-  <p class="flash <%= open.status === 'failed' ? 'bad' : 'ok' %>">
-    <b><%= open.number %></b> · <%= money(open.total_minor) %> incl. VAT · due <%= d8(open.due_at) %>
-    <%= open.status === 'failed' ? ` · failed ${open.attempts} time${open.attempts === 1 ? '' : 's'}${open.last_error ? ' (' + open.last_error + ')' : ''}${open.next_attempt_at ? ' · next try ' + d8(open.next_attempt_at) : ' · no more tries'}` : '' %>
-    <% if (open.pay_url) { %> · <a href="<%= open.pay_url %>" target="_blank" rel="noopener">pay link</a><% } %>
-  </p>
-  <% } %>
-</section>
 
-<div class="cols">
-  <section class="card">
-    <h2>Actions</h2>
-    <div class="stack">
-      <% if (open && may('retry')) { %>
-      <form method="post" action="/subscriptions/<%= s.id %>/retry" class="inline"><input type="hidden" name="_csrf" value="<%= me.csrf %>"><button class="btn primary" type="submit">Retry payment now</button></form>
-      <% } %>
-      <% if (open && may('card_link')) { %>
-      <form method="post" action="/subscriptions/<%= s.id %>/card_link" class="inline"><input type="hidden" name="_csrf" value="<%= me.csrf %>"><button class="btn" type="submit">Email a new payment link</button></form>
-      <% } %>
-      <% if (s.status === 'trial' && may('extend_trial')) { %>
-      <form method="post" action="/subscriptions/<%= s.id %>/extend_trial" class="inline"><input type="hidden" name="_csrf" value="<%= me.csrf %>"><input name="days" type="number" min="1" max="60" value="7" aria-label="Days" style="width:70px"> <button class="btn" type="submit">Extend trial (days)</button></form>
-      <% } %>
+  <div class="sub-col">
+    <section class="card sub-details">
+      <h2>Details</h2>
+      <dl class="kv">
+        <dt>Plan</dt><dd><%= s.plan_name %><small class="muted block"><%= s.period_months %> month term</small></dd>
+        <dt>Renews at</dt><dd><span class="num"><%= money(s.renewal_minor + s.addons_minor) %></span> + VAT</dd>
+        <dt>Add-ons</dt><dd><% if (!addons.length) { %>None<% } %><% for (const a of addons) { %><span class="block"><%= a.qty %> × <%= a.name %></span><% } %></dd>
+        <dt>Trial</dt><dd><%= s.trial_ends_at ? 'Ends ' + d8(s.trial_ends_at) : 'No' %></dd>
+        <dt>Paid until</dt><dd><%= s.period_end ? d8(s.period_end) : 'Nothing paid yet' %><% if (s.cancel_at_period_end) { %><small class="amber-text block">Cancels then</small><% } %></dd>
+        <dt>Card</dt><dd><%= s.card_label || 'No card yet' %><small class="muted block">Held by Dojo (<%= s.dojo_mode %>)</small></dd>
+        <dt>Back office</dt><dd><% if (s.venue_id) { %><% if (can('licences.view', 'epos')) { %><a href="/venues/<%= s.venue_id %>">Venue <%= s.venue_id %></a><% } else { %>Venue <%= s.venue_id %><% } %><% } else { %><span class="pill amber">Not linked yet</span><small class="muted block">Link it so a suspension pauses the right tills.</small><% } %></dd>
+      </dl>
       <% if (may('link_venue')) { %>
-      <form method="post" action="/subscriptions/<%= s.id %>/link_venue" class="inline"><input type="hidden" name="_csrf" value="<%= me.csrf %>"><input name="venue_id" type="number" min="1" value="<%= s.venue_id || '' %>" placeholder="Venue id" aria-label="Back office venue id" style="width:110px"> <button class="btn" type="submit">Link to venue</button></form>
+      <form method="post" action="/subscriptions/<%= s.id %>/link_venue" class="part one-field"><input type="hidden" name="_csrf" value="<%= me.csrf %>">
+        <label for="venue_id">Back office venue number</label>
+        <div class="with-btn"><input id="venue_id" name="venue_id" type="number" min="1" value="<%= s.venue_id || '' %>" placeholder="Such as 56" inputmode="numeric"><button class="btn" type="submit">Link to venue</button></div>
+        <small class="muted">It is the number at the end of the venue’s address here. Leave it empty to unlink.</small>
+      </form>
       <% } %>
-      <% if (plans && may('change_plan') && !['cancelled','ended'].includes(s.status)) { const q = (k) => (addons.find((a) => a.key === k) || {}).qty || 0; %>
-      <form method="post" action="/subscriptions/<%= s.id %>/change_plan" class="inline"><input type="hidden" name="_csrf" value="<%= me.csrf %>">
-        <select name="period" aria-label="Plan"><% for (const p of plans.plans) { %><option value="<%= p.period %>" <%= Number(p.period_months || p.period) === s.period_months ? 'selected' : '' %>><%= p.name %></option><% } %></select>
-        displays <input name="display" type="number" min="0" max="20" value="<%= q('display') %>" style="width:56px" aria-label="Extra displays">
-        kitchen <input name="kitchen" type="number" min="0" max="20" value="<%= q('kitchen') %>" style="width:56px" aria-label="Kitchen screens">
-        tills <input name="till" type="number" min="0" max="20" value="<%= q('till') %>" style="width:56px" aria-label="Extra tills">
-        <button class="btn" type="submit" data-confirm="Change the plan from the next renewal?">Change plan</button></form>
-      <% } %>
-      <% if (may('refund') && d.invoices.some((i) => i.status === 'paid')) { %>
-      <form method="post" action="/subscriptions/<%= s.id %>/refund" class="inline"><input type="hidden" name="_csrf" value="<%= me.csrf %>"><input name="amount" placeholder="£ (blank = all of the last payment)" aria-label="Refund amount" style="width:220px"> <button class="btn amber" type="submit" data-confirm="Refund this to the customer's card through Dojo?">Refund last payment</button></form>
-      <% } %>
-      <% if (may('cancel') && !['cancelled','ended'].includes(s.status)) { %>
-      <form method="post" action="/subscriptions/<%= s.id %>/cancel" class="inline"><input type="hidden" name="_csrf" value="<%= me.csrf %>">
-        <button class="btn red" name="when" value="end" type="submit" data-confirm="Cancel at the end of the paid term?">Cancel at term end</button>
-        <button class="btn red" name="when" value="now" type="submit" data-confirm="Cancel NOW? Open invoices are voided.">Cancel now</button></form>
-      <% } %>
-      <% if (may('reactivate') && (s.cancel_at_period_end || s.status === 'cancelled')) { %>
-      <form method="post" action="/subscriptions/<%= s.id %>/reactivate" class="inline"><input type="hidden" name="_csrf" value="<%= me.csrf %>"><button class="btn" type="submit">Undo cancel</button></form>
-      <% } %>
-      <% if (may('note')) { %>
-      <form method="post" action="/subscriptions/<%= s.id %>/note"><input type="hidden" name="_csrf" value="<%= me.csrf %>"><textarea name="notes" rows="3" style="width:100%" aria-label="Notes" placeholder="Notes for the team"><%= s.notes || '' %></textarea><button class="btn" type="submit">Save notes</button></form>
-      <% } %>
-    </div>
-  </section>
-  <section class="card">
-    <h2>History</h2>
-    <ul class="alerts">
-      <% for (const e of d.events) { %><li class="<%= /failed|suspend|refund_failed/.test(e.kind) ? 'red' : /refund|cancel/.test(e.kind) ? 'amber' : '' %>"><b><%= e.kind.replace(/[._]/g, ' ') %></b> <span class="muted"><%= d8(e.at) %> · <%= e.actor %></span><% if (e.detail) { %><small class="block muted"><%= e.detail %></small><% } %></li><% } %>
-    </ul>
-  </section>
-</div>
+    </section>
 
-<section class="card flush">
-  <table class="list">
-    <thead><tr><th>Invoice</th><th>Kind</th><th>Period</th><th>Total</th><th>Status</th><th>Paid</th></tr></thead>
-    <% for (const i of d.invoices) { %>
-    <tr><td><b><%= i.number %></b></td><td><%= i.kind %></td><td class="nowrap"><%= d8(i.period_start).slice(0, 11) %> – <%= d8(i.period_end).slice(0, 11) %></td><td><%= money(i.total_minor) %><% if (i.refunded_minor) { %><small class="muted block">refunded <%= money(i.refunded_minor) %></small><% } %></td>
-    <td><span class="pill <%= i.status === 'paid' ? 'green' : i.status === 'failed' ? 'red' : 'grey' %>"><%= i.status %></span></td><td class="muted"><%= i.paid_at ? d8(i.paid_at) : '' %></td></tr>
+    <% if (may('note')) { %>
+    <section class="card sub-notes">
+      <h2><label for="notes">Notes for the team</label></h2>
+      <form method="post" action="/subscriptions/<%= s.id %>/note" class="stack"><input type="hidden" name="_csrf" value="<%= me.csrf %>"><textarea id="notes" name="notes" rows="3" placeholder="Nothing written yet"><%= s.notes || '' %></textarea><div><button class="btn" type="submit">Save notes</button></div></form>
+    </section>
     <% } %>
-  </table>
-</section>
+
+    <% if (canChange || canExtend) { %>
+    <section class="card sub-plan">
+      <% if (canExtend) { %>
+      <h2>Longer trial</h2>
+      <form method="post" action="/subscriptions/<%= s.id %>/extend_trial" class="one-field"><input type="hidden" name="_csrf" value="<%= me.csrf %>">
+        <label for="days">Days to add</label>
+        <div class="with-btn"><input id="days" name="days" type="number" min="1" max="60" value="7" inputmode="numeric"><button class="btn" type="submit">Extend the trial</button></div>
+      </form>
+      <% } %>
+      <% if (canChange) { const q = (k) => (addons.find((a) => a.key === k) || {}).qty || 0; %>
+      <div class="<%= canExtend ? 'part' : '' %>">
+      <h2>Change the plan</h2>
+      <p class="muted small">It applies from the next renewal.</p>
+      <form method="post" action="/subscriptions/<%= s.id %>/change_plan" class="plan-form"><input type="hidden" name="_csrf" value="<%= me.csrf %>">
+        <label class="wide">Plan <select name="period"><% for (const p of plans.plans) { %><option value="<%= p.period %>" <%= Number(p.period_months || p.period) === s.period_months ? 'selected' : '' %>><%= p.name %></option><% } %></select></label>
+        <label>Extra displays <input name="display" type="number" min="0" max="20" value="<%= q('display') %>" inputmode="numeric"></label>
+        <label>Kitchen screens <input name="kitchen" type="number" min="0" max="20" value="<%= q('kitchen') %>" inputmode="numeric"></label>
+        <label>Extra tills <input name="till" type="number" min="0" max="20" value="<%= q('till') %>" inputmode="numeric"></label>
+        <button class="btn" type="submit" data-confirm="Change the plan from the next renewal?">Change plan</button>
+      </form>
+      </div>
+      <% } %>
+    </section>
+    <% } %>
+
+    <% if (canRefund || canCancel) { %>
+    <section class="card flush sub-end">
+      <h2 class="pad"><%= canRefund && canCancel ? 'Refund or cancel' : canRefund ? 'Refund' : 'Cancel' %></h2>
+      <% if (canRefund) { %>
+      <div class="line">
+        <div class="say"><b>Refund the last payment</b><small class="muted block">All of it, or part of it, to the customer’s card.</small></div>
+        <details class="pop"><summary class="btn">Refund…</summary>
+          <form method="post" action="/subscriptions/<%= s.id %>/refund" class="stack"><input type="hidden" name="_csrf" value="<%= me.csrf %>">
+            <b>Refund the last payment</b>
+            <span class="muted small">It goes back to the customer’s card through Dojo.</span>
+            <label>Amount in pounds <input name="amount" inputmode="decimal" placeholder="Empty = all of it"></label>
+            <div class="row"><button class="btn red" type="submit" data-confirm="Refund this to the customer's card through Dojo?">Refund</button><button class="btn" type="button" data-close="pop">Not now</button></div>
+          </form>
+        </details>
+      </div>
+      <% } %>
+      <% if (canCancel) { %>
+      <div class="line">
+        <div class="say"><b>Cancel the subscription</b><small class="muted block">When the paid term ends, or straight away.</small></div>
+        <details class="pop"><summary class="btn">Cancel…</summary>
+          <form method="post" action="/subscriptions/<%= s.id %>/cancel" class="stack"><input type="hidden" name="_csrf" value="<%= me.csrf %>">
+            <b>Cancel <%= s.venue_name %></b>
+            <span class="choice"><button class="btn red" name="when" value="end" type="submit" data-confirm="Cancel at the end of the paid term?">Cancel at the end of the term</button><small class="muted"><%= new Date(s.period_end || s.trial_ends_at || 0) > new Date() ? `It runs until ${day(s.period_end || s.trial_ends_at)}, then stops.` : 'It stops when the paid term ends.' %></small></span>
+            <span class="choice"><button class="btn red" name="when" value="now" type="submit" data-confirm="Cancel NOW? Open invoices are voided.">Cancel now</button><small class="muted">It stops today and open invoices are voided.</small></span>
+            <span class="choice"><button class="btn" type="button" data-close="pop">Keep the subscription</button></span>
+          </form>
+        </details>
+      </div>
+      <% } %>
+    </section>
+    <% } %>
+  </div>
+</div>
 <% } %>
 <%- include('_bottom') %>

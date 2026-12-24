@@ -1,75 +1,95 @@
 <%- include('_top') %>
-<% if (error) { %><div class="flash bad">The back office did not answer: <%= error %></div><% } %>
-<div class="bar">
-  <nav class="chips">
-    <% for (const a of apps) { %><a class="chip <%= a.key === app.key ? 'on' : '' %>" href="/versions?app=<%= a.key %>"><%= a.short %></a><% } %>
-  </nav>
-  <form method="post" action="/versions/updates" class="inline">
-    <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="app" value="<%= app.key %>">
-    <% if (enabled) { %>
-      <span class="pill green">Update prompts on</span>
-      <input type="hidden" name="enabled" value="0">
-      <button class="btn" type="submit" data-confirm="Switch update prompts off? No device will be told to change version.">Switch off</button>
-    <% } else { %>
-      <span class="pill grey">Update prompts off</span>
-      <input type="hidden" name="enabled" value="1">
-      <button class="btn" type="submit" data-confirm="Switch update prompts on? Every device installed from our own installer will offer its venue's version: Update now, or On next start.">Switch on</button>
-    <% } %>
-  </form>
-</div>
-<p class="muted lead">One choice per venue moves every copy it has, up or down. Copies installed from our EXE install that version. Microsoft Store copies (from version 1.15.1 on) update through the Store as soon as it has the version; set back to an older one, they move to our EXE with everything on them, as the Store only goes forward.</p>
-<% if (!enabled) { %><div class="flash">Update prompts are off, so devices are not told about these choices yet. The table still shows what every device runs. Install by hand from <a href="/downloads">Downloads</a> meanwhile.</div><% } %>
+<%
+  const count = (n) => Number(n || 0).toLocaleString('en-GB');
+  const find = q ? '&q=' + encodeURIComponent(q) : '';
+  const one = app.short.toLowerCase();
+  const STATUS = {
+    ok: ['green', 'All on version'], some: ['amber', 'Some on version'], behind: ['red', 'None on version'],
+    hold: ['', 'No auto updates'], store: ['', 'Store copies'], none: ['', 'No devices'],
+  };
+  const COPY = { store: 'Store', direct: 'EXE' };
+%>
+<nav class="tabs apps-tabs" aria-label="App">
+  <% for (const a of apps) { %><a <%- a.key === app.key ? 'class="on" aria-current="page"' : '' %> href="/versions?app=<%= a.key %>"><%= a.short %></a><% } %>
+</nav>
 <% if (!ready) { %><div class="flash bad">RELEASES_SECRET is not set on this server, so a version cannot be chosen for venues yet.</div><% } %>
+<% if (error) { %>
+<section class="card away">
+  <h2>The back office did not answer</h2>
+  <p class="muted">Versions cannot be shown or changed until it does. The reason given: <%= String(error).replace(/^the back office: /i, '') %></p>
+  <a class="btn primary" href="/versions?app=<%= app.key %>">Try again</a>
+</section>
+<% } else { %>
+<% if (!enabled) { %><div class="flash">Update prompts are off, so devices are not told about these choices yet. The table still shows what every device runs. Install by hand from <a href="/downloads">Downloads</a> meanwhile.</div><% } %>
 
-<section class="card">
-  <form method="post" action="/versions/default" class="inline">
-    <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="app" value="<%= app.key %>">
-    <b><%= app.key === 'loyalty' ? 'Version for every member' : 'Default for venues without their own choice' %></b>
-    <select name="choice" aria-label="Default version">
-      <option value="none" <%= defChoice === 'none' ? 'selected' : '' %>>No auto updates</option>
-      <% for (const r of list) { %><option value="<%= r.id %>" <%= defChoice === String(r.id) ? 'selected' : '' %>><%= r.version %> · <%= reach(r) %></option><% } %>
-    </select>
-    <button class="btn" type="submit">Save</button>
-    <% if (def) { %><small class="muted">set by <%= def.set_by || 'someone' %> <%= ago(def.set_at) %></small><% } %>
-  </form>
-  <% if (!list.length) { %><p class="muted">No <%= app.short %> installer is on <a href="/downloads">Downloads</a> yet, so there is nothing to choose.</p><% } %>
+<section class="card flush rules">
+  <div class="line">
+    <div class="what"><div><b><%= app.key === 'loyalty' ? 'Version for every member' : 'Default version' %></b>
+      <small class="muted block"><% if (app.key !== 'loyalty') { %>For venues without their own choice. <% } %><% if (def) { %>Set by <%= def.set_by || 'someone' %> <span class="nowrap"><%= ago(def.set_at) %>.</span><% } %></small>
+    </div></div>
+    <form method="post" action="/versions/default" class="inline do">
+      <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="app" value="<%= app.key %>">
+      <select name="choice" aria-label="Default version">
+        <option value="none" <%= defChoice === 'none' ? 'selected' : '' %>>No auto updates</option>
+        <% for (const r of list) { %><option value="<%= r.id %>" <%= defChoice === String(r.id) ? 'selected' : '' %>><%= r.version %> · <%= reach(r) %></option><% } %>
+      </select>
+      <button class="btn" type="submit">Save</button>
+    </form>
+  </div>
+  <div class="line">
+    <div class="what"><div><b class="state <%= enabled ? 'green' : '' %>"><%= enabled ? 'Update prompts on' : 'Update prompts off' %></b>
+      <small class="muted block">For every app and venue. <%= enabled ? 'Devices are told when their version changes.' : 'No device is told to change version.' %></small>
+    </div></div>
+    <form method="post" action="/versions/updates" class="inline do">
+      <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="app" value="<%= app.key %>">
+      <% if (enabled) { %>
+        <input type="hidden" name="enabled" value="0">
+        <button class="btn" type="submit" data-confirm="Switch update prompts off? No device will be told to change version.">Switch off</button>
+      <% } else { %>
+        <input type="hidden" name="enabled" value="1">
+        <button class="btn" type="submit" data-confirm="Switch update prompts on? Every device installed from our own installer will offer its venue's version: Update now, or On next start.">Switch on</button>
+      <% } %>
+    </form>
+  </div>
+  <% if (!list.length) { %><div class="line"><span class="muted">No <%= app.short %> installer is on <a href="/downloads">Downloads</a> yet, so there is nothing to choose.</span></div><% } %>
+  <details class="more"><summary>How a choice reaches each device</summary>
+    <div class="how">
+      <p>One choice per venue moves every copy it has, up or down.</p>
+      <p><b>EXE</b>: a copy installed from our own installer. It installs that version.</p>
+      <p><b>Store</b>: a copy from the Microsoft Store (from version 1.15.1 on). It updates through the Store as soon as it has the version. Set back to an older one, it moves to our EXE with everything on it, as the Store only goes forward.</p>
+    </div>
+  </details>
 </section>
 
 <% if (app.key !== 'loyalty') { %>
 <div class="bar">
-  <nav class="chips">
-    <% for (const [k, t] of [['all', 'All'], ['ok', 'All on version'], ['some', 'Some'], ['behind', 'None'], ['hold', 'No auto updates'], ['store', 'Store only'], ['none', 'No devices']]) { %>
-      <a class="chip <%= show === k ? 'on' : '' %>" href="/versions?app=<%= app.key %>&show=<%= k %><%= q ? '&q=' + encodeURIComponent(q) : '' %>"><%= t %></a>
+  <nav class="chips" aria-label="Which venues">
+    <% for (const [k, t] of [['all', 'All venues'], ['ok', 'All on version'], ['some', 'Some on version'], ['behind', 'None on version'], ['hold', 'No auto updates'], ['store', 'Store copies'], ['none', 'No devices']]) { %>
+      <a class="chip <%= show === k ? 'on' : '' %>"<%- show === k ? ' aria-current="true"' : '' %> href="/versions?app=<%= app.key %>&show=<%= k %><%= find %>"><%= t %></a>
     <% } %>
   </nav>
-  <span class="muted"><%= rows.length %> venue<%= rows.length === 1 ? '' : 's' %></span>
+  <form method="get" action="/versions" class="find"><input type="hidden" name="app" value="<%= app.key %>"><input type="hidden" name="show" value="<%= show %>"><span class="seek"><%- include('_icon', { name: 'search', px: 18 }) %><input name="q" value="<%= q %>" placeholder="Find in this list" aria-label="Find a venue in this list" enterkeyhint="search"></span></form>
 </div>
-<form method="post" action="/versions" class="card flush">
+<form method="post" action="/versions" class="card flush picks">
   <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="app" value="<%= app.key %>">
   <input type="hidden" name="q" value="<%= q %>"><input type="hidden" name="show" value="<%= show %>">
-  <table class="list">
-    <thead><tr><th class="tick"><input type="checkbox" data-all="ids" aria-label="Tick every venue"></th><th>Venue</th><th><%= app.short %>s</th><th>Version</th><th>Status</th></tr></thead>
+  <div class="card-head pad"><h2><%= app.short %>s by venue <span class="count"><%= count(rows.length) %> venue<%= rows.length === 1 ? '' : 's' %></span></h2></div>
+  <% if (!rows.length) { %>
+  <div class="empty"><% if (q || show !== 'all') { %><b>No venues match</b><p><a href="/versions?app=<%= app.key %>">Show every venue</a></p><% } else { %><b>No venues yet</b><p>A venue shows here once it is in the back office.</p><% } %></div>
+  <% } else { %>
+  <div class="scroll">
+  <table class="list fold vers-list">
+    <thead><tr><th class="tick"><label class="hit"><input type="checkbox" data-all="ids" aria-label="Tick every venue"></label></th><th>Venue</th><th>Status</th><th>Version</th><th class="do"><%= app.short %>s</th></tr></thead>
     <tbody>
-    <% for (const r of rows) { const v = r.venue; %>
+    <% for (const r of rows) { const v = r.venue; const [tone, word] = STATUS[r.status]; %>
       <tr>
-        <td class="tick"><input type="checkbox" name="ids" value="<%= v.id %>" aria-label="Tick <%= v.name %>"><input type="hidden" name="shown" value="<%= v.id %>"></td>
-        <td><a href="/venues/<%= v.id %>"><b><%= v.name %></b></a><small class="muted block"><%= v.id %> · <%= v.email %></small></td>
-        <td>
-          <% if (!r.devices.length) { %><span class="muted">none</span><% } else { %>
-          <details class="devices">
-            <summary><%= r.devices.length %></summary>
-            <table class="mini">
-              <% for (const d of r.devices) { %>
-                <tr class="<%= d.install !== 'store' && r.target && norm(d.version) !== r.target ? 'off' : '' %>">
-                  <td><%= d.device_name || d.device_id %></td><td><b><%= d.version || '?' %></b></td>
-                  <td><%= d.install === 'store' ? 'Store' : d.install === 'direct' ? 'EXE' : '?' %></td><td class="muted"><%= ago(d.last_seen_at) %></td>
-                </tr>
-              <% } %>
-            </table>
-          </details>
-          <% } %>
+        <td class="tick"><label class="hit"><input type="checkbox" name="ids" value="<%= v.id %>" aria-label="Tick <%= v.name %>"></label><input type="hidden" name="shown" value="<%= v.id %>"></td>
+        <td class="name"><a href="/venues/<%= v.id %>"><b><%= v.name %></b></a><small class="muted block"><%= v.id %> · <%- include('_address', { text: v.email }) %></small></td>
+        <td class="status" data-label="Status"><span class="state <%= tone %>"><%= word %></span>
+          <% if (r.direct) { %><small class="muted block"><%= r.onTarget %> of <%= r.direct %> on <%= r.target || 'their own' %></small><% } %>
+          <% if (r.when && r.target) { %><small class="muted block"><%= r.when %></small><% } %>
         </td>
-        <td>
+        <td class="pick" data-label="Version">
           <input type="hidden" name="was_<%= v.id %>" value="<%= r.choice %>">
           <select name="pin_<%= v.id %>" aria-label="Version for <%= v.name %>">
             <option value="follow" <%= r.choice === 'follow' ? 'selected' : '' %>>Default (<%= r.def && r.def.version ? r.def.version : 'No auto updates' %>)</option>
@@ -77,25 +97,33 @@
             <% if (r.choice === 'unknown') { %><option value="unknown" selected><%= r.own.version %> (not on the list)</option><% } %>
             <% for (const x of list) { %><option value="<%= x.id %>" <%= r.choice === String(x.id) ? 'selected' : '' %>><%= x.version %> · <%= reach(x) %></option><% } %>
           </select>
+          <small class="unsaved">Not saved yet</small>
         </td>
-        <td>
-          <%- {
-            ok: '<span class="pill green">All on version</span>',
-            some: `<span class="pill amber">Some on version</span>`,
-            behind: '<span class="pill red">None on version</span>',
-            hold: '<span class="pill grey">No auto updates</span>',
-            store: '<span class="pill grey">Store copies</span>',
-            none: '<span class="pill grey">No devices</span>',
-          }[r.status] %>
-          <% if (r.direct) { %><small class="muted block"><%= r.onTarget %> of <%= r.direct %> on <%= r.target || 'their own' %></small><% } %>
-          <% if (r.when && r.target) { %><small class="muted block"><%= r.when %></small><% } %>
-        </td>
+        <td class="do"><% if (!r.devices.length) { %><span class="muted">None</span><% } else { %>
+          <details class="pop devices">
+            <summary class="btn small" aria-label="<%= r.devices.length %> <%= one %><%= r.devices.length === 1 ? '' : 's' %> at <%= v.name %>"><%= r.devices.length %> <%= one %><%= r.devices.length === 1 ? '' : 's' %><%- include('_icon', { name: 'down', px: 14 }) %></summary>
+            <div class="pop-body">
+              <b><%= v.name %></b>
+              <ul class="copies">
+              <% for (const d of r.devices) { const behind = d.install !== 'store' && r.target && norm(d.version) !== r.target; %>
+                <li>
+                  <span><%= d.device_name || d.device_id %><small class="muted block"><%= COPY[d.install] ? COPY[d.install] + ' copy' : 'Copy not known' %>, seen <%= ago(d.last_seen_at) %></small></span>
+                  <span class="num"><% if (behind) { %><span class="dot red"></span><% } %><b><%= d.version || 'Not known' %></b><% if (behind) { %><small class="muted block">not on <%= r.target %></small><% } %></span>
+                </li>
+              <% } %>
+              </ul>
+            </div>
+          </details>
+          <% } %></td>
       </tr>
     <% } %>
     </tbody>
   </table>
-  <div class="bulk">
-    <label class="when">When
+  </div>
+  <% } %>
+  <div class="bulk stay foot">
+    <% if (rows.length) { %><label class="check tick-all"><input type="checkbox" data-all="ids"> Tick all <%= count(rows.length) %></label><% } %>
+    <label class="when"><span>When they install</span>
       <select name="when" aria-label="When the devices install" data-when>
         <option value="ask">Ask on screen (Update now or On next start)</option>
         <option value="now">Install now, no question</option>
@@ -103,18 +131,28 @@
       </select>
       <input type="datetime-local" name="when_at" aria-label="Date and time to install (UK time)" hidden>
     </label>
-    <label class="when" data-force hidden title="Restart even with a bill open. The bill is kept and the till opens on it again."><input type="checkbox" name="force" value="1"> Force (even with a bill open)</label>
-    <button class="btn primary" type="submit" name="bulk" value="rows">Save changed rows</button>
-    <span>or set</span>
-    <select name="choice" aria-label="Version for many venues">
-      <option value="">Choose…</option>
-      <option value="follow">Default</option>
-      <option value="none">No auto updates</option>
-      <% for (const x of list) { %><option value="<%= x.id %>"><%= x.version %> · <%= reach(x) %></option><% } %>
-    </select>
-    <button class="btn" type="submit" name="bulk" value="ticked">Apply to ticked</button>
-    <button class="btn amber" type="submit" name="bulk" value="shown" data-confirm="Apply this version to every venue shown?">Apply to all shown</button>
+    <label class="check force" data-force hidden title="Restart even with a bill open. The bill is kept and the till opens on it again."><input type="checkbox" name="force" value="1"><span>Force, even with a bill open<small class="muted block">It restarts. The bill is kept and opens again.</small></span></label>
+    <div class="go">
+      <button class="btn primary" type="submit" name="bulk" value="rows">Save changed rows</button>
+      <details class="pop">
+        <summary class="btn"><span class="picked"><span>Set many at once…</span></span></summary>
+        <div class="pop-body stack">
+          <div><b>One version for many venues</b><small class="muted block">They install it as chosen under "When they install".</small></div>
+          <label>Version
+            <select name="choice" aria-label="Version for many venues">
+              <option value="">Choose…</option>
+              <option value="follow">Default</option>
+              <option value="none">No auto updates</option>
+              <% for (const x of list) { %><option value="<%= x.id %>"><%= x.version %> · <%= reach(x) %></option><% } %>
+            </select>
+          </label>
+          <button class="btn" type="submit" name="bulk" value="ticked">Apply to the ticked venues</button>
+          <button class="btn amber" type="submit" name="bulk" value="shown" data-confirm="Apply this version to every venue shown?">Apply to all <%= count(rows.length) %> shown</button>
+        </div>
+      </details>
+    </div>
   </div>
 </form>
+<% } %>
 <% } %>
 <%- include('_bottom') %>

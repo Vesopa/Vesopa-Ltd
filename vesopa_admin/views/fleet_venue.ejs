@@ -1,97 +1,171 @@
-<%- include('_top') %>
-<% if (error) { %><div class="flash bad">The back office did not answer: <%= error %></div><% } %>
-<% if (venue) { %>
-<div class="bar">
-  <span class="muted"><a href="/fleet">Fleet</a> › <%= venue.name %> · <%= venue.office %> · <a href="/venues/<%= venue.office_id %>">Venue page</a></span>
-  <span>
-    <% if (venue.venue_self) { %><span class="pill green">The venue can update its own devices</span><% } else { %><span class="pill grey">Updates set by Vesopa</span><% } %>
-    <a class="btn" href="/fleet/<%= venue.office_id %>/logs">All logs</a>
-  </span>
-</div>
-
-<form method="post" class="card">
+<%- include('_top', { back: { href: '/fleet', text: 'Fleet' } }) %>
+<% if (error) { %>
+<section class="card away">
+  <h2><%= venue ? "This week's errors could not be read" : 'The back office did not answer' %></h2>
+  <p class="muted"><%= venue ? 'Everything else about this venue is below.' : "This venue's devices cannot be shown until it does." %> The reason given: <%= String(error).replace(/^the back office: /i, '') %></p>
+  <a class="btn primary" href="<%= path %>">Try again</a>
+</section>
+<% } %>
+<% if (venue) {
+  const count = (n) => Number(n || 0).toLocaleString('en-GB');
+  const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
+  const short = { ...Object.fromEntries(apps.map((a) => [a.key, a.short])), go: 'Vesopa Go' };
+  const appName = (k) => short[k] || cap(k) || 'App';
+  const KIND = { till: 'Till', kitchen: 'Kitchen screen', display: 'Customer display', express: 'Express kiosk', go: 'Vesopa Go', unknown: 'Device' };
+  const LEVEL = { error: ['red', 'Error'], crash: ['red', 'Crash'], warning: ['amber', 'Warning'] };
+  const MODE = { now: 'installs now, between sales', at: 'installs at a set time' };
+  // What needs a look first; within that, the order they came in.
+  const RANK = { errors: 0, warn: 1, off: 2, ok: 3 };
+  const inOrder = [...devices].sort((a, b) => RANK[a.state.key] - RANK[b.state.key]);
+  const warnings = devices.reduce((n, d) => n + ((d.health && d.health.warnings) || 0), 0);
+  const off = devices.filter((d) => d.state.key === 'off').length;
+  const some = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const hours = (h) => { const n = Math.round(h); return n < 48 ? some(n, 'hour') : some(Math.floor(n / 24), 'day') + (n % 24 ? ' ' + some(n % 24, 'hour') : ''); };
+%>
+<form method="post" class="card flush">
   <input type="hidden" name="_csrf" value="<%= me.csrf %>">
   <input type="hidden" name="back" value="/fleet/<%= venue.office_id %>">
   <input type="hidden" name="bulk" value="ticked">
   <input type="hidden" name="ids" value="<%= venue.office_id %>">
-  <div class="batch" style="border:0;padding:0">
-    <b>Move this venue</b>
-    <select name="app" aria-label="App">
-      <% for (const a of apps) { %><option value="<%= a.key %>"><%= a.short %></option><% } %>
-    </select>
-    <select name="choice" aria-label="Version">
-      <option value="follow">Follow the default</option>
-      <option value="none">No auto updates</option>
-      <% for (const a of apps) { for (const r of lists[a.key]) { %><option value="<%= r.id %>" data-app="<%= a.key %>"><%= a.short %> <%= r.version %> · <%= reach(r) %></option><% } } %>
-    </select>
-    <select name="when" aria-label="When">
-      <option value="ask">Ask on screen</option>
-      <option value="now">Install now, between sales</option>
-      <option value="at">At a time…</option>
-    </select>
-    <input type="datetime-local" name="when_at" aria-label="Install at (UK time)">
-    <button class="btn primary" type="submit" formaction="/versions" data-confirm="Move this venue's devices to this version?">Upgrade or downgrade</button>
-    <span class="sep"></span>
+  <div class="pad head">
+    <div class="is-who"><span class="label">Venue</span><b><%= venue.name %></b><p class="muted"><%= venue.office_id %> · <%= venue.office %></p></div>
+    <div class="row"><a class="btn" href="/venues/<%= venue.office_id %>">Venue page</a><a class="btn" href="/fleet/<%= venue.office_id %>/logs">All logs</a></div>
+  </div>
+  <div class="pad facts fleet-facts">
+    <div><span>Devices</span><b class="num"><%= count(devices.length) %></b></div>
+    <div><span>Errors today</span><b class="num<%= venue.errors_day ? ' bad' : '' %>"><%= count(venue.errors_day) %></b></div>
+    <div><span>Hardware warnings</span><b class="num"><% if (warnings) { %><span class="dot amber"></span><% } %><%= count(warnings) %></b></div>
+    <div><span>Not seen lately</span><b class="num"><%= count(off) %></b></div>
+  </div>
+  <div class="line batch">
+    <div class="what"><div><b>Version</b>
+      <small class="muted block"><% if (venue.pins && venue.pins.length) { %>Set for this venue: <% venue.pins.forEach((p, i) => { %><%= i ? '; ' : '' %><%= appName(p.app) %> <%= p.version || 'no auto updates' %><%= p.version && p.mode && p.mode !== 'ask' ? ', ' + (p.mode === 'at' && p.install_at ? 'installs at ' + when(p.install_at) : MODE[p.mode] || p.mode) : '' %><% }); %><% } else { %>Every app follows Vesopa's default.<% } %></small>
+    </div></div>
+    <div class="do">
+      <details class="pop">
+        <summary class="btn">Change version…</summary>
+        <div class="pop-body stack">
+          <div><b>Change this venue's version</b><small class="muted block">All its devices with that app move to it, up or down.</small></div>
+          <label>App
+            <select name="app">
+              <% for (const a of apps) { %><option value="<%= a.key %>"><%= a.short %></option><% } %>
+            </select>
+          </label>
+          <label>Version
+            <select name="choice">
+              <option value="follow">Follow the default</option>
+              <option value="none">No auto updates</option>
+              <% for (const a of apps) { for (const r of lists[a.key]) { %><option value="<%= r.id %>" data-app="<%= a.key %>"><%= a.short %> <%= r.version %> · <%= reach(r) %></option><% } } %>
+            </select>
+          </label>
+          <label>When
+            <select name="when">
+              <option value="ask">Ask on screen</option>
+              <option value="now">Install now, between sales</option>
+              <option value="at">At a time…</option>
+            </select>
+          </label>
+          <div class="at-time">
+            <label>Install at (UK time) <input type="datetime-local" name="when_at"></label>
+            <small class="muted">Ask on screen offers Update now, or On next start. Install now asks nobody, and a till waits until it is between sales.</small>
+          </div>
+          <div class="row"><button class="btn primary" type="submit" formaction="/versions" data-confirm="Move this venue's devices to this version?">Upgrade or downgrade</button></div>
+        </div>
+      </details>
+    </div>
+  </div>
+  <div class="line">
+    <div class="what"><div><b>Who updates</b>
+      <small class="muted block"><% if (venue.venue_self) { %>The venue can update its own devices to Vesopa's default version, from its back office.<% } else { %>Updates set by Vesopa only.<% } %></small>
+    </div></div>
+    <div class="do">
     <% if (venue.venue_self) { %>
-      <button class="btn" type="submit" formaction="/fleet/self-updates" name="on" value="0">Vesopa only</button>
+      <button class="btn" type="submit" formaction="/fleet/self-updates" name="on" value="0">Change to Vesopa only</button>
     <% } else { %>
       <button class="btn" type="submit" formaction="/fleet/self-updates" name="on" value="1" data-confirm="Let this venue move its own devices to Vesopa's default version from its back office (Devices)?">Let the venue update itself</button>
     <% } %>
+    </div>
   </div>
-  <% if (venue.pins && venue.pins.length) { %>
-    <p class="muted" style="margin:12px 0 0">Set for this venue:
-      <% for (const p of venue.pins) { %><span class="pill grey"><%= p.app %> <%= p.version || 'no auto updates' %><%= p.mode && p.mode !== 'ask' ? ' · ' + p.mode : '' %></span><% } %>
-    </p>
-  <% } %>
 </form>
 
 <section class="card flush">
-  <table class="list">
-    <thead><tr><th>Device</th><th>Apps and versions</th><th>Health</th><th>Last seen</th><th></th></tr></thead>
+  <div class="card-head pad"><h2>Devices <span class="count"><%= count(devices.length) %></span></h2></div>
+  <% if (!devices.length) { %>
+  <div class="empty"><b>No devices yet</b><p>No device has checked in from this venue in the last 60 days.</p></div>
+  <% } else { %>
+  <table class="list fold devs">
+    <thead><tr><th>Device</th><th>Health</th><th>Apps and versions</th><th>Last seen</th><th class="do"></th></tr></thead>
+    <% for (const d of inOrder) { const h = d.health && d.health.snapshot; const warns = (h && h.warnings) || []; %>
     <tbody>
-    <% for (const d of devices) { const h = d.health && d.health.snapshot; %>
       <tr>
-        <td>
+        <td class="name">
           <b><%= d.name || d.device_id %></b>
-          <small class="muted block"><%= d.kind || 'device' %><%= d.ip ? ' · ' + d.ip : '' %><%= d.signed_in_as ? ' · ' + d.signed_in_as : '' %></small>
+          <small class="muted block"><%= KIND[d.kind] || cap(d.kind) || 'Device' %><%= d.ip ? ' · ' + d.ip : '' %><%= d.signed_in_as ? ' · ' + d.signed_in_as : '' %></small>
         </td>
-        <td><% if (!d.apps.length && d.app_version) { %><span class="pill grey"><%= d.app_version %></span><% } %><% for (const a of d.apps) { %><span class="pill grey"><%= a.app %> <%= a.version %><%= a.install === 'store' ? ' (Store)' : '' %></span><% } %></td>
-        <td><span class="pill <%= d.state.tone %>"><%= d.state.label %></span><% if (d.errors && d.errors.week) { %><small class="muted block"><%= d.errors.week %> errors this week</small><% } %></td>
-        <td><%= d.last_seen_at ? ago(d.last_seen_at) : '—' %></td>
-        <td><a class="btn" href="/fleet/<%= venue.office_id %>/logs?device=<%= encodeURIComponent(d.device_id) %>">Logs</a></td>
+        <td data-label="Health"><% if (d.state.tone === 'green' || d.state.tone === 'grey') { %><span class="state <%= d.state.tone %>"><%= cap(d.state.label) %></span><% } else { %><span class="pill <%= d.state.tone %>"><%= d.state.label %></span><% } %><% if (d.errors && d.errors.week) { %><small class="muted block"><%= count(d.errors.week) %> error<%= d.errors.week === 1 ? '' : 's' %> this week</small><% } %></td>
+        <td class="vers" data-label="Versions"><% if (!d.apps.length && d.app_version) { %><span class="ver"><%= d.app_version %></span><% } %><% for (const a of d.apps) { %><span class="ver"><span class="muted"><%= appName(a.app) %></span> <%= a.version %><%= a.install === 'store' ? ' (Store)' : '' %></span><% } %><% if (!d.apps.length && !d.app_version) { %><span class="muted">Not known</span><% } %></td>
+        <td class="nowrap" data-label="Last seen"><%= d.last_seen_at ? ago(d.last_seen_at) : 'Never' %></td>
+        <td class="do"><a class="btn small" href="/fleet/<%= venue.office_id %>/logs?device=<%= encodeURIComponent(d.device_id) %>" aria-label="Logs of <%= d.name || d.device_id %>">Logs</a></td>
       </tr>
-      <% if (h) { %>
-      <tr><td colspan="5">
+      <% if (h) { const usb = [...(h.printers || []), ...(h.devices || [])]; %>
+      <tr class="under"><td colspan="5">
+        <% if (warns.length) { %><ul class="warns"><% for (const w of warns) { %><li><%= w %></li><% } %></ul><% } %>
         <details class="dev">
-          <summary class="muted">Hardware and network, reported <%= ago(d.health.at) %> ▸</summary>
+          <summary>Hardware and network <span class="muted">reported <%= ago(d.health.at) %></span></summary>
           <div class="hw">
-            <div><b>This PC</b><%= h.os || '—' %><br><%= h.cpu || '' %><%= h.memory_mb ? ' · ' + Math.round(h.memory_mb / 1024) + ' GB' : '' %><%= h.disk_free_gb != null ? ' · ' + h.disk_free_gb + ' GB free' : '' %><%= h.uptime_h != null ? '<br>Up ' + h.uptime_h + ' h' : '' %></div>
-            <div><b>Online</b><%= h.online_via || '—' %><%= h.local_link ? '<br>Local link: ' + h.local_link : '' %><%= h.helper ? '<br>Network helper: ' + h.helper : '' %></div>
-            <div><b>Adapters</b><% for (const a of (h.adapters || [])) { %><%= a.name %> · <%= a.status || '' %><%= a.ipv4 ? ' · ' + a.ipv4 : '' %><%= a.category ? ' · ' + a.category : '' %><br><% } %></div>
-            <div><b>Hotspot and Bluetooth</b><%= h.hotspot ? (h.hotspot.supported === false ? 'No hotspot on this PC' : h.hotspot.on ? 'Hotspot on' + (h.hotspot.ssid ? ' (' + h.hotspot.ssid + ')' : '') + ' · ' + (h.hotspot.clients || 0) + ' joined' : 'Hotspot off') : '—' %><br>Bluetooth: <%= h.bluetooth || '—' %></div>
-            <div><b>USB, serial and printers</b><% for (const x of [...(h.printers || []), ...(h.devices || [])].slice(0, 14)) { %><%= x.name %><%= x.problem ? ' · ' + x.problem : x.status ? ' · ' + x.status : '' %><br><% } %></div>
+            <div><h3>This PC</h3>
+              <p><%= h.os || 'Not known' %></p>
+              <% if (h.cpu || h.memory_mb) { %><p><%= [h.cpu, h.memory_mb ? Math.round(h.memory_mb / 1024) + ' GB memory' : ''].filter(Boolean).join(', ') %></p><% } %>
+              <% if (h.disk_free_gb != null) { %><p><%= h.disk_free_gb %> GB free</p><% } %>
+              <% if (h.uptime_h != null) { %><p>On for <%= hours(h.uptime_h) %></p><% } %>
+            </div>
+            <div><h3>Online through</h3>
+              <p><%= h.online_via || 'Not known' %></p>
+              <% if (h.local_link) { %><p>Local link: <%= h.local_link %></p><% } %>
+              <% if (h.helper) { %><p>Network helper: <%= h.helper %></p><% } %>
+            </div>
+            <div><h3>Network cards</h3>
+              <% for (const a of (h.adapters || [])) { %><p><%= a.name %>: <%= [a.status, a.ipv4, a.category].filter(Boolean).join(', ') || 'not known' %></p><% } %>
+              <% if (!(h.adapters || []).length) { %><p class="muted">None reported</p><% } %>
+            </div>
+            <div><h3>Hotspot and Bluetooth</h3>
+              <p><%= h.hotspot ? (h.hotspot.supported === false ? 'No hotspot on this PC' : h.hotspot.on ? 'Hotspot on' + (h.hotspot.ssid ? ' (' + h.hotspot.ssid + ')' : '') + ', ' + (h.hotspot.clients || 0) + ' joined' : 'Hotspot off') : 'Hotspot: not known' %></p>
+              <p>Bluetooth: <%= h.bluetooth || 'not known' %></p>
+            </div>
+            <div><h3>Printers, USB and serial</h3>
+              <% for (const x of usb.slice(0, 14)) { %><p><% if (x.problem) { %><span class="dot amber"></span><% } %><%= x.name %><%= x.problem ? ': ' + x.problem : x.status ? ': ' + x.status : '' %></p><% } %>
+              <% if (usb.length > 14) { %><p class="muted">and <%= usb.length - 14 %> more</p><% } %>
+              <% if (!usb.length) { %><p class="muted">None reported</p><% } %>
+            </div>
           </div>
-          <% if (h.warnings && h.warnings.length) { %><ul class="warn-list"><% for (const w of h.warnings) { %><li><%= w %></li><% } %></ul><% } %>
         </details>
       </td></tr>
       <% } %>
-    <% } %>
-    <% if (!devices.length) { %><tr><td colspan="5" class="muted">No device has checked in from this venue in the last 60 days.</td></tr><% } %>
     </tbody>
+    <% } %>
   </table>
+  <% } %>
 </section>
 
 <section class="card flush">
-  <div class="pad"><b>Errors and warnings this week</b> <a class="muted" href="/fleet/<%= venue.office_id %>/logs">see all</a></div>
-  <table class="list log">
-    <thead><tr><th>When</th><th>Device</th><th>App</th><th>What</th></tr></thead>
+  <div class="card-head pad"><h2>Errors and warnings this week</h2><a href="/fleet/<%= venue.office_id %>/logs">See all</a></div>
+  <% if (!logs.length) { %>
+  <div class="empty"><% if (error) { %><b>Could not be read</b><p>The back office did not answer when asked for this week's errors.</p><% } else { %><b>Nothing went wrong this week</b><% } %></div>
+  <% } else { %>
+  <table class="list fold log top-align">
+    <thead><tr><th>What happened</th><th>Device</th><th>When</th></tr></thead>
     <tbody>
-    <% for (const e of logs.slice(0, 40)) { %>
-      <tr><td><%= ago(e.at) %></td><td><%= e.device_name || '—' %></td><td><%= e.app || '' %> <%= e.app_version || '' %></td><td><b><%= e.action %></b> <%= e.target || '' %><%= e.status ? ' · ' + e.status : '' %><% if (e.detail) { %><div class="muted"><%= String(e.detail).slice(0, 300) %></div><% } %></td></tr>
+    <% for (const e of logs.slice(0, 40)) { const mark = LEVEL[e.action]; %>
+      <tr>
+        <td class="name said"><% if (mark) { %><span class="state <%= mark[0] %>"><%= mark[1] %></span> <b><%= e.target || '' %></b><% } else { %><b><%= cap(e.action) %></b> <%= e.target || '' %><% } %><% if (e.status) { %> <span class="muted">code <%= e.status %></span><% } %><% if (e.detail) { %><small class="muted block"><%= String(e.detail).slice(0, 300) %></small><% } %></td>
+        <td data-label="Device"><%= e.device_name || 'Not known' %><small class="muted block"><%= [e.app ? appName(e.app) : '', e.app_version].filter(Boolean).join(' ') %></small></td>
+        <td class="nowrap" data-label="When"><%= ago(e.at) %></td>
+      </tr>
     <% } %>
-    <% if (!logs.length) { %><tr><td colspan="4" class="muted">Nothing went wrong this week.</td></tr><% } %>
     </tbody>
   </table>
+  <% if (logs.length > 40) { %><p class="pad muted small rest">The newest 40 of <%= count(logs.length) %>. See all has the rest.</p><% } %>
+  <% } %>
 </section>
 <% } %>
 <%- include('_bottom') %>

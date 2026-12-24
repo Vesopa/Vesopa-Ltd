@@ -1,68 +1,80 @@
 <%- include('_top') %>
 <% if (error) { %><div class="flash bad">The release list could not be read: <%= error %></div><% } %>
-<p class="muted lead">Our own Windows installers, beside the Microsoft Store. Every version stays here, so moving a till back is installing an older one over it. A copy installed from here and a Store copy are separate apps: install one or the other on a machine, and let a till sync its sales before switching.</p>
-<% for (const a of apps) { const rows = byApp[a.key] || []; %>
-<section class="card flush">
-  <h2 class="pad"><%= a.label %></h2>
-  <% if (online && online[a.key]) { %>
-  <div class="pad online-dl">
-    <a class="btn primary" href="/get/<%= online[a.key] %>" download>Download the online installer</a>
-    <span class="muted">Recommended. A small Vesopa setup that checks the PC, downloads the newest version<% if (rows.find((r) => !r.withdrawn_at && r.file)) { %> (<b><%= rows.find((r) => !r.withdrawn_at && r.file).version %></b>)<% } %> from Vesopa and installs it in its own window, with no setup wizard. A PC with a newer version is left as it is.</span>
-  </div>
-  <% if (rows.length) { %><p class="pad muted small">Full installers (classic setup wizard, works offline), every version:</p><% } %>
-  <% } %>
-  <% if (!rows.length) { %>
-    <p class="pad muted">No installer yet. Build one on the PC with <code>tool\build-installers.ps1 -Apps <%= a.key %> -Publish</code>.</p>
-    <div class="pad"></div>
-  <% } else { %>
-  <table class="list">
-    <thead><tr><th>Version</th><th>Added</th><th>Size</th><th>Signed</th><th></th></tr></thead>
+<%
+  // The newest few are on show, the older ones one press away.
+  const SHOWN = 4;
+  const table = (a, rows, first) => { %>
+  <table class="list fold rel-list">
+    <thead><tr><th>Version</th><th>Added</th><th class="num">Size</th><th>Signed</th><th class="do"></th></tr></thead>
     <tbody>
     <% rows.forEach((r, i) => { %>
-      <tr class="<%= r.withdrawn_at ? 'failed' : '' %>">
-        <td><b><%= r.version %></b><% if (i === 0 && !r.withdrawn_at) { %> <span class="pill green">newest</span><% } %><% if (r.withdrawn_at) { %> <span class="pill grey">hidden</span><% } %><% if (Number(r.store_live)) { %> <span class="pill green" title="Live on the Microsoft Store: venues set to it move their Store copies too">on the Store</span><% } %>
+      <tr<%- r.withdrawn_at ? ' class="off"' : '' %>>
+        <td class="name"><b><%= r.version %></b><% if (first && i === 0 && !r.withdrawn_at) { %> <span class="pill green">Newest</span><% } %><% if (r.withdrawn_at) { %> <span class="pill grey">Hidden</span><% } %><% if (Number(r.store_live)) { %> <span class="pill grey" title="Live on the Microsoft Store: venues set to it move their Store copies too">On the Store</span><% } %>
           <% if (r.notes) { %><small class="muted block"><%= r.notes %></small><% } %></td>
-        <td><%= when(r.added_at) %><small class="muted block"><%= r.added_by || '' %></small></td>
-        <td class="nowrap"><%= r.file ? size(r.size) : '' %></td>
-        <td><% if (!r.file) { %><span class="muted">Store only</span><% } else if (r.signed) { %><span class="pill green">Vesopa</span><% } else { %><span class="pill amber" title="Windows shows an unknown publisher warning: More info, then Run anyway">unsigned</span><% } %></td>
-        <td class="nowrap">
-          <% if (r.file) { %><a class="btn primary" href="/downloads/<%= r.id %>">Download</a><% } %>
-          <% if (can('versions.manage')) { %>
-          <form method="post" action="/downloads/<%= r.id %>" class="inline">
-            <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-            <input type="hidden" name="action" value="<%= Number(r.store_live) ? 'store-off' : 'store-on' %>">
-            <button class="link" type="submit"><%= Number(r.store_live) ? 'Not on the Store' : 'Live on the Store' %></button>
-          </form>
-          <form method="post" action="/downloads/<%= r.id %>" class="inline">
-            <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-            <input type="hidden" name="action" value="<%= r.withdrawn_at ? 'restore' : 'withdraw' %>">
-            <button class="link" type="submit" <% if (!r.withdrawn_at) { %>data-confirm="Hide <%= a.short %> <%= r.version %> from this list? The file stays, and venues already set to it keep it."<% } %>><%= r.withdrawn_at ? 'Put back' : 'Hide' %></button>
-          </form>
-          <% } %>
-        </td>
+        <td data-label="Added"><%= when(r.added_at) %><small class="muted block"><%- include('_address', { text: r.added_by }) %></small></td>
+        <td class="num" data-label="Size"><%= r.file ? size(r.size) : '' %></td>
+        <td data-label="Signed"><% if (!r.file) { %><span class="muted">Store only</span><% } else if (r.signed) { %><span class="state green">Vesopa</span><% } else { %><span class="state amber" title="An unsigned installer: Windows shows an unknown publisher warning. More info, then Run anyway">Not signed</span><% } %></td>
+        <td class="do"><% if (r.file) { %><a class="btn small" href="/downloads/<%= r.id %>" aria-label="Download <%= a.short %> <%= r.version %>">Download</a><% } %><% if (can('versions.manage')) { %>
+          <details class="pop">
+            <summary class="btn small plain more-btn" aria-label="More for <%= a.short %> <%= r.version %>"><%- include('_icon', { name: 'more' }) %></summary>
+            <div class="pop-body">
+              <form method="post" action="/downloads/<%= r.id %>" class="stack">
+                <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+                <input type="hidden" name="action" value="<%= Number(r.store_live) ? 'store-off' : 'store-on' %>">
+                <div><b><%= a.short %> <%= r.version %> <%= Number(r.store_live) ? 'is on the Microsoft Store' : 'is not on the Microsoft Store' %></b><small class="muted block"><%= Number(r.store_live) ? 'Venues set to it move their Store copies too.' : 'Mark it once the Store has published it. Venues set to it then move their Store copies too.' %></small></div>
+                <button class="btn" type="submit"><%= Number(r.store_live) ? 'No longer on the Store' : 'Mark as on the Store' %></button>
+              </form>
+              <form method="post" action="/downloads/<%= r.id %>" class="stack">
+                <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+                <input type="hidden" name="action" value="<%= r.withdrawn_at ? 'restore' : 'withdraw' %>">
+                <small class="muted block"><%= r.withdrawn_at ? 'Hidden: it is not offered here to people who only download.' : 'Hiding it takes it off this list. The file stays, and venues already set to it keep it.' %></small>
+                <button class="btn<%= r.withdrawn_at ? '' : ' red' %>" type="submit" <% if (!r.withdrawn_at) { %>data-confirm="Hide <%= a.short %> <%= r.version %> from this list? The file stays, and venues already set to it keep it."<% } %>><%= r.withdrawn_at ? 'Put back on the list' : 'Hide this version' %></button>
+              </form>
+            </div>
+          </details>
+          <% } %></td>
       </tr>
     <% }) %>
     </tbody>
   </table>
+<% }; %>
+<p class="muted lead">Our own Windows installers, beside the Microsoft Store. Every version stays here, so moving a till back is installing an older one over it. A copy installed from here and a Store copy are separate apps: install one or the other on a machine, and let a till sync its sales before switching.</p>
+<% for (const a of apps) { const rows = byApp[a.key] || []; const newest = rows.find((r) => !r.withdrawn_at && r.file); const older = rows.length > SHOWN + 1 ? rows.slice(SHOWN) : []; %>
+<section class="card flush">
+  <% if (online && online[a.key]) { %>
+  <div class="pad get">
+    <div><h2><%= a.label %></h2>
+      <p class="muted">Recommended: checks the PC, then downloads and installs the newest version<% if (newest) { %>, <b><%= newest.version %></b>,<% } %> by itself.</p></div>
+    <a class="btn primary" href="/get/<%= online[a.key] %>" download><%- include('_icon', { name: 'download', px: 18 }) %>Download the online installer</a>
+  </div>
+  <% if (rows.length) { %><p class="part-head"><b>Full installers</b> <span class="muted">Classic setup wizard, works offline.</span></p><% } %>
+  <% } else { %>
+  <h2 class="pad"><%= a.label %></h2>
+  <% } %>
+  <% if (!rows.length) { %>
+    <p class="none-yet muted">No installer yet. Build one on the PC with <code>tool\build-installers.ps1 -Apps <%= a.key %> -Publish</code></p>
+  <% } else { %>
+  <% table(a, older.length ? rows.slice(0, SHOWN) : rows, true); %>
+  <% if (older.length) { %><details class="more"><summary><%= older.length %> older versions</summary><% table(a, older, false); %></details><% } %>
   <% } %>
 </section>
 <% } %>
 <% if (can('versions.manage')) { %>
 <section class="card">
-  <form method="post" action="/downloads/store" class="inline">
+  <div class="card-head"><h2>A version is live on the Microsoft Store</h2></div>
+  <p class="muted">Once the Store has published a version, mark it here. A venue set to it under Versions then moves its Store copies too: they are sent to the Store page to update. A version with no installer is listed as Store only.</p>
+  <form method="post" action="/downloads/store" class="grid-form store-form">
     <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-    <b>A version is live on the Microsoft Store</b>
-    <select name="app" aria-label="App"><% for (const a of apps) { %><option value="<%= a.key %>"><%= a.short %></option><% } %></select>
-    <input name="version" placeholder="1.15.0" aria-label="Version" size="10" required>
+    <label>App <select name="app"><% for (const a of apps) { %><option value="<%= a.key %>"><%= a.short %></option><% } %></select></label>
+    <label>Version <input name="version" placeholder="1.15.0" size="10" required></label>
     <button class="btn" type="submit">Mark as live</button>
   </form>
-  <p class="muted">Once the Store has published a version, mark it here. A venue set to it under Versions then moves its Store copies too: they are sent to the Store page to update. A version with no installer is listed as Store only.</p>
 </section>
 <% } %>
 <details class="card help">
   <summary><b>Installing on a till</b></summary>
   <ol>
-    <li>Download the <b>online installer</b> on the till itself and open it. It installs the newest version by itself. To put a till on a particular version instead, download that version's full installer.</li>
+    <li>Download the <b>online installer</b> on the till itself and open it. It is a small Vesopa setup that checks the PC, downloads the newest version from Vesopa and installs it in its own window, with no setup wizard. A PC with a newer version is left as it is. To put a till on a particular version instead, download that version's full installer.</li>
     <li>If Windows says it protected the PC, choose <b>More info</b>, then <b>Run anyway</b>. That goes away once our installers are signed.</li>
     <li>It installs for the Windows user signed in, with no administrator password, and adds a Start menu and desktop shortcut.</li>
     <li>To move a till up or down, run another version's installer over it. The till's data and sign-in are kept.</li>

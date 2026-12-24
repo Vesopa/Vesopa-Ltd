@@ -1,48 +1,79 @@
-<%- include('_top') %>
-<% if (error) { %><div class="flash bad"><%= error %></div><% } %>
-<% const label = (s) => String(s).replace(/[_.#-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
-   const text = (v) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)); %>
-<div class="bar">
-  <span class="muted"><a href="/venues/<%= venueId %>/terminals">Terminals</a> › <%= terminal.name || 'Terminal ' + terminal.number %></span>
-</div>
+<%- include('_top', { heading: terminal.name || 'Terminal ' + terminal.number, back: { href: `/venues/${venueId}/terminals`, text: 'Terminals' } }) %>
+<%
+  const label = (s) => String(s).replace(/[_.#-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().replace(/^./, (c) => c.toUpperCase());
+  const kindName = { till: 'Till', go: 'Vesopa Go', kitchen: 'Kitchen screen', display: 'Customer display', express: 'Express kiosk' };
+  // A value in plain words: Yes for true, its unit after a number, a list for a list.
+  const units = { ms: 'milliseconds', seconds: 'seconds', secs: 'seconds', minutes: 'minutes', mins: 'minutes', hours: 'hours', days: 'days' };
+  const unitOf = (s) => (typeof s.value === 'number' ? units[(/[_.#-](ms|seconds|secs|minutes|mins|hours|days)$/.exec(s.name) || [])[1]] : null);
+  const nameOf = (s) => label(unitOf(s) ? s.name.replace(/[_.#-][a-z]+$/, '') : s.name);
+  const words = (v) => (v === null || v === undefined || v === '' ? 'Not set'
+    : v === true || v === 'true' ? 'Yes' : v === false || v === 'false' ? 'No'
+    : Array.isArray(v) ? (v.length ? v.map(words).join(', ') : 'None')
+    : typeof v === 'object' ? (Object.keys(v).length ? Object.entries(v).map(([k, x]) => `${label(k)}: ${words(x)}`).join('; ') : 'None') : String(v));
+  const takers = { '': 'Venue default', dojo: 'Dojo', teya: 'Teya', barclays: 'Barclaycard', stripe: 'Stripe', vesopa: 'Vesopa Reader' };
+  const valueOf = (s) => (s.name === 'card_provider' && takers[s.value]) || words(s.value) + (unitOf(s) ? ' ' + unitOf(s) : '');
+  const copy = others.length && can('licences.sell', 'epos');
+  const target = (o) => `${o.number} ${o.name || ''}`;
+  const groups = new Map();
+  for (const s of settings) groups.set(s.category, [...(groups.get(s.category) || []), s]);
+  const waiting = settings.filter((s) => s.pending).length;
+%>
+<% if (error) { %><div class="flash bad" role="alert"><%= error %></div><% } %>
 
-<% if (others.length && settings.length && can('licences.sell', 'epos')) { %>
-<form method="post" action="/venues/<%= venueId %>/terminals/<%= terminal.id %>/copy" class="card batch">
-  <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-  <b>Copy everything to</b>
-  <select name="to" aria-label="Copy to terminal">
-    <% for (const o of others) { %><option value="<%= o.id %>"><%= o.number %> <%= o.name || '' %></option><% } %>
-  </select>
-  <button class="btn">Copy</button>
-</form>
+<section class="card v-term">
+  <div class="v-term-what">
+    <h2><%= kindName[terminal.kind] || terminal.kind || 'Terminal' %> <%= terminal.number %></h2>
+    <% if (settings.length) { %><p class="muted"><%= settings.length %> setting<%= settings.length === 1 ? '' : 's' %> kept for this terminal.</p>
+    <% } else { %><p class="muted">No settings yet.</p><% } %>
+    <% if (waiting) { %><p class="muted small"><span class="pill amber"><%= waiting %> waiting</span> changed, and not picked up by the terminal yet.</p><% } %>
+  </div>
+  <% if (copy && settings.length) { %>
+  <form method="post" action="/venues/<%= venueId %>/terminals/<%= terminal.id %>/copy" class="v-copyall">
+    <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+    <label for="copy-all">Copy every setting to</label>
+    <span class="v-two"><select name="to" id="copy-all">
+      <% for (const o of others) { %><option value="<%= o.id %>"><%= target(o) %></option><% } %>
+    </select><button class="btn primary">Copy</button></span>
+  </form>
+  <% } %>
+</section>
+
+<% if (!settings.length) { %>
+<section class="card"><div class="empty"><b>Nothing yet</b><p>Settings appear once this terminal has reported them.</p></div></section>
 <% } %>
-
-<div class="card table-wrap">
-  <table>
-    <thead><tr><th>Category</th><th>Setting</th><th>Value</th><th></th></tr></thead>
-    <tbody>
-    <% for (const s of settings) { %>
-      <tr>
-        <td class="muted"><%= label(s.category) %></td>
-        <td><%= label(s.name) %><% if (s.pending) { %> <span class="pill">waiting</span><% } %></td>
-        <td><%= text(s.value) %></td>
-        <td>
-          <% if (others.length && can('licences.sell', 'epos')) { %>
-          <form method="post" action="/venues/<%= venueId %>/terminals/<%= terminal.id %>/copy" class="inline">
+<div class="v-sets">
+<% for (const [category, list] of groups) { %>
+<section class="card flush">
+  <h2 class="pad"><%= label(category) %></h2>
+  <ul class="v-list v-set">
+  <% for (const s of list) { %>
+    <li>
+      <span class="t"><%= nameOf(s) %><% if (s.pending) { %> <span class="pill amber">Waiting</span><% } %></span>
+      <span class="s <%= valueOf(s) === 'Not set' ? 'muted' : '' %>"><%= valueOf(s) %></span>
+      <% if (copy) { %>
+      <div class="do">
+        <details class="pop">
+          <summary class="btn small" aria-label="Copy <%= nameOf(s) %>…">Copy…</summary>
+          <form method="post" action="/venues/<%= venueId %>/terminals/<%= terminal.id %>/copy" class="stack">
             <input type="hidden" name="_csrf" value="<%= me.csrf %>">
             <input type="hidden" name="category" value="<%= s.category %>">
             <input type="hidden" name="name" value="<%= s.name %>">
-            <select name="to" aria-label="Copy to terminal">
-              <% for (const o of others) { %><option value="<%= o.id %>"><%= o.number %> <%= o.name || '' %></option><% } %>
-            </select>
-            <button class="btn">Copy to terminal</button>
+            <b class="pop-t">Copy <%= nameOf(s) %></b>
+            <label>To
+              <select name="to">
+                <% for (const o of others) { %><option value="<%= o.id %>"><%= target(o) %></option><% } %>
+              </select>
+              <small class="muted">Only this setting. It replaces what that terminal has.</small>
+            </label>
+            <div class="row"><button class="btn primary">Copy to terminal</button></div>
           </form>
-          <% } %>
-        </td>
-      </tr>
-    <% } %>
-    <% if (!settings.length) { %><tr><td colspan="4" class="muted">Nothing yet. Settings appear once this terminal has reported them.</td></tr><% } %>
-    </tbody>
-  </table>
+        </details>
+      </div>
+      <% } %>
+    </li>
+  <% } %>
+  </ul>
+</section>
+<% } %>
 </div>
 <%- include('_bottom') %>

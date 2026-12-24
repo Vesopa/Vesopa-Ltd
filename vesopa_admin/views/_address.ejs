@@ -1,0 +1,2 @@
+<%# An email address that may break after its @, never inside a word: include('_address', { text: v.email }). -%>
+<% String(locals.text == null ? '' : locals.text).split('@').forEach((x, i) => { %><% if (i) { %>@<wbr><% } %><%= x %><% }); -%>

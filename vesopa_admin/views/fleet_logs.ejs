@@ -1,37 +1,59 @@
-<%- include('_top') %>
-<% if (error) { %><div class="flash bad">The back office did not answer: <%= error %></div><% } %>
-<div class="bar">
-  <span class="muted"><a href="/fleet">Fleet</a> › <a href="/fleet/<%= id %>"><%= venue ? venue.name : 'Venue' %></a> › <%= named || 'every device' %></span>
-  <nav class="chips">
-    <% const base = `/fleet/${id}/logs?${device ? 'device=' + encodeURIComponent(device) + '&' : ''}`; %>
-    <a class="chip <%= level === 'errors' ? 'on' : '' %>" href="<%= base %>level=errors&days=<%= days %>">Errors and warnings</a>
-    <a class="chip <%= level === 'all' ? 'on' : '' %>" href="<%= base %>level=all&days=<%= days %>">Everything</a>
-    <% for (const d of [1, 7, 30, 90]) { %><a class="chip <%= days === d ? 'on' : '' %>" href="<%= base %>level=<%= level %>&days=<%= d %>"><%= d === 1 ? 'Today' : d + ' days' %></a><% } %>
-    <a class="chip" href="<%= base %>level=<%= level %>&days=<%= days %>&format=csv">Download CSV</a>
+<%- include('_top', { back: { href: `/fleet/${id}`, text: venue ? venue.name : 'Venue' } }) %>
+<%
+  const count = (n) => Number(n || 0).toLocaleString('en-GB');
+  const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
+  const APP = { till: 'Till', kitchen: 'Kitchen', display: 'Display', express: 'Express', loyalty: 'Loyalty', go: 'Vesopa Go' };
+  const LEVEL = { error: ['red', 'Error'], crash: ['red', 'Crash'], warning: ['amber', 'Warning'] };
+  const base = `/fleet/${id}/logs?${device ? 'device=' + encodeURIComponent(device) + '&' : ''}`;
+%>
+<% if (error) { %>
+<section class="card away">
+  <h2>The back office did not answer</h2>
+  <p class="muted">These logs cannot be shown until it does. The reason given: <%= String(error).replace(/^the back office: /i, '') %></p>
+  <a class="btn primary" href="<%= base %>level=<%= level %>&days=<%= days %>">Try again</a>
+</section>
+<% } else { %>
+<div class="bar log-bar">
+  <nav class="seg" aria-label="What to show">
+    <a <%- level === 'errors' ? 'class="on" aria-current="true"' : '' %> href="<%= base %>level=errors&days=<%= days %>">Errors and warnings</a>
+    <a <%- level === 'all' ? 'class="on" aria-current="true"' : '' %> href="<%= base %>level=all&days=<%= days %>">Everything</a>
   </nav>
+  <nav class="seg" aria-label="How far back">
+    <% for (const d of [1, 7, 30, 90]) { %><a <%- days === d ? 'class="on" aria-current="true"' : '' %> href="<%= base %>level=<%= level %>&days=<%= d %>"><%= d === 1 ? '24 hours' : d + ' days' %></a><% } %>
+  </nav>
+  <% if (venue && venue.devices.length) { %>
+  <details class="pop device-pick">
+    <summary class="btn"><span><%= named || (device ? 'One device' : 'Every device') %></span><%- include('_icon', { name: 'down', px: 16 }) %></summary>
+    <div class="pop-body pop-list">
+      <b>Device</b>
+      <ul class="rows">
+        <li><a<%- !device ? ' class="on" aria-current="true"' : '' %> href="/fleet/<%= id %>/logs?level=<%= level %>&days=<%= days %>">Every device</a></li>
+        <% for (const d of venue.devices) { %><li><a<%- device === d.device_id ? ' class="on" aria-current="true"' : '' %> href="/fleet/<%= id %>/logs?device=<%= encodeURIComponent(d.device_id) %>&level=<%= level %>&days=<%= days %>"><%= d.name || d.device_id.slice(0, 8) %></a></li><% } %>
+      </ul>
+    </div>
+  </details>
+  <% } %>
 </div>
-<% if (venue && venue.devices.length) { %>
-<div class="chips" style="margin-bottom:12px">
-  <a class="chip <%= !device ? 'on' : '' %>" href="/fleet/<%= id %>/logs?level=<%= level %>&days=<%= days %>">All devices</a>
-  <% for (const d of venue.devices) { %><a class="chip <%= device === d.device_id ? 'on' : '' %>" href="/fleet/<%= id %>/logs?device=<%= encodeURIComponent(d.device_id) %>&level=<%= level %>&days=<%= days %>"><%= d.name || d.device_id.slice(0, 8) %></a><% } %>
-</div>
-<% } %>
 <section class="card flush">
-  <table class="list log">
-    <thead><tr><th>When</th><th>Device</th><th>App</th><th>Who</th><th>What</th><th>Detail</th></tr></thead>
+  <div class="card-head pad"><h2><%= named || 'Every device' %> <span class="count"><%= count(events.length) %> event<%= events.length === 1 ? '' : 's' %></span></h2><a class="btn small" href="<%= base %>level=<%= level %>&days=<%= days %>&format=csv"><%- include('_icon', { name: 'download', px: 16 }) %>Download CSV</a></div>
+  <% if (!events.length) { %>
+  <div class="empty"><b><%= level === 'errors' ? 'No errors or warnings' : 'Nothing logged' %></b><p>Nothing in this range<%= device ? ' from this device' : '' %>.</p></div>
+  <% } else { %>
+  <table class="list fold log top-align">
+    <thead><tr><th>When</th><th>What happened</th><th>Device</th><th>Who</th></tr></thead>
     <tbody>
-    <% for (const e of events) { %>
+    <% for (const e of events) { const mark = LEVEL[e.action]; %>
       <tr>
-        <td title="<%= e.at %>"><%= when ? when(e.at) : e.at %></td>
-        <td><%= e.device_name || '—' %></td>
-        <td><%= e.app || '' %> <%= e.app_version || '' %></td>
-        <td><%= e.actor || '' %></td>
-        <td><b class="<%= e.action === 'error' || e.action === 'crash' ? 'red' : '' %>"><%= e.action %></b> <%= e.target || '' %><%= e.status ? ' · ' + e.status : '' %></td>
-        <td class="detail"><%= e.detail ? String(e.detail).slice(0, 600) : '' %></td>
+        <td class="nowrap at" data-label="When" title="<%= e.at %>"><%= when ? when(e.at) : e.at %></td>
+        <td class="name said"><% if (mark) { %><span class="state <%= mark[0] %>"><%= mark[1] %></span> <b><%= e.target || '' %></b><% } else { %><b><%= cap(e.action) %></b> <%= e.target || '' %><% } %><% if (e.status) { %> <span class="muted">code <%= e.status %></span><% } %><% if (e.detail) { %><small class="muted block"><%= String(e.detail).slice(0, 600) %></small><% } %></td>
+        <td data-label="Device"><%= e.device_name || 'Not known' %><small class="muted block"><%= [APP[e.app] || cap(e.app), e.app_version].filter(Boolean).join(' ') %></small></td>
+        <td data-label="Who"><%= e.actor || '' %></td>
       </tr>
     <% } %>
-    <% if (!events.length) { %><tr><td colspan="6" class="muted">Nothing in this range.</td></tr><% } %>
     </tbody>
   </table>
+  <% if (events.length >= 500) { %><p class="pad muted small rest">Only the newest 500 are shown. Choose fewer days, or one device, to see further back.</p><% } %>
+  <% } %>
 </section>
+<% } %>
 <%- include('_bottom') %>

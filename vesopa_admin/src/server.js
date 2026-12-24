@@ -7,6 +7,8 @@
 // and other apps' settings have leaked in that way before on the box).
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env'), override: true, quiet: true });
 
+const crypto = require('crypto');
+const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const cookieParser = require('cookie-parser');
@@ -14,6 +16,15 @@ const cookieParser = require('cookie-parser');
 const config = require('./config');
 const { router } = require('./routes');
 const scheduler = require('./scheduler');
+
+const PUBLIC = path.join(__dirname, '..', 'public');
+
+/** One short number for all the css and js together. */
+function filesVersion(dir) {
+  const hash = crypto.createHash('sha256');
+  for (const f of fs.readdirSync(dir).filter((x) => /\.(css|js)$/.test(x)).sort()) hash.update(f).update(fs.readFileSync(path.join(dir, f)));
+  return hash.digest('hex').slice(0, 10);
+}
 
 function build() {
   const app = express();
@@ -34,7 +45,15 @@ function build() {
     next();
   });
   require('./server_stats').start();
-  app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
+  // The css, js and fonts may be kept by the browser (everything else is no-store,
+  // above): their address carries a version that changes with the files.
+  app.locals.filesVersion = filesVersion(PUBLIC);
+  app.use(express.static(PUBLIC, {
+    setHeaders: (res, file) => {
+      if (file.endsWith('.woff2')) res.set('Cache-Control', 'public, max-age=2592000');
+      else if (/\.(css|js)$/.test(file)) res.set('Cache-Control', 'public, max-age=3600');
+    },
+  }));
   // The online installers' public API (src/online_install.js): JSON, no cookies.
   app.use(require('./online_install').router);
   // go.vesopa.com reads its switches here (src/go_site.js): JSON, no cookies.

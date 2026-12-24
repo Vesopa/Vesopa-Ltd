@@ -1,61 +1,96 @@
-<%- include('_top') %>
-<% if (error) { %><div class="flash bad"><%= error %></div><% } %>
-<% if (data) { const v = data.venue; %>
-<section class="head card">
-  <div>
-    <h2><%= v.name %></h2>
-    <p class="muted"><%= v.email %> · venue <%= v.id %><%= v.plan ? ' · ' + v.plan : '' %> · <a href="/venues/<%= v.id %>/terminals">Terminals</a> · <a href="/venues/<%= v.id %>/cards">Card payments</a> · <a href="/venues/<%= v.id %>/print-drives">Virtual printers</a></p>
-  </div>
-  <div class="facts">
-    <div><span>Status</span><b class="<%= v.status === 'active' ? 'ok' : 'bad' %>"><%= v.status %></b></div>
-    <div><span>Online</span><b><%= v.online %> / <%= v.device_count %></b><small><%= ago(v.last_seen_at) %></small></div>
-    <div><span>Today</span><b><%= money(v.today.total_minor) %></b><small><%= v.today.orders %> bills</small></div>
-    <div><span>Overdue</span><b class="<%= v.overdue.count ? 'bad' : '' %>"><%= v.overdue.count %></b><small><%= money(v.overdue.amount_minor) %></small></div>
-  </div>
+<%- include('_top', { heading: data ? data.venue.name : title, back: { href: '/venues', text: 'Venues' } }) %>
+<% if (error) { %>
+<section class="card away">
+  <h2>This venue could not be opened</h2>
+  <p class="muted">The reason given: <%= error %></p>
+  <a class="btn primary" href="<%= path %>">Try again</a>
 </section>
+<% } %>
+<% if (data) { const v = data.venue;
+     const count = (n) => Number(n || 0).toLocaleString('en-GB');
+     const cap = (s) => String(s || '').replace(/^./, (c) => c.toUpperCase());
+     const seatsWord = (n) => `${n} seat${Number(n) === 1 ? '' : 's'}`; %>
+<section class="card v-head">
+  <h2 class="sr">At a glance</h2>
+  <dl class="v-figs">
+    <div><dt>Status</dt><dd><span class="state <%= v.status === 'active' ? 'green' : 'red' %>"><%= cap(v.status) %></span></dd></div>
+    <div><dt>Devices online</dt><dd><span class="<%= v.device_count > 0 && !v.online ? 'state red' : '' %>"><%= v.online %>&nbsp;<em>/ <%= v.device_count %></em></span><small><%= v.last_seen_at ? 'Last heard ' + ago(v.last_seen_at) : 'Never heard from' %></small></dd></div>
+    <div><dt>Taken today</dt><dd><%= money(v.today.total_minor) %><small><%= count(v.today.orders) %> bill<%= v.today.orders === 1 ? '' : 's' %></small></dd></div>
+    <div><dt>Overdue invoices</dt><dd><span class="<%= v.overdue.count ? 'state amber' : '' %>"><%= v.overdue.count %></span><small><%= money(v.overdue.amount_minor) %><%= v.overdue.count ? ' owed' : '' %></small></dd></div>
+  </dl>
+  <dl class="v-who">
+    <div class="wide"><dt>Venue</dt><dd><%= v.name %></dd></div>
+    <div class="wide"><dt>Email</dt><dd><%= v.email %></dd></div>
+    <div><dt>Venue number</dt><dd class="num"><%= v.id %></dd></div>
+    <% if (v.plan) { %><div><dt>Plan</dt><dd><%= v.plan %></dd></div><% } %>
+  </dl>
+</section>
+
+<nav class="card flush v-go" aria-label="More about this venue">
+  <ul class="rows">
+    <li><a href="/venues/<%= v.id %>/terminals"><%- include('_icon', { name: 'devices' }) %><span><b>Terminals</b><small>Access keys, moves and settings</small></span><%- include('_icon', { name: 'next', px: 18 }) %></a></li>
+    <li><a href="/venues/<%= v.id %>/cards"><%- include('_icon', { name: 'pound' }) %><span><b>Card payments</b><small>Who takes the cards</small></span><%- include('_icon', { name: 'next', px: 18 }) %></a></li>
+    <li><a href="/venues/<%= v.id %>/print-drives"><%- include('_icon', { name: 'printer' }) %><span><b>Virtual printers</b><small>Print to the venue from anywhere</small></span><%- include('_icon', { name: 'next', px: 18 }) %></a></li>
+  </ul>
+</nav>
 
 <% for (const g of groups) { %>
 <section class="card flush">
   <h2 class="pad"><%= g %></h2>
+  <ul class="v-list">
   <% for (const l of data.lines.filter((x) => x.group === g)) {
        const sell = can('licences.sell', l.app); const run = can('licences.run', l.app);
-       const notConnected = l.app === 'gift' && !data.connected.gift; %>
-  <div class="line">
-    <div class="what">
-      <b><%= l.label %></b>
-      <span class="pill <%= { active: 'green', off: 'grey', grace: 'amber', paused: 'red', removed: 'red' }[l.state] %>">
-        <%= { active: 'On', off: 'Not sold', grace: (l.holdState === 'removed' ? 'Removing' : 'Pausing') + ' · stops ' + when(l.until), paused: 'Paused', removed: 'Removed' }[l.state] %>
-      </span>
-      <% if (l.hasSeats && l.state !== 'off') { %>
-        <small class="muted"><%= l.used == null ? '' : l.used + ' in use' %><%= l.seats == null ? (l.used == null ? '' : ' · no limit') : ' of ' + l.seats %></small>
-      <% } %>
-      <% if (l.price_minor) { %><small class="muted"><%= money(l.price_minor) %> a month</small><% } %>
+       const notConnected = l.app === 'gift' && !data.connected.gift;
+       const act = `/venues/${v.id}/items/${l.key}`; %>
+  <li class="<%= l.state === 'off' ? 'off' : '' %>">
+    <b class="t"><%= l.label %></b>
+    <div class="s">
+      <% if (l.state === 'active') { %><span class="state green">On</span>
+      <% } else if (l.state === 'off') { %><span class="state">Not sold</span>
+      <% } else { %><span class="pill <%= { grace: 'amber', paused: 'red', removed: 'red' }[l.state] %>"><%= { grace: (l.holdState === 'removed' ? 'Removing' : 'Pausing') + ' · stops ' + when(l.until), paused: 'Paused', removed: 'Removed' }[l.state] %></span><% } %>
       <% if (l.reason) { %><small class="muted">“<%= l.reason %>”</small><% } %>
       <% if (notConnected) { %><small class="muted">Gift is not connected to admin.vesopa.com yet.</small><% } %>
+    </div>
+    <div class="u">
+      <% if (l.hasSeats && l.state !== 'off') { %><span><%= l.used == null ? (l.seats == null ? 'No limit' : seatsWord(l.seats)) : l.seats == null ? l.used + ' in use · no limit' : l.used + ' in use of ' + seatsWord(l.seats) %></span><% } %>
+      <% if (l.price_minor) { %><span><%= money(l.price_minor) %> a month</span><% } %>
     </div>
     <div class="do">
       <% if (notConnected) { %>
       <% } else if (l.state === 'off') { %>
-        <% if (sell) { %>
-        <form method="post" action="/venues/<%= v.id %>/items/<%= l.key %>" class="inline">
+        <% if (sell && l.hasSeats) { %>
+        <details class="pop">
+          <summary class="btn">Add…</summary>
+          <form method="post" action="<%= act %>" class="stack">
+            <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="action" value="add">
+            <b class="pop-t">Add <%= l.label %></b>
+            <label>Seats <input type="number" inputmode="numeric" min="1" max="999" name="seats" placeholder="No limit">
+              <small class="muted">How many devices may use it. Leave it empty for no limit.</small></label>
+            <div class="row"><button class="btn primary" type="submit">Add</button></div>
+          </form>
+        </details>
+        <% } else if (sell) { %>
+        <form method="post" action="<%= act %>" class="inline">
           <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="action" value="add">
-          <% if (l.hasSeats) { %><input class="seats" type="number" min="1" max="999" name="seats" placeholder="Seats" aria-label="Seats"><% } %>
-          <button class="btn primary" type="submit">Add</button>
+          <button class="btn" type="submit" aria-label="Add <%= l.label %>">Add</button>
         </form>
         <% } %>
       <% } else if (l.state === 'active') { %>
-        <% if (sell && l.hasSeats) { %>
-        <form method="post" action="/venues/<%= v.id %>/items/<%= l.key %>" class="inline">
-          <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="action" value="seats">
-          <input class="seats" type="number" min="0" max="999" name="seats" value="<%= l.seats == null ? '' : l.seats %>" placeholder="No limit" aria-label="Seats">
-          <button class="btn" type="submit">Set seats</button>
-        </form>
-        <% } %>
         <% if (run || sell) { %>
         <details class="pop">
-          <summary class="btn">Pause or remove…</summary>
-          <form method="post" action="/venues/<%= v.id %>/items/<%= l.key %>" class="stack">
+          <summary class="btn"><%= sell && l.hasSeats ? 'Seats or pause…' : sell && run ? 'Pause or remove…' : sell ? 'Remove…' : 'Pause…' %></summary>
+          <div class="pop-body">
+          <% if (sell && l.hasSeats) { %>
+          <form method="post" action="<%= act %>" class="stack">
+            <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="action" value="seats">
+            <b class="pop-t"><%= l.label %>: seats</b>
+            <label>Seats <span class="v-two"><input type="number" inputmode="numeric" min="0" max="999" name="seats" value="<%= l.seats == null ? '' : l.seats %>" placeholder="No limit"><button class="btn" type="submit">Set seats</button></span>
+              <small class="muted">How many devices may use it. Empty means no limit.</small></label>
+          </form>
+          <% } %>
+          <form method="post" action="<%= act %>" class="stack">
             <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+            <b class="pop-t"><%= sell && run ? 'Pause or remove' : sell ? 'Remove' : 'Pause' %> <%= l.label %></b>
             <label>Reason <input name="reason" placeholder="For example: unpaid since August"></label>
             <label>When it stops
               <select name="grace_hours">
@@ -70,37 +105,41 @@
               <% if (sell) { %><button class="btn red" name="action" value="remove" type="submit" data-confirm="Remove <%= l.label %> from <%= v.name %>? It comes off their invoice. Their data is kept.">Remove</button><% } %>
             </div>
           </form>
+          </div>
         </details>
         <% } %>
       <% } else { %>
         <% if (run) { %>
-        <form method="post" action="/venues/<%= v.id %>/items/<%= l.key %>" class="inline">
+        <form method="post" action="<%= act %>" class="inline">
           <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="action" value="resume">
-          <button class="btn primary" type="submit">Resume</button>
+          <button class="btn" type="submit" aria-label="Resume <%= l.label %>">Resume</button>
         </form>
         <% } %>
       <% } %>
     </div>
-  </div>
+  </li>
   <% } %>
+  </ul>
 </section>
 <% } %>
 
 <section class="card flush" id="access">
   <h2 class="pad">Who can sign in</h2>
-  <p class="muted pad">Back office, till, kitchen screen, customer display, kiosk and Vesopa Go, with Continue with Vesopa. The venue's own email is let in automatically. Nothing needs doing on auth.vesopa.com.</p>
-  <% if (access.error) { %><p class="pad"><span class="pill red">Could not reach auth.vesopa.com</span> <small class="muted"><%= access.error %></small></p><% } %>
-  <% if (!access.connected && !access.error) { %><p class="pad muted">admin.vesopa.com is not connected to auth.vesopa.com.</p><% } %>
+  <p class="muted pad v-note">These people use Continue with Vesopa to open the back office, till, kitchen screen, customer display, kiosk and Vesopa Go. The venue's own email is let in automatically. Nothing needs doing on auth.vesopa.com.</p>
+  <% if (access.error) { %><p class="pad v-note"><span class="pill red">Could not reach auth.vesopa.com</span> <small class="muted"><%= access.error %></small></p><% } %>
+  <% if (!access.connected && !access.error) { %><p class="pad muted v-note">admin.vesopa.com is not connected to auth.vesopa.com.</p><% } %>
   <% const sellAccess = can('licences.sell', 'epos'); %>
+  <% if (access.people.length) { %>
+  <ul class="v-list v-people">
   <% for (const p of access.people) {
        const states = Object.values(p.apps || {}).map((a) => a.status);
        const active = states.filter((x) => x === 'active').length;
        const blocked = states.some((x) => x === 'suspended') ? 'Suspended' : p.removedHere || states.every((x) => x === 'removed') ? 'Taken out' : null; %>
-  <div class="line">
-    <div class="what">
-      <b><%= p.email %></b><% if (p.venueEmail) { %> <small class="muted">venue email</small><% } %>
-      <% if (blocked) { %><span class="pill red"><%= blocked %></span>
-      <% } else if (active === states.length && active) { %><span class="pill green">Can sign in</span>
+  <li>
+    <div class="t"><b><%= p.email %></b><% if (p.venueEmail) { %><small class="muted">Venue email</small><% } %></div>
+    <div class="s">
+      <% if (blocked) { %><span class="pill <%= blocked === 'Suspended' ? 'red' : 'grey' %>"><%= blocked %></span>
+      <% } else if (active === states.length && active) { %><span class="state green">Can sign in</span>
       <% } else if (active) { %><span class="pill amber"><%= active %> of <%= states.length %> apps</span>
       <% } else { %><span class="pill grey">Not let in</span><% } %>
       <% if (!p.account) { %><small class="muted">No Vesopa account yet</small>
@@ -111,53 +150,60 @@
         <% if (blocked || active < states.length) { %>
         <form method="post" action="/venues/<%= data.venue.id %>/access" class="inline">
           <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="email" value="<%= p.email %>">
-          <button class="btn primary"><%= blocked ? 'Let back in' : 'Let in' %></button>
+          <button class="btn" aria-label="<%= blocked ? 'Let back in' : 'Let in' %>: <%= p.email %>"><%= blocked ? 'Let back in' : 'Let in' %></button>
         </form>
         <% } %>
         <% if (active) { %>
-        <form method="post" action="/venues/<%= data.venue.id %>/access" class="inline" onsubmit="return confirm('Stop <%= p.email %> signing in to this venue\'s apps?')">
+        <form method="post" action="/venues/<%= data.venue.id %>/access" class="inline">
           <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="email" value="<%= p.email %>"><input type="hidden" name="action" value="remove">
-          <button class="btn">Take out</button>
+          <button class="btn" aria-label="Take out: <%= p.email %>" data-confirm="Stop <%= p.email %> signing in to this venue's apps?">Take out</button>
         </form>
         <% } %>
       <% } %>
     </div>
-  </div>
+  </li>
+  <% } %>
+  </ul>
   <% } %>
   <% if (sellAccess && access.connected) { %>
-  <div class="line">
-    <div class="what"><b>Someone else</b><small class="muted">A manager or owner. Staff are added by the venue in its back office.</small></div>
-    <div class="do">
-      <form method="post" action="/venues/<%= data.venue.id %>/access" class="inline">
-        <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-        <input type="email" name="email" placeholder="name@example.com" required>
-        <button class="btn primary">Let in</button>
-      </form>
-    </div>
-  </div>
+  <form method="post" action="/venues/<%= data.venue.id %>/access" class="v-foot">
+    <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+    <label for="let-in">Let someone else in <small class="muted">A manager or owner. Staff are added by the venue in its back office.</small></label>
+    <span class="v-two"><input type="email" name="email" id="let-in" placeholder="name@example.com" autocomplete="off" required><button class="btn primary">Let in</button></span>
+  </form>
   <% } %>
 </section>
 
-<% if (data.keys.length) { %>
-<section class="card">
-  <h2>Licence keys</h2>
-  <table class="list">
-    <thead><tr><th>Key</th><th>App</th><th>Machine</th><th>State</th></tr></thead>
-    <% for (const k of data.keys) { %>
-      <tr><td><code><%= k.key_prefix %>…</code> <%= k.label || '' %></td><td><%= k.kind %></td><td><%= k.device_name || 'not activated' %></td><td><%= k.revoked_at ? 'withdrawn' : k.activated_at ? 'in use since ' + when(k.activated_at) : 'waiting' %></td></tr>
+<div class="<%= data.keys.length ? 'cols v-last' : '' %>">
+<section class="card flush">
+  <h2 class="pad">History</h2>
+  <% if (!history.length) { %><p class="empty">Nothing has been changed here from admin.vesopa.com yet.</p><% } else { %>
+  <ul class="feed">
+    <% for (const r of history) { %>
+      <li>
+        <span class="did"><%- include('_did', { action: r.action }) %><% if (!r.ok) { %><span class="pill red">Failed</span><% } %></span>
+        <time class="at"><%= when(r.at) %></time>
+        <span class="who"><%= r.actor %></span>
+      </li>
     <% } %>
-  </table>
+  </ul>
+  <% } %>
+</section>
+
+<% if (data.keys.length) { const app = { till: 'Till', go: 'Vesopa Go', kitchen: 'Kitchen screen', display: 'Customer display', express: 'Express kiosk' }; %>
+<section class="card flush">
+  <h2 class="pad">Licence keys</h2>
+  <ul class="v-keys">
+    <% for (const k of data.keys) { %>
+      <li class="<%= k.revoked_at ? 'off' : '' %>">
+        <span class="t"><b><%= k.label || app[k.kind] || k.kind %></b> <code><%= k.key_prefix %>…</code></span>
+        <span class="s"><% if (k.revoked_at) { %><span class="pill grey">Withdrawn</span><% } else { %><span class="state <%= k.activated_at ? 'green' : '' %>"><%= k.activated_at ? 'In use' : 'Waiting' %></span><% } %></span>
+        <small class="muted"><%= app[k.kind] || k.kind %> · <%= k.device_name || 'Not activated' %><%= !k.revoked_at && k.activated_at ? ' · since ' + when(k.activated_at) : '' %></small>
+      </li>
+    <% } %>
+  </ul>
 </section>
 <% } %>
-
-<section class="card">
-  <h2>History</h2>
-  <% if (!history.length) { %><p class="muted">Nothing has been changed here from admin.vesopa.com yet.</p><% } %>
-  <table class="list">
-    <% for (const r of history) { %>
-      <tr class="<%= r.ok ? '' : 'failed' %>"><td class="muted"><%= when(r.at) %></td><td><%= describe(r.action) %></td><td class="muted hide-phone"><%= r.actor %></td></tr>
-    <% } %>
-  </table>
-</section>
+</div>
 <% } %>
 <%- include('_bottom') %>

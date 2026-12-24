@@ -1,96 +1,113 @@
-<%- include('_top') %>
-<% if (error) { %><div class="flash bad"><%= error %></div><% } %>
-<% const kindName = { till: 'Till', go: 'Vesopa Go', kitchen: 'Kitchen screen', display: 'Customer display', express: 'Express kiosk' }; %>
-<div class="bar">
-  <span class="muted"><a href="/venues/<%= venueId %>">Venue <%= venueId %></a> › Terminals · venue code <b><%= venueId %></b></span>
-</div>
+<%- include('_top', { back: { href: `/venues/${venueId}`, text: `Venue ${venueId}` } }) %>
+<%
+  const kindName = { till: 'Till', go: 'Vesopa Go', kitchen: 'Kitchen screen', display: 'Customer display', express: 'Express kiosk' };
+  const change = can('licences.sell', 'epos');
+  const fresh = (iso) => !!iso && Date.now() - new Date(iso).valueOf() < 15 * 60000; // the same 15 minutes as "online" elsewhere
+  const modeName = (id) => (go.modes.find((m) => m.id === id) || {}).label || id;
+%>
+<% if (error && !terminals.length) { %>
+<section class="card away">
+  <h2>The terminals could not be shown</h2>
+  <p class="muted">The reason given: <%= String(error).replace(/^the back office: /i, '') %></p>
+  <a class="btn primary" href="/venues/<%= venueId %>/terminals">Try again</a>
+</section>
+<% } else if (error) { %><div class="flash bad" role="alert"><%= error %></div><% } %>
 
 <% if (issued) { %>
-<div class="card">
-  <h3>Access key for <%= kindName[issued.kind] || issued.kind %> <%= issued.number %></h3>
-  <p class="muted">Write this down now. It will not be shown again.</p>
-  <p>Venue code <b><%= venueId %></b> · Terminal number <b><%= issued.number %></b></p>
-  <p><code><%= issued.key %></code></p>
-</div>
+<section class="card v-issued" role="status">
+  <h2>Access key for <%= kindName[issued.kind] || issued.kind %> <%= issued.number %></h2>
+  <p><b>Write this down now.</b> It will not be shown again. Type these three into the device.</p>
+  <dl>
+    <div><dt>Venue code</dt><dd class="num"><%= venueId %></dd></div>
+    <div><dt>Terminal number</dt><dd class="num"><%= issued.number %></dd></div>
+    <div class="wide"><dt>Access key</dt><dd><code class="key" id="new-key"><%= issued.key %></code> <button class="btn primary" type="button" data-copy="new-key">Copy</button></dd></div>
+  </dl>
+</section>
 <% } %>
 
-<% if (can('licences.sell', 'epos')) { %>
-<form method="post" action="/venues/<%= venueId %>/terminals" class="card batch">
+<% if (change && kinds.length) { %>
+<form method="post" action="/venues/<%= venueId %>/terminals" class="card v-add">
   <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-  <b>Add a terminal</b>
-  <select name="kind" aria-label="Kind of terminal">
-    <% for (const k of kinds) { %><option value="<%= k %>"><%= kindName[k] || k %></option><% } %>
-  </select>
-  <input name="name" maxlength="80" placeholder="Name, such as Bar" aria-label="Terminal name">
+  <h2>Add a terminal</h2>
+  <label>Kind
+    <select name="kind">
+      <% for (const k of kinds) { %><option value="<%= k %>"><%= kindName[k] || k %></option><% } %>
+    </select>
+  </label>
+  <label class="grow">Name <input name="name" maxlength="80" placeholder="Such as Bar" autocomplete="off"></label>
   <button class="btn primary">Add terminal</button>
+  <small class="muted">Its access key is shown once, straight after.</small>
 </form>
 <% } %>
 
-<div class="card table-wrap">
-  <table>
-    <thead><tr><th>No.</th><th>Name</th><th>Kind</th><th>Licence</th><th>Cards</th><th>Version</th><th>Last ping</th><th>Pending</th><th></th></tr></thead>
+<% if (terminals.length || !error) { %>
+<section class="card flush">
+  <div class="card-head pad"><h2>Terminals <span class="count"><%= terminals.length %></span></h2><span class="muted small">Venue code <b class="v-ink num"><%= venueId %></b></span></div>
+  <% if (!terminals.length) { %>
+  <div class="empty"><b>No terminals yet</b><p><%= change ? 'Add one above and it shows here.' : 'They show here once one is added.' %></p></div>
+  <% } else { %>
+  <table class="list fold early v-terminals">
+    <thead><tr><th>Terminal</th><th>Last heard</th><th>Version</th><th>Licence</th><th>Settings waiting</th><th>Cards taken by</th><th class="do"></th></tr></thead>
     <tbody>
-    <% for (const t of terminals) { %>
-      <tr>
-        <td><b><%= t.number %></b></td>
-        <td><a href="/venues/<%= venueId %>/terminals/<%= t.id %>"><%= t.name || t.device_name || 'Terminal ' + t.number %></a></td>
-        <td><%= kindName[t.kind] || t.kind %></td>
-        <td><% if (t.revoked_at) { %><span class="pill">withdrawn</span><% } else if (t.key_prefix) { %><%= t.key_prefix %>…<% } else { %><span class="muted">signed in</span><% } %></td>
-        <td>
-          <% const options = t.kind === 'till' ? [['', 'Venue default'], ['dojo', 'Dojo'], ['teya', 'Teya'], ['barclays', 'Barclaycard']]
-               : t.kind === 'go' ? [['', 'Venue default'], ['dojo', 'Dojo'], ['teya', 'Teya'], ['stripe', 'Stripe']] : null; %>
-          <% if (options && can('licences.sell', 'epos')) { %>
-          <form method="post" action="/venues/<%= venueId %>/terminals/<%= t.id %>/provider" class="inline">
+    <% for (const t of terminals) { const name = t.name || t.device_name || 'Terminal ' + t.number; const title = `${kindName[t.kind] || t.kind} ${t.number}, ${name}`; %>
+      <tr class="<%= t.revoked_at ? 'off' : '' %>">
+        <td class="name"><span class="v-no"><b><%= t.number %></b><span><a href="/venues/<%= venueId %>/terminals/<%= t.id %>"><%= name %></a><small class="muted block"><%= kindName[t.kind] || t.kind %></small></span></span></td>
+        <td data-label="Last heard"><span class="state <%= !t.revoked_at && fresh(t.last_ping_at) ? 'green' : '' %>"><%= t.last_ping_at ? ago(t.last_ping_at) : 'Not yet' %></span></td>
+        <td data-label="Version"><%= t.version || 'Not known' %></td>
+        <td data-label="Licence"><% if (t.revoked_at) { %><span class="pill grey">Withdrawn</span><% } else if (t.key_prefix) { %><span class="nowrap"><%= t.key_prefix %>…</span><% } else { %>Signed in<% } %></td>
+        <td data-label="Settings waiting"><% if (t.pending) { %><span class="pill amber"><%= t.pending %> waiting</span><% } else { %><span class="muted">None</span><% } %></td>
+        <% const options = t.kind === 'till' ? [['', 'Venue default'], ['dojo', 'Dojo'], ['teya', 'Teya'], ['barclays', 'Barclaycard']]
+             : t.kind === 'go' ? [['', 'Venue default'], ['dojo', 'Dojo'], ['teya', 'Teya'], ['stripe', 'Stripe']] : null;
+           // One it was given elsewhere (a Vesopa Reader): say so, not "Venue default".
+           if (options && t.card_provider && !options.some(([value]) => value === t.card_provider)) options.push([t.card_provider, t.card_provider === 'vesopa' ? 'Vesopa Reader' : t.card_provider]); %>
+        <td data-label="Cards taken by"><% if (options && change) { %><form method="post" action="/venues/<%= venueId %>/terminals/<%= t.id %>/provider" class="inline">
             <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-            <select name="provider" aria-label="Who takes this device's cards" onchange="this.form.submit()">
-              <% for (const [value, name] of options) { %><option value="<%= value %>"<%= t.card_provider === value ? ' selected' : '' %>><%= name %></option><% } %>
+            <select name="provider" aria-label="Who takes the cards on <%= title %>" data-submit data-ask="Cards on <%= title %>: change to {choice}? It changes at once.">
+              <% for (const [value, label] of options) { %><option value="<%= value %>"<%= t.card_provider === value ? ' selected' : '' %>><%= label %></option><% } %>
             </select>
-          </form>
-          <% } else { %><span class="muted">—</span><% } %>
-        </td>
-        <td class="muted"><%= t.version || '—' %></td>
-        <td class="muted"><%= t.last_ping_at ? ago(t.last_ping_at) : '—' %></td>
-        <td><%= t.pending ? t.pending + ' waiting' : 'none' %></td>
-        <td>
-          <% if (can('licences.sell', 'epos')) { %>
-          <form method="post" action="/venues/<%= venueId %>/terminals/<%= t.id %>/act" class="inline">
-            <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-            <button class="btn" name="action" value="key">New key</button>
-            <% if (t.bound) { %><button class="btn" name="action" value="unbind">Move</button><% } %>
-            <% if (!t.revoked_at) { %><button class="btn" name="action" value="revoke">Withdraw</button><% } %>
-          </form>
-          <% } %>
-        </td>
+          </form><% } else if (options) { %><%= (options.find(([value]) => value === (t.card_provider || '')) || [])[1] %><% } else { %><span class="muted">No cards</span><% } %></td>
+        <td class="do"><% if (change) { %><details class="pop">
+            <summary class="btn" aria-label="Change <%= title %>">Change…</summary>
+            <form method="post" action="/venues/<%= venueId %>/terminals/<%= t.id %>/act" class="v-acts">
+              <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+              <b class="pop-t"><%= title %></b>
+              <div><button class="btn" name="action" value="key" data-confirm="Give <%= title %> a new key? The old key stops working straight away.">New key</button>
+                <small class="muted"><%= t.revoked_at ? 'Puts it back in use, with a new key to type in.' : 'The old key stops working straight away. A terminal that is running carries on.' %></small></div>
+              <% if (t.bound) { %><div><button class="btn" name="action" value="unbind" data-confirm="Move <%= title %>? It is signed out of the machine it is on.">Move</button>
+                <small class="muted">Signs it out of the machine it is on, so its key can be used on another. Its settings go with it.</small></div><% } %>
+              <% if (!t.revoked_at) { %><div><button class="btn red" name="action" value="revoke" data-confirm="Withdraw <%= title %>? It stops working and its key no longer works.">Withdraw</button>
+                <small class="muted">It stops working, and so does its key. Its settings are kept.</small></div><% } %>
+            </form>
+          </details><% } %></td>
       </tr>
     <% } %>
-    <% if (!terminals.length) { %><tr><td colspan="9" class="muted">No terminals yet.</td></tr><% } %>
     </tbody>
   </table>
-</div>
+  <% } %>
+</section>
+<% } %>
+
 <% if (go.devices.length) { %>
-<div class="card table-wrap">
-  <h3>Vesopa Go devices</h3>
-  <table>
+<section class="card flush">
+  <div class="card-head pad v-stackhead"><h2>Vesopa Go devices</h2><span class="muted small">What each phone or iPad opens as.<% if (change) { %> Choosing another asks first, then changes it at once.<% } %></span></div>
+  <table class="list fold">
     <thead><tr><th>Device</th><th>Runs as</th><th>Showing now</th></tr></thead>
     <tbody>
-    <% const modeName = (id) => (go.modes.find((m) => m.id === id) || {}).label || id; %>
     <% for (const d of go.devices) { %>
       <tr>
-        <td><b><%= d.name %></b></td>
-        <td>
-          <form method="post" action="/venues/<%= venueId %>/go-mode" class="inline">
+        <td class="name"><b><%= d.name %></b></td>
+        <td data-label="Runs as"><% if (change) { %><form method="post" action="/venues/<%= venueId %>/go-mode" class="inline">
             <input type="hidden" name="_csrf" value="<%= me.csrf %>">
             <input type="hidden" name="device" value="<%= d.device_id %>">
-            <select name="mode" aria-label="What <%= d.name %> runs as" onchange="this.form.submit()">
+            <select name="mode" aria-label="What <%= d.name %> runs as" data-submit data-ask="<%= d.name %>: change to {choice}? It changes at once.">
               <% for (const m of go.modes) { %><option value="<%= m.id %>"<%= m.id === d.mode ? ' selected' : '' %>><%= m.label %></option><% } %>
             </select>
-          </form>
-        </td>
-        <td class="muted"><%= d.running ? modeName(d.running) : '—' %></td>
+          </form><% } else { %><%= modeName(d.mode) || 'Not known' %><% } %></td>
+        <td data-label="Showing now"><% if (d.running) { %><%= modeName(d.running) %><% } else { %><span class="muted">Not known</span><% } %></td>
       </tr>
     <% } %>
     </tbody>
   </table>
-</div>
+</section>
 <% } %>
 <%- include('_bottom') %>
