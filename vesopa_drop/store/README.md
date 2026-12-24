@@ -6,7 +6,8 @@ been uploaded or submitted.** The owner says when.
 | | |
 |---|---|
 | App name | Vesopa Drop |
-| iOS bundle id / Android package | `com.vesopaepos.drop` |
+| iOS bundle id / Android package | `com.vesopa.drop` (owner, 2026-12-24) |
+| App Store SKU | `VesopaDrop` |
 | Version | 1.0.0 (build number set when the signed build is run) |
 | Developer | Vesopa (Apple team G238FR2ZC9; the Vesopa Google Play account) |
 | Category | Food & Drink |
