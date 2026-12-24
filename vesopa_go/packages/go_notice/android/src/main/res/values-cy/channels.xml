@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="go_channel_orders">Archebion newydd</string>
+    <string name="go_channel_orders_about">Archebion ar-lein, o fyrddau ac o giosgau</string>
+    <string name="go_channel_sales">Gwerthiannau</string>
+    <string name="go_channel_sales_about">Arian a gymerwyd ar dil neu yn Vesopa Go</string>
+    <string name="go_channel_refunds">Ad-daliadau a dileadau</string>
+    <string name="go_channel_refunds_about">Arian a roddwyd yn ôl, ac eitemau a dynnwyd oddi ar fil</string>
+    <string name="go_channel_offline">Til all-lein</string>
+    <string name="go_channel_offline_about">Til neu ddarllenydd cardiau sydd wedi mynd yn dawel</string>
+    <string name="go_channel_daily">Derbyniadau\'r dydd</string>
+    <string name="go_channel_daily_about">Y diwrnod mewn un llinell, yn hwyr gyda\'r nos</string>
+    <string name="go_channel_tv">Ar y teledu</string>
+    <string name="go_channel_tv_about">Tra bo teledu yn dangos un o\'ch sgriniau neu\'r gerddoriaeth. Nid yw\'n gwneud sŵn.</string>
+</resources>

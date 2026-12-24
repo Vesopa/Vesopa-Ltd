@@ -13,7 +13,11 @@
 
 /* global $, api, esc, toast, confirmDialog */
 
-const terminalPage = { rows: [], sites: [], kinds: [], venueCode: null, open: null, settings: [], search: '', category: '' };
+const terminalPage = {
+  rows: [], sites: [], kinds: [], venueCode: null, open: null, settings: [], search: '', category: '',
+  // Vesopa Reader (2026-12-17, src/till_reader.js): switched on here? and each till's reader.
+  readers: { allowed: false, links: [] },
+};
 
 const terminalKindName = (kind) => ({
   till: 'Till',
@@ -32,11 +36,74 @@ function terminalSettingLabel(name) {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-/** Who may take this kind of device's cards. Go has no Barclaycard, a till no Stripe. */
-function terminalProviderOptions(kind) {
-  if (kind === 'till') return [['', 'Venue default'], ['dojo', 'Dojo'], ['teya', 'Teya'], ['barclays', 'Barclaycard']];
+/**
+ * Who may take this kind of device's cards. Go has no Barclaycard, a till no Stripe.
+ * A till may also use a Vesopa Reader (a paired Vesopa Go or Reader box) where
+ * the venue has it switched on, or when it is already on one.
+ */
+function terminalProviderOptions(kind, current) {
+  if (kind === 'till') {
+    const list = [['', 'Venue default'], ['dojo', 'Dojo'], ['teya', 'Teya'], ['barclays', 'Barclaycard']];
+    if (terminalPage.readers.allowed || current === 'vesopa') list.push(['vesopa', 'Vesopa Reader']);
+    return list;
+  }
   if (kind === 'go') return [['', 'Venue default'], ['dojo', 'Dojo'], ['teya', 'Teya'], ['stripe', 'Stripe']];
   return null;
+}
+
+/**
+ * The reader a till is paired with. The link names the till by its own device
+ * id; a terminal row may not carry that, so fall back to the till's name.
+ */
+function terminalReaderLink(t) {
+  const links = terminalPage.readers.links || [];
+  if (t.device_id) {
+    const byId = links.find((l) => String(l.till_id) === String(t.device_id));
+    if (byId) return byId;
+  }
+  const names = [t.name, t.device_name].filter(Boolean).map((n) => String(n).trim().toLowerCase());
+  const byName = links.filter((l) => l.till_name && names.includes(String(l.till_name).trim().toLowerCase()));
+  if (byName.length === 1) return byName[0];
+  // One till on Vesopa Reader and one link: that is the one.
+  const onVesopa = terminalPage.rows.filter((r) => r.kind === 'till' && r.card_provider === 'vesopa' && !r.revoked_at);
+  if (links.length === 1 && onVesopa.length === 1 && onVesopa[0].id === t.id) return links[0];
+  return null;
+}
+
+/** What a paired reader is, in a few words. */
+function terminalReaderText(link) {
+  return link.kind === 'go'
+    ? `Vesopa Go · ${link.name} (Tap to Pay)`
+    : `Vesopa Reader · ${link.name} — TEST payments only`;
+}
+
+/** Under a till's card choice when it is on Vesopa Reader. */
+function terminalReaderCell(t) {
+  if (t.kind !== 'till' || t.card_provider !== 'vesopa') return '';
+  const link = terminalReaderLink(t);
+  if (!link) {
+    return '<div class="small muted" style="margin-top:4px">Not paired yet: pair it on the till, Settings › Card payments › Vesopa Reader.</div>';
+  }
+  return `<div class="small" style="margin-top:4px">${esc(terminalReaderText(link))}
+    <button class="btn small danger-ghost" data-terminal-unpair="${esc(link.till_id)}">Unpair</button></div>`;
+}
+
+/** Links no terminal row shows (a till not matched by id or name), so they can still be unpaired. */
+function terminalReaderLeftovers() {
+  const shown = new Set(terminalPage.rows
+    .filter((t) => t.kind === 'till' && t.card_provider === 'vesopa')
+    .map((t) => terminalReaderLink(t))
+    .filter(Boolean)
+    .map((l) => String(l.till_id)));
+  const rest = (terminalPage.readers.links || []).filter((l) => !shown.has(String(l.till_id)));
+  if (!rest.length) return '';
+  return `<div class="card" style="margin:12px 0">
+    <b>Vesopa Readers paired with tills</b>
+    ${rest.map((l) => `<div class="row small" style="gap:8px;align-items:center;margin-top:6px">
+      <span>${esc(l.till_name || 'A till')}: ${esc(terminalReaderText(l))}</span>
+      <button class="btn small danger-ghost" data-terminal-unpair="${esc(l.till_id)}">Unpair</button>
+    </div>`).join('')}
+  </div>`;
 }
 
 function terminalValueText(value) {
@@ -80,6 +147,12 @@ async function loadTerminals() {
   } catch (e) {
     terminalPage.sites = [];
   }
+  try {
+    const readers = await api('/backoffice/vesopa-readers');
+    terminalPage.readers = { allowed: Boolean(readers && readers.allowed), links: (readers && readers.links) || [] };
+  } catch (e) {
+    terminalPage.readers = { allowed: false, links: [] };
+  }
   renderTerminals();
 }
 
@@ -108,9 +181,9 @@ function renderTerminals() {
         <td>${esc(siteName(t.site_id))}</td>
         <td class="small">${t.revoked_at ? '<span class="pill">withdrawn</span>'
           : t.key_prefix ? esc(t.key_prefix) + '…' : '<span class="muted">signed in</span>'}</td>
-        <td>${terminalProviderOptions(t.kind) ? `<select data-terminal-provider="${esc(t.id)}" aria-label="Who takes this device's cards">
-          ${terminalProviderOptions(t.kind).map(([v, n]) => `<option value="${v}"${t.card_provider === v ? ' selected' : ''}>${n}</option>`).join('')}
-        </select>` : '<span class="small muted">—</span>'}</td>
+        <td>${terminalProviderOptions(t.kind, t.card_provider) ? `<select data-terminal-provider="${esc(t.id)}" aria-label="Who takes this device's cards">
+          ${terminalProviderOptions(t.kind, t.card_provider).map(([v, n]) => `<option value="${v}"${t.card_provider === v ? ' selected' : ''}>${n}</option>`).join('')}
+        </select>${terminalReaderCell(t)}` : '<span class="small muted">—</span>'}</td>
         <td class="small muted">${esc(t.version || '—')}</td>
         <td class="small muted">${esc(terminalWhen(t.last_ping_at))}</td>
         <td>${t.pending ? `<span class="pill">${esc(t.pending)} waiting</span>` : '<span class="small muted">none</span>'}</td>
@@ -122,6 +195,7 @@ function renderTerminals() {
         </td></tr>`).join('')}
       </tbody></table></div>`
       : '<p class="muted small">No terminals yet. A till that is already signed in appears here by itself once it has been updated, or add one to get its access key.</p>'}
+    ${terminalReaderLeftovers()}
     <div id="terminal-settings"></div>`;
   if (terminalPage.open) renderTerminalSettings();
 }
@@ -224,8 +298,16 @@ function bindTerminals() {
     const id = e.target.getAttribute && e.target.getAttribute('data-terminal-provider');
     if (!id) return;
     try {
-      await api(`/terminals/${id}/provider`, { method: 'PUT', body: JSON.stringify({ provider: e.target.value }) });
+      const provider = e.target.value;
+      await api(`/terminals/${id}/provider`, { method: 'PUT', body: JSON.stringify({ provider }) });
       toast('Saved. This device follows it on its next payment.');
+      const row = terminalPage.rows.find((t) => String(t.id) === String(id));
+      if (row && (provider === 'vesopa' || row.card_provider === 'vesopa')) {
+        row.card_provider = provider;
+        renderTerminals();
+      } else if (row) {
+        row.card_provider = provider;
+      }
     } catch (err) {
       toast(err.message, 'error');
       loadTerminals();
@@ -263,6 +345,14 @@ function bindTerminals() {
           'The terminal stops on its next call to the server and the key no longer works. Its settings are kept.',
           { title: 'Withdraw this licence?', confirmLabel: 'Withdraw', danger: true });
         if (yes) await terminalAction(value(el, 'terminal-revoke'), 'revoke', 'Licence withdrawn.');
+      } else if ((el = on('terminal-unpair'))) {
+        const yes = await confirmDialog(
+          'The till stops sending card payments to this reader and goes back to the venue\'s card provider.',
+          { title: 'Unpair this reader?', confirmLabel: 'Unpair', danger: true });
+        if (!yes) return;
+        await api(`/backoffice/vesopa-readers/${encodeURIComponent(value(el, 'terminal-unpair'))}`, { method: 'DELETE' });
+        toast('Unpaired.');
+        await loadTerminals();
       } else if (on('terminal-close')) {
         terminalPage.open = null;
         $('terminal-settings').innerHTML = '';

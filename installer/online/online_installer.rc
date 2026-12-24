@@ -1,0 +1,38 @@
+// Built by tool/build-online-installers.ps1, which passes APP_* and ICON_FILE.
+#include <winres.h>
+#include "resource.h"
+#include "app_config.h"
+
+#define STR2(x) #x
+#define STR(x) STR2(x)
+
+IDI_APP ICON ICON_FILE
+IDR_WORDMARK RCDATA "assets/wordmark.png"
+IDR_FONT_REGULAR RCDATA "assets/Archivo-Regular.ttf"
+IDR_FONT_BOLD RCDATA "assets/Archivo-Bold.ttf"
+1 RT_MANIFEST "online_installer.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,0,0,0
+ PRODUCTVERSION 1,0,0,0
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080904b0"
+    BEGIN
+      VALUE "CompanyName", "Vesopa Software Ltd"
+      VALUE "FileDescription", APP_NAME " online installer"
+      VALUE "FileVersion", "1.0.0"
+      VALUE "ProductName", APP_NAME
+      VALUE "ProductVersion", "1.0.0"
+      VALUE "LegalCopyright", "Vesopa Software Ltd"
+      VALUE "OriginalFilename", OUT_NAME
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x809, 1200
+  END
+END

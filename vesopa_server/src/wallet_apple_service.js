@@ -7,10 +7,17 @@ const { requireAuth, requireTerminal } = require('./auth');
 const A = require('./wallet_apple');
 const G = require('./wallet_google');
 const QR = require('./qr');
+
+/** [v] if it is a #rgb, #rgba, #rrggbb or #rrggbbaa colour, else [fallback]. */
+const hexColour = (v, fallback) => {
+  const s = String(v || '').trim();
+  return /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(s) ? s : fallback;
+};
 const P = require('./wallet_apple_push');
 const { appleWebServiceRoutes } = require('./wallet_apple_webservice');
 const { PAGE_FOR, pageLink } = require('./wallet_pages');
 const walletLog = require('./wallet_log');
+const PassKit = require('./wallet_passkit');
 
 /**
  * Apple Wallet, beside Google Wallet rather than instead of it.
@@ -62,6 +69,10 @@ function appleWalletRoutes({ pool, secret, core }) {
 
   const { readBrand, readProgramBrand, loadSubject, shortLink } = core;
 
+  // The tap card from PassKit, for the members named in the settings.
+  const passkit = PassKit.passkitCards({ core });
+  PassKit.setLive(passkit);
+
   /*
    * Keep the log from growing for ever.
    *
@@ -78,7 +89,7 @@ function appleWalletRoutes({ pool, secret, core }) {
    * a second card and they end up with two. It is generated on the first issue
    * and read back on every one after that.
    */
-  async function build(office, kind, subjectId, req = null) {
+  async function build(office, kind, subjectId, req = null, opts = {}) {
     const startedAt = Date.now();
     if (!G.PASS_TYPES[kind]) {
       throw Object.assign(new Error(`Unknown pass kind "${kind}"`), { status: 400 });
@@ -118,7 +129,15 @@ function appleWalletRoutes({ pool, secret, core }) {
       [office, kind, String(subjectId)]
     );
 
-    const serial = (row && row.apple_serial) || crypto.randomUUID();
+    const baseSerial = (row && row.apple_serial) || crypto.randomUUID();
+    // The NFC edition ("Hold Near Reader") when this server can issue it: new
+    // cards get it, and the web service asks for whichever edition a phone
+    // holds (opts.nfc). See NFC_SERIAL_SUFFIX in wallet_apple.js.
+    const nfc = opts.nfc === undefined ? A.nfcEdition(config, kind) : Boolean(opts.nfc);
+    if (nfc && !A.nfcEdition(config, kind)) {
+      throw Object.assign(new Error('This card has no NFC edition on this server.'), { status: 404 });
+    }
+    const serial = nfc ? baseSerial + A.NFC_SERIAL_SUFFIX : baseSerial;
     const authToken =
       (row && row.apple_auth_token) || crypto.randomBytes(24).toString('hex');
 
@@ -154,6 +173,7 @@ function appleWalletRoutes({ pool, secret, core }) {
       serial,
       authToken,
       link: link && link.url ? link : null,
+      nfc,
     });
 
     // Recorded whether or not a Google object exists. A venue that only ever
@@ -188,7 +208,7 @@ function appleWalletRoutes({ pool, secret, core }) {
         kind,
         String(subjectId),
         String(subject.card_number || ''),
-        built.serial,
+        baseSerial,
         built.authToken,
       ]
     );
@@ -325,13 +345,33 @@ function appleWalletRoutes({ pool, secret, core }) {
     }
 
     try {
-      const built = await build(claims.office, claims.kind, claims.sub, req);
+      const asked = String(req.query.card || '');
+      const page = asked === 'standard' ? null : await passkit.pageFor({
+        office: claims.office,
+        kind: claims.kind,
+        subjectId: claims.sub,
+        userAgent: req.headers['user-agent'],
+      });
+      if (page) {
+        walletLog.record(pool, {
+          office: claims.office,
+          event: 'downloaded',
+          kind: claims.kind,
+          subjectId: String(claims.sub),
+          detail: 'PassKit page',
+          req,
+        });
+        return res.set('Cache-Control', 'no-store').redirect(302, page);
+      }
+      const nfc = await editionToOffer({ pool, config, claims, asked });
+      const built = await build(claims.office, claims.kind, claims.sub, req, { nfc });
       walletLog.record(pool, {
         office: claims.office,
         event: 'downloaded',
         kind: claims.kind,
         subjectId: String(claims.sub),
         serial: built.serial,
+        detail: built.passTypeIdentifier,
         bytes: built.bytes ? built.bytes.length : null,
         req,
       });
@@ -584,8 +624,9 @@ function appleWalletRoutes({ pool, secret, core }) {
         .send(
           QR.svg(text, {
             size,
-            dark: String(req.query.dark || '#111111'),
-            light: String(req.query.light || '#ffffff'),
+            // Only a hex colour reaches the SVG's fill attributes.
+            dark: hexColour(req.query.dark, '#111111'),
+            light: hexColour(req.query.light, '#ffffff'),
           })
         );
     } catch (e) {
@@ -674,9 +715,9 @@ function appleWalletRoutes({ pool, secret, core }) {
       });
 
       const [devices] = await pool.query(
-        `SELECT device_id, last_push_at, last_error FROM epos_wallet_devices
-          WHERE serial_number = ?`,
-        [row.apple_serial]
+        `SELECT device_id, serial_number, last_push_at, last_error FROM epos_wallet_devices
+          WHERE serial_number IN (?, ?)`,
+        [row.apple_serial, row.apple_serial + A.NFC_SERIAL_SUFFIX]
       );
 
       res.json({ ...result, devices });
@@ -744,7 +785,52 @@ function appleWalletRoutes({ pool, secret, core }) {
     }
   });
 
+  // Vesopa Go's Customers: the same link, by email to the customer.
+  router.post('/till/customers/:id/card', requireTerminal(secret), require('./customer_card_email').sendCardRoute({
+    pool, readBrand, loadSubject, shortLink, labels: Object.fromEntries(Object.entries(G.PASS_TYPES).map(([k, t]) => [k, t.label])),
+  }));
+
   return router;
+}
+
+/**
+ * Which card to hand an iPhone: true for the Hold Near Reader edition, false
+ * for the standard card.
+ *
+ * An iPhone that will not take the Hold Near Reader card says nothing to
+ * anybody: the member taps Add and no card comes (owner, 2026-12-22, on his
+ * own phone: "not being added on my iphone"; "add proper fallback"). But a
+ * card that IS added registers with us within seconds. So a Hold Near Reader
+ * card that was fetched and has never registered was not added, and the next
+ * tap on the same button gives the standard card, QR and points as always. It
+ * works in the app as it is, because the app fetches this same link.
+ *
+ * Judged per pass type ID (the log's `detail`), so a new certificate and type
+ * gets a fresh try with everybody. `card=standard` and `card=tap` choose. Any
+ * doubt, or a database that cannot answer, offers the edition as before.
+ */
+const RETRY_AFTER_SECONDS = 10;
+async function editionToOffer({ pool, config, claims, asked = '' }) {
+  if (!A.nfcEdition(config, claims.kind) || asked === 'standard') return false;
+  if (asked === 'tap' || !config.webServiceUrl) return true;
+  try {
+    const [[pass]] = await pool.query(
+      'SELECT apple_serial FROM epos_wallet_passes WHERE office = ? AND kind = ? AND subject_id = ?',
+      [claims.office, claims.kind, String(claims.sub)]
+    );
+    if (!pass || !pass.apple_serial) return true;
+    const serial = pass.apple_serial + A.NFC_SERIAL_SUFFIX;
+    const [[seen]] = await pool.query(
+      `SELECT SUM(event = 'registered') AS added,
+              SUM(event = 'downloaded' AND detail = ? AND created_at < DATE_SUB(NOW(), INTERVAL ? SECOND)) AS fetched
+         FROM epos_wallet_events WHERE office = ? AND serial_number = ?`,
+      [config.nfcType, RETRY_AFTER_SECONDS, claims.office, serial]
+    );
+    return !(Number(seen && seen.fetched) > 0 && !Number(seen.added));
+  } catch (e) {
+    console.warn('[wallet] could not tell whether the card was added before:', e.message);
+    return true;
+  }
 }
 
 /**
@@ -797,4 +883,4 @@ function simplePage(title, detail) {
 </main></body></html>`;
 }
 
-module.exports = { appleWalletRoutes, simplePage, wantsApple };
+module.exports = { appleWalletRoutes, simplePage, wantsApple, editionToOffer };

@@ -26,7 +26,7 @@ void main() {
       tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
       addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
       FlutterSecureStorage.setMockInitialValues({});
-      SharedPreferences.setMockInitialValues({'go_accent_asked': true});
+      SharedPreferences.setMockInitialValues({});
       Journal.persist = false;
 
       await tester.pumpWidget(const ProviderScope(child: GoApp()));
@@ -106,19 +106,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sales').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Receipt 2'));
-      await tester.pumpAndSettle();
+      await tapKey(tester, 'receipt-2');
       await tapKey(tester, 'refund');
-      // The sheet: by item or amount, back to the card, the reason (2026-11-03).
-      expect(find.text('Back to the card'), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const ValueKey('refund-go')));
-      await tester.pumpAndSettle();
+      // The three steps (2026-12-24): the one item is chosen already, back to
+      // the card, the reason, and done.
+      expect(find.text('1 item'), findsOneWidget);
+      await tapKey(tester, 'refund-next');
+      expect(find.text('To the same card'), findsOneWidget);
       await tester.tap(find.text('Refund £3.00'));
       await tester.pumpAndSettle();
-      expect(find.text('£3.00 refunded to the card'), findsOneWidget);
+      expect(find.text('Back to the card that paid'), findsOneWidget);
+      await tapKey(tester, 'refund-done');
       expect(find.text('Refunded in full'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pump(const Duration(seconds: 5)); // the refund notice goes
+      // On a tablet the receipt is beside the list: there is no page to leave.
+      if (name == 'phone') await tester.pageBack();
+      await tester.pump(const Duration(seconds: 5)); // the customer display's card message goes
       await tester.pumpAndSettle();
 
       // Reports: net £18.61 (15.61 + 3.00), cash 15.61 in the drawer.

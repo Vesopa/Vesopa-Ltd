@@ -30,6 +30,7 @@ import '../config/constants.dart';
 import 'api.dart';
 import 'models.dart';
 import 'vesopa_sso.dart';
+import 'package:vesopa_express/l10n/tr.dart';
 
 final apiProvider = Provider<ExpressApi>((ref) => ExpressApi());
 
@@ -177,7 +178,7 @@ class KioskSession extends Notifier<KioskState> {
   }) async {
     final option = await _api.vesopaOption();
     if (!option.enabled) {
-      throw VesopaSsoFailed('Vesopa sign-in is not switched on for this server.');
+      throw VesopaSsoFailed(tr('Vesopa sign-in is not switched on for this server.'));
     }
     final idToken = await VesopaSso(issuer: option.issuer, clientId: option.clientId)
         .authorize(onUrl: onUrl);

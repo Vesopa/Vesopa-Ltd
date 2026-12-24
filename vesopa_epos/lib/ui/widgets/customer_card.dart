@@ -27,6 +27,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/local/database.dart';
 import '../../data/loyalty_schemes.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Everything the check knows about the person the bill is for.
 ///
@@ -111,7 +112,7 @@ class BillCustomer {
 
   String get discountLabel => switch (discountType) {
         'percent' => '$discountValue% off',
-        'amount' => '£${(discountValue / 100).toStringAsFixed(2)} off',
+        'amount' => tr('£{0} off', [(discountValue / 100).toStringAsFixed(2)]),
         _ => '',
       };
 
@@ -237,11 +238,11 @@ class CustomerCard extends StatelessWidget {
                             ),
                           if (customer.pointsBalance > 0)
                             _Chip(
-                              label: '${customer.pointsBalance} points',
+                              label: tr('{0} points', [customer.pointsBalance]),
                               scale: s,
                             ),
                           if (customer.membershipLapsed)
-                            _Chip(label: 'Membership lapsed', scale: s),
+                            _Chip(label: tr('Membership lapsed'), scale: s),
                         ],
                       ),
                     ],
@@ -271,7 +272,7 @@ class CustomerCard extends StatelessWidget {
                       IconButton(
                         onPressed: onChange,
                         visualDensity: VisualDensity.compact,
-                        tooltip: 'Change customer',
+                        tooltip: tr('Change customer'),
                         iconSize: 18 * s,
                         icon: Icon(
                           Icons.swap_horiz,
@@ -282,7 +283,7 @@ class CustomerCard extends StatelessWidget {
                       IconButton(
                         onPressed: onRemove,
                         visualDensity: VisualDensity.compact,
-                        tooltip: 'Take off the bill',
+                        tooltip: tr('Take off the bill'),
                         iconSize: 18 * s,
                         icon: Icon(
                           Icons.person_remove_outlined,

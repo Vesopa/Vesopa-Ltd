@@ -41,7 +41,7 @@
 <main class="auth-shell">
   <div class="auth-card consent-card">
 
-    <header class="consent-head">
+    <header class="consent-head consent-head-account">
       <a class="brand" href="/" aria-label="Vesopa">
         <img class="brand-mark" src="/brand/logo-light.svg" alt="" width="104" height="14" data-logo-light>
         <img class="brand-mark" src="/brand/logo-dark.svg" alt="" width="104" height="14" data-logo-dark>
@@ -73,7 +73,10 @@
           <% } else { %>
           <span class="account-chip-face account-chip-empty" aria-hidden="true"><%= chipInitial %></span>
           <% } %>
-          <span class="account-chip-mail"><%= shownEmail || shownName || 'Your account' %></span>
+          <span class="account-chip-id">
+            <% if (shownName && shownEmail) { %><span class="account-chip-name"><%= shownName %></span><% } %>
+            <span class="account-chip-mail"><%= shownEmail || shownName || 'Your account' %></span>
+          </span>
           <span class="account-chip-go" aria-hidden="true">
             <%- include('partials/icon', { name: 'chevron' }) %>
           </span>
@@ -82,11 +85,7 @@
     </header>
 
     <div class="consent-app">
-      <% if (application.logo_path) { %>
-      <img class="consent-logo" src="<%= application.logo_path %>" alt="" width="44" height="44">
-      <% } else { %>
-      <img class="consent-logo" src="/brand/app-logo.png" alt="" width="44" height="44">
-      <% } %>
+      <%- include('partials/app-pair', { application }) %>
       <div>
         <h1 class="auth-title"><%= application.name %></h1>
         <p class="auth-sub">by <%= application.organisation_name %></p>

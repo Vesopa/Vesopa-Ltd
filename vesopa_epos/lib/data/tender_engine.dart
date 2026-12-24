@@ -1,6 +1,7 @@
 import 'commerce.dart';
 import 'pricing_engine.dart';
 import 'split_portions.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// One payment taken against a bill.
 class TenderEntry {
@@ -144,7 +145,7 @@ class SplitShare {
   final String name;
 
   /// "Carys", or "Share 2" when nobody named it.
-  String get label => name.trim().isEmpty ? 'Share ${index + 1}' : name.trim();
+  String get label => name.trim().isEmpty ? tr('Share {0}', [index + 1]) : name.trim();
 
   /// For [SplitMode.byItem], which basket lines this share covers.
   final List<String> lineIds;

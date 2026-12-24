@@ -11,6 +11,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
+import 'package:vesopa_epos_display/l10n/tr.dart';
 
 /// Choosing a folder by pointing at it.
 ///
@@ -41,7 +42,7 @@ class FolderField extends StatelessWidget {
     final trimmed = path.trim();
     final chosen = await getDirectoryPath(
       initialDirectory: trimmed.isEmpty ? null : trimmed,
-      confirmButtonText: 'Use this folder',
+      confirmButtonText: tr('Use this folder'),
     );
     if (chosen != null) onPicked(chosen);
   }
@@ -84,7 +85,7 @@ class FolderField extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        chosen ? path.trim() : 'No folder chosen',
+                        chosen ? path.trim() : tr('No folder chosen'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -102,12 +103,12 @@ class FolderField extends StatelessWidget {
             FilledButton.icon(
               onPressed: () => unawaited(_choose()),
               icon: const Icon(Icons.folder_open, size: 18),
-              label: const Text('Choose'),
+              label: Text(tr('Choose')),
             ),
             if (chosen) ...[
               const SizedBox(width: 4),
               IconButton(
-                tooltip: 'Clear',
+                tooltip: tr('Clear'),
                 onPressed: onCleared,
                 icon: const Icon(Icons.close, size: 18, color: Brand.inkSoft),
               ),
@@ -176,7 +177,7 @@ class _VolumeControlState extends State<VolumeControl> {
   Widget build(BuildContext context) => Row(
     children: [
       IconButton(
-        tooltip: widget.volume == 0 ? 'Silent' : '${widget.volume}%',
+        tooltip: widget.volume == 0 ? tr('Silent') : '${widget.volume}%',
         icon: Icon(
           _icon,
           color: widget.volume == 0 ? Brand.inkSoft : Brand.lime,
@@ -225,8 +226,8 @@ class _VolumeControlState extends State<VolumeControl> {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     widget.volume == 0
-                        ? 'Clips play silently'
-                        : 'Clips play at ${widget.volume}%',
+                        ? tr('Clips play silently')
+                        : tr('Clips play at {0}%', [widget.volume]),
                     style: const TextStyle(
                       color: Brand.inkSoft,
                       fontSize: 12.5,
@@ -262,16 +263,16 @@ class FitChoice extends StatelessWidget {
         ),
       ),
       SegmentedButton<bool>(
-        segments: const [
+        segments: [
           ButtonSegment(
             value: true,
             icon: Icon(Icons.crop_free, size: 16),
-            label: Text('Fill'),
+            label: Text(tr('Fill')),
           ),
           ButtonSegment(
             value: false,
             icon: Icon(Icons.fit_screen_outlined, size: 16),
-            label: Text('Fit'),
+            label: Text(tr('Fit')),
           ),
         ],
         selected: {fill},
@@ -308,8 +309,8 @@ class HideAfterChoice extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text(
-        'Hide it again after',
+      Text(
+        tr('Hide it again after'),
         style: TextStyle(
           color: Brand.ink,
           fontSize: 14,
@@ -323,7 +324,7 @@ class HideAfterChoice extends StatelessWidget {
         children: [
           for (final entry in _options.entries)
             ChoiceChip(
-              label: Text(entry.value),
+              label: Text(tr(entry.value)),
               selected: seconds == entry.key,
               onSelected: (_) => onChanged(entry.key),
             ),
@@ -332,9 +333,8 @@ class HideAfterChoice extends StatelessWidget {
       const SizedBox(height: 8),
       Text(
         seconds == 0
-            ? 'It stays until somebody closes it — right while a screen is '
-                  'being set up, and wrong once customers can see it.'
-            : 'A tap anywhere on the screen brings it back.',
+            ? tr('It stays until somebody closes it — right while a screen is being set up, and wrong once customers can see it.')
+            : tr('A tap anywhere on the screen brings it back.'),
         style: const TextStyle(color: Brand.inkSoft, fontSize: 12.5),
       ),
     ],

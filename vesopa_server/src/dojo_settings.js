@@ -144,9 +144,15 @@ function cleanConnectUrl(v) {
  * Connect v2, GET /pac/terminals.
  */
 async function verifyConnect({ key, baseUrl, terminalId, resellerId, fetchImpl = fetch }) {
+  // Checked again here, not only by the callers: the key goes only to a
+  // *.connect.paymentsense.cloud host, rebuilt from its account label.
+  const host = cleanConnectUrl(baseUrl);
+  if (!host) {
+    return { ok: false, message: 'Enter the Connect account address: https://<account>.connect.paymentsense.cloud' };
+  }
   let res;
   try {
-    res = await fetchImpl(`${baseUrl}/pac/terminals`, {
+    res = await fetchImpl(new URL('/pac/terminals', host).href, {
       headers: {
         Authorization: 'Basic ' + Buffer.from(`epos:${key}`).toString('base64'),
         Accept: 'application/connect.v2+json',

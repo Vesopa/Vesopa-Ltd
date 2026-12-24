@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import 'local/database.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Loyalty points and memberships.
 class LoyaltyRepository {
@@ -107,7 +108,7 @@ class LoyaltyRepository {
       customerId: customerId,
       orderId: orderId,
       points: points,
-      reason: 'Earned on sale',
+      reason: tr('Earned on sale'),
     );
     return points;
   }
@@ -124,7 +125,7 @@ class LoyaltyRepository {
     // balance that can be spent twice.
     if (customer.pointsBalance < points) {
       throw StateError(
-        'Only ${customer.pointsBalance} points available.',
+        tr('Only {0} points available.', [customer.pointsBalance]),
       );
     }
 
@@ -132,7 +133,7 @@ class LoyaltyRepository {
       customerId: customerId,
       orderId: orderId,
       points: -points,
-      reason: 'Redeemed against sale',
+      reason: tr('Redeemed against sale'),
     );
 
     return points * pencePerPoint;

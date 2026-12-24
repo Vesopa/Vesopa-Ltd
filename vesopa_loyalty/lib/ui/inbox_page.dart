@@ -243,6 +243,8 @@ class _NewsCard extends ConsumerWidget {
                       Expanded(
                         child: Text(
                           '${message['title'] ?? ''}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: unread ? FontWeight.w800 : FontWeight.w600,
                           ),

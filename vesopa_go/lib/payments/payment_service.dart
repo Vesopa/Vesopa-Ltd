@@ -18,6 +18,7 @@ import 'package:uuid/uuid.dart';
 import '../config/constants.dart' show iosTapToPayGranted;
 import '../data/api.dart';
 import '../ui/pages/card_machine_page.dart' show deviceMachine;
+import 'package:vesopa_go/l10n/tr.dart';
 
 enum PayResult { paid, declined, cancelled, uncertain, unavailable }
 
@@ -98,12 +99,12 @@ Future<PaymentOutcome> followMachine({
           return PaymentOutcome(PayResult.paid, paymentId: id);
         case 'failed':
           return PaymentOutcome(PayResult.declined,
-              paymentId: id, message: signature == false ? 'The signature was declined, so nothing was taken.' : 'Declined');
+              paymentId: id, message: signature == false ? tr('The signature was declined, so nothing was taken.') : tr('Declined'));
         case 'cancelled':
           return PaymentOutcome(PayResult.cancelled, paymentId: id);
         case 'expired':
           return PaymentOutcome(PayResult.uncertain,
-              paymentId: id, message: 'The card machine stopped answering. Check its screen before taking the payment again.');
+              paymentId: id, message: tr('The card machine stopped answering. Check its screen before taking the payment again.'));
         case 'signature':
           if (!answered) {
             answered = true;
@@ -136,7 +137,7 @@ Future<PaymentOutcome> followMachine({
     await Future<void>.delayed(const Duration(milliseconds: 1200));
   }
   return PaymentOutcome(PayResult.uncertain,
-      paymentId: id, message: 'No answer from the card machine yet. Check it before taking the payment again.');
+      paymentId: id, message: tr('No answer from the card machine yet. Check it before taking the payment again.'));
 }
 
 abstract class PaymentService {
@@ -152,6 +153,27 @@ abstract class PaymentService {
     void Function(PayStep step)? onStep,
     PayControl? control,
   });
+}
+
+/// A venue in Bangladesh (2026-12-09): no card machine and no Tap to Pay;
+/// customers pay each bill by QR through BosheBoshe (qr_pay_page.dart).
+class QrOnlyPayments implements PaymentService {
+  static const why = 'In Bangladesh customers pay by QR: bKash, Nagad, Rocket or a card, through BosheBoshe.';
+
+  @override
+  Future<String?> whyUnavailable() async => why;
+
+  @override
+  Future<PaymentOutcome> take({
+    required int amountMinor,
+    int tipMinor = 0,
+    String? billRef,
+    String? clerk,
+    String via = 'tap',
+    void Function(PayStep step)? onStep,
+    PayControl? control,
+  }) async =>
+      const PaymentOutcome(PayResult.unavailable, message: why);
 }
 
 /// The venue's Dojo card machine (the cloud terminal): the server starts the
@@ -242,13 +264,13 @@ class DemoPayments implements PaymentService {
     if (via == 'machine' && (amountMinor + tipMinor) % 100 == 42) {
       onStep?.call(PayStep.signature);
       final ok = await (control?.checkSignature?.call() ?? Future.value(true));
-      if (!ok) return PaymentOutcome(PayResult.declined, paymentId: id, message: 'The signature was declined, so nothing was taken.');
+      if (!ok) return PaymentOutcome(PayResult.declined, paymentId: id, message: tr('The signature was declined, so nothing was taken.'));
     }
     onStep?.call(PayStep.confirming);
     await Future<void>.delayed(const Duration(milliseconds: 500));
     onStep?.call(PayStep.done);
     return (amountMinor + tipMinor) % 100 == 13
-        ? PaymentOutcome(PayResult.declined, paymentId: id, message: 'Declined by the card issuer (demo)')
+        ? PaymentOutcome(PayResult.declined, paymentId: id, message: tr('Declined by the card issuer (demo)'))
         : PaymentOutcome(PayResult.paid, paymentId: id);
   }
 }

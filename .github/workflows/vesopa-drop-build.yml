@@ -1,0 +1,331 @@
+# Vesopa Drop (vesopa_drop/): the Vesopa multi-restaurant ordering app.
+#
+# Pull requests that change the app: analyse, test, and build both phones (an
+# Android APK signed with the debug key, for testing phones only, kept as a
+# download on the run; an unsigned iPhone build that proves it compiles). No
+# secret is used.
+#
+# Store builds (owner, 2026-12-24: "Do whatever is possible by your side to
+# publish the app asap"), the same way as Scrum V Express's own workflow, which
+# is separate and untouched. Run it by hand with "signed" ticked:
+#   vesopa-drop-android-release  vesopa-drop.aab signed with the Vesopa upload
+#                                key, a download for the Play Console
+#   vesopa-drop-ios-release      Vesopa Drop.ipa signed for the App Store
+# With "testflight" also ticked, the iPhone build goes to App Store Connect for
+# TestFlight. With "play" ticked, the Android bundle goes to Google Play's
+# internal testing track with the store listing (vesopa_drop/store/play.json),
+# through tool/play_upload.py and the PLAY_SERVICE_ACCOUNT_JSON key; while the
+# app is still a draft in Play the release stays a draft. Nothing is ever
+# submitted for App Store review or rolled out to the public by this workflow.
+# Store ID com.vesopa.drop (owner, 2026-12-24).
+
+name: Vesopa Drop - build
+
+on:
+  pull_request:
+    paths:
+      - 'vesopa_drop/**'
+      - '.github/workflows/vesopa-drop-build.yml'
+  workflow_dispatch:
+    inputs:
+      api:
+        description: Server the app talks to
+        default: https://menu.vesopa.com
+      venues:
+        description: Vesopa venues listed as restaurants (slugs, comma separated)
+        default: pontardawe-rfc
+      signed:
+        description: Signed store builds (AAB and IPA as downloads; nothing is uploaded to a store)
+        type: boolean
+        default: false
+      build_number:
+        description: Build number (Android versionCode / iOS build). Empty = the one in pubspec.yaml
+        default: ''
+      testflight:
+        description: Also send the signed iPhone build to App Store Connect (TestFlight). Needs "signed". Never submits for review.
+        type: boolean
+        default: false
+      play:
+        description: Also send the signed Android bundle and the listing to Google Play internal testing. Needs "signed". Never goes to production.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vesopa-drop-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SIGNED: ${{ inputs.signed == true }}
+  BUILD_NUMBER: ${{ inputs.build_number }}
+  TESTFLIGHT: ${{ inputs.signed == true && inputs.testflight == true }}
+  PLAY: ${{ inputs.signed == true && inputs.play == true }}
+  DEFINES: >-
+    --dart-define=DROP_API=${{ inputs.api || 'https://menu.vesopa.com' }}
+    --dart-define=DROP_VENUES=${{ inputs.venues || 'pontardawe-rfc' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.8
+          cache: true
+      - name: Analyze and test
+        working-directory: vesopa_drop
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ${{ inputs.signed == true && 'App Store Connect API' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.8
+          cache: true
+      - name: Android app (testing phones only, not for Play)
+        if: env.SIGNED != 'true'
+        working-directory: vesopa_drop
+        run: |
+          grep -q '^org.gradle.caching=' android/gradle.properties || echo 'org.gradle.caching=true' >> android/gradle.properties
+          flutter pub get
+          flutter build apk --release $DEFINES
+          mv build/app/outputs/flutter-apk/app-release.apk build/vesopa-drop-test.apk
+      - uses: actions/upload-artifact@v4
+        if: env.SIGNED != 'true'
+        with:
+          name: vesopa-drop-android-test
+          path: vesopa_drop/build/vesopa-drop-test.apk
+          retention-days: 14
+
+      - name: Upload key
+        if: env.SIGNED == 'true'
+        env:
+          KS: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$KS" ] || missing="$missing ANDROID_UPLOAD_KEYSTORE_B64"
+          [ -n "$KSP" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -n "$KA" ] || missing="$missing ANDROID_KEY_ALIAS"
+          [ -z "$missing" ] || { echo "::error::Not set in the 'App Store Connect API' environment:$missing"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/keys"
+          KP="${KP:-$KSP}"
+          printf '%s\n' "$KS" | tr -d '\r' | grep -v '^-----' | tr -d ' \n' | base64 -d > "$RUNNER_TEMP/keys/upload.jks"
+          keytool -list -keystore "$RUNNER_TEMP/keys/upload.jks" -storepass "$KSP" -alias "$KA" > /dev/null \
+            || { echo "::error::The upload key did not open with ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS."; exit 1; }
+          {
+            echo "storeFile=$RUNNER_TEMP/keys/upload.jks"
+            echo "storePassword=$KSP"
+            echo "keyAlias=$KA"
+            echo "keyPassword=$KP"
+          } > vesopa_drop/android/key.properties
+
+      - name: Android App Bundle for Play (signed with the upload key; not uploaded)
+        if: env.SIGNED == 'true'
+        working-directory: vesopa_drop
+        run: |
+          flutter pub get
+          flutter build appbundle --release $DEFINES ${BUILD_NUMBER:+--build-number=$BUILD_NUMBER}
+          aab=build/app/outputs/bundle/release/app-release.aab
+          # Proves it is signed with the upload key and not the debug key.
+          jarsigner -verify -certs "$aab" > "$RUNNER_TEMP/verify.txt" 2>&1 || { tail -20 "$RUNNER_TEMP/verify.txt"; exit 1; }
+          grep -q "jar verified" "$RUNNER_TEMP/verify.txt"
+          if keytool -printcert -jarfile "$aab" | grep -q "CN=Android Debug"; then echo "::error::Signed with the debug key"; exit 1; fi
+          keytool -printcert -jarfile "$aab" | grep -E "Owner:|SHA256:" | head -2
+          mkdir -p build/release
+          cp "$aab" build/release/vesopa-drop.aab
+          cp build/app/outputs/mapping/release/mapping.txt build/release/ 2>/dev/null || true
+          ls -l build/release
+          echo "### Android: vesopa-drop.aab ($(du -h "$aab" | cut -f1)), signed with the upload key, not uploaded" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: env.SIGNED == 'true'
+        with:
+          name: vesopa-drop-android-release
+          path: vesopa_drop/build/release/
+          retention-days: 30
+      - name: Send to Google Play internal testing (only with "play")
+        if: env.PLAY == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ] || { echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set in the 'App Store Connect API' environment"; exit 1; }
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install --quiet cryptography
+          ver=$(sed -n 's/^version: *\([0-9.]*\)+\([0-9]*\).*/\1/p' vesopa_drop/pubspec.yaml)
+          num=${BUILD_NUMBER:-$(sed -n 's/^version: *[0-9.]*+\([0-9]*\).*/\1/p' vesopa_drop/pubspec.yaml)}
+          # tool/play_upload.py reads the version and build from venue.json and
+          # takes <folder>-<version>-<build>.aab: both made here, for this run only.
+          printf '{"version": "%s", "build": %s}\n' "$ver" "$num" > vesopa_drop/venue.json
+          mkdir -p "$RUNNER_TEMP/play"
+          cp vesopa_drop/build/release/vesopa-drop.aab "$RUNNER_TEMP/play/vesopa_drop-$ver-$num.aab"
+          "$RUNNER_TEMP/py/bin/python" tool/play_upload.py vesopa_drop --builds "$RUNNER_TEMP/play" --track internal
+          "$RUNNER_TEMP/py/bin/python" tool/play_upload.py vesopa_drop --status || true
+          echo "### Android: $ver ($num) sent to Google Play internal testing with the listing. Not rolled out to the public." >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys" vesopa_drop/android/key.properties vesopa_drop/venue.json
+
+  ios:
+    needs: test
+    # Owner rule: iOS builds on the xcode-27 runner, never with a beta Xcode.
+    runs-on: xcode-27
+    timeout-minutes: 90
+    environment: ${{ inputs.signed == true && 'App Store Connect API' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest stable Xcode (never a beta)
+        run: |
+          best=""; bestv=""
+          for app in /Applications/Xcode_*.app; do
+            [ -d "$app" ] || continue
+            case "$(basename "$app")" in *[Bb]eta*|*[Rr]elease_[Cc]andidate*|*_[Rr][Cc]*) continue ;; esac
+            build=$(defaults read "$app/Contents/version.plist" ProductBuildVersion 2>/dev/null || echo "")
+            case "$build" in ''|*[a-z]) continue ;; esac
+            v=$(basename "$app" | sed -E 's#^Xcode_([0-9.]+)\.app$#\1#')
+            if [ -z "$bestv" ] || [ "$(printf '%s\n%s\n' "$bestv" "$v" | sort -V | tail -1)" = "$v" ]; then best="$app"; bestv="$v"; fi
+          done
+          [ -n "$best" ] || { echo "::error::No stable (release) Xcode on this runner. Not building with a beta."; exit 1; }
+          sudo xcode-select -s "$best"
+          xcodebuild -version
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.8
+          cache: true
+      - name: iOS app, unsigned (proves it builds; nothing uploaded)
+        working-directory: vesopa_drop
+        run: |
+          flutter pub get
+          # Signed: "Archive" below compiles it, so only the settings here.
+          once=""; [ "$SIGNED" = "true" ] && once="--config-only"
+          flutter build ios $once --release --no-codesign $DEFINES ${BUILD_NUMBER:+--build-number=$BUILD_NUMBER}
+
+      # ---- signed App Store build (only with "signed"; nothing uploaded) ----
+      - name: App Store Connect key
+        if: env.SIGNED == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_P8" ] \
+            || { echo "::error::ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 are needed in the 'App Store Connect API' environment."; exit 1; }
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
+          python3 -m venv "$RUNNER_TEMP/asc"
+          "$RUNNER_TEMP/asc/bin/pip" install --quiet "pyjwt[crypto]"
+
+      - name: App ID and App Store profile
+        if: env.SIGNED == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/keys/AuthKey.p8
+          ASC_DIST_KEY_PEM: ${{ secrets.ASC_DIST_KEY_PEM }}
+        run: |
+          PY="$RUNNER_TEMP/asc/bin/python"
+          "$PY" vesopa_drop/tool/ios_release.py prepare
+          "$PY" vesopa_drop/tool/ios_release.py status
+          S="$RUNNER_TEMP/signing"
+          "$PY" vesopa_drop/tool/ios_release.py signing "$S"
+          pass="$(uuidgen)"
+          /usr/bin/openssl x509 -inform DER -in "$S/dist.cer" -out "$S/dist.pem"
+          /usr/bin/openssl pkcs12 -export -inkey "$S/dist.key.pem" -in "$S/dist.pem" -out "$S/dist.p12" -passout "pass:$pass"
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          security create-keychain -p "$pass" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$pass" "$KC"
+          curl -fsSL -o "$S/AppleWWDRCAG3.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          security import "$S/AppleWWDRCAG3.cer" -k "$KC" -A || true
+          security import "$S/dist.p12" -k "$KC" -P "$pass" -A -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$d"; cp "$S"/*.mobileprovision "$d/"
+          done
+          rm -f "$S/dist.key.pem" "$S/dist.p12"
+          "$PY" vesopa_drop/tool/ios_release.py sign-project vesopa_drop/ios/Runner.xcodeproj/project.pbxproj "$(cat "$S/profile_name.txt")"
+
+      - name: Archive and export the signed .ipa (not uploaded)
+        if: env.SIGNED == 'true'
+        working-directory: vesopa_drop
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcodebuild archive \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Drop.xcarchive" | tail -40
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Drop.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/signing/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          ipa=$(ls "$RUNNER_TEMP"/export/*.ipa | head -1)
+          [ -f "$ipa" ] || { echo "::error::No .ipa was exported"; exit 1; }
+          # Proves it is signed for distribution.
+          mkdir -p "$RUNNER_TEMP/check" && unzip -q "$ipa" -d "$RUNNER_TEMP/check"
+          codesign -dv --verbose=2 "$RUNNER_TEMP"/check/Payload/*.app 2>&1 | grep -E "Authority=Apple Distribution|TeamIdentifier|Identifier=" | head -3
+          codesign -dv --verbose=2 "$RUNNER_TEMP"/check/Payload/*.app 2>&1 | grep -q "Authority=Apple Distribution" || { echo "::error::Not signed with an Apple Distribution certificate"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" -c "Print :CFBundleVersion" "$RUNNER_TEMP"/check/Payload/*.app/Info.plist
+          mkdir -p build/release-ios
+          cp "$ipa" "build/release-ios/Vesopa Drop.ipa"
+          (cd "$RUNNER_TEMP/Drop.xcarchive" && zip -qr "$GITHUB_WORKSPACE/vesopa_drop/build/release-ios/dSYMs.zip" dSYMs) || true
+          ls -l build/release-ios
+          echo "### iOS: Vesopa Drop.ipa ($(du -h "$ipa" | cut -f1)), signed for the App Store, not uploaded" >> "$GITHUB_STEP_SUMMARY"
+      - name: Send to App Store Connect for TestFlight (only with "testflight")
+        if: env.TESTFLIGHT == 'true'
+        working-directory: vesopa_drop
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/keys/AuthKey.p8
+        run: |
+          "$RUNNER_TEMP/asc/bin/python" tool/ios_release.py upload-options "$RUNNER_TEMP/signing"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Drop.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/signing/UploadOptions.plist" \
+            -exportPath "$RUNNER_TEMP/upload" \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "### iOS: sent to App Store Connect for TestFlight (build ${BUILD_NUMBER:-from pubspec}); Apple processes it in about 10-30 minutes. Not submitted for review." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: env.SIGNED == 'true'
+        with:
+          name: vesopa-drop-ios-release
+          path: vesopa_drop/build/release-ios/
+          retention-days: 30
+      - name: Remove the key and the signing keychain
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/signing" "$RUNNER_TEMP/check"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true

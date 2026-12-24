@@ -51,4 +51,34 @@ void main() {
     expect(tapProblemWords(e(TerminalExceptionCode.nfcDisabled)), contains('NFC is off'));
     expect(tapProblemWords(e(TerminalExceptionCode.unknown, '')), contains('Nothing was taken'));
   });
+
+  // 2026-12-17: 5BD3's "Unexpected failure" at connect, before any payment.
+  group('a failure before any payment on Stripe', () {
+    TerminalException err(TerminalExceptionCode code, {String? stack, Object? api}) =>
+        TerminalException(code: code, message: 'Unexpected failure', stackTrace: stack, paymentIntent: null, apiError: api);
+
+    test('is not "may have gone through": nothing was taken', () {
+      final o = stripeFailure(err(TerminalExceptionCode.unexpectedSdkError), beforePayment: true);
+      expect(o.result, PayResult.unavailable);
+      expect(o.message, contains('Nothing was taken'));
+    });
+
+    test('after a payment exists it stays uncertain', () {
+      final o = stripeFailure(err(TerminalExceptionCode.unexpectedSdkError), paymentId: 'pi_1');
+      expect(o.result, PayResult.uncertain);
+    });
+
+    test('a decline is still a decline', () {
+      expect(stripeFailure(err(TerminalExceptionCode.declinedByStripeApi), beforePayment: true).result, PayResult.declined);
+    });
+
+    test('the log carries Stripe\'s detail, cut short', () {
+      final d = tapErrorDetail(err(TerminalExceptionCode.unexpectedSdkError,
+          stack: List.generate(20, (i) => 'at com.stripe.Line$i').join('\n'), api: 'no_location'));
+      expect(d, contains('api: no_location'));
+      expect(d, contains('Line0'));
+      expect(d, isNot(contains('Line9')));
+      expect(tapErrorDetail(err(TerminalExceptionCode.unexpectedSdkError)), isEmpty);
+    });
+  });
 }

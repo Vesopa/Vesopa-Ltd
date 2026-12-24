@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cast_opening">Yn agor Vesopa…</string>
+    <string name="cast_no_internet">Nid oes gan y teledu hwn gysylltiad â\'r rhyngrwyd ar hyn o bryd.\nMae Vesopa yn dal i geisio.</string>
+</resources>

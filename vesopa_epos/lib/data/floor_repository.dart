@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// A table as laid out in the back office designer.
 class FloorTable {
@@ -258,7 +259,7 @@ class FloorRepository {
 
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
-        'Authorization': 'Bearer ${terminalToken ?? ''}',
+        'Authorization': tr('Bearer {0}', [terminalToken ?? '']),
       };
 
   Never _refuse(http.Response res) {
@@ -266,11 +267,11 @@ class FloorRepository {
     try {
       message = (jsonDecode(res.body) as Map<String, dynamic>)['error']
               as String? ??
-          'The back office would not save that.';
+          tr('The back office would not save that.');
     } catch (_) {
       message = res.statusCode == 401
-          ? 'This till needs to be signed in again before it can change the plan.'
-          : 'The back office would not save that.';
+          ? tr('This till needs to be signed in again before it can change the plan.')
+          : tr('The back office would not save that.');
     }
     throw FloorSaveFailed(message);
   }

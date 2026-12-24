@@ -187,7 +187,9 @@ async function sendMail({ to, subject, html, replyTo, text, attachments }) {
     });
     return true;
   } catch (err) {
-    console.error(`[mail] failed "${subject}" to ${to || DEFAULT_TO}:`, err.message);
+    // Constant format string: a subject containing "%s" or "%o" must not be
+    // read as a placeholder.
+    console.error('[mail] failed "%s" to %s: %s', subject, to || DEFAULT_TO, err.message);
     return false;
   }
 }

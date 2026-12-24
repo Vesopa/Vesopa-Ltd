@@ -40,6 +40,7 @@ import '../../data/terminal_service.dart';
 import '../../main.dart';
 import '../theme.dart';
 import 'pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Where the signed-on member of staff stands with the clock.
 @immutable
@@ -93,16 +94,16 @@ class ClockPunch {
 
   /// `In 09:14`, `Out 17:32`, or an instruction.
   String label(BuildContext context) {
-    if (!signedOn) return 'Clock in';
-    if (isOn) return 'In ${_hhmm(context, openedAt!)}';
-    if (closedAt != null) return 'Out ${_hhmm(context, closedAt!)}';
-    return 'Clock in';
+    if (!signedOn) return tr('Clock in');
+    if (isOn) return tr('In {0}', [_hhmm(context, openedAt!)]);
+    if (closedAt != null) return tr('Out {0}', [_hhmm(context, closedAt!)]);
+    return tr('Clock in');
   }
 
   /// The second line: what pressing it will do.
   String get action {
-    if (!signedOn) return 'Sign on first';
-    return isOn ? 'Tap to clock out' : 'Tap to clock in';
+    if (!signedOn) return tr('Sign on first');
+    return isOn ? tr('Tap to clock out') : tr('Tap to clock in');
   }
 
   static String _hhmm(BuildContext context, DateTime at) =>
@@ -118,8 +119,7 @@ Future<void> punchSignedOnStaff(BuildContext context, WidgetRef ref) async {
   if (staff == null) {
     PosMessenger.info(
       context,
-      'Sign on first — the clock records a shift against whoever is on the '
-      'till, and nobody is.',
+      tr('Sign on first — the clock records a shift against whoever is on the till, and nobody is.'),
     );
     return;
   }
@@ -133,8 +133,8 @@ Future<void> punchSignedOnStaff(BuildContext context, WidgetRef ref) async {
     PosMessenger.success(
       context,
       state == 'in'
-          ? '${staff.name} clocked in.'
-          : '${staff.name} clocked out.',
+          ? tr('{0} clocked in.', [staff.name])
+          : tr('{0} clocked out.', [staff.name]),
     );
   } on TerminalUnavailable catch (e) {
     if (context.mounted) PosMessenger.error(context, e.message);

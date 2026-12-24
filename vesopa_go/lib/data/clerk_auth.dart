@@ -13,20 +13,30 @@ library;
 import 'package:local_auth/local_auth.dart';
 
 import 'models.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class ClerkAuth {
   ClerkAuth({LocalAuthentication? local}) : _local = local ?? LocalAuthentication();
   final LocalAuthentication _local;
 
   /// The clerk whose PIN this is. The back office refuses two people the same
-  /// PIN, so a PIN is a lookup, never a guess.
+  /// PIN within a venue, so a PIN is a lookup, never a guess.
+  /// PINs are 1 to 8 digits (owner, 2026-12-16).
   static Clerk? byPin(List<Clerk> staff, String pin) {
-    if (pin.length < 4) return null;
+    if (pin.isEmpty) return null;
     for (final c in staff) {
       if (c.pin.isNotEmpty && c.pin == pin) return c;
     }
     return null;
   }
+
+  /// Whether somebody else's longer PIN starts with [pin] (1 and 12 may both
+  /// exist), so a pad should wait a moment for another digit before signing on.
+  static bool hasLonger(List<Clerk> staff, String pin) =>
+      pin.isNotEmpty && staff.any((c) => c.pin.length > pin.length && c.pin.startsWith(pin));
+
+  /// How long a pad waits in that case.
+  static const pinPause = Duration(milliseconds: 1200);
 
   /// The clerk whose staff card this is. Ids are compared as upper-case hex
   /// with any separators taken out ("04:a1:b2" == "04A1B2").
@@ -54,7 +64,7 @@ class ClerkAuth {
   Future<bool> unlockWithBiometrics(Clerk clerk) async {
     try {
       return await _local.authenticate(
-        localizedReason: 'Sign in to Vesopa Go as ${clerk.name}',
+        localizedReason: tr('Sign in to Vesopa Go as {0}', [clerk.name]),
         biometricOnly: true,
         persistAcrossBackgrounding: true,
       );

@@ -18,7 +18,9 @@ const roles = require('./roles');
 const audit = require('./audit');
 const catalogue = require('./catalogue');
 const licences = require('./licences');
+const venueAccess = require('./venue_access');
 const serverStats = require('./server_stats');
+const goSite = require('./go_site');
 const releases = require('./releases');
 const epos = require('./apps/epos');
 const hosting = require('./apps/hosting');
@@ -69,6 +71,7 @@ function describe(action) {
   if (parts[0] === 'signin') return parts[1] === 'refused' ? 'Sign-in refused' : 'Signed in';
   if (parts[0] === 'admin') return `Admin ${parts[1] || ''}`.trim();
   if (parts[0] === 'catalogue') return 'Catalogue price or switch changed';
+  if (parts[0] === 'bd') return `Bangladesh: ${String(parts.slice(1).join(' ')).replace(/_/g, ' ')}`;
   if (parts[0] === 'hosting') return `Hosting service ${DID[parts[1]] || parts[1]}`;
   if (parts[0] === 'subscription') return `Subscription: ${String(parts[1] || '').replace(/_/g, ' ')}`;
   if (parts[0] === 'release') return `Installer ${{ download: 'downloaded', withdraw: 'withdrawn', restore: 'put back' }[parts[1]] || parts[1]}`;
@@ -95,6 +98,15 @@ function page(req, res, view, data = {}) {
 router.use(async (req, _res, next) => {
   try { req.me = await session.read(req); } catch (e) { console.warn('[session]', e.message); req.me = null; }
   next();
+});
+
+// Every change made with a signed-in session carries that session's token
+// (a form's _csrf, or the X-CSRF-Token header), whichever route it goes to;
+// the routes' own csrf checks stay as a second line. A request with no
+// session has nothing to borrow, and signedIn sends it to sign in.
+router.use(function csrfProtection(req, res, next) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !req.me) return next();
+  return csrf(req, res, next);
 });
 
 function signedIn(req, res, next) {
@@ -260,8 +272,17 @@ router.get('/venues/:id', signedIn, allow('licences.view', 'epos'), async (req, 
     let data = null;
     let error = null;
     try { data = await licences.venue(req.params.id, req.me.email); } catch (e) { if (e.status === 404) return next(); error = e.message; }
+    // Who can sign in (src/venue_access.js): the venue's own email is let in
+    // first if nobody has yet, so the page shows the state it will stay in.
+    let access = { people: [], connected: false, error: null };
+    if (data) {
+      try {
+        await venueAccess.sync([data.venue]);
+        access = await venueAccess.people(data.venue);
+      } catch (e) { access.error = e.message; }
+    }
     const history = await audit.recent({ limit: 30, venueId: Number(req.params.id) }).catch(() => []);
-    page(req, res, 'venue', { title: 'Venues', data, error, history, groups: catalogue.GROUPS, grace: catalogue.GRACE_HOURS });
+    page(req, res, 'venue', { title: 'Venues', data, error, history, access, groups: catalogue.GROUPS, grace: catalogue.GRACE_HOURS });
   } catch (e) { next(e); }
 });
 
@@ -491,6 +512,28 @@ router.post('/venues/:id/items/:item', signedIn, csrf, async (req, res) => {
   res.redirect(303, back);
 });
 
+/** Let an address into the venue's apps on auth.vesopa.com, or take it out. */
+router.post('/venues/:id/access', signedIn, csrf, allow('licences.sell', 'epos'), async (req, res) => {
+  const back = `/venues/${Number(req.params.id)}#access`;
+  const b = req.body || {};
+  try {
+    const { venue: v } = await licences.venue(req.params.id, req.me.email);
+    const email = String(b.email || '').trim();
+    if (b.action === 'remove') {
+      await venueAccess.remove(req.me, v, email);
+      flash(res, 'ok', `${email} can no longer sign in to ${v.name}'s apps.`);
+    } else {
+      const p = await venueAccess.grant(req.me, v, email);
+      flash(res, 'ok', p.created_account
+        ? `${email} can now sign in. They have no Vesopa account yet: they choose Continue with Vesopa and enter this address, and a code is emailed to them.`
+        : `${email} can now sign in to the back office, till, kitchen screen, customer display and kiosk.`);
+    }
+  } catch (e) {
+    flash(res, 'bad', e.message);
+  }
+  res.redirect(303, back);
+});
+
 /** One action on one item across several venues: the venues list's tick boxes. */
 router.post('/venues/bulk', signedIn, csrf, async (req, res) => {
   const b = req.body || {};
@@ -623,6 +666,194 @@ router.get('/audit', signedIn, allow('audit.view'), async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// ---- Feedback on the new back office (/v2/, 2026-12-09) ---------------------
+//
+// Read from the back office (src/feedback.js there) with the service key. Who
+// may read it: whoever may read the audit log.
+
+router.get('/feedback', signedIn, allow('audit.view'), async (req, res, next) => {
+  try {
+    const office = String(req.query.office || '').trim().slice(0, 190);
+    const view = /^[a-z0-9_-]{1,64}$/i.test(String(req.query.view || '')) ? String(req.query.view) : '';
+    let data = { rows: [], pages: [] };
+    let error = null;
+    try { data = await epos.feedback({ office, view }, req.me.email); } catch (e) { error = e.message; }
+    if (req.query.format === 'csv') {
+      const cell = (v) => {
+        const s = String(v == null ? '' : v);
+        const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s; // never a formula in a spreadsheet
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
+      res.type('text/csv').set('Content-Disposition', 'attachment; filename="back-office-feedback.csv"');
+      return res.send(['when,venue,person,shell,page,asked,rating,comment', ...data.rows.map((r) =>
+        [r.created_at, r.office_name || r.office, r.person, r.shell, r.view, r.trigger_by, r.rating, r.comment].map(cell).join(','))].join('\n'));
+    }
+    const venues = [...new Map(data.rows.filter((r) => r.office).map((r) => [r.office, r.office_name || r.office])).entries()];
+    page(req, res, 'feedback', { title: 'Feedback', rows: data.rows, pages: data.pages, venues, office, view, error });
+  } catch (e) { next(e); }
+});
+
+// ---- Bangladesh merchants (2026-12-10) ----------------------------------------
+//
+// Vesopa's own control of every Bangladesh venue: QR payments go into
+// Vesopa's one BosheBoshe account, so Vesopa approves each venue after its
+// own test payment, checks every payment, makes refunds and corrections (never
+// deletions), and sends the payouts the back office batches at 23:00 UK time.
+// Reading: licences.view; anything that moves money or decides: licences.sell.
+
+const taka = (minor) => `৳${(Number(minor || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const poisha = (v) => Math.round(Number(String(v || '').replace(/[৳,\s]/g, '')) * 100);
+const officeOf = (v) => String(v || '').trim().toLowerCase().slice(0, 190);
+const settle = async (p) => { try { return await p; } catch (e) { return { error: e.message }; } };
+const back = (office) => (office ? `/bd/merchant?office=${encodeURIComponent(office)}` : '/bd');
+
+router.get('/bd', signedIn, allow('licences.view', 'epos'), async (req, res, next) => {
+  try {
+    const status = ['pending', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : '';
+    const as = req.me.email;
+    const [merchants, balances, alerts, requests, runs] = await Promise.all([
+      settle(epos.bd.merchants(status, as)), settle(epos.bd.balances(as)), settle(epos.bd.alerts(true, as)),
+      settle(epos.bd.featureRequests({ status: 'requested' }, as)), settle(epos.bd.runs(as)),
+    ]);
+    const error = [merchants, balances, alerts, requests, runs].map((x) => x && x.error).find(Boolean) || null;
+    page(req, res, 'bd', {
+      title: 'Bangladesh merchants', taka, status, error,
+      merchants: merchants.merchants || [], balances: balances.balances || [], alerts: alerts.alerts || [],
+      requests: requests.requests || [], runs: runs.runs || [], payoutAt: runs.payout_at || '23:00',
+    });
+  } catch (e) { next(e); }
+});
+
+router.get('/bd/merchant', signedIn, allow('licences.view', 'epos'), async (req, res, next) => {
+  try {
+    const office = officeOf(req.query.office);
+    const as = req.me.email;
+    const [detail, ledger, requests, payouts] = await Promise.all([
+      settle(epos.bd.merchant(office, as)), settle(epos.bd.ledger({ office }, as)),
+      settle(epos.bd.featureRequests({ office }, as)), settle(epos.bd.payouts({ office }, as)),
+    ]);
+    // The pay sticker, once the venue is approved: its link is made then and kept.
+    const approved = detail.merchant && detail.merchant.approval === 'approved';
+    const sticker = approved ? await settle(epos.bd.sticker(office, 'svg', as)) : null;
+    // Shown once, after Vesopa makes a test payment: the page to pay it on.
+    const pay = /^https:\/\/[^\s"'<>]+\/pay\/[a-f0-9]+$/.test(String(req.query.pay || '')) ? String(req.query.pay) : null;
+    page(req, res, 'bd_merchant', {
+      title: 'Bangladesh merchant', taka, office, pay,
+      error: detail.error || ledger.error || null,
+      m: detail.merchant || null, details: detail.payout_details || null, status: detail.status || null,
+      testPassed: Boolean(detail.test_passed), tests: detail.test_payments || [], trail: detail.audit || [],
+      entries: ledger.entries || [], requests: requests.requests || [], payouts: payouts.payouts || [],
+      sticker: sticker && sticker.svg ? { url: sticker.url, code: sticker.code, img: `data:image/svg+xml;base64,${Buffer.from(sticker.svg).toString('base64')}` } : null,
+      stickerError: sticker && sticker.error ? sticker.error : null,
+    });
+  } catch (e) { next(e); }
+});
+
+/** The pay sticker as a file: A5, PNG at 300 dpi or a vector PDF (owner, 2026-12-11). */
+const stickerFile = (format) => async (req, res, next) => {
+  try {
+    const office = officeOf(req.query.office);
+    const out = await settle(epos.bd.sticker(office, format, req.me.email));
+    if (!out || !out[format]) return res.status(502).type('text').send(`The back office did not make the sticker: ${(out && out.error) || 'no answer'}`);
+    const name = `vesopa-pay-sticker-${String(out.venue || office).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'venue'}.${format}`;
+    await audit.record({ actor: req.me.email, action: 'bd.sticker_download', app: 'epos', detail: `${office} ${format} ${out.code}`.slice(0, 250) });
+    res.set('Content-Disposition', `attachment; filename="${name}"`);
+    res.set('Cache-Control', 'no-store');
+    res.type(format === 'png' ? 'image/png' : 'application/pdf').send(Buffer.from(out[format], 'base64'));
+  } catch (e) { next(e); }
+};
+router.get('/bd/merchant/sticker.png', signedIn, allow('licences.view', 'epos'), stickerFile('png'));
+router.get('/bd/merchant/sticker.pdf', signedIn, allow('licences.view', 'epos'), stickerFile('pdf'));
+
+/** One admin action on the back office, then back to the page it came from. */
+function bdAction(handler) {
+  return async (req, res) => {
+    const b = req.body || {};
+    const office = officeOf(b.office);
+    try {
+      const out = await handler(req, b, office);
+      await audit.record({ actor: req.me.email, action: `bd.${out.action}`, app: 'epos', detail: `${office} ${out.detail || ''}`.trim().slice(0, 250) });
+      flash(res, 'ok', out.message);
+      res.redirect(303, out.to || back(office));
+    } catch (e) {
+      flash(res, 'bad', e.message);
+      res.redirect(303, b.from === 'payouts' ? '/bd/payouts' : back(office));
+    }
+  };
+}
+
+router.post('/bd/merchant/test-payment', signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b, office) => {
+  const amount = poisha(b.amount || '10');
+  const made = await epos.bd.testPayment(office, amount, req.me.email);
+  return { action: 'test_payment', detail: `${made.id} ${amount}`, message: `Test payment of ${taka(amount)} made (${made.environment === 'live' ? 'live' : 'practice'}). Pay it now from the link below.`,
+    to: `${back(office)}&pay=${encodeURIComponent(made.url)}` };
+}));
+
+for (const action of ['approve', 'reject']) {
+  router.post(`/bd/merchant/${action}`, signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b, office) => {
+    await epos.bd.decide(office, action === 'approve', String(b.note || '').slice(0, 500), req.me.email);
+    return { action, message: action === 'approve' ? 'Approved: the venue takes live QR payments now.' : 'Sent back to the venue with your note.' };
+  }));
+}
+
+router.post('/bd/ledger/:id/verify', signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b) => {
+  await epos.bd.verify(req.params.id, String(b.note || '').slice(0, 255), req.me.email);
+  return { action: 'verify', detail: `entry ${Number(req.params.id)}`, message: 'Verified: it goes in the next payout.' };
+}));
+
+for (const kind of ['adjust', 'refund']) {
+  router.post(`/bd/ledger/:id/${kind}`, signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b) => {
+    const amount = poisha(b.amount) * (kind === 'adjust' && b.direction === 'minus' ? -1 : 1);
+    const body = { amount_minor: amount, reason: String(b.reason || '').slice(0, 255), reference: String(b.reference || '').slice(0, 120) };
+    await epos.bd[kind](req.params.id, body, req.me.email);
+    return { action: kind, detail: `entry ${Number(req.params.id)} ${amount}`, message: kind === 'refund'
+      ? `Refund of ${taka(Math.abs(amount))} recorded. Make sure it is refunded in BosheBoshe's panel too.`
+      : `Correction of ${taka(amount)} recorded.` };
+  }));
+}
+
+for (const action of ['approve', 'decline']) {
+  router.post(`/bd/feature/:id/${action}`, signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b) => {
+    await epos.bd.decideFeature(req.params.id, action === 'approve', String(b.note || '').slice(0, 500), req.me.email);
+    return { action: `feature_${action}`, detail: `request ${Number(req.params.id)}`, message: action === 'approve' ? 'Feature switched on for the venue.' : 'Request declined.',
+      to: b.from === 'list' ? '/bd' : undefined };
+  }));
+}
+
+router.post('/bd/alerts/:id/resolve', signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b) => {
+  await epos.bd.resolveAlert(req.params.id, String(b.note || '').slice(0, 200), req.me.email);
+  return { action: 'alert_resolved', detail: `alert ${Number(req.params.id)}`, message: 'Alert resolved.', to: '/bd' };
+}));
+
+router.get('/bd/payouts', signedIn, allow('licences.view', 'epos'), async (req, res, next) => {
+  try {
+    const as = req.me.email;
+    const status = ['pending', 'paid'].includes(req.query.status) ? req.query.status : 'pending';
+    const list = await settle(epos.bd.payouts({ status }, as));
+    const payouts = list.payouts || [];
+    // The account to send each waiting payout to: only for those who may pay.
+    const canPay = roles.can(req.me, 'licences.sell', 'epos');
+    const details = {};
+    if (canPay && status === 'pending') {
+      await Promise.all(payouts.slice(0, 50).map(async (p) => {
+        const d = await settle(epos.bd.payout(p.id, as));
+        details[p.id] = d.payout_details || null;
+      }));
+    }
+    page(req, res, 'bd_payouts', { title: 'Bangladesh payouts', taka, status, payouts, details, canPay, error: list.error || null });
+  } catch (e) { next(e); }
+});
+
+router.post('/bd/payouts/:id/paid', signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b) => {
+  await epos.bd.paid(req.params.id, String(b.reference || '').slice(0, 120), req.me.email);
+  return { action: 'payout_paid', detail: `payout ${Number(req.params.id)}`, message: 'Marked paid.', to: '/bd/payouts' };
+}));
+
+router.post('/bd/payouts', signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b, office) => {
+  const made = await epos.bd.makePayout(office, req.me.email);
+  return { action: 'payout', detail: `payout ${made.payout.id}`, message: `Payout of ${taka(made.payout.amount_minor)} made. Send it, then mark it paid.`, to: '/bd/payouts' };
+}));
+
 // ---- Admins -----------------------------------------------------------------
 
 router.get('/admins', signedIn, allow('admins.manage'), async (req, res, next) => {
@@ -688,7 +919,12 @@ router.get('/downloads', signedIn, async (req, res, next) => {
     if (!apps.length) return allow('releases.download')(req, res, next);
     const all = await releases.list({ withdrawn: roles.can(req.me, 'versions.manage') }).catch((e) => { req.listError = e.message; return []; });
     const byApp = Object.fromEntries(apps.map((a) => [a.key, all.filter((r) => r.app === a.key)]));
-    page(req, res, 'downloads', { title: 'Downloads', apps, byApp, error: req.listError || null, ready: !!config.RELEASES_SECRET });
+    // The online installer first: it always installs the newest version shown
+    // here, checks the PC, and reports each step to this server. Only the
+    // ones actually on the box are offered.
+    const onlineDir = require('path').join(config.RELEASES_DIR || '', 'online');
+    const online = Object.fromEntries(apps.map((a) => [a.key, a.online && config.RELEASES_DIR && require('fs').existsSync(require('path').join(onlineDir, a.online)) ? a.online : null]));
+    page(req, res, 'downloads', { title: 'Downloads', apps, byApp, online, error: req.listError || null, ready: !!config.RELEASES_SECRET });
   } catch (e) { next(e); }
 });
 
@@ -967,6 +1203,19 @@ router.post('/server/alerts', signedIn, csrf, allow('versions.manage', 'epos'), 
     const levels = await serverStats.setAlertLevels(req.body || {});
     await audit.record({ actor: req.me.email, action: 'server.alerts', detail: JSON.stringify(levels) });
     res.redirect(303, '/server');
+  } catch (e) { next(e); }
+});
+
+// go.vesopa.com's switches (src/go_site.js): the V intro and the launch strip.
+router.get('/websites', signedIn, allow('versions.manage', 'epos'), async (req, res, next) => {
+  try { page(req, res, 'websites', { title: 'Websites', go: await goSite.read() }); } catch (e) { next(e); }
+});
+
+router.post('/websites/go', signedIn, csrf, allow('versions.manage', 'epos'), async (req, res, next) => {
+  try {
+    const values = await goSite.save(goSite.fromForm(req.body));
+    await audit.record({ actor: req.me.email, action: 'websites.go', detail: JSON.stringify(values) });
+    res.redirect(303, '/websites');
   } catch (e) { next(e); }
 });
 

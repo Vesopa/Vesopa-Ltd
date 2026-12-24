@@ -9,12 +9,15 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:mek_stripe_terminal/mek_stripe_terminal.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../data/api.dart';
 import 'payment_service.dart';
+import 'stripe_machines.dart';
 import '../ui/pages/stripe_reader_page.dart' show deviceStripeReader;
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The verdict the server gives on a Stripe payment.
 PayResult stripeResult(String? status) => switch (status) {
@@ -24,16 +27,32 @@ PayResult stripeResult(String? status) => switch (status) {
   _ => PayResult.uncertain,
 };
 
+/// Stripe's detail behind an SDK error, for the server's log: its API error
+/// and the first lines of its native stack (where an "Unexpected failure"
+/// says what really went wrong). Never card data: the SDK puts none there.
+String tapErrorDetail(TerminalException e) {
+  final parts = <String>[
+    if (e.apiError != null) 'api: ${e.apiError}',
+    if ((e.stackTrace ?? '').trim().isNotEmpty) 'stack: ${e.stackTrace!.trim().split('\n').take(8).join(' | ')}',
+  ];
+  final s = parts.join(' ; ');
+  return s.length > 880 ? s.substring(0, 880) : s;
+}
+
 /// What an SDK error means for the sale.
-PaymentOutcome stripeFailure(TerminalException e, {String? paymentId}) {
+PaymentOutcome stripeFailure(TerminalException e, {String? paymentId, bool beforePayment = false}) {
   final declined =
       e.code == TerminalExceptionCode.declinedByStripeApi || e.code == TerminalExceptionCode.declinedByReader;
   if (declined) {
-    return PaymentOutcome(PayResult.declined, paymentId: paymentId, message: 'The card was declined.');
+    return PaymentOutcome(PayResult.declined, paymentId: paymentId, message: tr('The card was declined.'));
   }
   if (e.code == TerminalExceptionCode.canceled) {
     return PaymentOutcome(PayResult.cancelled, paymentId: paymentId);
   }
+  // Tap to Pay never got as far as a payment on Stripe (2026-12-17: 5BD3's
+  // "Unexpected failure" at connect): no card was read, nothing was taken, and
+  // a till must not be told "it may have gone through".
+  if (beforePayment) return PaymentOutcome(PayResult.unavailable, message: tapProblemWords(e));
   // Anything else may or may not have reached the card, so it is never "failed".
   return PaymentOutcome(PayResult.uncertain, paymentId: paymentId, message: tapProblemWords(e));
 }
@@ -46,51 +65,51 @@ String tapProblemWords(TerminalException e) {
       'Hold the card, phone or watch flat on the back of this device, near the top, and keep it still until the tick.';
   const wallet = 'On an iPhone or Apple Watch, double-click the side button and look at it (or enter the passcode) first.';
   return switch (e.code) {
-    TerminalExceptionCode.cardReadTimedOut => 'No card or phone was read in time. Nothing was taken. $hold $wallet',
+    TerminalExceptionCode.cardReadTimedOut => tr('No card or phone was read in time. Nothing was taken. {0} {1}', [hold, wallet]),
     TerminalExceptionCode.cardRemoved ||
     TerminalExceptionCode.cardInsertNotRead ||
     TerminalExceptionCode.cardSwipeNotRead ||
     TerminalExceptionCode.unexpectedReaderError ||
-    TerminalExceptionCode.missingEmvData => 'The card or phone moved away before it was read. Nothing was taken. Try again. $hold',
+    TerminalExceptionCode.missingEmvData => tr('The card or phone moved away before it was read. Nothing was taken. Try again. {0}', [hold]),
     TerminalExceptionCode.unexpectedSdkError when e.message.contains('reader failure') =>
-      'The card or phone moved away before it was read. Nothing was taken. Try again. $hold $wallet',
+      tr('The card or phone moved away before it was read. Nothing was taken. Try again. {0} {1}', [hold, wallet]),
     TerminalExceptionCode.tapToPayPinUnavailable =>
-      'This card needs its PIN and this phone cannot take PINs. Nothing was taken. Use the card machine, or pay with a phone or watch wallet.',
-    TerminalExceptionCode.nfcDisabled => 'NFC is off on this phone. Turn on NFC in Settings, then try again. Nothing was taken.',
-    TerminalExceptionCode.commandNotAllowedDuringCall => 'Tap to Pay cannot run during a phone call. End the call and try again. Nothing was taken.',
+      tr('This card needs its PIN and this phone cannot take PINs. Nothing was taken. Use the card machine, or pay with a phone or watch wallet.'),
+    TerminalExceptionCode.nfcDisabled => tr('NFC is off on this phone. Turn on NFC in Settings, then try again. Nothing was taken.'),
+    TerminalExceptionCode.commandNotAllowedDuringCall => tr('Tap to Pay cannot run during a phone call. End the call and try again. Nothing was taken.'),
     TerminalExceptionCode.notConnectedToInternet ||
     TerminalExceptionCode.internetConnectTimeOut ||
     TerminalExceptionCode.requestTimedOut ||
     TerminalExceptionCode.stripeApiConnectionError ||
     TerminalExceptionCode.internalNetworkError =>
-      'This phone lost its connection to Vesopa Tap to Pay. Check Wi-Fi or mobile data and check the payment before taking it again.',
+      tr('This phone lost its connection to Vesopa Tap to Pay. Check Wi-Fi or mobile data and check the payment before taking it again.'),
     TerminalExceptionCode.stripeApiError || TerminalExceptionCode.stripeApiResponseDecodingError =>
-      'Vesopa Tap to Pay had a problem with this payment (${e.message}). Check the payment before taking it again.',
+      tr('Vesopa Tap to Pay had a problem with this payment ({0}). Check the payment before taking it again.', [e.message]),
     TerminalExceptionCode.connectionTokenProviderError || TerminalExceptionCode.sessionExpired =>
-      'Vesopa Tap to Pay needs to sign in again. Nothing was taken. Try again in a moment.',
+      tr('Vesopa Tap to Pay needs to sign in again. Nothing was taken. Try again in a moment.'),
     TerminalExceptionCode.notConnectedToReader || TerminalExceptionCode.readerBusy =>
-      'Tap to Pay was not ready on this phone. Nothing was taken. Try again.',
+      tr('Tap to Pay was not ready on this phone. Nothing was taken. Try again.'),
     TerminalExceptionCode.tapToPayUnsupportedDevice ||
     TerminalExceptionCode.tapToPayUnsupportedOperatingSystemVersion =>
-      'This phone cannot take Tap to Pay (it needs NFC and an up-to-date system). Use the card machine.',
+      tr('This phone cannot take Tap to Pay (it needs NFC and an up-to-date system). Use the card machine.'),
     TerminalExceptionCode.tapToPayDeviceTampered ||
     TerminalExceptionCode.tapToPayInsecureEnvironment ||
     TerminalExceptionCode.tapToPayDebugNotSupported =>
-      'Tap to Pay will not run on this phone while developer options, screen sharing or a rooted system are on. Turn them off, or use the card machine.',
+      tr('Tap to Pay will not run on this phone while developer options, screen sharing or a rooted system are on. Turn them off, or use the card machine.'),
     TerminalExceptionCode.tapToPayReaderTOSAcceptanceCanceled ||
     TerminalExceptionCode.tapToPayReaderTOSNotYetAccepted ||
     TerminalExceptionCode.tapToPayReaderTOSAcceptanceFailed ||
     TerminalExceptionCode.tapToPayReaderTOSAcceptanceRequiresiCloudSignIn =>
-      "Apple's Tap to Pay terms have to be accepted on this iPhone first (signed in to iCloud). Open More, Set up Tap to Pay on this iPhone.",
+      tr('Apple\'s Tap to Pay terms have to be accepted on this iPhone first (signed in to iCloud). Open More, Set up Tap to Pay on this iPhone.'),
     TerminalExceptionCode.tapToPayReaderMerchantBlocked ||
     TerminalExceptionCode.tapToPayReaderInvalidMerchant ||
     TerminalExceptionCode.tapToPayReaderAccountDeactivated ||
     TerminalExceptionCode.tapToPayReaderDeviceBanned ||
     TerminalExceptionCode.featureNotEnabledOnAccount =>
-      "The venue's account cannot take Vesopa Tap to Pay on this device right now. Use the card machine and contact Vesopa.",
-    TerminalExceptionCode.passcodeNotEnabled => 'Tap to Pay needs a screen lock (passcode) on this phone. Set one in Settings, then try again.',
-    TerminalExceptionCode.invalidAmount => 'Card payments must be at least £0.30. Nothing was taken.',
-    _ => '${e.message.trim().isEmpty ? 'Tap to Pay stopped.' : e.message.trim()} Nothing was taken. Try again, or pay another way.',
+      tr('The venue\'s account cannot take Vesopa Tap to Pay on this device right now. Use the card machine and contact Vesopa.'),
+    TerminalExceptionCode.passcodeNotEnabled => tr('Tap to Pay needs a screen lock (passcode) on this phone. Set one in Settings, then try again.'),
+    TerminalExceptionCode.invalidAmount => tr('Card payments must be at least £0.30. Nothing was taken.'),
+    _ => tr('{0} Nothing was taken. Try again, or pay another way.', [e.message.trim().isEmpty ? tr('Tap to Pay stopped.') : e.message.trim()]),
   };
 }
 
@@ -110,11 +129,11 @@ class StripeTapToPay implements PaymentService {
 
   @override
   Future<String?> whyUnavailable() async {
-    if (!tapToPayOnThisPlatform) return 'Tap to Pay on iPhone is not in this version of Vesopa Go. Use the card machine or QR Pay.';
+    if (!tapToPayOnThisPlatform) return tr('Tap to Pay on iPhone is not in this version of Vesopa Go. Use the card machine or QR Pay.');
     try {
       final config = await api.stripeConfig();
       if (config['enabled'] != true || config['ready'] != true) {
-        return 'This venue\'s Vesopa Tap to Pay account is not ready to take cards yet. Finish Account checks.';
+        return tr('This venue\'s Vesopa Tap to Pay account is not ready to take cards yet. Finish Account checks.');
       }
       await _init();
       final simulated = config['environment'] != 'live';
@@ -122,7 +141,7 @@ class StripeTapToPay implements PaymentService {
         deviceType: DeviceType.tapToPay,
         discoveryConfiguration: TapToPayDiscoveryConfiguration(isSimulated: simulated),
       );
-      return ok ? null : 'Tap to Pay is not available on this phone.';
+      return ok ? null : tr('Tap to Pay is not available on this phone.');
     } on TapApiError catch (e) {
       return e.message;
     } on TerminalException catch (e) {
@@ -144,8 +163,44 @@ class StripeTapToPay implements PaymentService {
 
   /// What happened, for the server's log: every step of a Tap to Pay try, so a
   /// payment that goes wrong on a phone can be followed afterwards. Never card data.
-  void _log(String step, {String? id, String? code, String? message}) {
-    unawaited(api.reportTap({'provider': 'stripe', 'step': step, 'payment': ?id, 'code': ?code, 'message': ?message}));
+  void _log(String step, {String? id, String? code, String? message, TerminalException? error}) {
+    unawaited(() async {
+      final device = await _device();
+      await api.reportTap({
+        'provider': 'stripe',
+        'step': step,
+        'payment': ?id,
+        'code': ?code,
+        'message': ?message,
+        // 2026-12-17: Stripe's own detail behind an "Unexpected failure", and
+        // what the phone is, so the log names the cause.
+        if (error != null) 'detail': tapErrorDetail(error),
+        ...device,
+      });
+    }());
+  }
+
+  static Map<String, Object?>? _deviceCache;
+
+  /// The phone, for the log: model, Android version and its security patch,
+  /// and whether developer options are on (Stripe refuses Tap to Pay then).
+  static Future<Map<String, Object?>> _device() async {
+    if (_deviceCache != null) return _deviceCache!;
+    try {
+      final i = await const MethodChannel('com.vesopa.go/device').invokeMapMethod<String, Object?>('deviceInfo') ?? const {};
+      _deviceCache = {
+        'platform': 'android',
+        'model': i['model'],
+        'sdk': i['sdk'],
+        'nfc': i['nfc'],
+        'android': i['release'],
+        'patch': i['securityPatch'],
+        'devOptions': i['developerOptions'],
+      };
+    } catch (_) {
+      _deviceCache = const {};
+    }
+    return _deviceCache!;
   }
 
   /// Ready Tap to Pay before a sale (Apple's guide: prepare early). The first
@@ -156,26 +211,75 @@ class StripeTapToPay implements PaymentService {
       await _connect();
       return null;
     } on TerminalException catch (e) {
-      _log('prepare', code: e.code.name, message: e.message);
+      _log('prepare', code: e.code.name, message: e.message, error: e);
       return e.message;
     } on TapApiError catch (e) {
       return e.message;
     } on TimeoutException {
-      return 'Tap to Pay did not get ready in time. Try again.';
+      return tr('Tap to Pay did not get ready in time. Try again.');
     } catch (e) {
       _log('prepare', code: 'exception', message: '$e');
-      return 'Tap to Pay could not start: $e';
+      return tr('Tap to Pay could not start: {0}', [e]);
     } finally {
       _onSetup = null;
     }
   }
 
+  /// Start Tap to Pay again from nothing (owner, 2026-12-17: "if Tap to Pay
+  /// needs re-initialisation then give a way in Vesopa Go"): let go of the
+  /// reader and Stripe's cached sign-in, then set it up afresh. Null when it is
+  /// ready again, else what went wrong, in words.
+  Future<String?> reset({void Function(PayStep step)? onStep}) async {
+    _log('reset');
+    await _forget();
+    return prepare(onStep: onStep);
+  }
+
+  static Future<void> _forget() async {
+    final old = _inFlight;
+    _inFlight = null;
+    if (old != null) {
+      try {
+        await old.cancel().timeout(const Duration(seconds: 3));
+      } catch (_) {}
+    }
+    _connectedFor = null;
+    if (!Terminal.isInitialized) return;
+    try {
+      if (await Terminal.instance.getConnectedReader() != null) {
+        await Terminal.instance.disconnectReader().timeout(const Duration(seconds: 10));
+      }
+    } catch (_) {}
+    try {
+      await Terminal.instance.clearCachedCredentials();
+    } catch (_) {}
+  }
+
+  /// [_connectOnce], and once more after a reset when Stripe's SDK fails in a
+  /// way a fresh start can cure (its "Unexpected failure", a stale sign-in).
   Future<void> _connect() async {
+    try {
+      await _connectOnce();
+    } on TerminalException catch (e) {
+      const curable = {
+        TerminalExceptionCode.unexpectedSdkError,
+        TerminalExceptionCode.connectionTokenProviderError,
+        TerminalExceptionCode.sessionExpired,
+        TerminalExceptionCode.notConnectedToReader,
+      };
+      if (!curable.contains(e.code)) rethrow;
+      _log('connect-retry', code: e.code.name, message: e.message, error: e);
+      await _forget();
+      await _connectOnce();
+    }
+  }
+
+  Future<void> _connectOnce() async {
     await _init();
     final terminal = Terminal.instance;
     final config = await api.stripeConfig();
     final locationId = config['location'] as String?;
-    if (locationId == null) throw const TapApiError(0, 'Vesopa Tap to Pay is not set up for this venue yet.');
+    if (locationId == null) throw TapApiError(0, tr('Vesopa Tap to Pay is not set up for this venue yet.'));
     final live = config['environment'] == 'live';
     final want = '${live ? 'live' : 'sandbox'}|$locationId';
     final connected = await terminal.getConnectedReader();
@@ -198,7 +302,7 @@ class StripeTapToPay implements PaymentService {
     // Stripe will not start a reader on a phone that has refused location.
     final location = await Permission.locationWhenInUse.request();
     if (!location.isGranted) {
-      throw const TapApiError(0, 'Tap to Pay needs the location permission. Allow it in Settings.');
+      throw TapApiError(0, tr('Tap to Pay needs the location permission. Allow it in Settings.'));
     }
 
     _log('connect');
@@ -276,13 +380,13 @@ class StripeTapToPay implements PaymentService {
       _log('cancelled', id: id);
       return id == null ? const PaymentOutcome(PayResult.cancelled) : await _callOff(id);
     } on TerminalException catch (e) {
-      _log('sdk-error', id: id, code: e.code.name, message: e.message);
+      _log('sdk-error', id: id, code: e.code.name, message: e.message, error: e);
       if (id != null) return await _settle(id, sdk: e, cancelledByClerk: cancelled());
-      return stripeFailure(e);
+      return stripeFailure(e, beforePayment: true);
     } on TimeoutException {
       _log('timeout', id: id);
-      if (id != null) return await _callOff(id, message: 'Tap to Pay did not answer. Nothing was taken. Try again.');
-      return const PaymentOutcome(PayResult.unavailable, message: 'Tap to Pay did not start. Try again.');
+      if (id != null) return await _callOff(id, message: tr('Tap to Pay did not answer. Nothing was taken. Try again.'));
+      return PaymentOutcome(PayResult.unavailable, message: tr('Tap to Pay did not start. Try again.'));
     } on TapApiError catch (e) {
       _log('api-error', id: id, message: e.message);
       return PaymentOutcome(
@@ -294,8 +398,8 @@ class StripeTapToPay implements PaymentService {
       // Anything else (2026-11-08: an error type nobody expected left the screen
       // waiting for ever): the payment is called off and the screen moves on.
       _log('exception', id: id, message: '$e');
-      if (id != null) return await _callOff(id, message: 'Tap to Pay stopped. Nothing was taken. Try again.');
-      return PaymentOutcome(PayResult.unavailable, message: 'Tap to Pay could not start. Try again. ($e)');
+      if (id != null) return await _callOff(id, message: tr('Tap to Pay stopped. Nothing was taken. Try again.'));
+      return PaymentOutcome(PayResult.unavailable, message: tr('Tap to Pay could not start. Try again. ({0})', [e]));
     } finally {
       _onSetup = null;
       watch?.cancel();
@@ -401,7 +505,7 @@ class StripeTapToPay implements PaymentService {
           _log('sheet-closed', id: id);
           unawaited(collecting.cancel().catchError((Object _) {}));
           finish(
-            () => _settle(id, message: 'Tap to Pay was closed before a card was read. Nothing was taken. Try again.'),
+            () => _settle(id, message: tr('Tap to Pay was closed before a card was read. Nothing was taken. Try again.')),
           );
         });
       }
@@ -411,7 +515,7 @@ class StripeTapToPay implements PaymentService {
     final limit = Timer(const Duration(seconds: 120), () {
       _log('limit', id: id);
       unawaited(collecting.cancel().catchError((Object _) {}));
-      finish(() => _settle(id, message: 'Tap to Pay did not answer. Nothing was taken. Try again.'));
+      finish(() => _settle(id, message: tr('Tap to Pay did not answer. Nothing was taken. Try again.')));
     });
 
     try {
@@ -444,7 +548,7 @@ class StripeTapToPay implements PaymentService {
       return PaymentOutcome(
         PayResult.uncertain,
         paymentId: id,
-        message: 'The bank is still deciding. Check the payment before taking it again.',
+        message: tr('The bank is still deciding. Check the payment before taking it again.'),
       );
     }
     final error = s != null && s['error'] is Map ? Map<String, dynamic>.from(s['error'] as Map) : null;
@@ -482,7 +586,7 @@ class StripeTapToPay implements PaymentService {
       return PaymentOutcome(
         PayResult.uncertain,
         paymentId: id,
-        message: 'Could not reach Vesopa Tap to Pay to check this payment. Check it before taking it again.',
+        message: tr('Could not reach Vesopa Tap to Pay to check this payment. Check it before taking it again.'),
       );
     }
   }
@@ -494,30 +598,29 @@ String declineWords(Map<String, dynamic> error) {
   // same card tried again straight away is stopped again (2026-11-09, a
   // Bangladeshi debit card at the Kitchen after its bank's first refusal).
   if (error['blocked'] == true) {
-    return 'Vesopa Tap to Pay stopped this card as too risky after the earlier tries, before the bank saw it. '
-        'No money was taken. Do not try this card again now: ask for another card, or pay another way.';
+    return tr('Vesopa Tap to Pay stopped this card as too risky after the earlier tries, before the bank saw it. No money was taken. Do not try this card again now: ask for another card, or pay another way.');
   }
   final code = '${error['decline_code'] ?? error['code'] ?? ''}';
   final country = '${error['card_country'] ?? ''}'.toUpperCase();
   final abroad = country.isNotEmpty && country != 'GB';
   final said = switch (code) {
-    'insufficient_funds' => 'Not enough money on this card.',
-    'expired_card' => 'This card has expired.',
-    'incorrect_pin' || 'invalid_pin' => 'The PIN was wrong.',
-    'pin_try_exceeded' => 'Too many wrong PINs on this card.',
-    'lost_card' || 'stolen_card' || 'pickup_card' || 'restricted_card' => 'The bank will not allow this card.',
-    'transaction_not_allowed' || 'card_not_supported' => 'This card does not support this kind of payment.',
-    'do_not_honor' || 'generic_decline' => 'The bank declined the card.',
-    'card_velocity_exceeded' || 'withdrawal_count_limit_exceeded' => 'The card has reached its limit.',
-    'fraudulent' || 'merchant_blacklist' => 'The bank declined the card.',
+    'insufficient_funds' => tr('Not enough money on this card.'),
+    'expired_card' => tr('This card has expired.'),
+    'incorrect_pin' || 'invalid_pin' => tr('The PIN was wrong.'),
+    'pin_try_exceeded' => tr('Too many wrong PINs on this card.'),
+    'lost_card' || 'stolen_card' || 'pickup_card' || 'restricted_card' => tr('The bank will not allow this card.'),
+    'transaction_not_allowed' || 'card_not_supported' => tr('This card does not support this kind of payment.'),
+    'do_not_honor' || 'generic_decline' => tr('The bank declined the card.'),
+    'card_velocity_exceeded' || 'withdrawal_count_limit_exceeded' => tr('The card has reached its limit.'),
+    'fraudulent' || 'merchant_blacklist' => tr('The bank declined the card.'),
     _ =>
-      (error['message'] as String?)?.trim().isNotEmpty == true ? '${error['message']}' : 'The bank declined the card.',
+      (error['message'] as String?)?.trim().isNotEmpty == true ? '${error['message']}' : tr('The bank declined the card.'),
   };
   final foreign = abroad && const {'transaction_not_allowed', 'card_not_supported', 'do_not_honor', 'generic_decline', 'card_declined', 'restricted_card'}.contains(code)
-      ? ' This card is from abroad ($country): its bank may need to allow payments in the UK or contactless payments.'
+      ? tr(' This card is from abroad ({0}): its bank may need to allow payments in the UK or contactless payments.', [country])
       : '';
-  final later = error['advice'] == 'try_again_later' && !abroad ? ' The bank says try again later.' : '';
-  return '$said$foreign$later No money was taken. Ask for another card, or pay another way.';
+  final later = error['advice'] == 'try_again_later' && !abroad ? tr(' The bank says try again later.') : '';
+  return tr('{0}{1}{2} No money was taken. Ask for another card, or pay another way.', [said, foreign, later]);
 }
 
 class _Stopped implements Exception {
@@ -541,16 +644,26 @@ extension on StripeTapToPay {
     } on TapApiError catch (e) {
       return PaymentOutcome(PayResult.unavailable, message: e.message);
     }
-    final readers = [for (final r in (listed['readers'] as List? ?? const [])) Map<String, dynamic>.from(r as Map)];
+    final all = [for (final r in (listed['readers'] as List? ?? const [])) Map<String, dynamic>.from(r as Map)];
+    // Only a reader Stripe lets a server drive (stripe_machines.dart).
+    final readers = all.where(StripeMachines.serverDriven).toList();
+    StripeMachines.usable.value = readers.isNotEmpty;
+    StripeMachines.environment = listed['environment'] as String? ?? StripeMachines.environment;
+    if (readers.isEmpty && all.isNotEmpty) {
+      return PaymentOutcome(
+        PayResult.unavailable,
+        message: tr('This venue\'s Stripe reader can\'t take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can). Use Tap to Pay, QR Pay or cash.'),
+      );
+    }
     final chosen = await deviceStripeReader();
     final reader =
         readers.where((r) => r['id'] == chosen).firstOrNull ??
         readers.where((r) => r['status'] == 'online').firstOrNull ??
         readers.firstOrNull;
     if (reader == null) {
-      return const PaymentOutcome(
+      return PaymentOutcome(
         PayResult.unavailable,
-        message: 'This venue has no Vesopa card reader yet. Add one under Cards, Card reader.',
+        message: tr('This venue has no Vesopa card reader yet. Add one under Cards, Card reader.'),
       );
     }
     final readerId = '${reader['id']}';

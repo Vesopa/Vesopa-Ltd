@@ -4,6 +4,13 @@
 <% for (const a of apps) { const rows = byApp[a.key] || []; %>
 <section class="card flush">
   <h2 class="pad"><%= a.label %></h2>
+  <% if (online && online[a.key]) { %>
+  <div class="pad online-dl">
+    <a class="btn primary" href="/get/<%= online[a.key] %>" download>Download the online installer</a>
+    <span class="muted">Recommended. A small Vesopa setup that checks the PC, downloads the newest version<% if (rows.find((r) => !r.withdrawn_at && r.file)) { %> (<b><%= rows.find((r) => !r.withdrawn_at && r.file).version %></b>)<% } %> from Vesopa and installs it in its own window, with no setup wizard. A PC with a newer version is left as it is.</span>
+  </div>
+  <% if (rows.length) { %><p class="pad muted small">Full installers (classic setup wizard, works offline), every version:</p><% } %>
+  <% } %>
   <% if (!rows.length) { %>
     <p class="pad muted">No installer yet. Build one on the PC with <code>tool\build-installers.ps1 -Apps <%= a.key %> -Publish</code>.</p>
     <div class="pad"></div>
@@ -55,7 +62,7 @@
 <details class="card help">
   <summary><b>Installing on a till</b></summary>
   <ol>
-    <li>Download the version above on the till itself and open it.</li>
+    <li>Download the <b>online installer</b> on the till itself and open it. It installs the newest version by itself. To put a till on a particular version instead, download that version's full installer.</li>
     <li>If Windows says it protected the PC, choose <b>More info</b>, then <b>Run anyway</b>. That goes away once our installers are signed.</li>
     <li>It installs for the Windows user signed in, with no administrator password, and adds a Start menu and desktop shortcut.</li>
     <li>To move a till up or down, run another version's installer over it. The till's data and sign-in are kept.</li>

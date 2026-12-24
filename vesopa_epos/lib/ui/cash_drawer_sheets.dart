@@ -32,6 +32,7 @@ import '../main.dart';
 import 'widgets/basket_panel.dart' show money;
 import 'widgets/cash_notes_panel.dart';
 import 'widgets/on_screen_keyboard.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Ask what is being counted into the drawer, and record it.
 ///
@@ -44,11 +45,9 @@ Future<int?> showFloatSheet(BuildContext context, WidgetRef ref) async {
   final minor = await showDialog<int>(
     context: context,
     builder: (_) => _CountSheet(
-      title: 'Float',
-      blurb: 'What is being put in the drawer to start the shift. It prints on '
-          'the Z, and what the till expects to find at the end is counted from '
-          'it.',
-      confirmLabel: 'Set float',
+      title: tr('Float'),
+      blurb: tr('What is being put in the drawer to start the shift. It prints on the Z, and what the till expects to find at the end is counted from it.'),
+      confirmLabel: tr('Set float'),
       // Pre-filled, because the common case for pressing this twice is
       // correcting a typo rather than starting again.
       initialMinor: session.openingFloatMinor,
@@ -78,10 +77,9 @@ Future<int?> showCashDeclaration(
   return showDialog<int>(
     context: context,
     builder: (_) => _CountSheet(
-      title: 'Cash in the drawer',
-      blurb: 'Count what is in the drawer now. The Z will say whether the till '
-          'is up or down against it.',
-      confirmLabel: 'Declare',
+      title: tr('Cash in the drawer'),
+      blurb: tr('Count what is in the drawer now. The Z will say whether the till is up or down against it.'),
+      confirmLabel: tr('Declare'),
       initialMinor: 0,
       allowCount: mode == CashDeclaration.count,
       startOnCount: mode == CashDeclaration.count,
@@ -177,16 +175,16 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
               // then decides to count properly should not have to back out.
               if (widget.allowCount) ...[
                 SegmentedButton<bool>(
-                  segments: const [
+                  segments: [
                     ButtonSegment(
                       value: false,
                       icon: Icon(Icons.dialpad),
-                      label: Text('Type a total'),
+                      label: Text(tr('Type a total')),
                     ),
                     ButtonSegment(
                       value: true,
                       icon: Icon(Icons.payments_outlined),
-                      label: Text('Count it'),
+                      label: Text(tr('Count it')),
                     ),
                   ],
                   selected: {_counting},
@@ -232,7 +230,7 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
                 ),
                 child: Row(
                   children: [
-                    const Expanded(child: Text('Counted')),
+                    Expanded(child: Text(tr('Counted'))),
                     Text(
                       money(minor ?? 0),
                       style: const TextStyle(
@@ -261,7 +259,7 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           // Zero is a real answer when counting — an empty drawer is a fact —

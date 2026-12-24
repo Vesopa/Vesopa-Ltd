@@ -8,6 +8,7 @@ import '../../data/kitchen_stock.dart';
 import '../../data/screen_profile.dart';
 import '../../data/ticket.dart';
 import '../theme.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// One order on the board.
 ///
@@ -195,7 +196,7 @@ class _TicketCardState extends State<TicketCard>
                       left: ticket.destination,
                       right: ticket.ticketNo == null
                           ? ''
-                          : 'Order ${ticket.ticketNo}',
+                          : tr('Order {0}', [ticket.ticketNo]),
                       color: ink,
                       bold: true,
                       size: 19,
@@ -211,8 +212,8 @@ class _TicketCardState extends State<TicketCard>
                     _HeaderRow(
                       left: _clock.format(ticket.placedAt),
                       right: _isOpen
-                          ? 'Elapsed: $_elapsed'
-                          : 'Done ${_doneAt(ticket)}',
+                          ? tr('Elapsed: {0}', [_elapsed])
+                          : tr('Done {0}', [_doneAt(ticket)]),
                       color: mutedInk,
                       size: 14,
                     ),
@@ -222,11 +223,11 @@ class _TicketCardState extends State<TicketCard>
                       Row(
                         children: [
                           if (ticket.rushed)
-                            _Pill(icon: Icons.bolt, label: 'RUSH', color: ink),
+                            _Pill(icon: Icons.bolt, label: tr('RUSH'), color: ink),
                           if (ticket.covers != null)
                             _Pill(
                               icon: Icons.people_outline,
-                              label: '${ticket.covers} covers',
+                              label: tr('{0} covers', [ticket.covers]),
                               color: mutedInk,
                             ),
                         ],
@@ -290,7 +291,7 @@ class _TicketCardState extends State<TicketCard>
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
                         child: Text(
-                          'Still with ${ticket.outstanding.map(widget.labelFor).join(', ')}',
+                          tr('Still with {0}', [ticket.outstanding.map(widget.labelFor).join(', ')]),
                           style: TextStyle(
                             fontSize: 13,
                             color: skin.inkMuted,
@@ -340,7 +341,7 @@ class _TicketCardState extends State<TicketCard>
           flex: 4,
           child: _FooterButton(
             icon: Icons.receipt_long_outlined,
-            label: 'Details',
+            label: tr('Details'),
             onTap: widget.onDetails,
           ),
         ),
@@ -349,7 +350,7 @@ class _TicketCardState extends State<TicketCard>
           flex: 6,
           child: _FooterButton(
             icon: Icons.check,
-            label: 'Done',
+            label: tr('Done'),
             emphasis: true,
             onTap: widget.onBump,
           ),
@@ -364,7 +365,7 @@ class _TicketCardState extends State<TicketCard>
     color: skin.surface,
     child: _FooterButton(
       icon: Icons.undo,
-      label: 'Recall Order',
+      label: tr('Recall Order'),
       onTap: widget.onRecall,
     ),
   );

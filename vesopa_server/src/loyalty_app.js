@@ -55,6 +55,7 @@ const { catalogueFor } = require('./fonts');
 const QR = require('./qr');
 const loyaltyAuth = require('./loyalty_auth');
 const loyaltyAccountRoutes = require('./loyalty_account');
+const loyaltyGuard = require('./loyalty_guard');
 const { loyaltyDeletionRoutes } = require('./privacy_provider');
 const { appPath, appUrl, RESERVED, NOT_FOUND, LOYALTY_HOST } = require('./loyalty_host');
 const loyaltyEmail = require('./loyalty_email');
@@ -591,6 +592,8 @@ async function sweep(pool) {
   await pool.execute(`DELETE FROM epos_loyalty_app_codes WHERE created_at < NOW() - INTERVAL 1 DAY`);
   // Spent and expired WebAuthn challenges are rubbish, not history.
   await loyaltyAuth.sweepChallenges(pool);
+  // Wrong passwords older than a day count for nothing (loyalty_guard.js).
+  await loyaltyGuard.sweepPasswordFailures(pool).catch(() => {});
 }
 
 let schedulerTimer = null;
@@ -619,6 +622,8 @@ function loyaltyAppRoutes({ pool, broadcast, secret }) {
   // the venue's loyalty scheme (Commerce > Loyalty).
   const mayRun = accessGuard({ pool, secret })('commerce.loyalty');
   const json = express.json({ limit: '32kb' });
+  // Code checks per caller address, shared by every way of typing a code in.
+  const verifyLimit = loyaltyGuard.verifyLimiter();
 
   async function tenantEmail(req) {
     if (req.user.officeId) {
@@ -827,7 +832,7 @@ function loyaltyAppRoutes({ pool, broadcast, secret }) {
    * Swap a code for a session. A new address joins the scheme: the first answer
    * is `needs_name` (the code is not spent), and the app asks again with a name.
    */
-  router.post('/loyalty/v1/app/:slug/verify', json, async (req, res, next) => {
+  router.post('/loyalty/v1/app/:slug/verify', verifyLimit, json, async (req, res, next) => {
     try {
       const app = await appBySlug(pool, req.params.slug);
       if (!app) return res.status(404).json({ error: 'There is no app at this address.' });
@@ -851,10 +856,15 @@ function loyaltyAppRoutes({ pool, broadcast, secret }) {
       if (!live.length || tries >= CODE_TRIES) {
         return res.status(400).json({ error: 'That code has expired. Ask for a new one.' });
       }
+      // The try is taken BEFORE the code is compared, by one conditional
+      // UPDATE, so guesses sent all at once cannot each read "no tries yet"
+      // (bug hunt 2026-12-10, id 50; src/loyalty_guard.js).
+      if (!(await loyaltyGuard.claimCodeTry(pool, live, CODE_TRIES))) {
+        return res.status(400).json({ error: 'That code has expired. Ask for a new one.' });
+      }
       const given = Buffer.from(hashCode(app.office, email, code, secret));
       const row = live.find((r) => crypto.timingSafeEqual(given, Buffer.from(r.code_hash)));
       if (!row) {
-        await pool.execute('UPDATE epos_loyalty_app_codes SET attempts = attempts + 1 WHERE id = ?', [live[0].id]);
         return res.status(400).json({ error: 'That code is not right. Check the email and try again.' });
       }
 
@@ -1300,7 +1310,7 @@ function loyaltyAppRoutes({ pool, broadcast, secret }) {
   router.use(loyaltyAccountRoutes({
     pool, json, requireCustomer, customerToken, appBySlug, revokeSessions,
     callerIp, customerByEmail, ensureCard, joinScheme, brandFor, sendMail,
-    cleanText, emailOk,
+    cleanText, emailOk, verifyLimit,
   }));
 
   // ---- The back office ----------------------------------------------------------

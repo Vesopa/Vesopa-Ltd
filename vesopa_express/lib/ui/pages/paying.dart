@@ -424,7 +424,7 @@ class _DonePageState extends ConsumerState<DonePage> with SingleTickerProviderSt
               ),
             ),
             const SizedBox(height: 30),
-            const Row(mainAxisSize: MainAxisSize.min, children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
               ExpressMark(size: 28),
               SizedBox(width: 8),
               Text('Vesopa Express', style: TextStyle(fontWeight: FontWeight.w700, color: Xp.muted)),

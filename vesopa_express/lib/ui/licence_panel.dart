@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/licence.dart';
+import 'package:vesopa_express/l10n/tr.dart';
 
 /// The Licence section, the same in every product's settings.
 ///
@@ -19,10 +20,10 @@ class LicencePanel extends StatelessWidget {
   final VoidCallback? onRefresh;
 
   static String _day(DateTime d) =>
-      '${d.day} ${const [
+      '${d.day} ${tr(const [
         'January', 'February', 'March', 'April', 'May', 'June',
         'July', 'August', 'September', 'October', 'November', 'December',
-      ][d.month - 1]} ${d.year}';
+      ][d.month - 1])} ${d.year}';
 
   @override
   Widget build(BuildContext context) {
@@ -39,15 +40,15 @@ class LicencePanel extends StatelessWidget {
      */
     if (s == null) {
       return _Card(
-        title: 'Licence',
+        title: tr('Licence'),
         children: [
           Text(
-            'The back office could not be asked about this licence just now.',
+            tr('The back office could not be asked about this licence just now.'),
             style: theme.textTheme.bodyMedium,
           ),
           if (onRefresh != null) ...[
             const SizedBox(height: 12),
-            OutlinedButton(onPressed: onRefresh, child: const Text('Check again')),
+            OutlinedButton(onPressed: onRefresh, child: Text(tr('Check again'))),
           ],
         ],
       );
@@ -56,40 +57,40 @@ class LicencePanel extends StatelessWidget {
     final rows = <Widget>[];
 
     rows.add(_Row(
-      label: 'Licence key',
+      label: tr('Licence key'),
       // A venue with no key is counted rather than keyed, which is most of them
       // and is not something to apologise for.
-      value: s.keyPrefix == null ? 'Not issued' : '${s.keyPrefix}…',
+      value: s.keyPrefix == null ? tr('Not issued') : '${s.keyPrefix}…',
       note: s.keyLabel,
     ));
 
     rows.add(_Row(
-      label: 'Registered device',
-      value: s.device ?? 'Not registered to a machine',
+      label: tr('Registered device'),
+      value: s.device ?? tr('Not registered to a machine'),
     ));
 
     if (s.hasSubscription) {
       final ends = s.endsAt;
       rows.add(_Row(
-        label: 'Subscription',
+        label: tr('Subscription'),
         value: s.status == 'active'
-            ? 'Active'
+            ? tr('Active')
             : '${s.status![0].toUpperCase()}${s.status!.substring(1)}',
-        note: ends == null ? null : 'Ends ${_day(ends)}',
+        note: ends == null ? null : tr('Ends {0}', [_day(ends)]),
       ));
     } else {
-      rows.add(const _Row(
-        label: 'Subscription',
-        value: 'No limit set for this venue',
+      rows.add(_Row(
+        label: tr('Subscription'),
+        value: tr('No limit set for this venue'),
       ));
     }
 
     if (s.limit != null) {
-      rows.add(_Row(label: 'Licensed devices', value: '${s.limit}'));
+      rows.add(_Row(label: tr('Licensed devices'), value: '${s.limit}'));
     }
 
     return _Card(
-      title: 'Licence',
+      title: tr('Licence'),
       children: [
         ...rows,
         // The warning, and only while there is something to warn about. A
@@ -107,15 +108,14 @@ class LicencePanel extends StatelessWidget {
             // "please renew" would send a manager to the wrong place.
             child: Text(
               s.notice ??
-                  'This subscription has ended. ${s.label} keeps working until '
-                      '${_day(s.renewBy!)}, then it will stop. Please renew it.',
+                  tr('This subscription has ended. {0} keeps working until {1}, then it will stop. Please renew it.', [s.label, _day(s.renewBy!)]),
               style: TextStyle(color: theme.colorScheme.onErrorContainer),
             ),
           ),
         ],
         if (onRefresh != null) ...[
           const SizedBox(height: 14),
-          OutlinedButton(onPressed: onRefresh, child: const Text('Check again')),
+          OutlinedButton(onPressed: onRefresh, child: Text(tr('Check again'))),
         ],
       ],
     );
@@ -206,35 +206,33 @@ class LicenceLockedPage extends StatelessWidget {
               children: [
                 Text(
                   state.held
-                      ? '${state.label} is ${state.paused == 'removed' ? 'removed' : 'paused'}'
-                      : '${state.label} is locked',
+                      ? tr('{0} is {1}', [state.label, state.paused == 'removed' ? tr('removed') : tr('paused')])
+                      : tr('{0} is locked', [state.label]),
                   style: theme.textTheme.headlineMedium,
                 ),
                 const SizedBox(height: 14),
                 Text(
                   state.notice ??
-                      'This venue\'s subscription for ${state.label.toLowerCase()} has ended, '
-                          'so it can no longer be used.',
+                      tr('This venue\'s subscription for {0} has ended, so it can no longer be used.', [state.label.toLowerCase()]),
                   style: theme.textTheme.bodyLarge,
                 ),
                 const SizedBox(height: 10),
                 Text(
                   state.held
-                      ? 'This screen unlocks itself as soon as Vesopa turns it back on.'
-                      : 'Renew it in the Vesopa back office, or contact Vesopa. '
-                          'This screen unlocks itself as soon as the subscription is active again.',
+                      ? tr('This screen unlocks itself as soon as Vesopa turns it back on.')
+                      : tr('Renew it in the Vesopa back office, or contact Vesopa. This screen unlocks itself as soon as the subscription is active again.'),
                   style: theme.textTheme.bodyMedium,
                 ),
                 if (state.endsAt != null && !state.held) ...[
                   const SizedBox(height: 10),
                   Text(
-                    'Ended ${LicencePanel._day(state.endsAt!)}.',
+                    tr('Ended {0}.', [LicencePanel._day(state.endsAt!)]),
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
                 if (onRetry != null) ...[
                   const SizedBox(height: 26),
-                  FilledButton(onPressed: onRetry, child: const Text('Check again')),
+                  FilledButton(onPressed: onRetry, child: Text(tr('Check again'))),
                 ],
               ],
             ),

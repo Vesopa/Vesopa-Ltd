@@ -32,6 +32,7 @@ let CATALOGUE = { till: [], backoffice: [] };
 /** Which nav button belongs to which permission. Absent means always shown. */
 const NAV_PERMISSION = {
   dashboard: 'dashboard.view',
+  vesopa_ai: 'ai.advisor',
   run_report: 'reports.financial_summary',
   report: 'reports.report',
   product_sales: 'reports.product_sales',
@@ -89,7 +90,14 @@ const NAV_PERMISSION = {
   loyalty_app: 'commerce.loyalty',
   tender: 'commerce.tender',
   card_payments: 'commerce.tender',
+  accounting: 'accounting.xero',
+  vesopa_play: 'play.music',
   rules: 'commerce.rules',
+  // The server already asks for these keys (src/tap.js, src/print_drive.js);
+  // without them here a role was shown a page that could only fail
+  // (staging test, 2026-12-09).
+  tap: 'commerce.tender',
+  virtual_printers: 'programming.devices',
 };
 
 /** True when the signed-in user holds [key]. */

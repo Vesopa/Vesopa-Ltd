@@ -90,24 +90,33 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   Future<void> _signOut() async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog.adaptive(
-        title: const Text('Sign out?'),
-        content: const Text('You can sign back in at any time. Your membership and points stay with the club.'),
-        actions: [
-          DialogAction(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
-          DialogAction(primary: true, onPressed: () => Navigator.pop(d, true), child: const Text('Sign out')),
-        ],
-      ),
+    final sure = await confirmAction(
+      context,
+      title: 'Sign out?',
+      body: 'Your membership and points stay with the club.',
+      action: 'Sign out',
     );
-    if (sure != true || !mounted) return;
+    if (!sure || !mounted) return;
     setState(() => _busy = true);
     final nav = Navigator.of(context);
     await signOutHere(ref);
     // Back to the sign-in page underneath.
     nav.popUntil((r) => r.isFirst);
   }
+
+  /// The Account page over this one, where passkeys and devices are kept.
+  void _openAccount() => Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => Scaffold(
+      appBar: AppBar(
+        flexibleSpace: VenueStyle.enabled ? const ClubGradient(intensity: 0.6) : null,
+        backgroundColor: VenueStyle.enabled ? Colors.transparent : null,
+        foregroundColor: VenueStyle.enabled ? Colors.white : null,
+        titleTextStyle: VenueStyle.enabled ? Theme.of(context).appBarTheme.titleTextStyle?.copyWith(color: Colors.white) : null,
+        title: const Text('Account'),
+      ),
+      body: const SafeArea(child: AccountPage()),
+    ),
+  ));
 
   void _say(String text) {
     ScaffoldMessenger.maybeOf(context)
@@ -155,7 +164,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final phone = !kIsWeb && (ios || defaultTargetPlatform == TargetPlatform.android);
     final privacy = brand.links['privacy'] ?? _venuePrivacy[brand.slug];
     final appPages = _venueAppPages[brand.slug];
-    final venueName = brand.venue.isNotEmpty ? brand.venue : brand.name;
     final passkeys = (account?['passkeys'] as List?)?.length ?? 0;
     final devices = (account?['devices'] as List?)?.length ?? 0;
 
@@ -184,22 +192,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   SettingsCard(
                     title: 'Appearance',
                     children: [
-                      const Padding(
-                        padding: EdgeInsets.only(top: 4, bottom: 10),
-                        child: Text('Match your phone, or keep the app light or dark.'),
-                      ),
-                      SizedBox(
-                        width: double.infinity,
-                        child: SegmentedButton<ThemeMode>(
-                          segments: const [
-                            ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_outlined), label: Text('Automatic')),
-                            ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_outlined), label: Text('Light')),
-                            ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_outlined), label: Text('Dark')),
-                          ],
-                          selected: {mode},
-                          showSelectedIcon: false,
-                          onSelectionChanged: (s) => ref.read(appearanceProvider.notifier).set(s.first),
-                        ),
+                      const SizedBox(height: 8),
+                      AppearancePicker(
+                        mode: mode,
+                        onChanged: (m) => ref.read(appearanceProvider.notifier).set(m),
                       ),
                       const SizedBox(height: 6),
                     ],
@@ -209,30 +205,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
                 // ---- The card and notifications -----------------------------
                 SettingsCard(
-                  title: 'Your card and alerts',
+                  title: 'Card and alerts',
                   children: [
                     // A browser cannot change the screen at all, so the switch
                     // would do nothing there.
                     if (!kIsWeb)
-                      SwitchListTile.adaptive(
-                        contentPadding: EdgeInsets.zero,
-                        secondary: const Icon(Icons.brightness_high_outlined),
-                        title: const Text('Brighten the screen for my card'),
-                        subtitle: const Text('Turns the screen right up while your code is showing, so the till can scan it.'),
+                      SettingSwitchRow(
+                        icon: Icons.brightness_high_outlined,
+                        title: 'Bright card',
+                        subtitle: 'Easier to scan',
                         value: glow,
                         onChanged: (v) => ref.read(cardGlowProvider.notifier).set(v),
                       ),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      secondary: const Icon(Icons.notifications_active_outlined),
-                      title: const Text('Notifications'),
-                      subtitle: Text(
-                        !canPush
-                            ? 'Not available on this device. Our news is always under the bell.'
-                            : (choices?.notifications ?? false)
-                                ? 'On. Offers and news as they happen.'
-                                : 'Off. Turn on for offers and news as they happen.',
-                      ),
+                    SettingSwitchRow(
+                      icon: Icons.notifications_active_outlined,
+                      title: 'Notifications',
+                      subtitle: canPush ? 'News and offers' : 'Not on this device',
                       value: choices?.notifications ?? false,
                       onChanged: (choices == null || _busy || !canPush) ? null : (v) => _setNotifications(brand, v),
                     ),
@@ -240,11 +228,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     // again; only its own settings can change that. Shown only
                     // while notifications are blocked there.
                     if (phone && !_osAllowed)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.settings_outlined),
-                        title: const Text('Notification settings'),
-                        subtitle: const Text('Notifications are blocked for this app. Allow them here.'),
+                      SettingRow(
+                        icon: Icons.notifications_off_outlined,
+                        color: theme.colorScheme.error,
+                        title: 'Allow notifications',
+                        subtitle: 'Blocked in your phone settings',
                         trailing: const Icon(Icons.open_in_new, size: 18),
                         onTap: () async {
                           await pushOpenSettings();
@@ -260,43 +248,39 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 SettingsCard(
                   title: 'Connections',
                   children: [
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.fingerprint),
-                      title: const Text('Passkeys'),
-                      subtitle: Text(
-                        passkeys == 0
-                            ? 'None yet. Add one under Signing in, on the Account tab.'
-                            : '$passkeys on your account. Manage them under Signing in, on the Account tab.',
-                      ),
+                    // Kept on the Account page: these open it.
+                    SettingRow(
+                      icon: Icons.fingerprint,
+                      title: 'Passkeys',
+                      value: passkeys == 0 ? 'None' : '$passkeys',
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _openAccount,
                     ),
                     if (devices > 0)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.devices_other),
-                        title: const Text('Signed in'),
-                        subtitle: Text('On $devices device${devices == 1 ? '' : 's'}. See them on the Account tab.'),
+                      SettingRow(
+                        icon: Icons.devices_other,
+                        title: 'Devices',
+                        value: '$devices',
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: _openAccount,
                       ),
                     if (_wallet)
-                      const ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.wallet_outlined),
-                        title: Text('Apple Wallet'),
-                        subtitle: Text('Add your card from the Card tab, and it is there even without the app.'),
+                      const SettingRow(
+                        icon: Icons.wallet_outlined,
+                        title: 'Apple Wallet',
+                        subtitle: 'Add it from the Card tab',
                       ),
                     if (GoogleWallet.available && brand.googleWallet)
-                      const ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.wallet_outlined),
-                        title: Text('Google Wallet'),
-                        subtitle: Text('Add your card from the Card tab, and it is there even without the app.'),
+                      const SettingRow(
+                        icon: Icons.wallet_outlined,
+                        title: 'Google Wallet',
+                        subtitle: 'Add it from the Card tab',
                       ),
                     if (ios)
-                      const ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.watch_outlined),
-                        title: Text('Apple Watch'),
-                        subtitle: Text('Your card is on your watch once its app is installed, kept up to date by this one.'),
+                      const SettingRow(
+                        icon: Icons.watch_outlined,
+                        title: 'Apple Watch',
+                        subtitle: 'Your card, on your wrist',
                       ),
                   ],
                 ),
@@ -309,34 +293,28 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     if (privacy != null)
                       _LinkRow(
                         icon: Icons.privacy_tip_outlined,
-                        title: '$venueName privacy policy',
-                        subtitle: 'How the club looks after your details.',
+                        title: 'Club privacy policy',
                         onTap: () => _open(privacy),
                       ),
                     _LinkRow(
                       icon: Icons.shield_outlined,
                       title: privacy == null ? 'Privacy policy' : 'App privacy policy',
-                      subtitle: 'What this app keeps, why, and for how long.',
                       onTap: () => _open(appPages?.privacy ?? vesopaPrivacy),
                     ),
                     if (appPages != null)
                       _LinkRow(
                         icon: Icons.tune,
-                        title: 'Your privacy choices',
-                        subtitle: 'What is optional, and how to switch it off.',
+                        title: 'Privacy choices',
                         onTap: () => _open(appPages.choices),
                       ),
                     _LinkRow(
                       icon: Icons.gavel_outlined,
-                      title: appPages == null ? 'Terms of use' : 'Terms and licences',
-                      subtitle: 'The agreement for using this app.',
+                      title: appPages == null ? 'Terms of use' : 'Terms',
                       onTap: () => _open(appPages?.terms ?? vesopaTerms),
                     ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.code),
-                      title: const Text('Open-source software'),
-                      subtitle: const Text('The free software this app is built with, and its licences.'),
+                    SettingRow(
+                      icon: Icons.code,
+                      title: 'Licences',
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                         builder: (_) => LicensesPage(appName: brand.name, version: _version),
@@ -354,24 +332,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 SettingsCard(
                   title: 'About Vesopa',
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4, bottom: 6),
-                      child: Text(
-                        '$venueName\'s app is made by Vesopa Software Ltd, a Welsh company that also makes '
-                        'the tills, bookings and loyalty behind it.',
-                      ),
+                    const SettingRow(
+                      icon: Icons.storefront_outlined,
+                      title: 'Vesopa Software Ltd',
+                      subtitle: 'Made in Wales',
                     ),
                     if (_version.isNotEmpty)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.info_outline),
-                        title: const Text('Version'),
-                        subtitle: Text(_version),
+                      SettingRow(
+                        icon: Icons.info_outline,
+                        title: 'Version',
+                        value: _version,
                       ),
                     _LinkRow(
                       icon: Icons.help_outline,
                       title: 'Help and support',
-                      subtitle: 'Answers, and how to reach us.',
                       onTap: () => _open(vesopaSupport),
                     ),
                     _LinkRow(
@@ -390,11 +364,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   SettingsCard(
                     title: 'This device',
                     children: [
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.logout),
-                        title: const Text('Sign out'),
-                        subtitle: const Text('Your membership and points stay with the club.'),
+                      SettingRow(
+                        icon: Icons.logout,
+                        title: 'Sign out',
+                        subtitle: 'Your points stay safe',
                         onTap: _busy ? null : _signOut,
                       ),
                     ],
@@ -411,21 +384,99 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 }
 
+/// Light, dark, or as the phone is: three tiles, an icon over a short word.
+///
+/// NOT A SEGMENTED BUTTON. Its icon and label share one line, and on a
+/// narrow screen with large type the words broke mid-word ("Aut/om/atic",
+/// owner, 2026-12-17). Here each choice is its own tile, the icon carries the
+/// meaning, and the one short word never wraps.
+class AppearancePicker extends StatelessWidget {
+  const AppearancePicker({super.key, required this.mode, required this.onChanged});
+
+  final ThemeMode mode;
+  final ValueChanged<ThemeMode> onChanged;
+
+  static const _choices = [
+    (ThemeMode.system, Icons.brightness_auto_outlined, 'Auto', 'Match my phone'),
+    (ThemeMode.light, Icons.light_mode_outlined, 'Light', 'Always light'),
+    (ThemeMode.dark, Icons.dark_mode_outlined, 'Dark', 'Always dark'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    // The club red sinks into a dark page; its lighter icon shade reads.
+    final accent = theme.brightness == Brightness.dark ? (theme.iconTheme.color ?? scheme.primary) : scheme.primary;
+    return Row(
+      children: [
+        for (final (i, (value, icon, label, said)) in _choices.indexed) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: Semantics(
+              button: true,
+              selected: value == mode,
+              label: '$label. $said',
+              excludeSemantics: true,
+              child: Tooltip(
+                message: said,
+                child: Material(
+                  color: value == mode ? accent.withValues(alpha: 0.14) : scheme.surface.withValues(alpha: 0.6),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(
+                      color: value == mode ? accent : scheme.outlineVariant,
+                      width: value == mode ? 2 : 1,
+                    ),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => onChanged(value),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, color: value == mode ? accent : scheme.onSurfaceVariant),
+                          const SizedBox(height: 4),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                fontWeight: value == mode ? FontWeight.w800 : FontWeight.w600,
+                                color: value == mode ? accent : null,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 /// A row that opens a page outside the app.
 class _LinkRow extends StatelessWidget {
-  const _LinkRow({required this.icon, required this.title, this.subtitle, required this.onTap});
+  const _LinkRow({required this.icon, required this.title, required this.onTap});
 
   final IconData icon;
   final String title;
-  final String? subtitle;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    leading: Icon(icon),
-    title: Text(title),
-    subtitle: subtitle == null ? null : Text(subtitle!),
+  Widget build(BuildContext context) => SettingRow(
+    icon: icon,
+    title: title,
     trailing: const Icon(Icons.open_in_new, size: 18),
     onTap: onTap,
   );
@@ -481,20 +532,26 @@ class _AboutVenue extends StatelessWidget {
     final name = brand.venue.isNotEmpty ? brand.venue : brand.name;
     final tagline = _tagline.isNotEmpty ? _tagline : null;
     return SettingsCard(
-      title: 'About $name',
+      title: 'About',
       children: [
         const SizedBox(height: 8),
         Row(
           children: [
-            _Crest(brand: brand, size: 64),
+            _Crest(brand: brand, size: 52),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(name, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                  // Whole, a size smaller if need be: never broken mid-word.
+                  FitText(name, shrinkAll: true, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                   if (tagline != null)
-                    Text(tagline, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                    Text(
+                      tagline,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
                 ],
               ),
             ),
@@ -502,21 +559,21 @@ class _AboutVenue extends StatelessWidget {
         ),
         if (brand.welcome.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text(brand.welcome),
+          // The Venue tab has all of it.
+          Text(brand.welcome, maxLines: 3, overflow: TextOverflow.ellipsis),
         ],
         const SizedBox(height: 4),
         if (brand.address != null)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.place_outlined),
-            title: Text(brand.address!),
+          SettingRow(
+            icon: Icons.place_outlined,
+            title: brand.address!,
+            titleMaxLines: 2,
             trailing: brand.location == null ? null : const Icon(Icons.directions),
             onTap: brand.location == null
                 ? null
                 : () => onOpen('https://www.google.com/maps/dir/?api=1&destination=${brand.location!.latitude},${brand.location!.longitude}'),
           ),
-        if (brand.hours != null)
-          ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.schedule), title: Text(brand.hours!)),
+        if (brand.hours != null) SettingRow(icon: Icons.schedule, title: brand.hours!, titleMaxLines: 2),
         if (brand.links.keys.any(_links.containsKey)) ...[
           const SizedBox(height: 6),
           Wrap(
@@ -548,7 +605,7 @@ Future<String?> switchNotifications(LoyaltyApi api, Brand brand, Choices choices
     if (on) {
       final channel = await pushSubscribe(brand);
       if (channel == null) {
-        return 'Notifications were not allowed. You can still read all our news under the bell.';
+        return 'Notifications are off. News is always under the bell.';
       }
       if (channel.isDeviceToken) {
         await api.addDeviceToken(channel.kind, channel.channelUri!);

@@ -5,6 +5,7 @@ import '../config/constants.dart' show VesopaBrand;
 import '../data/terminal_number.dart';
 import '../main.dart' show apiBaseProvider;
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Ask once, after a sign-in, which of the venue's terminals this till is.
 ///
@@ -91,7 +92,7 @@ class _TerminalPickerState extends ConsumerState<_TerminalPicker> {
       );
       if (!mounted) return;
       Navigator.pop(context, true);
-      PosMessenger.success(context, 'This till is ${t.label}.');
+      PosMessenger.success(context, tr('This till is {0}.', [t.label]));
     } on TerminalClaimFailed catch (e) {
       if (!mounted) return;
       if (e.busy && !confirm) {
@@ -100,11 +101,11 @@ class _TerminalPickerState extends ConsumerState<_TerminalPicker> {
           context: context,
           builder: (c) => AlertDialog(
             icon: const Icon(Icons.swap_horiz_rounded, size: 34),
-            title: const Text('Replace that till?'),
+            title: Text(tr('Replace that till?')),
             content: Text(e.message),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Choose another')),
-              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Replace it')),
+              TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Choose another'))),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Replace it'))),
             ],
           ),
         );
@@ -119,12 +120,12 @@ class _TerminalPickerState extends ConsumerState<_TerminalPicker> {
   }
 
   static String _ago(DateTime? at) {
-    if (at == null) return 'not seen yet';
+    if (at == null) return tr('not seen yet');
     final d = DateTime.now().difference(at);
-    if (d.inMinutes < 2) return 'in use now';
-    if (d.inHours < 1) return '${d.inMinutes} minutes ago';
-    if (d.inDays < 1) return '${d.inHours} hour${d.inHours == 1 ? '' : 's'} ago';
-    if (d.inDays < 60) return '${d.inDays} day${d.inDays == 1 ? '' : 's'} ago';
+    if (d.inMinutes < 2) return tr('in use now');
+    if (d.inHours < 1) return tr('{0} minutes ago', [d.inMinutes]);
+    if (d.inDays < 1) return tr('{0} hour{1} ago', [d.inHours, d.inHours == 1 ? '' : 's']);
+    if (d.inDays < 60) return tr('{0} day{1} ago', [d.inDays, d.inDays == 1 ? '' : 's']);
     return '${at.day}/${at.month}/${at.year}';
   }
 
@@ -194,16 +195,14 @@ class _TerminalPickerState extends ConsumerState<_TerminalPicker> {
 
     return AlertDialog(
       icon: const Icon(Icons.point_of_sale_rounded, size: 36),
-      title: const Text('Which terminal is this till?'),
+      title: Text(tr('Which terminal is this till?')),
       content: SizedBox(
         width: 480,
         child: _loading
             ? const SizedBox(height: 160, child: Center(child: CircularProgressIndicator()))
             : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text(
-                  'Pick the till this machine replaces, or add a new one. Its sales, '
-                  'X and Z reports carry on under that terminal, and its printers '
-                  'and settings come with it.',
+                  tr('Pick the till this machine replaces, or add a new one. Its sales, X and Z reports carry on under that terminal, and its printers and settings come with it.'),
                   style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 14),
@@ -216,21 +215,21 @@ class _TerminalPickerState extends ConsumerState<_TerminalPicker> {
                           badge: number('${t.number}'),
                           title: t.label,
                           subtitle: t.mine
-                              ? 'This machine'
-                              : 'Last on ${t.deviceName ?? 'another machine'} · ${_ago(t.lastSeen)}',
+                              ? tr('This machine')
+                              : tr('Last on {0} · {1}', [t.deviceName ?? tr('another machine'), _ago(t.lastSeen)]),
                         ),
                       option(
                         value: 0,
                         badge: number('', add: true),
-                        title: 'New terminal',
-                        subtitle: 'Terminal $_nextNumber',
+                        title: tr('New terminal'),
+                        subtitle: tr('Terminal {0}', [_nextNumber]),
                         extra: TextField(
                           controller: _name,
                           autofocus: false,
                           textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(
-                            labelText: 'Name (optional)',
-                            hintText: 'Bar, Lounge, Patio…',
+                          decoration: InputDecoration(
+                            labelText: tr('Name (optional)'),
+                            hintText: tr('Bar, Lounge, Patio…'),
                           ),
                         ),
                       ),
@@ -246,15 +245,15 @@ class _TerminalPickerState extends ConsumerState<_TerminalPicker> {
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context, false),
-          child: const Text('Later'),
+          child: Text(tr('Later')),
         ),
         if (!_loading && list.isEmpty)
-          TextButton(onPressed: _saving ? null : _load, child: const Text('Refresh')),
+          TextButton(onPressed: _saving ? null : _load, child: Text(tr('Refresh'))),
         FilledButton(
           onPressed: _saving || _loading || _pick == null ? null : () => _save(),
           child: _saving
               ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Text('Use this terminal'),
+              : Text(tr('Use this terminal')),
         ),
       ],
     );

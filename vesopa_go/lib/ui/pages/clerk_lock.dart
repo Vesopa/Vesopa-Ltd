@@ -10,7 +10,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/clerk_auth.dart';
 import '../../data/session.dart';
 import '../../nfc/staff_card.dart';
+import '../../reader/staff_tap.dart';
 import '../theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class ClerkLockPage extends ConsumerStatefulWidget {
   const ClerkLockPage({super.key});
@@ -33,16 +35,23 @@ class _ClerkLockPageState extends ConsumerState<ClerkLockPage> {
   }
 
   void _digit(String d) {
-    if (_pin.length >= 6) return;
+    if (_pin.length >= 8) return;
     HapticFeedback.selectionClick();
     setState(() {
       _pin += d;
       _error = null;
     });
-    final clerk = ClerkAuth.byPin(ref.read(tapProvider).staff, _pin);
-    if (clerk != null) {
+    final staff = ref.read(tapProvider).staff;
+    final clerk = ClerkAuth.byPin(staff, _pin);
+    if (clerk != null && ClerkAuth.hasLonger(staff, _pin)) {
+      // Another PIN starts with these digits: wait a moment for another one.
+      final typed = _pin;
+      Future<void>.delayed(ClerkAuth.pinPause, () {
+        if (mounted && _pin == typed) ref.read(tapProvider.notifier).signOn(clerk);
+      });
+    } else if (clerk != null) {
       ref.read(tapProvider.notifier).signOn(clerk);
-    } else if (_pin.length == 6) {
+    } else if (_pin.length == 8) {
       HapticFeedback.heavyImpact();
       setState(() {
         _pin = '';
@@ -52,7 +61,7 @@ class _ClerkLockPageState extends ConsumerState<ClerkLockPage> {
   }
 
   Future<void> _card() async {
-    final id = await readCard(context, title: 'Tap your staff card', camera: false);
+    final id = await readCard(context, title: tr('Tap your staff card'), camera: false);
     if (id == null || !mounted) return;
     final clerk = ClerkAuth.byCard(ref.read(tapProvider).staff, id);
     if (clerk != null) {
@@ -60,6 +69,12 @@ class _ClerkLockPageState extends ConsumerState<ClerkLockPage> {
     } else {
       setState(() => _error = 'That card is not anyone\'s staff card. Set it in the back office under Staff.');
     }
+  }
+
+  // The Vesopa Reader (phase 3): the server says whose card it is.
+  Future<void> _readerCard() async {
+    final clerk = await staffByTap(context, ref);
+    if (clerk != null && mounted) ref.read(tapProvider.notifier).signOn(clerk);
   }
 
   Future<void> _face() async {
@@ -82,14 +97,17 @@ class _ClerkLockPageState extends ConsumerState<ClerkLockPage> {
               const TapMark(size: 36),
               const SizedBox(width: 12),
               Expanded(child: Text(s.venue?.name ?? '', style: t.titleMedium, overflow: TextOverflow.ellipsis)),
-              if (s.demo) const Chip(label: Text('Demo')),
+              if (s.demo) Chip(label: Text(tr('Demo'))),
               if (!s.online) const Icon(Icons.cloud_off_rounded, color: Tp.amber),
             ]),
             const Spacer(),
-            Text('Enter your PIN', style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+            Text(tr('Enter your PIN'), style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 18),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              for (var i = 0; i < 4; i++)
+            // One dot per digit typed, no empty slots: PINs are 1 to 8 digits.
+            if (_pin.isEmpty)
+              SizedBox(height: 32, child: Center(child: Text(tr('1 to 8 digits'), style: t.bodySmall?.copyWith(color: dim))))
+            else Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (var i = 0; i < _pin.length; i++)
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 120),
                   margin: const EdgeInsets.all(8),
@@ -116,8 +134,13 @@ class _ClerkLockPageState extends ConsumerState<ClerkLockPage> {
             ]),
             const SizedBox(height: 8),
             if (_nfc)
-              TextButton.icon(onPressed: _card, icon: const Icon(Icons.badge_rounded), label: const Text('Tap your staff card')),
-            if (s.demo) Text('Demo PINs: 1111 Sam · 2222 Alex · 3333 Priya', style: t.bodySmall),
+              TextButton.icon(onPressed: _card, icon: const Icon(Icons.badge_rounded), label: Text(tr('Tap your staff card'))),
+            if (canTapStaff(ref))
+              Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+                TextButton.icon(onPressed: _readerCard, icon: const Icon(Icons.nfc_rounded), label: Text(tr('Staff card on the reader'))),
+                TextButton.icon(onPressed: () => clockByTap(context, ref), icon: const Icon(Icons.schedule_rounded), label: Text(tr('Clock in or out'))),
+              ]),
+            if (s.demo) Text(tr('Demo PINs: 1111 Sam · 2222 Alex · 3333 Priya'), style: t.bodySmall),
           ]),
         ),
       ),

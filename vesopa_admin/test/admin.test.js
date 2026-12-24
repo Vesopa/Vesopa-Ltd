@@ -149,7 +149,26 @@ test('admin.vesopa.com end to end', async (t) => {
     holds[req.params.item] = { item: req.params.item, state: req.body.action === 'remove' ? 'removed' : 'paused', stopped: false, graceUntil: new Date(Date.now() + req.body.grace_hours * 3600e3).toISOString(), reason: req.body.reason };
     res.json({ ok: true, hold: holds[req.params.item] });
   });
+  // Feedback on the new back office (/v2/, 2026-12-09).
+  eposApp.get('/api/admin/feedback', (req, res) => res.json({
+    rows: [{ id: 1, office: 'arms@pub.test', office_name: 'The Arms', person: 'm@pub.test', shell: 'v2', view: 'idle', trigger_by: 'saved', rating: 4, comment: '=cmd tabs are better', created_at: new Date().toISOString() }]
+      .filter((r) => !req.query.office || r.office === req.query.office),
+    pages: [{ view: 'idle', answers: 1, average: 4, comments: 1 }],
+  }));
   eposApp.get('/api/admin/modules', (_req, res) => res.json([{ key: 'memberships', label: 'Memberships', price_minor: 2900, active: true, venues: 0 }]));
+  // Bangladesh merchants (2026-12-10).
+  const BD = 'owner@dhakacafe.test';
+  eposApp.get('/api/admin/bd/merchants', (_req, res) => res.json({ merchants: [{ office: BD, venue: 'Dhaka Cafe', legal_name: 'Abdur Rahman', identity: 'manual_review', payout: { method: 'bkash', hint: 'bKash ••678' }, approval: 'pending', created_at: new Date().toISOString() }] }));
+  eposApp.get('/api/admin/bd/balances', (_req, res) => res.json({ balances: [{ office: BD, owed_minor: 122500, held: 1 }] }));
+  eposApp.get('/api/admin/bd/alerts', (_req, res) => res.json({ alerts: [{ id: 4, office: BD, kind: 'held', detail: 'Settled by the signed return page only', created_at: new Date().toISOString() }] }));
+  eposApp.get('/api/admin/bd/feature-requests', (_req, res) => res.json({ requests: [{ id: 2, office: BD, venue: 'Dhaka Cafe', feature: 'stock', label: 'Stock', status: 'requested', created_at: new Date().toISOString() }] }));
+  eposApp.get('/api/admin/bd/payout-runs', (_req, res) => res.json({ runs: [], payout_at: '23:00' }));
+  eposApp.get('/api/admin/bd/merchants/:office', (req, res) => res.json({ merchant: { office: req.params.office, venue: 'Dhaka Cafe', identity: 'manual_review', approval: 'pending' },
+    payout_details: { method: 'bkash', account_name: 'Abdur Rahman', wallet_number: '01712345678' }, test_passed: false, test_payments: [], audit: [] }));
+  eposApp.get('/api/admin/bd/ledger', (_req, res) => res.json({ entries: [{ id: 9, kind: 'sale', environment: 'live', gross_minor: 125000, vesopa_fee_minor: 2500, net_minor: 122500, fee_bps: 200, verification: 'held', created_at: new Date().toISOString() }] }));
+  eposApp.get('/api/admin/bd/payouts', (_req, res) => res.json({ payouts: [] }));
+  eposApp.post('/api/admin/bd/merchants/:office/test-payment', (req, res) => res.status(201).json({ id: 'vt-1', environment: 'live', url: 'https://menu.vesopa.test/pay/abc123', amount_minor: req.body.amount_minor }));
+  eposApp.post('/api/admin/bd/ledger/:id/refund', (req, res) => (req.body.reference ? res.status(201).json({ entry: { id: 10 } }) : res.status(400).json({ error: "Give BosheBoshe's refund reference." })));
   // Versions (2026-10-05): what the back office holds, and what it was sent.
   const pins = [];
   let updatesOn = false;
@@ -446,6 +465,35 @@ test('admin.vesopa.com end to end', async (t) => {
       const versions = await call(server, 'GET', '/versions?app=till', { cookie: owner.cookie });
       assert.match(versions.text, /1\.15\.1 · Store only/);
       assert.match(versions.text, /1\.15\.0 · EXE \+ Store/);
+    });
+
+    await t.test('Feedback: what people say about /v2/, per page, as a page or a CSV', async () => {
+      const shown = await call(server, 'GET', '/feedback', { cookie: owner.cookie });
+      assert.strictEqual(shown.status, 200);
+      assert.match(shown.text, /The Arms/);
+      assert.match(shown.text, /After a save/);
+      const csv = await call(server, 'GET', '/feedback?office=arms%40pub.test&format=csv', { cookie: owner.cookie });
+      assert.match(csv.text, /"'=cmd tabs are better"/, 'a formula never reaches a spreadsheet');
+    });
+
+    await t.test('Bangladesh merchants: list, a test payment before approval, refunds by Vesopa only', async () => {
+      const list = await call(server, 'GET', '/bd', { cookie: owner.cookie });
+      assert.strictEqual(list.status, 200);
+      assert.match(list.text, /Dhaka Cafe/);
+      assert.match(list.text, /Needs checking/);
+      assert.match(list.text, /Feature requests/);
+      const one = await call(server, 'GET', `/bd/merchant?office=${encodeURIComponent(BD)}`, { cookie: owner.cookie });
+      assert.match(one.text, /01712345678/, 'the account to pay');
+      assert.match(one.text, /No verified test payment yet/);
+      asked.length = 0;
+      const made = await call(server, 'POST', '/bd/merchant/test-payment', { cookie: owner.cookie, form: { _csrf: owner.csrf, office: BD, amount: '10' } });
+      assert.strictEqual(made.status, 303);
+      assert.match(made.headers.location, /pay=https%3A%2F%2Fmenu\.vesopa\.test%2Fpay%2Fabc123/);
+      assert.strictEqual(asked.find((a) => a.url.endsWith('/test-payment')).body.amount_minor, 1000, 'taka to poisha');
+      const refused = await call(server, 'POST', '/bd/ledger/9/refund', { cookie: owner.cookie, form: { _csrf: owner.csrf, office: BD, amount: '250', reason: 'Wrong order' } });
+      assert.match(flashOf(refused).text, /refund reference/);
+      const refunded = await call(server, 'POST', '/bd/ledger/9/refund', { cookie: owner.cookie, form: { _csrf: owner.csrf, office: BD, amount: '250', reason: 'Wrong order', reference: 'BB-R1' } });
+      assert.match(flashOf(refunded).text, /Refund of ৳250\.00 recorded/);
     });
   } finally {
     server.close();

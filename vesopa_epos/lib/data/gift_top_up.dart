@@ -13,6 +13,7 @@
 library;
 
 import 'local/database.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Negative, so no catalogue product can have it (see membershipRenewalPlu).
 const giftTopUpPlu = -4;
@@ -20,7 +21,7 @@ const giftTopUpPlu = -4;
 const giftTopUpName = 'Gift card top-up';
 
 /// The note a top-up line carries: `Gift card 98780012 [gift 98780012]`.
-String giftTopUpNote(String code) => 'Gift card $code [gift $code]';
+String giftTopUpNote(String code) => tr('Gift card {0} [gift {1}]', [code, code]);
 
 final _note = RegExp(r'\[gift ([0-9A-Za-z-]+)\]$');
 

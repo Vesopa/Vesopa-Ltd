@@ -12,6 +12,7 @@ import '../data/session.dart';
 import '../payments/payment_service.dart';
 import '../payments/stripe_tap.dart';
 import '../payments/teya_machine.dart';
+import '../payments/teya_sdk_mobile.dart' show TeyaMobilePayments;
 import '../counter/ui/brand.dart' show GoMark;
 import 'theme.dart';
 
@@ -31,6 +32,7 @@ enum CardGateway {
 CardGateway? gatewayOf(PaymentService pay) => switch (pay) {
   StripeTapToPay() => CardGateway.stripe,
   TeyaCardMachine() => CardGateway.teya,
+  TeyaMobilePayments() => CardGateway.teya,
   DojoCardMachine() => CardGateway.dojo,
   _ => null,
 };

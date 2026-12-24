@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -164,13 +165,65 @@ final apiProvider = Provider<LoyaltyApi>((ref) {
 });
 
 /// The venue's look, fonts loaded.
+///
+/// LAST TIME'S LOOK AT ONCE, TODAY'S BEHIND IT. The app cannot draw a page
+/// until it has its branding, and the opening (ui/venue_intro.dart) waits for
+/// it: on a bad line that was seconds of crest every time the app opened
+/// (owner, 2026-12-17: "taking too long to load"). So the branding is kept on
+/// the device; an app opened before starts from the copy kept, fetches the
+/// venue's current one alongside, and redraws only if it changed. The first
+/// start still waits for the server, having nothing else.
 final brandProvider = FutureProvider<Brand>((ref) async {
   final api = ref.watch(apiProvider);
-  final brand = Brand.fromJson(await api.app(), api.resolve);
+  final kept = await _keptBrand(api.slug);
+  if (kept != null) {
+    unawaited(() async {
+      try {
+        final fresh = await api.app();
+        if (jsonEncode(fresh) == kept.raw) return;
+        await _keepBrand(api.slug, fresh);
+        if (ref.mounted) ref.invalidateSelf();
+      } catch (_) {
+        // Offline, or the server busy: the kept look will do until next time.
+      }
+    }());
+    final brand = Brand.fromJson(kept.json, api.resolve);
+    // The venue's own typeface arrives when it arrives; the page is not held
+    // for it.
+    unawaited(brand.loadFonts());
+    return VenueStyle.apply(brand);
+  }
+  final json = await api.app();
+  unawaited(_keepBrand(api.slug, json));
+  final brand = Brand.fromJson(json, api.resolve);
   await brand.loadFonts();
   // A venue app's own palette and typeface (nothing changes elsewhere).
   return VenueStyle.apply(brand);
 });
+
+String _brandKey(String slug) => 'loyalty_brand_$slug';
+
+Future<({String raw, Map<String, dynamic> json})?> _keptBrand(String slug) async {
+  if (slug.isEmpty) return null;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_brandKey(slug));
+    if (raw == null) return null;
+    final json = jsonDecode(raw);
+    return json is Map<String, dynamic> ? (raw: raw, json: json) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> _keepBrand(String slug, Map<String, dynamic> json) async {
+  if (slug.isEmpty) return;
+  try {
+    await (await SharedPreferences.getInstance()).setString(_brandKey(slug), jsonEncode(json));
+  } catch (_) {
+    // Fetched again next time.
+  }
+}
 
 String _tokenKey(String slug) => 'loyalty_token_$slug';
 

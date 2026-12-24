@@ -17,6 +17,7 @@ import 'package:path_provider/path_provider.dart';
 import 'lan_link.dart';
 import 'lan_service.dart';
 import 'offline_ledger.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 class OfflineMoney {
   OfflineMoney._();
@@ -86,7 +87,7 @@ class OfflineMoney {
 
   /// On the main till: take a move, or hand over the list.
   Future<Object?> _onRequest(Object? data, String from) async {
-    if (data is! Map) return {'ok': false, 'error': 'Bad request'};
+    if (data is! Map) return {'ok': false, 'error': tr('Bad request')};
     switch (data['op']) {
       case 'apply':
         final e = LedgerEntry.fromJson(data['entry']);
@@ -103,7 +104,7 @@ class OfflineMoney {
       case 'state':
         return {'entries': [for (final e in ledger.entries) e.toJson()]};
     }
-    return {'ok': false, 'error': 'Unknown request'};
+    return {'ok': false, 'error': tr('Unknown request')};
   }
 
   /// Linked to a (perhaps new) main till: make sure both hold the same list.
@@ -134,7 +135,7 @@ class OfflineMoney {
     );
     final r = await LanService.instance.request('ledger', {'op': 'apply', 'entry': e.toJson()});
     if (r is! Map || r['ok'] != true) {
-      throw LedgerRefused(r is Map ? '${r['error'] ?? 'Refused'}' : 'Refused');
+      throw LedgerRefused(r is Map ? '${r['error'] ?? 'Refused'}' : tr('Refused'));
     }
     final taken = LedgerEntry.fromJson(r['entry']) ?? e;
     if (ledger.add(taken)) _save();
@@ -144,7 +145,7 @@ class OfflineMoney {
   // ---- the cloud ---------------------------------------------------------------
 
   Map<String, String> get _headers => {
-        if ((_token ?? '').isNotEmpty) 'Authorization': 'Bearer $_token',
+        if ((_token ?? '').isNotEmpty) 'Authorization': tr('Bearer {0}', [_token]),
         'Content-Type': 'application/json',
       };
 
@@ -204,7 +205,7 @@ class OfflineMoney {
           try {
             failed = '${(jsonDecode(res.body) as Map)['error'] ?? res.statusCode}';
           } catch (_) {
-            failed = 'HTTP ${res.statusCode}';
+            failed = tr('HTTP {0}', [res.statusCode]);
           }
           conflicts.add({
             'device': e.by,

@@ -19,6 +19,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'lan_link.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 class LanService {
   LanService._();
@@ -279,6 +280,9 @@ class LanService {
         preferredHub: k.preferred,
       )..mode = _role == 'till' ? _mode : 'auto',
       targets: _targetsOf(k.targets),
+      discoveryPort: debugPorts?.discovery ?? LanNode.defaultDiscoveryPort,
+      linkPort: debugPorts?.link ?? LanNode.defaultLinkPort,
+      broadcast: debugPorts == null,
     );
     for (final e in _subs.entries) {
       for (final f in e.value) {
@@ -298,7 +302,7 @@ class LanService {
     node.onCall('restart', (data, from) async {
       final check = busy;
       if (check != null && await check()) {
-        throw const LanUnavailable('Not restarted: a sale is in progress on this device.');
+        throw LanUnavailable(tr('Not restarted: a sale is in progress on this device.'));
       }
       await Process.start(Platform.resolvedExecutable, const [], mode: ProcessStartMode.detached);
       Timer(const Duration(milliseconds: 400), () => exit(0));
@@ -321,9 +325,15 @@ class LanService {
     _serverHosts = ips;
     return [
       for (final ip in {...manualHosts, ...ips, ..._knownHosts})
-        (host: ip, port: LanNode.defaultDiscoveryPort),
+        (host: ip, port: debugPorts?.discovery ?? LanNode.defaultDiscoveryPort),
     ];
   }
+
+  /// Tests only: the ports this device's link uses instead of the real ones
+  /// (UDP 47820, TCP 47821), and no broadcast. A real till running on the same
+  /// PC holds those ports, and a test on them talked to it, or could not
+  /// become the main till, and timed out (2026-12-14).
+  static ({int discovery, int link})? debugPorts;
 
   /// Set the addresses typed in on this device.
   Future<void> setManualHosts(List<String> hosts) async {
@@ -390,7 +400,7 @@ class LanService {
   /// Ask [deviceId] something, through the main till when need be.
   Future<Object?> call(String deviceId, String method, Object? data, {Duration timeout = const Duration(seconds: 8)}) {
     final n = _node;
-    if (n == null) throw const LanUnavailable('The local link is not running');
+    if (n == null) throw LanUnavailable(tr('The local link is not running'));
     return n.call(deviceId, method, data, timeout: timeout);
   }
 
@@ -412,7 +422,7 @@ class LanService {
 
   Future<Object?> request(String channel, Object? data, {Duration timeout = const Duration(seconds: 4)}) {
     final n = _node;
-    if (n == null) throw const LanUnavailable('The local link is not running');
+    if (n == null) throw LanUnavailable(tr('The local link is not running'));
     return n.request(channel, data, timeout: timeout);
   }
 
@@ -518,7 +528,7 @@ class LanService {
   /// Make [device] the main till, and tell the back office so it stays so.
   Future<void> makeMain(String device) async {
     final n = _node;
-    if (n == null) throw const LanUnavailable('The local link is not running');
+    if (n == null) throw LanUnavailable(tr('The local link is not running'));
     await n.call(device, 'takeover', null);
     final base = _apiBase, token = _token;
     if (base == null || token == null) return;
@@ -536,7 +546,7 @@ class LanService {
   /// Every test at once: the internet, each device on the link, the printers.
   Future<Map<String, Object?>> fullCheck() async {
     final n = _node;
-    if (n == null) throw const LanUnavailable('The local link is not running');
+    if (n == null) throw LanUnavailable(tr('The local link is not running'));
     final ids = <String, String>{
       for (final p in n.peers.values)
         if (p.id != n.identity.id && (p.role == 'till' || n.isHub == false || n.clients.any((c) => c['id'] == p.id)))
@@ -577,7 +587,7 @@ class LanService {
   /// One action from the back office, or from the page's own buttons.
   Future<Object?> runAction(String target, String action) async {
     final n = _node;
-    if (n == null) throw const LanUnavailable('The local link is not running');
+    if (n == null) throw LanUnavailable(tr('The local link is not running'));
     return switch (action) {
       'ping' => n.testConnection(target),
       'speed' => n.testSpeed(target),
@@ -586,7 +596,7 @@ class LanService {
       'disconnect' => n.call(target, 'disconnect', null),
       'takeover' => makeMain(target).then((_) => {'ok': true}),
       'fullcheck' => fullCheck(),
-      _ => throw LanUnavailable('Unknown action $action'),
+      _ => throw LanUnavailable(tr('Unknown action {0}', [action])),
     };
   }
 
@@ -597,7 +607,7 @@ class LanService {
     final base = _apiBase, token = _token;
     if (!isHub || _polling || base == null || token == null) return;
     _polling = true;
-    final headers = {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'};
+    final headers = {'Authorization': tr('Bearer {0}', [token]), 'Content-Type': 'application/json'};
     try {
       final res = await _client
           .get(Uri.parse('$base/api/lan/commands'), headers: headers)
@@ -672,7 +682,7 @@ class LanService {
       final r = await Process.run('powershell', [
         '-NoProfile',
         '-Command',
-        '(Get-NetConnectionProfile | Select-Object -ExpandProperty NetworkCategory) -join ","',
+        tr('(Get-NetConnectionProfile | Select-Object -ExpandProperty NetworkCategory) -join ","'),
       ]).timeout(const Duration(seconds: 15));
       final out = '${r.stdout}'.trim();
       networkProfile = out.isEmpty ? null : out;
@@ -697,7 +707,7 @@ class LanService {
       await Process.run('powershell', [
         '-NoProfile',
         '-Command',
-        "Start-Process -FilePath '${script.path}' -Verb RunAs -WindowStyle Hidden -Wait",
+        tr('Start-Process -FilePath \'{0}\' -Verb RunAs -WindowStyle Hidden -Wait', [script.path]),
       ]);
       await checkFirewall();
       unawaited(sendReport());

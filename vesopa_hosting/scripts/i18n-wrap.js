@@ -68,8 +68,9 @@ function wrapFile(rel) {
         if (/^https?:|^\//.test(text)) return whole;
         if (!isProse(text)) return whole;
         changes.push(text);
-        // Single quotes inside the text would close the literal.
-        const safe = text.replace(/'/g, "\\'");
+        // Single quotes inside the text would close the literal; backslashes
+        // first, so an existing "\" cannot cancel the escape added after it.
+        const safe = text.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         return `${before}t('${safe}')`;
       });
   });

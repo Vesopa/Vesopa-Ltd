@@ -30,6 +30,7 @@ import 'package:printing/printing.dart';
 
 import '../data/screen_profile.dart';
 import '../data/ticket.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 
 final _clock = DateFormat('HH:mm');
@@ -49,7 +50,7 @@ Future<void> printTickets(
   String heading = 'Kitchen board',
 }) async {
   if (tickets.isEmpty) {
-    _say(context, 'There is nothing on this board to print.');
+    _say(context, tr('There is nothing on this board to print.'));
     return;
   }
 
@@ -66,7 +67,7 @@ Future<void> printTickets(
       name: heading,
     );
   } catch (e) {
-    if (context.mounted) _say(context, 'Could not print: $e');
+    if (context.mounted) _say(context, tr('Could not print: {0}', [e]));
   }
 }
 
@@ -132,7 +133,7 @@ Future<Uint8List> _document({
             // one without a time on it is indistinguishable from a current one
             // an hour later.
             pw.Text(
-              'Printed ${_stamp.format(DateTime.now())}',
+              tr('Printed {0}', [_stamp.format(DateTime.now())]),
               style: const pw.TextStyle(fontSize: 10),
             ),
           ],
@@ -173,7 +174,7 @@ pw.Widget _ticketBlock(
               style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
             ),
             pw.Text(
-              ticket.ticketNo == null ? '' : 'Order ${ticket.ticketNo}',
+              ticket.ticketNo == null ? '' : tr('Order {0}', [ticket.ticketNo]),
               style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
             ),
           ],
@@ -246,7 +247,7 @@ pw.Widget _ticketBlock(
         if (ticket.note != null) ...[
           pw.SizedBox(height: 5),
           pw.Text(
-            'Note: ${ticket.note}',
+            tr('Note: {0}', [ticket.note]),
             style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
           ),
         ],

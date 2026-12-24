@@ -11,6 +11,13 @@
 #           hello@scrumvcafe.site if missing (password emailed to info@ only)
 #   fix-dns only: delete a www A record that sits beside a www CNAME in the
 #           allsportcatering.co.uk zone (it stops the zone loading)
+#   resend-passwords  re-email the hello@scrumvcafe.site and first admin
+#           passwords, sent as info@vesopasoftware.com, to the address in
+#           the secret SCRUMV_RESEND_TO (never printed)
+#   online payment: the café's Stripe secret key in the secret SCRUMV_STRIPE_SECRET_KEY
+#           (written to the server's data folder, never printed); unset = pay on collection
+#   test-mail  the site's test email to info@vesopasoftware.com, and what the
+#           mail relay did with it (live runs this too)
 #
 # Runs on main only (the "App Store Connect API" environment, which holds the
 # server login). The repository and its logs are public: the run prints the
@@ -23,7 +30,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [check, live, fix-dns]
+        options: [check, live, stats, fix-dns, resend-passwords, test-mail]
         default: check
 
 permissions:
@@ -66,6 +73,9 @@ jobs:
           SSH_ASKPASS: ${{ runner.temp }}/ssh/askpass
           SSH_ASKPASS_REQUIRE: force
           DISPLAY: ':0'
+          SCRUMV_RESEND_TO: ${{ secrets.SCRUMV_RESEND_TO }}
+          SCRUMV_STRIPE_SECRET_KEY: ${{ secrets.SCRUMV_STRIPE_SECRET_KEY }}
+          SCRUMV_ADMIN_PASSWORD: ${{ secrets.SCRUMV_ADMIN_PASSWORD }}
         run: python3 allsportcatering_website/deploy.py "${{ inputs.mode }}"
 
       - name: Close SSH

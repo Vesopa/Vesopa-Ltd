@@ -1418,6 +1418,7 @@ function expressKioskRoutes({ pool, broadcast, secret }) {
     );
     // A till is told about food to make. A membership is not that.
     if (order.order_type !== MEMBERSHIP_ORDER) {
+      require('./bo_push').orderPlaced(pool, order.office, { id: order.id, table: order.number ? `Kiosk #${order.number}` : null, total: order.total_minor, kind: 'kiosk' });
       broadcast(
         {
           type: 'express.order',
@@ -1661,15 +1662,8 @@ function expressKioskRoutes({ pool, broadcast, secret }) {
       await conn.commit();
 
       broadcast(
-        {
-          type: 'dinein.order',
-          order_id: placed.insertId,
-          public_id: publicId,
-          table: label,
-          total_minor: order.total_minor,
-          lines: lines.length,
-        },
-        { office: order.office }
+        { type: 'dinein.order', order_id: placed.insertId, lines: lines.length },
+        { office: order.office, secret: { public_id: publicId, table: label, total_minor: order.total_minor } }
       );
     } catch (e) {
       await conn.rollback().catch(() => {});

@@ -2,8 +2,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show OrderingTerm, OrderingMode;
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'l10n/tr.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -59,6 +65,8 @@ import 'payments/card_log.dart';
 import 'payments/dojo_config.dart';
 import 'payments/dojo_desktop.dart';
 import 'payments/teya_provider.dart';
+import 'payments/go_terminal_provider.dart';
+import 'payments/vesopa_reader_till.dart';
 import 'payments/dojo_office_sync.dart';
 import 'payments/dojo_native.dart';
 import 'payments/payment_provider.dart';
@@ -72,6 +80,7 @@ import 'ui/splash_page.dart';
 import 'ui/theme.dart';
 import 'ui/theme_controller.dart';
 import 'data/trusted_roots.dart';
+import 'ui/play_overlay.dart' show TillPlayOverlay;
 
 /// Where the server lives. Both resolve from [Api], which reads the single
 /// `useLiveServer` switch in `config/constants.dart` — see that file to move
@@ -278,6 +287,8 @@ final kitchenScreenSenderProvider = Provider<KitchenScreenSender>(
     apiBase: ref.watch(apiBaseProvider),
     office: ref.watch(officeProvider),
     terminal: ref.watch(terminalNameProvider),
+    // So the back office knows the ticket is this venue's own till (1.16.66).
+    terminalToken: ref.watch(sessionProvider).terminalToken,
   ),
 );
 
@@ -475,6 +486,26 @@ final dojoProvider = Provider<PaymentProvider?>((ref) {
 ///     checkout, rendered inside the till by `CardCheckoutPage` rather than
 ///     handed to a browser.
 final manualCardProvider = Provider<PaymentProvider?>((ref) {
+  return _manualCard(ref);
+});
+
+/// The card machine this till would use without its Vesopa Reader (Dojo, or
+/// Teya/Barclaycard where set): offered once when the paired Vesopa Reader
+/// cannot be reached (2026-12-17). Null when there is none.
+final cardMachineFallbackProvider = Provider<PaymentProvider?>((ref) {
+  final teya = ref.watch(teyaMachineProvider);
+  if (teya != null) return teya;
+  final config = ref.watch(dojoConfigProvider).value;
+  final clients = _cardClients(config, keyed: false);
+  if (clients == null) return null;
+  final connect = clients.connect;
+  if (connect != null) return connect;
+  final rest = clients.dojo!;
+  // Only a real card machine: the keyed fallback is not "the card machine".
+  return rest.canUseTerminal ? rest : null;
+});
+
+PaymentProvider? _manualCard(Ref ref) {
   // Teya keys a card on the machine itself.
   final teya = ref.watch(teyaProvider);
   if (teya != null) return teya;
@@ -486,7 +517,7 @@ final manualCardProvider = Provider<PaymentProvider?>((ref) {
   if (connect != null) return connect;
 
   return _keyedFallback(clients.dojo!, config!);
-});
+}
 
 /// Card entry with no reader involved: the native drop-in on Android, the
 /// hosted checkout on desktop. Plain REST polling is deliberately not an
@@ -680,6 +711,10 @@ final notificationsProvider = Provider<AppNotifications>((ref) {
   // switching notifications off in the back office reaches every terminal in
   // the building without anybody restarting anything.
   notifier.policy = ref.watch(tillSettingsProvider).notify;
+  // This terminal's own "Windows notifications" switches (Settings): which
+  // kinds it wants at all. Rebuilding here is cheap, the Windows side is set
+  // up once per process (data/notifications.dart).
+  notifier.windows = ref.watch(windowsNotifyPrefsProvider);
   return notifier;
 });
 
@@ -929,6 +964,18 @@ final loyaltySchemesProvider = Provider<List<LoyaltyScheme>>(
   (ref) => ref.watch(commerceRepositoryProvider).schemes,
 );
 
+/// Which department and group every product is in, for offers that name one
+/// ("Happy hour drinks": 20% off the Drinks department). Without it the
+/// screens priced every line as if it had neither, and the button's badge sat
+/// over a bill charged in full.
+final productPlacesProvider = StreamProvider<Map<int, ProductPlace>>((ref) {
+  final db = ref.watch(databaseProvider);
+  return db.select(db.products).watch().map((rows) => {
+        for (final p in rows)
+          p.pluId: (department: p.departmentName, group: p.groupName),
+      });
+});
+
 /// Which department every product is in, for a loyalty scheme's discount on
 /// some departments only. Read from the till's own catalogue, so it works with
 /// the network down.
@@ -988,6 +1035,12 @@ final billSyncRunnerProvider = Provider<void>((ref) {
     if (next.value?.type == 'open-bills.updated') unawaited(sync.pull());
     // A Vesopa admin's test or action, from the back office.
     if (next.value?.type == 'lan.command') unawaited(LanService.instance.pollCommands());
+    // The back office moved a till to (or off) a Vesopa Go card terminal.
+    if (next.value?.type == 'go-terminal.links') unawaited(ref.read(goTerminalChoiceProvider.notifier).refresh());
+    // This till's Vesopa Reader paired or unpaired (here, or in the back office).
+    if (next.value?.type == 'vesopa-reader.till' || next.value?.type == 'go-terminal.links') {
+      unawaited(ref.read(vesopaReaderProvider.notifier).refresh());
+    }
   });
   sync.start();
 });
@@ -1060,6 +1113,10 @@ final syncServiceProvider = Provider<SyncService>((ref) {
   // manager, so it is asked for when a sale actually goes out.
   sync.terminalName = () => ref.read(terminalNameProvider);
 
+  // The till's terminal token on every queued sale, void, event and wastage
+  // (1.16.66), read at send time for the same reason.
+  sync.terminalToken = () => ref.read(sessionProvider).terminalToken;
+
   // Kitchen tickets that could not be posted when they fired ride on the same
   // catch-up. Read lazily for the same reason as above.
   // What waited for the internet: kitchen tickets and staff drink slips.
@@ -1124,7 +1181,7 @@ Future<void> main() async {
 
   // A Store copy moved to our installer hands its data over here, before
   // anything opens local storage (data/app_update.dart, Handover).
-  await Handover.adopt(r'Vesopa EPOS Limited\Vesopa EPOS');
+  await Handover.adopt(tr('Vesopa EPOS Limited\\Vesopa EPOS'));
 
   // BEFORE anything reads local storage, and before the window is even shown.
   //
@@ -1169,6 +1226,8 @@ Future<void> main() async {
   // Every text box opens the till's keyboard, not only the ones built for it
   // (Pontardawe RFC, 2026-11-24: Settings and custom text had none).
   KeyboardAutoAsk.install();
+  // English or Welsh before the first frame (l10n/tr.dart).
+  await Lang.load();
   runApp(
     ProviderScope(
       overrides: [startupRepairProvider.overrideWithValue(repair)],
@@ -1238,19 +1297,14 @@ class _VesopaEposAppState extends ConsumerState<VesopaEposApp> {
         context: context,
         barrierDismissible: false,
         builder: (context) => AlertDialog(
-          title: const Text('This till started with an empty sales file'),
+          title: Text(tr('This till started with an empty sales file')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Its own copy of recent sales could not be read, so the till has '
-                  'started a new one and is ready to sell.\n\n'
-                  'Any sale on this terminal that had not yet reached the back office '
-                  'may have been in the old file. Sales the back office already has '
-                  'are safe. The old file has been kept, not deleted — send this path '
-                  'to support before anybody clears it:',
+                Text(
+                  tr('Its own copy of recent sales could not be read, so the till has started a new one and is ready to sell.\n\nAny sale on this terminal that had not yet reached the back office may have been in the old file. Sales the back office already has are safe. The old file has been kept, not deleted — send this path to support before anybody clears it:'),
                 ),
                 const SizedBox(height: 10),
                 SelectableText(
@@ -1263,7 +1317,7 @@ class _VesopaEposAppState extends ConsumerState<VesopaEposApp> {
           actions: [
             FilledButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('I have noted this'),
+              child: Text(tr('I have noted this')),
             ),
           ],
         ),
@@ -1302,6 +1356,7 @@ class _VesopaEposAppState extends ConsumerState<VesopaEposApp> {
     // The venue's card settings from the back office, kept in step.
     ref.watch(dojoOfficeSyncProvider);
     ref.watch(teyaSdkWarmupProvider);
+    ref.watch(teyaRemoteCommandsProvider);
 
     // The activity log sends with the terminal's own token, read at send time.
     final activityToken = current?.terminalToken;
@@ -1309,14 +1364,32 @@ class _VesopaEposAppState extends ConsumerState<VesopaEposApp> {
     CardLog.instance.token = () => activityToken;
     unawaited(CardLog.instance.flush());
 
-    return MaterialApp(
-      title: 'VesopaEPOS',
+    // The venue's language, as the back office has it (Settings, Language can
+    // override it on this till).
+    if (activityToken != null && activityToken.isNotEmpty) {
+      Lang.refreshVenue(() async {
+        final r = await http.get(Uri.parse('${Api.base}/api/tap/language'),
+            headers: {'Authorization': 'Bearer $activityToken', 'Accept': 'application/json'}).timeout(const Duration(seconds: 10));
+        return r.statusCode == 200 ? jsonDecode(r.body) as Map<String, dynamic> : <String, dynamic>{};
+      });
+    }
+
+    // A change of language rebuilds every page, in the new one (l10n/tr.dart).
+    return ValueListenableBuilder<String>(
+      valueListenable: Lang.current,
+      builder: (context, lang, _) => MaterialApp(
+      key: ValueKey('lang-$lang'),
+      locale: Lang.locale,
+      supportedLocales: const [Locale('en', 'GB'), Locale('cy')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      title: tr('VesopaEPOS'),
       navigatorKey: _rootNavigator,
       debugShowCheckedModeBanner: false,
       navigatorObservers: [ActivityLog.instance.observer],
       // The till's own keyboard tells the pages it is there, as a phone's does,
       // so a dialog moves up above it (keyboard_dock.dart).
-      builder: (context, child) => KeyboardInsets(child: ActivityLog.instance.wrap(LanIdentifyBanner(child: child ?? const SizedBox.shrink()))),
+      // Vesopa Play's now-playing bar over every screen (ui/play_overlay.dart).
+      builder: (context, child) => KeyboardInsets(child: ActivityLog.instance.wrap(LanIdentifyBanner(child: TillPlayOverlay(navigator: _rootNavigator, child: child ?? const SizedBox.shrink())))),
       // The venue's font, if it has chosen one and this terminal has it on
       // disk. Null until the list has loaded, which is the honest answer: the
       // alternative is lettering the whole till in the app's own typeface and
@@ -1352,7 +1425,7 @@ class _VesopaEposAppState extends ConsumerState<VesopaEposApp> {
               // apart now, and even the loading case is given a deadline.
               _ => _StartingUp(session: session),
             },
-    );
+    ));
   }
 }
 

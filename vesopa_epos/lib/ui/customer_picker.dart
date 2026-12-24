@@ -9,11 +9,13 @@ import 'widgets/pos_message.dart';
 import 'widgets/scheme_picker.dart';
 import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_text_field.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 final customerRepoProvider = Provider<CustomerRepository>(
   (ref) => CustomerRepository(
     apiBase: ref.watch(apiBaseProvider),
     office: ref.watch(officeProvider),
+    terminalToken: ref.watch(sessionProvider).terminalToken,
   ),
 );
 
@@ -90,8 +92,8 @@ class _CustomerPickerState extends ConsumerState<_CustomerPicker> {
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               child: Row(
                 children: [
-                  const Text(
-                    'Customer',
+                  Text(
+                    tr('Customer'),
                     style:
                         TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                   ),
@@ -99,7 +101,7 @@ class _CustomerPickerState extends ConsumerState<_CustomerPicker> {
                   TextButton.icon(
                     onPressed: _addNew,
                     icon: const Icon(Icons.person_add),
-                    label: const Text('New'),
+                    label: Text(tr('New')),
                   ),
                 ],
               ),
@@ -110,9 +112,9 @@ class _CustomerPickerState extends ConsumerState<_CustomerPicker> {
                 controller: _search,
                 autofocus: true,
                 onChanged: _query,
-                submitLabel: 'Search',
-                decoration: const InputDecoration(
-                  hintText: 'Search name, member no., phone or email',
+                submitLabel: tr('Search'),
+                decoration: InputDecoration(
+                  hintText: tr('Search name, member no., phone or email'),
                   prefixIcon: Icon(Icons.search),
                   border: OutlineInputBorder(),
                 ),
@@ -127,7 +129,7 @@ class _CustomerPickerState extends ConsumerState<_CustomerPicker> {
                           child: Padding(
                             padding: const EdgeInsets.all(24),
                             child: Text(
-                              'Customers need the network.\n$_error',
+                              tr('Customers need the network.\n{0}', [_error]),
                               textAlign: TextAlign.center,
                               style:
                                   TextStyle(color: Theme.of(context).hintColor),
@@ -135,7 +137,7 @@ class _CustomerPickerState extends ConsumerState<_CustomerPicker> {
                           ),
                         )
                       : _results.isEmpty
-                          ? const Center(child: Text('No customers found.'))
+                          ? Center(child: Text(tr('No customers found.')))
                           : ListView.builder(
                               itemCount: _results.length,
                               itemBuilder: (context, i) {
@@ -241,7 +243,7 @@ class _NewCustomerDialogState extends ConsumerState<_NewCustomerDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('New customer'),
+      title: Text(tr('New customer')),
       content: SizedBox(
         width: _schemes.isEmpty ? 380 : 520,
         child: SingleChildScrollView(
@@ -261,17 +263,17 @@ class _NewCustomerDialogState extends ConsumerState<_NewCustomerDialog> {
                 controller: _name,
                 autofocus: true,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Name'),
+                decoration: InputDecoration(labelText: tr('Name')),
               ),
               PosTextField(
                 controller: _phone,
                 mode: PosKeyboardMode.number,
-                decoration: const InputDecoration(labelText: 'Phone'),
+                decoration: InputDecoration(labelText: tr('Phone')),
               ),
               PosTextField(
                 controller: _email,
                 textCapitalization: TextCapitalization.none,
-                decoration: const InputDecoration(labelText: 'Email'),
+                decoration: InputDecoration(labelText: tr('Email')),
               ),
               const SizedBox(height: 12),
               Row(
@@ -280,13 +282,13 @@ class _NewCustomerDialogState extends ConsumerState<_NewCustomerDialog> {
                     child: DropdownButtonFormField<String>(
                       initialValue: _discountType,
                       decoration:
-                          const InputDecoration(labelText: 'Discount'),
-                      items: const [
-                        DropdownMenuItem(value: 'none', child: Text('None')),
+                          InputDecoration(labelText: tr('Discount')),
+                      items: [
+                        DropdownMenuItem(value: 'none', child: Text(tr('None'))),
                         DropdownMenuItem(
-                            value: 'percent', child: Text('Percent %')),
+                            value: 'percent', child: Text(tr('Percent %'))),
                         DropdownMenuItem(
-                            value: 'amount', child: Text('Amount £')),
+                            value: 'amount', child: Text(tr('Amount £'))),
                       ],
                       onChanged: (v) =>
                           setState(() => _discountType = v ?? 'none'),
@@ -312,7 +314,7 @@ class _NewCustomerDialogState extends ConsumerState<_NewCustomerDialog> {
                 onChanged: (v) => setState(() => _marketing = v ?? false),
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('Happy to receive offers by email'),
+                title: Text(tr('Happy to receive offers by email')),
               ),
             ],
           ),
@@ -321,7 +323,7 @@ class _NewCustomerDialogState extends ConsumerState<_NewCustomerDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: _busy ? null : _save,
@@ -331,7 +333,7 @@ class _NewCustomerDialogState extends ConsumerState<_NewCustomerDialog> {
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('Add'),
+              : Text(tr('Add')),
         ),
       ],
     );

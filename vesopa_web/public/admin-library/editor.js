@@ -192,6 +192,17 @@
     if (face) to.style.fontFamily = face;
   }
 
+  /**
+   * Clean markup in an inert document first, so nothing in it (an <img
+   * onerror>, a javascript: link) can run before clean() has removed it.
+   * Only the cleaned result ever reaches a live element.
+   */
+  function cleanHtml(html) {
+    var doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+    clean(doc.body);
+    return doc.body.innerHTML;
+  }
+
   function rename(el, tag) {
     var out = document.createElement(tag);
     if (el.getAttribute('style')) out.setAttribute('style', el.getAttribute('style'));
@@ -244,7 +255,7 @@
     area.setAttribute('role', 'textbox');
     area.setAttribute('aria-multiline', 'true');
     area.setAttribute('aria-label', 'Post body');
-    area.innerHTML = textarea.value || '<p><br></p>';
+    area.innerHTML = cleanHtml(textarea.value) || '<p><br></p>';
     clean(area);
 
     sheet.appendChild(area);
@@ -725,7 +736,7 @@
     function toggleSource() {
       closePop();
       if (sourceMode) {
-        area.innerHTML = textarea.value || '<p><br></p>';
+        area.innerHTML = cleanHtml(textarea.value) || '<p><br></p>';
         clean(area);
         sourceMode = false;
         wrap.classList.remove('is-source');
@@ -753,10 +764,7 @@
       e.preventDefault();
       var html = data.getData('text/html');
       if (html) {
-        var holder = document.createElement('div');
-        holder.innerHTML = html;
-        clean(holder);
-        document.execCommand('insertHTML', false, holder.innerHTML);
+        document.execCommand('insertHTML', false, cleanHtml(html));
       } else {
         document.execCommand('insertText', false, data.getData('text/plain'));
       }

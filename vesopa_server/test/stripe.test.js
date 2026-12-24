@@ -159,6 +159,28 @@ async function check(name, fn) {
     assert.strictEqual(small.status, 400);
   });
 
+  await check('a reader Stripe will not let a server drive is refused before any payment (owner, 2026-12-08)', async () => {
+    const pool = fakePool();
+    const client = fakeClient({ status: 'active' });
+    const types = { tmr_m2: 'stripe_m2', tmr_s700: 'stripe_s700' };
+    client.retrieveReader = async (acct, id) => ({ id, device_type: types[id] });
+    client.processOnReader = async () => ({});
+    client.listReaders = async () => ({ data: [{ id: 'tmr_m2', device_type: 'stripe_m2', status: 'online' }, { id: 'tmr_s700', device_type: 'stripe_s700', status: 'online' }] });
+    const server = await listen(appWith(pool, client));
+    await call(server, 'POST', '/api/stripe/account', { token: session });
+    await call(server, 'PUT', '/api/stripe-settings', { token: session, body: { enabled: true, uses: { tap: true } } });
+    await call(server, 'GET', '/api/stripe-settings?refresh=1', { token: session });
+    const list = await call(server, 'GET', '/api/till/stripe/readers', { token: terminal });
+    const m2 = await call(server, 'POST', '/api/till/stripe/reader-payments', { token: terminal, body: { reader: 'tmr_m2', amount_minor: 60 } });
+    const s700 = await call(server, 'POST', '/api/till/stripe/reader-payments', { token: terminal, body: { reader: 'tmr_s700', amount_minor: 60 } });
+    server.close();
+    assert.deepStrictEqual(list.body.readers.map((r) => [r.id, r.server_driven]), [['tmr_m2', false], ['tmr_s700', true]]);
+    assert.strictEqual(m2.status, 409, JSON.stringify(m2.body));
+    assert.strictEqual(m2.body.code, 'not_server_driven');
+    assert.strictEqual(client.calls.filter((c) => c[0] === 'pay').length, 1, 'no payment made for the M2');
+    assert.strictEqual(s700.status, 201, JSON.stringify(s700.body));
+  });
+
   await check('a card Stripe\'s fraud check stopped says so, with the card\'s country', async () => {
     const pool = fakePool();
     const client = fakeClient({ status: 'active' });

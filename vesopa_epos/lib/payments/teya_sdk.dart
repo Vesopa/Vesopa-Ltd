@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Teya's Windows ePOS SDK app, run by the till (2026-10-19).
 ///
@@ -25,6 +28,7 @@ class TeyaSdkInfo {
     required this.version,
     required this.url,
     required this.thumbprint,
+    this.mode = 'login',
   });
 
   final String clientId;
@@ -35,6 +39,12 @@ class TeyaSdkInfo {
 
   /// SHA-1 thumbprint of Teya's signing certificate (signing_cert.cer).
   final String thumbprint;
+
+  /// 'pairing' (Vesopa's Teya pairing app, 2026-12-11: setup shows a code the
+  /// merchant types on the card machine) or 'login' (Teya sign-in, older).
+  final String mode;
+
+  bool get pairing => mode == 'pairing';
 
   static TeyaSdkInfo? fromJson(Object? j) {
     if (j is! Map) return null;
@@ -51,6 +61,7 @@ class TeyaSdkInfo {
       version: '${win['version'] ?? ''}',
       url: url,
       thumbprint: '${win['thumbprint'] ?? ''}'.toUpperCase(),
+      mode: j['mode'] == 'pairing' ? 'pairing' : 'login',
     );
   }
 }
@@ -76,11 +87,45 @@ class TeyaSdk {
   final _pending = <String, Completer<Map<String, dynamic>>>{};
   final _notifications = StreamController<Map<String, dynamic>>.broadcast();
 
-  /// Messages without an id: payment state changes.
+  /// State changes: messages without an id, and the later answers to a
+  /// subscription (Teya repeats the request's id on each of them).
   Stream<Map<String, dynamic>> get notifications => _notifications.stream;
 
-  /// What the till's Settings shows about the SDK.
-  String status = 'Not started';
+  /// What the till's Settings shows about the SDK. Every change is also sent
+  /// on [statusChanges], so a screen shows Teya stopping on its own.
+  String _status = tr('Not started');
+  String get status => _status;
+  set status(String v) {
+    _status = v;
+    _statusChanges.add(v);
+    log('status: $v');
+  }
+
+  /// A step log on this till, beside Teya's app (teya_sdk/till.log), so a
+  /// start that never finishes can be traced (2026-12-11).
+  static String? _logPath;
+  static Future<void> _logQueue = Future.value();
+  static void log(String line) {
+    // One write at a time: Windows refuses a second open of the file.
+    _logQueue = _logQueue.then((_) async {
+      try {
+        _logPath ??= '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}teya_sdk${Platform.pathSeparator}till.log';
+        final f = File(_logPath!);
+        await f.parent.create(recursive: true);
+        if (await f.exists() && await f.length() > 512 * 1024) await f.writeAsString('');
+        await f.writeAsString('${DateTime.now().toIso8601String()} $line\n', mode: FileMode.append, flush: true);
+      } catch (_) {}
+    });
+  }
+
+  final _statusChanges = StreamController<String>.broadcast();
+  Stream<String> get statusChanges => _statusChanges.stream;
+
+  /// Teya's SDK app version from the initialize answer.
+  String? appVersion;
+
+  /// The last lines Teya's app wrote to its error output, for diagnostics.
+  final List<String> errorTail = [];
 
   /// Store and card machine from the last successful setup.
   Map<String, dynamic>? store;
@@ -105,14 +150,72 @@ class TeyaSdk {
   }
 
   /// The thumbprint of the certificate that signed [path], read by Windows.
+  ///
+  /// Windows' check runs in PowerShell, which took 10 seconds to several
+  /// minutes to start on a busy till or one with a slow network drive, and
+  /// every start of Teya's app paid it (2026-12-14). So the answer is kept per
+  /// file content: the SHA-256 of the exact bytes Windows checked, in memory
+  /// and in teya_sdk/verified.json. The same bytes skip PowerShell; a changed
+  /// file (any byte) is checked by Windows again.
+  static final _checked = <String, String>{};
+
   static Future<String> signerThumbprint(String path) async {
+    String? hash;
+    try {
+      hash = sha256.convert(await File(path).readAsBytes()).toString();
+      final known = _checked[hash] ?? (await _verifiedOnDisk())[hash];
+      if (known != null && known.isNotEmpty) {
+        _checked[hash] = known;
+        log('signature: $known (same file Windows checked before)');
+        return known;
+      }
+    } catch (_) {}
+    final thumb = await _readThumbprint(path);
+    if (hash != null && thumb.isNotEmpty) {
+      _checked[hash] = thumb;
+      await _saveVerified(hash, thumb);
+    }
+    return thumb;
+  }
+
+  static Future<File> _verifiedFile() async => File(
+      '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}teya_sdk${Platform.pathSeparator}verified.json');
+
+  static Future<Map<String, String>> _verifiedOnDisk() async {
+    try {
+      final f = await _verifiedFile();
+      if (!await f.exists()) return const {};
+      final d = jsonDecode(await f.readAsString());
+      return d is Map ? d.map((k, v) => MapEntry('$k', '$v')) : const {};
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  static Future<void> _saveVerified(String hash, String thumb) async {
+    try {
+      final f = await _verifiedFile();
+      await f.parent.create(recursive: true);
+      final all = {...await _verifiedOnDisk(), hash: thumb};
+      // A handful of SDK versions at most; keep the newest few.
+      final keep = all.entries.toList().reversed.take(5);
+      await f.writeAsString(jsonEncode(Map.fromEntries(keep)), flush: true);
+    } catch (_) {}
+  }
+
+  static Future<String> _readThumbprint(String path) async {
     final escaped = path.replaceAll("'", "''");
+    log('signature check: $path');
     final r = await Process.run('powershell', [
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      "(Get-AuthenticodeSignature -LiteralPath '$escaped').SignerCertificate.Thumbprint",
-    ]);
+      tr('(Get-AuthenticodeSignature -LiteralPath \'{0}\').SignerCertificate.Thumbprint', [escaped]),
+    ]).timeout(const Duration(seconds: 90), onTimeout: () {
+      log('signature check timed out');
+      throw TeyaSdkException(tr('Windows did not finish checking Teya\'s signature. Try again.'));
+    });
+    log('signature: ${'${r.stdout}'.trim()} (exit ${r.exitCode})');
     return '${r.stdout}'.trim().toUpperCase();
   }
 
@@ -131,7 +234,13 @@ class TeyaSdk {
   }) {
     final running = _installing[info.version];
     if (running != null) return running;
-    final f = _install(info, onStatus: onStatus).whenComplete(() => _installing.remove(info.version));
+    // A block, not an arrow: remove() returns the stored future, which is
+    // this one, and whenComplete waits for a future its action returns, so
+    // the arrow made the install wait for itself forever (fixed 2026-12-11:
+    // a till stuck on "Teya installed").
+    final f = _install(info, onStatus: onStatus).whenComplete(() {
+      _installing.remove(info.version);
+    });
     _installing[info.version] = f;
     return f;
   }
@@ -175,13 +284,13 @@ class TeyaSdk {
       final res = await req.close();
       if (res.statusCode != 200)
         throw TeyaSdkException(
-          'Teya\'s download answered ${res.statusCode}. Try again later.',
+          tr('Teya\'s download answered {0}. Try again later.', [res.statusCode]),
         );
       await res.pipe(zip.openWrite());
     } on TeyaSdkException {
       rethrow;
     } catch (e) {
-      throw TeyaSdkException('Could not download Teya: $e');
+      throw TeyaSdkException(tr('Could not download Teya: {0}', [e]));
     } finally {
       client.close(force: true);
     }
@@ -194,11 +303,11 @@ class TeyaSdk {
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        "Expand-Archive -LiteralPath '${zipPath.replaceAll("'", "''")}' -DestinationPath '${into.replaceAll("'", "''")}' -Force",
+        tr('Expand-Archive -LiteralPath \'{0}\' -DestinationPath \'{1}\' -Force', [zipPath.replaceAll("'", "''"), into.replaceAll("'", "''")]),
       ]);
       if (r.exitCode != 0)
         throw TeyaSdkException(
-          'Could not unpack Teya: ${'${r.stderr}'.trim()}',
+          tr('Could not unpack Teya: {0}', ['${r.stderr}'.trim()]),
         );
     }
 
@@ -216,7 +325,7 @@ class TeyaSdk {
     }
     final exe = await _findExe(Directory(app));
     if (exe == null)
-      throw TeyaSdkException('The Teya download did not contain the Teya app.');
+      throw TeyaSdkException(tr('The Teya download did not contain the Teya app.'));
 
     // Teya sign the executable; a file that is not theirs is never run.
     if (info.thumbprint.isNotEmpty) {
@@ -225,7 +334,7 @@ class TeyaSdk {
       if (got != info.thumbprint) {
         await tmp.delete(recursive: true);
         throw TeyaSdkException(
-          'The Teya download is not signed by Teya, so it was not used.',
+          tr('The Teya download is not signed by Teya, so it was not used.'),
         );
       }
     }
@@ -236,7 +345,7 @@ class TeyaSdk {
     } catch (_) {}
     final placed = await _findExe(dir);
     if (placed == null)
-      throw TeyaSdkException('Teya could not be installed on this till.');
+      throw TeyaSdkException(tr('Teya could not be installed on this till.'));
     say('Teya installed');
     return placed;
   }
@@ -254,15 +363,22 @@ class TeyaSdk {
     final running = _starting;
     if (running != null) {
       onStatus?.call(status);
+      log('start: waiting for the start already under way');
       try {
-        await running;
-      } catch (_) {}
+        await running.timeout(const Duration(minutes: 3));
+      } catch (e) {
+        log('start: the earlier start did not finish: $e');
+        if (identical(_starting, running)) _starting = null;
+      }
       if (_process != null && _initializedFor == key) return;
     }
     final f = _start(info, key: key, version: version, eposInstanceId: eposInstanceId, onStatus: onStatus);
     _starting = f;
     try {
       await f;
+    } catch (e) {
+      log('start failed: $e');
+      rethrow;
     } finally {
       if (identical(_starting, f)) _starting = null;
     }
@@ -279,22 +395,31 @@ class TeyaSdk {
     final exe = await install(info, onStatus: onStatus);
     // An SDK app left over from a till that did not close cleanly would
     // hold the link files: stop it before starting ours.
+    log('start: installed at $exe');
     try {
-      await Process.run('taskkill', ['/IM', exeName, '/F']);
-    } catch (_) {}
-    status = 'Starting Teya…';
+      await Process.run('taskkill', ['/IM', exeName, '/F']).timeout(const Duration(seconds: 15));
+    } catch (e) {
+      log('taskkill: $e');
+    }
+    status = tr('Starting Teya…');
     onStatus?.call(status);
     final p = await Process.start(
       exe,
       const [],
       workingDirectory: File(exe).parent.path,
     );
+    log('started Teya app, pid ${p.pid}');
     _process = p;
-    p.stdout
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .listen(_onLine, onDone: _onExit);
-    p.stderr.drain<void>();
+    // Line by line from the raw bytes, never `utf8.decoder` on the stream:
+    // Teya's Java app writes "£" and "·" (in receiptText) in the Windows code
+    // page, and one bad UTF-8 byte made the decoder drop the whole SUCCESSFUL
+    // answer, so the till never saw an approval (2026-12-14).
+    teyaLines(p.stdout).listen(_onLine, onDone: _onExit, onError: (Object e) => log('stdout: $e'));
+    teyaLines(p.stderr).listen((l) {
+      if (l.trim().isEmpty) return;
+      errorTail.add(l.length > 300 ? l.substring(0, 300) : l);
+      if (errorTail.length > 40) errorTail.removeAt(0);
+    }, onError: (_) {});
     unawaited(p.exitCode.then((_) => _onExit()));
     final r = await call('initialize', {
       'requesterId': 'vesopa-epos',
@@ -306,9 +431,11 @@ class TeyaSdk {
         'eposInstanceId': eposInstanceId,
     }, const Duration(seconds: 60));
     if (r['type'] != 'initialize->ack')
-      throw TeyaSdkException('Teya did not start properly.');
+      throw TeyaSdkException(tr('Teya did not start properly.'));
+    appVersion = '${r['integrationsAppVersion'] ?? r['integrations_app_version'] ?? ''}';
+    log('initialized, Teya app $appVersion, ${info.pairing ? 'pairing' : 'sign-in'}, ${info.production ? 'live' : 'sandbox'}');
     _initializedFor = key;
-    status = 'Teya started';
+    status = tr('Teya started');
     onStatus?.call(status);
   }
 
@@ -324,13 +451,22 @@ class TeyaSdk {
       return; // a log line
     }
     final id = j['id'];
+    final result = j['result'];
     if (id == null) {
-      final result = j['result'];
       if (result is Map<String, dynamic>) _notifications.add(result);
       return;
     }
     final c = _pending.remove('$id');
-    if (c == null || c.isCompleted) return;
+    if (c == null || c.isCompleted) {
+      // Teya answers a subscription (makePaymentAndSubscribe,
+      // subscribeToPayment, printCustom*) again and again under the request's
+      // own id: the first answer completes the call, and every later one
+      // (IN_PROGRESS, SUCCESSFUL, PRINTED, ...) is a state change. Dropping
+      // them left the till waiting after the card machine had approved
+      // (2026-12-14: SUCCESSFUL at 21:34:48 never reached the payment screen).
+      if (result is Map<String, dynamic>) _notifications.add(result);
+      return;
+    }
     final err = j['error'];
     if (err is Map) {
       c.completeError(
@@ -340,19 +476,32 @@ class TeyaSdk {
         ),
       );
     } else {
-      final result = j['result'];
       c.complete(result is Map<String, dynamic> ? result : <String, dynamic>{});
     }
+  }
+
+  /// Tests: feed one line as if Teya's app had written it, after registering
+  /// [awaitingId] as a call in flight.
+  @visibleForTesting
+  Future<Map<String, dynamic>>? debugLine(String line, {String? awaitingId}) {
+    Future<Map<String, dynamic>>? f;
+    if (awaitingId != null) {
+      final c = Completer<Map<String, dynamic>>();
+      _pending[awaitingId] = c;
+      f = c.future;
+    }
+    _onLine(line);
+    return f;
   }
 
   void _onExit() {
     if (_process == null) return;
     _process = null;
     _initializedFor = null;
-    status = 'Teya stopped';
+    status = tr('Teya stopped');
     for (final c in _pending.values) {
       if (!c.isCompleted)
-        c.completeError(TeyaSdkException('Teya stopped unexpectedly.'));
+        c.completeError(TeyaSdkException(tr('Teya stopped unexpectedly.')));
     }
     _pending.clear();
   }
@@ -371,12 +520,14 @@ class TeyaSdk {
     Duration timeout,
   ) async {
     final p = _process;
-    if (p == null) throw TeyaSdkException('Teya is not running on this till.');
+    if (p == null) throw TeyaSdkException(tr('Teya is not running on this till.'));
     final id = '${_nextId++}';
     final c = Completer<Map<String, dynamic>>();
     _pending[id] = c;
+    // ASCII only ("£" as £): the same bytes in any code page Teya's app
+    // reads its input with.
     p.stdin.writeln(
-      jsonEncode({
+      asciiJson({
         'jsonrpc': '2.0',
         'id': id,
         'method': method,
@@ -388,20 +539,72 @@ class TeyaSdk {
       timeout,
       onTimeout: () {
         _pending.remove(id);
-        throw TeyaSdkException('Teya did not answer in time.');
+        throw TeyaSdkException(tr('Teya did not answer in time.'));
       },
     );
   }
 
-  /// Sign in, store and card machine: shows Teya's screens the first time.
+  /// Link this till to a card machine. With pairing credentials Teya's app
+  /// shows a pairing code (the merchant enters it on the card machine: Menu,
+  /// POS integrations, Integrated mode, Enter pairing code); with sign-in
+  /// credentials it shows Teya's sign-in, store and card machine screens.
+  /// Once linked it answers SUCCESS at once, without any screen.
   Future<Map<String, dynamic>> setup() async {
     final r = await _call('setup', null, const Duration(minutes: 30));
     if (r['response'] == 'SUCCESS') {
       store = r['store'] as Map<String, dynamic>?;
       terminal = r['terminal'] as Map<String, dynamic>?;
-      status = 'Ready';
+      status = tr('Ready');
     }
     return r;
+  }
+
+  /// Forget the store and card machine but keep the sign-in. With pairing,
+  /// the merchant has to pair again: the next setup shows a new code.
+  Future<void> clearDeviceLink() async {
+    await _call('clearDeviceLink', null, const Duration(seconds: 30));
+    store = null;
+    terminal = null;
+    status = tr('Not paired');
+  }
+
+  /// Forget everything Teya's app holds on this till.
+  Future<void> clearUserAuth() async {
+    await _call('clearUserAuth', null, const Duration(seconds: 30));
+    store = null;
+    terminal = null;
+    status = tr('Not paired');
+  }
+
+  /// The card machines of the linked store (forceRefresh asks Teya again).
+  Future<List<Map<String, dynamic>>> getTerminals({bool forceRefresh = true}) async {
+    final r = await _call('getTerminals', {'forceRefresh': forceRefresh}, const Duration(seconds: 30));
+    if (r['failureReason'] != null) {
+      throw TeyaSdkException('${r['debugErrorMessage'] ?? r['failureReason']}');
+    }
+    final list = r['terminals'];
+    return list is List ? list.whereType<Map<String, dynamic>>().toList() : const [];
+  }
+
+  /// Print on the card machine's own printer (Teya's custom template).
+  /// [rows] follow Teya's row types: item, items, spacer, divider, table.
+  /// Answers the final printing state: PRINTED or FAILED.
+  Future<Map<String, dynamic>> printCustomTemplate(List<Map<String, dynamic>> rows) async {
+    final first = await _call('printCustomTemplate', {'rows': rows}, const Duration(seconds: 60));
+    return _untilPrinted(first);
+  }
+
+  Future<Map<String, dynamic>> _untilPrinted(Map<String, dynamic> first) async {
+    const finals = {'PRINTED', 'FAILED'};
+    if (finals.contains(first['status'])) return first;
+    final receiptId = first['receiptId'];
+    final done = await notifications
+        .where((n) => '${n['type']}'.contains('onPrintingStateChanged') &&
+            (receiptId == null || n['receiptId'] == receiptId) &&
+            finals.contains(n['status']))
+        .first
+        .timeout(const Duration(minutes: 2), onTimeout: () => {'status': 'FAILED', 'printFailure': 'OTHER', 'errorMessage': tr('The card machine did not finish printing in time.')});
+    return done;
   }
 
   Future<void> stop() async {
@@ -415,3 +618,61 @@ class TeyaSdk {
     }
   }
 }
+
+/// JSON with every character outside ASCII written as \uXXXX, so the bytes
+/// mean the same whatever code page the other side reads them in.
+String asciiJson(Object? value) {
+  final s = jsonEncode(value);
+  final b = StringBuffer();
+  for (final r in s.runes) {
+    if (r < 0x80) {
+      b.writeCharCode(r);
+    } else if (r <= 0xFFFF) {
+      b.write('\\u${r.toRadixString(16).padLeft(4, '0')}');
+    } else {
+      final v = r - 0x10000;
+      b.write('\\u${(0xD800 + (v >> 10)).toRadixString(16)}\\u${(0xDC00 + (v & 0x3FF)).toRadixString(16)}');
+    }
+  }
+  return b.toString();
+}
+
+/// Text lines from a process's raw output. Each line is read as UTF-8 and,
+/// when that fails, as Windows-1252 (what Teya's Java app uses for "£" and
+/// "·" on a UK Windows): a bad byte costs nothing, never the whole line.
+Stream<String> teyaLines(Stream<List<int>> bytes) async* {
+  var pending = <int>[];
+  await for (final chunk in bytes) {
+    var start = 0;
+    for (var i = 0; i < chunk.length; i++) {
+      if (chunk[i] == 10) {
+        pending.addAll(chunk.sublist(start, i));
+        yield decodeTeyaLine(pending);
+        pending = <int>[];
+        start = i + 1;
+      }
+    }
+    pending.addAll(chunk.sublist(start));
+  }
+  if (pending.isNotEmpty) yield decodeTeyaLine(pending);
+}
+
+/// One line's bytes: UTF-8, else Windows-1252. A trailing CR is dropped.
+String decodeTeyaLine(List<int> line) {
+  final bytes = line.isNotEmpty && line.last == 13 ? line.sublist(0, line.length - 1) : line;
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    return String.fromCharCodes(bytes.map((b) => _cp1252[b] ?? b));
+  }
+}
+
+// Windows-1252's characters in 0x80..0x9F; the rest match Latin-1.
+const _cp1252 = <int, int>{
+  0x80: 0x20AC, 0x82: 0x201A, 0x83: 0x0192, 0x84: 0x201E, 0x85: 0x2026,
+  0x86: 0x2020, 0x87: 0x2021, 0x88: 0x02C6, 0x89: 0x2030, 0x8A: 0x0160,
+  0x8B: 0x2039, 0x8C: 0x0152, 0x8E: 0x017D, 0x91: 0x2018, 0x92: 0x2019,
+  0x93: 0x201C, 0x94: 0x201D, 0x95: 0x2022, 0x96: 0x2013, 0x97: 0x2014,
+  0x98: 0x02DC, 0x99: 0x2122, 0x9A: 0x0161, 0x9B: 0x203A, 0x9C: 0x0153,
+  0x9E: 0x017E, 0x9F: 0x0178,
+};

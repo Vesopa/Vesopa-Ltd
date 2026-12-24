@@ -55,6 +55,17 @@ class AppleWallet {
     }
   }
 
+  /// Open Wallet at the card added under [key], where an iPhone is held to
+  /// the bar's reader. False when it is not in Wallet on this phone.
+  static Future<bool> open(String key) async {
+    if (!_iPhone || key.isEmpty) return false;
+    try {
+      return await _wallet.invokeMethod<bool>('open', key) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static final _taps = <int, VoidCallback>{};
   static var _listening = false;
 

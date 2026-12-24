@@ -451,10 +451,15 @@ const ON = {
   show_photo: 1,
 };
 
+/**
+ * The local date n days from today, as 'YYYY-MM-DD'. Not toISOString(), which
+ * is the UTC date: in the evening west of Greenwich that is already tomorrow.
+ */
 function inDays(n) {
   const d = new Date();
   d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
+  const pad = (x) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 async function main() {

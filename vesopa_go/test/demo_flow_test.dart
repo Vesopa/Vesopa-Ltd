@@ -21,7 +21,7 @@ void main() {
     // frame (intro_tour.dart), so pumpAndSettle can settle.
     tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    SharedPreferences.setMockInitialValues({'go_accent_asked': true});
+    SharedPreferences.setMockInitialValues({});
     Journal.persist = false;
 
     Future<void> tap(Finder f) async {
@@ -72,7 +72,7 @@ void main() {
     }
     await tap(find.byTooltip('Open navigation menu'));
     await tap(find.text('Sales').last);
-    expect(find.textContaining('Receipt 1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('receipt-1')), findsOneWidget);
     await tap(find.byTooltip('Open navigation menu'));
     await tap(find.text('Reports').last);
     expect(find.text('£29.50'), findsWidgets);

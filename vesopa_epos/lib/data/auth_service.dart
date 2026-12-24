@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'local/database.dart';
 import 'sync_service.dart';
 import 'vesopa_sso.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Why a logout was refused.
 class LogoutBlocked implements Exception {
@@ -74,7 +75,7 @@ class AuthService {
     // rather than telling the clerk they mistyped.
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     throw LogoutBlocked(
-      (body['error'] as String?) ?? 'Server refused the sign-in.',
+      (body['error'] as String?) ?? tr('Server refused the sign-in.'),
     );
   }
 
@@ -91,12 +92,10 @@ class AuthService {
       rethrow;
     } catch (e) {
       throw LogoutBlocked(
-        'Cannot reach the server to confirm your password. '
-        'Connect to the network and try again — signing out now could leave '
-        'unsynced sales on this terminal.\n\n$e',
+        tr('Cannot reach the server to confirm your password. Connect to the network and try again — signing out now could leave unsynced sales on this terminal.\n\n{0}', [e]),
       );
     }
-    if (!ok) throw LogoutBlocked('That password is not correct.');
+    if (!ok) throw LogoutBlocked(tr('That password is not correct.'));
 
     await _handOver();
   }
@@ -131,8 +130,7 @@ class AuthService {
           .timeout(const Duration(seconds: 15));
     } catch (e) {
       throw LogoutBlocked(
-        'Cannot reach the server to confirm who you are. Connect to the network '
-        'and try again.\n\n$e',
+        tr('Cannot reach the server to confirm who you are. Connect to the network and try again.\n\n{0}', [e]),
       );
     }
     if (res.statusCode != 200) {
@@ -140,7 +138,7 @@ class AuthService {
       try {
         why = (jsonDecode(res.body) as Map<String, dynamic>)['error'] as String?;
       } catch (_) {}
-      throw LogoutBlocked(why ?? 'Vesopa could not confirm that sign-in.');
+      throw LogoutBlocked(why ?? tr('Vesopa could not confirm that sign-in.'));
     }
     await _handOver();
   }
@@ -153,9 +151,7 @@ class AuthService {
     final pending = await pendingCount();
     if (pending > 0) {
       throw LogoutBlocked(
-        '$pending sale(s) could not be sent to the server. '
-        'Signing out now would risk losing them. Check the connection and try '
-        'again.',
+        tr('{0} sale(s) could not be sent to the server. Signing out now would risk losing them. Check the connection and try again.', [pending]),
       );
     }
 
@@ -164,8 +160,7 @@ class AuthService {
     final parked = await parkedCount();
     if (parked > 0) {
       throw LogoutBlocked(
-        '$parked bill(s) are still open on tables. Settle or clear them before '
-        'signing out.',
+        tr('{0} bill(s) are still open on tables. Settle or clear them before signing out.', [parked]),
       );
     }
   }

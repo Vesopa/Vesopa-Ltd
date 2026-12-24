@@ -32,6 +32,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:vesopa_epos_display/l10n/tr.dart';
 
 /// One monitor, as somebody standing in front of it would pick it out.
 @immutable
@@ -73,7 +74,7 @@ class Screen {
   /// monitors actually on the counter.
   String get label {
     final size = '${bounds.width.round()} x ${bounds.height.round()}';
-    return 'Screen $index  ·  $size${isPrimary ? '  ·  the till\'s screen' : ''}';
+    return tr('Screen {0}  ·  {1}{2}', [index, size, isPrimary ? '  ·  the till\'s screen' : '']);
   }
 }
 

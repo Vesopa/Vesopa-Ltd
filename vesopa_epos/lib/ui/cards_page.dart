@@ -45,6 +45,7 @@ import 'wallet_passes_sheet.dart';
 import 'printers_page.dart' show printerSettingsProvider;
 import 'theme.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The most recent card read on this till, for the reader test below.
 ///
@@ -90,7 +91,7 @@ class _CardsPageState extends ConsumerState<CardsPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const _SectionTitle('What this till reads'),
+        _SectionTitle(tr('What this till reads')),
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
@@ -99,17 +100,13 @@ class _CardsPageState extends ConsumerState<CardsPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (!settings.enabled)
-                  const Text(
-                    'Card reading is switched off for this venue. Nothing '
-                    'swiped or scanned at this till will be acted on.',
+                  Text(
+                    tr('Card reading is switched off for this venue. Nothing swiped or scanned at this till will be acted on.'),
                     style: TextStyle(fontSize: 13, height: 1.4),
                   )
                 else
-                  const Text(
-                    'A card is recognised by the digits it starts with. These '
-                    'are set once for the venue, in the back office under '
-                    'Cards, and every till follows them — so the same card does '
-                    'the same thing wherever it is swiped.',
+                  Text(
+                    tr('A card is recognised by the digits it starts with. These are set once for the venue, in the back office under Cards, and every till follows them — so the same card does the same thing wherever it is swiped.'),
                     style: TextStyle(fontSize: 13, height: 1.4),
                   ),
                 const SizedBox(height: 14),
@@ -121,7 +118,7 @@ class _CardsPageState extends ConsumerState<CardsPage> {
         ),
 
         const SizedBox(height: 28),
-        const _SectionTitle('Is the reader working?'),
+        _SectionTitle(tr('Is the reader working?')),
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
@@ -129,11 +126,8 @@ class _CardsPageState extends ConsumerState<CardsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'Swipe or scan anything at all — a staff card, a loyalty '
-                  'card, a hotel key, a customer\'s phone. Whatever the reader '
-                  'sends appears here, whether this venue uses that card or '
-                  'not.',
+                Text(
+                  tr('Swipe or scan anything at all — a staff card, a loyalty card, a hotel key, a customer\'s phone. Whatever the reader sends appears here, whether this venue uses that card or not.'),
                   style: TextStyle(fontSize: 13, height: 1.4),
                 ),
                 const SizedBox(height: 14),
@@ -153,7 +147,7 @@ class _CardsPageState extends ConsumerState<CardsPage> {
         // distrust the screen it is on.
         if (settings.tillWalletButton) ...[
         const SizedBox(height: 28),
-        const _SectionTitle('Cards on a phone'),
+        _SectionTitle(tr('Cards on a phone')),
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
@@ -161,16 +155,13 @@ class _CardsPageState extends ConsumerState<CardsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'The same card, on a phone. The barcode carries the same '
-                  'number as the plastic, so a phone and a card scan to the '
-                  'same person at this till.',
+                Text(
+                  tr('The same card, on a phone. The barcode carries the same number as the plastic, so a phone and a card scan to the same person at this till.'),
                   style: TextStyle(fontSize: 13, height: 1.4),
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  'Pick a customer and the code can be put on the screen '
-                  'facing them, so nobody has to lean over the counter.',
+                Text(
+                  tr('Pick a customer and the code can be put on the screen facing them, so nobody has to lean over the counter.'),
                   style: TextStyle(fontSize: 12.5, height: 1.4),
                 ),
                 const SizedBox(height: 16),
@@ -178,7 +169,7 @@ class _CardsPageState extends ConsumerState<CardsPage> {
                   alignment: Alignment.centerLeft,
                   child: FilledButton.tonalIcon(
                     icon: const Icon(Icons.account_balance_wallet_outlined),
-                    label: const Text('Show a customer their cards'),
+                    label: Text(tr('Show a customer their cards')),
                     onPressed: _showWalletCards,
                   ),
                 ),
@@ -191,7 +182,7 @@ class _CardsPageState extends ConsumerState<CardsPage> {
 
         if (settings.tillPrintButton) ...[
         const SizedBox(height: 28),
-        const _SectionTitle('Give somebody a card'),
+        _SectionTitle(tr('Give somebody a card')),
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
@@ -199,24 +190,19 @@ class _CardsPageState extends ConsumerState<CardsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'This takes the next number for the programme and attaches it '
-                  'to whoever you choose. It does not encode the plastic — no '
-                  'till has a card writer on it — so it prints the exact track '
-                  'to encode, for whatever writer the venue uses.',
+                Text(
+                  tr('This takes the next number for the programme and attaches it to whoever you choose. It does not encode the plastic — no till has a card writer on it — so it prints the exact track to encode, for whatever writer the venue uses.'),
                   style: TextStyle(fontSize: 13, height: 1.4),
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  'A number is never handed out twice, even after a card is '
-                  'cancelled: the lost one is still out there.',
+                Text(
+                  tr('A number is never handed out twice, even after a card is cancelled: the lost one is still out there.'),
                   style: TextStyle(fontSize: 12.5, height: 1.4),
                 ),
                 const SizedBox(height: 16),
                 if (!cards.canIssue)
-                  const Text(
-                    'This terminal was set up before card issuing existed. '
-                    'Sign the till in again from Settings to enable it.',
+                  Text(
+                    tr('This terminal was set up before card issuing existed. Sign the till in again from Settings to enable it.'),
                     style: TextStyle(fontSize: 13, height: 1.4),
                   )
                 else
@@ -228,7 +214,7 @@ class _CardsPageState extends ConsumerState<CardsPage> {
                         if (settings.prefixFor(kind).isNotEmpty)
                           FilledButton.icon(
                             icon: Icon(_iconFor(kind)),
-                            label: Text('New ${_labelFor(kind).toLowerCase()} card'),
+                            label: Text(tr('New {0} card', [_labelFor(kind).toLowerCase()])),
                             onPressed: _busy ? null : () => _issue(kind),
                           ),
                     ],
@@ -244,10 +230,8 @@ class _CardsPageState extends ConsumerState<CardsPage> {
         // rather than leaving the page looking half-loaded.
         if (!settings.tillWalletButton && !settings.tillPrintButton) ...[
           const SizedBox(height: 28),
-          const Text(
-            'Handing out cards is switched off for this venue. The reader test '
-            'above still works. Turn the buttons back on in the back office, '
-            'under Cards.',
+          Text(
+            tr('Handing out cards is switched off for this venue. The reader test above still works. Turn the buttons back on in the back office, under Cards.'),
             style: TextStyle(fontSize: 13, height: 1.4, color: Pos.graphite),
           ),
         ],
@@ -341,7 +325,7 @@ class _CardsPageState extends ConsumerState<CardsPage> {
   Future<void> _showIssued(IssuedCard issued, {String? holder}) => showDialog(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text('${_labelFor(issued.kind)} card issued'),
+      title: Text(tr('{0} card issued', [_labelFor(issued.kind)])),
       content: SizedBox(
         width: 380,
         child: Column(
@@ -356,13 +340,12 @@ class _CardsPageState extends ConsumerState<CardsPage> {
               ),
               const SizedBox(height: 12),
             ],
-            _BigNumber(label: 'CARD NUMBER', value: issued.cardNumber),
+            _BigNumber(label: tr('CARD NUMBER'), value: issued.cardNumber),
             const SizedBox(height: 12),
-            _BigNumber(label: 'ENCODE ON TRACK 2', value: issued.track),
+            _BigNumber(label: tr('ENCODE ON TRACK 2'), value: issued.track),
             const SizedBox(height: 10),
-            const Text(
-              'The track includes the ; and the ? — a card encoded without them '
-              'will not read.',
+            Text(
+              tr('The track includes the ; and the ? — a card encoded without them will not read.'),
               style: TextStyle(fontSize: 12.5, height: 1.4),
             ),
           ],
@@ -371,11 +354,11 @@ class _CardsPageState extends ConsumerState<CardsPage> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Done'),
+          child: Text(tr('Done')),
         ),
         FilledButton.icon(
           icon: const Icon(Icons.print_outlined, size: 18),
-          label: const Text('Print it'),
+          label: Text(tr('Print it')),
           onPressed: () {
             Navigator.of(context).pop();
             unawaited(_print(issued, holder: holder));
@@ -409,7 +392,7 @@ class _CardsPageState extends ConsumerState<CardsPage> {
         holder: holder,
         issuedBy: ref.read(staffSessionProvider).name,
       );
-      if (mounted) PosMessenger.success(context, 'Card slip printed.');
+      if (mounted) PosMessenger.success(context, tr('Card slip printed.'));
     } on Object catch (e) {
       if (!mounted) return;
       // The number is already issued and attached. A printer that would not
@@ -417,7 +400,7 @@ class _CardsPageState extends ConsumerState<CardsPage> {
       // matters, because "print failed" reads like "the card failed".
       PosMessenger.error(
         context,
-        'The card was issued. Only the slip did not print — $e',
+        tr('The card was issued. Only the slip did not print — {0}', [e]),
       );
     }
   }
@@ -430,7 +413,7 @@ class _CardsPageState extends ConsumerState<CardsPage> {
     final staff = await ref.read(staffRepositoryProvider).all();
     if (!mounted || staff.isEmpty) {
       if (mounted) {
-        PosMessenger.error(context, 'This venue has no staff list on this till.');
+        PosMessenger.error(context, tr('This venue has no staff list on this till.'));
       }
       return null;
     }
@@ -438,7 +421,7 @@ class _CardsPageState extends ConsumerState<CardsPage> {
     return showDialog<StaffData>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text('Whose card is it?'),
+        title: Text(tr('Whose card is it?')),
         children: [
           for (final person in staff)
             ListTile(
@@ -450,8 +433,7 @@ class _CardsPageState extends ConsumerState<CardsPage> {
                   // working the moment this one is attached, and finding that
                   // out at a counter is a bad way to learn it.
                   : Text(
-                      'Already has card ${person.swipeCard} — a new one '
-                      'replaces it',
+                      tr('Already has card {0} — a new one replaces it', [person.swipeCard]),
                       style: const TextStyle(fontSize: 12),
                     ),
               onTap: () => Navigator.of(context).pop(person),
@@ -466,17 +448,16 @@ class _CardsPageState extends ConsumerState<CardsPage> {
     return showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('New gift card'),
+        title: Text(tr('New gift card')),
         content: SizedBox(
           width: 320,
           child: TextField(
             controller: name,
             autofocus: true,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Who is it for (optional)',
-              helperText: 'The card is created empty. Money goes on it when '
-                  'somebody pays for it.',
+            decoration: InputDecoration(
+              labelText: tr('Who is it for (optional)'),
+              helperText: tr('The card is created empty. Money goes on it when somebody pays for it.'),
               helperMaxLines: 3,
             ),
           ),
@@ -484,14 +465,14 @@ class _CardsPageState extends ConsumerState<CardsPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             // Empty is a real answer — a rack of blank gift cards behind the
             // bar has no recipient until one is bought — so this returns a
             // string rather than refusing.
             onPressed: () => Navigator.of(context).pop(name.text.trim()),
-            child: const Text('Create'),
+            child: Text(tr('Create')),
           ),
         ],
       ),
@@ -502,11 +483,11 @@ class _CardsPageState extends ConsumerState<CardsPage> {
 // -----------------------------------------------------------------------------
 
 String _labelFor(CardKind kind) => switch (kind) {
-  CardKind.clerk => 'Staff',
-  CardKind.loyalty => 'Loyalty',
-  CardKind.gift => 'Gift',
-  CardKind.membership => 'Membership',
-  CardKind.gym => 'Gym',
+  CardKind.clerk => tr('Staff'),
+  CardKind.loyalty => tr('Loyalty'),
+  CardKind.gift => tr('Gift'),
+  CardKind.membership => tr('Membership'),
+  CardKind.gym => tr('Gym'),
 };
 
 IconData _iconFor(CardKind kind) => switch (kind) {
@@ -532,7 +513,7 @@ class _PrefixRow extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(child: Text(_labelFor(kind))),
         Text(
-          prefix.isEmpty ? 'not used' : prefix,
+          prefix.isEmpty ? tr('not used') : prefix,
           style: TextStyle(
             fontFamily: prefix.isEmpty ? null : 'Consolas',
             fontSize: prefix.isEmpty ? 13 : 16,
@@ -553,7 +534,7 @@ class _Waiting extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 20),
     alignment: Alignment.center,
     child: Text(
-      'Nothing read yet on this till.',
+      tr('Nothing read yet on this till.'),
       style: TextStyle(color: Pos.graphite),
     ),
   );
@@ -578,21 +559,20 @@ class _LastRead extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _BigNumber(label: 'NUMBER READ', value: card.number),
+        _BigNumber(label: tr('NUMBER READ'), value: card.number),
         const SizedBox(height: 10),
         _Fact(
-          'Read by',
+          tr('Read by'),
           card.via == ReadVia.swipe
-              ? 'the stripe reader'
-              : 'a scanner or tag reader',
+              ? tr('the stripe reader')
+              : tr('a scanner or tag reader'),
         ),
-        _Fact('Exactly as sent', card.raw),
+        _Fact(tr('Exactly as sent'), card.raw),
         _Fact(
-          'This venue calls it',
+          tr('This venue calls it'),
           kind == null
-              ? 'nothing — no programme uses that prefix'
-              : '${_labelFor(kind).toLowerCase()} '
-                    '(prefix ${settings.prefixFor(kind)})',
+              ? tr('nothing — no programme uses that prefix')
+              : tr('{0} (prefix {1})', [_labelFor(kind).toLowerCase(), settings.prefixFor(kind)]),
         ),
       ],
     );

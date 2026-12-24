@@ -200,6 +200,38 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
   const terminal = requireTerminal(secret);
 
   /** Live only when the venue chose Stripe for Tap to Pay and Stripe says it may take cards. */
+  /**
+   * A venue outside the UK on Vesopa's own Stripe account (owner, 2026-12-13:
+   * "make Jony Rony shop as well"): Stripe Terminal there charges in GBP only,
+   * so the venue's amount (taka for Bangladesh) is turned into pence at the
+   * day's rate (fx_rates.js). The venue's own amount, currency and the rate
+   * ride on the payment. A UK venue is charged exactly what Go sends.
+   */
+  async function inPounds(office, amount) {
+    let currency = 'GBP';
+    try { currency = String((await require('./region').regionStore(pool).regionFor(office)).currency || 'GBP').toUpperCase(); } catch (_) { /* UK */ }
+    if (currency === 'GBP') return { amount, currency, rate: 1, converted: false };
+    if (currency !== 'BDT') throw Object.assign(new Error(`Tap to Pay cannot convert ${currency} yet.`), { status: 409 });
+    const rates = await require('./fx_rates').bdtRates();
+    if (!rates || !(rates.GBP > 0)) throw Object.assign(new Error('No exchange rate for taka just now; try again in a minute.'), { status: 503 });
+    return { amount: Math.max(30, Math.round(amount * rates.GBP)), currency, rate: rates.GBP, converted: true, original: amount };
+  }
+
+  async function venueNameFor(office) {
+    try {
+      const [[o]] = await pool.query('SELECT name FROM offices WHERE contact_email = ? LIMIT 1', [office]);
+      return (o && o.name) || office;
+    } catch (_) { return office; }
+  }
+
+  /**
+   * Card payments on a device (Tap to Pay, Stripe readers): owner, 2026-12-17,
+   * "make Tap to Pay work with charges enabled only". Payouts may still be off:
+   * the money waits in the Stripe balance until they are switched on. The
+   * back office still shows both (view().ready).
+   */
+  const chargesReady = (v) => v.card_payments === 'active';
+
   async function tapReady(req, res) {
     const row = await settingsFor(req.office);
     const v = view(row);
@@ -207,7 +239,7 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       res.status(409).json({ error: 'This venue does not take Tap to Pay through Stripe.' });
       return null;
     }
-    if (!v.ready) {
+    if (!chargesReady(v)) {
       res.status(409).json({ error: 'The venue\'s Stripe account is not ready to take cards yet. Finish it in the back office (Payments).' });
       return null;
     }
@@ -229,7 +261,11 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
   }
 
   router.get('/till/stripe/config', terminal, async (req, res, next) => {
-    try { res.json(view(await settingsFor(req.office))); } catch (e) { fail(res, e, next); }
+    try {
+      // Tills and Go: ready once Stripe lets the account charge cards.
+      const v = view(await settingsFor(req.office));
+      res.json({ ...v, ready: chargesReady(v), payouts_ready: v.ready });
+    } catch (e) { fail(res, e, next); }
   });
 
   router.post('/till/stripe/connection-token', terminal, async (req, res, next) => {
@@ -245,16 +281,24 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
     try {
       const row = await tapReady(req, res);
       if (!row) return;
-      const amount = Math.round(Number(req.body && req.body.amount_minor));
-      if (!Number.isInteger(amount) || amount < 30) return res.status(400).json({ error: 'At least 30p.' });
+      const asked = Math.round(Number(req.body && req.body.amount_minor));
+      if (!Number.isInteger(asked) || asked < 30) return res.status(400).json({ error: 'At least 30p.' });
+      let fx;
+      try { fx = await inPounds(req.office, asked); } catch (e) { return res.status(e.status || 409).json({ error: e.message }); }
+      const amount = fx.amount;
       if (!(await withinCap(req, res, row, amount))) return;
+      const venue = fx.converted ? await venueNameFor(req.office) : null;
       const pi = await client.createTerminalPayment(row.account_id, {
         amountMinor: amount,
         reference: req.body.reference ? String(req.body.reference).slice(0, 80) : undefined,
-        description: req.body.description ? String(req.body.description).slice(0, 200) : undefined,
+        description: fx.converted
+          ? `${venue} · ${(fx.original / 100).toFixed(2)} ${fx.currency} at ${fx.rate}`.slice(0, 200)
+          : (req.body.description ? String(req.body.description).slice(0, 200) : undefined),
         attempt: req.body.attempt ? String(req.body.attempt).replace(/[^\w-]/g, '').slice(0, 40) || undefined : undefined,
+        ...(fx.converted ? { metadata: { vesopa_venue: String(venue).slice(0, 200), vesopa_amount_minor: String(fx.original), vesopa_currency: fx.currency, vesopa_fx_rate: String(fx.rate) } } : {}),
       }, client.optsFor(row));
-      res.status(201).json({ id: pi.id, client_secret: pi.client_secret, status: pi.status, account: row.account_id });
+      res.status(201).json({ id: pi.id, client_secret: pi.client_secret, status: pi.status, account: row.account_id,
+        charged: { amount_minor: amount, currency: 'GBP' }, ...(fx.converted ? { converted_from: { amount_minor: fx.original, currency: fx.currency, rate: fx.rate } } : {}) });
     } catch (e) { fail(res, e, next); }
   });
 
@@ -305,6 +349,13 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       res.json({
         id: pi.id, status: pi.status, amount_minor: pi.amount, amount_received: pi.amount_received,
         charge: ch ? ch.id : (pi.latest_charge || null),
+        // For the receipt of a payment taken on another device (a Go card
+        // terminal, 2026-12-15): scheme, last four and the bank's code only.
+        card: ch && ch.status === 'succeeded' ? {
+          brand: card.brand || null,
+          last4: card.last4 || null,
+          auth_code: (card.receipt && card.receipt.authorization_code) || null,
+        } : null,
         error: e || failed ? {
           code: (e && e.code) || (failed && failed.failure_code) || null,
           decline_code: (e && e.decline_code) || null,
@@ -331,12 +382,20 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
 
   // ---- Card readers (an iPad, or any device the venue sends to a reader) -------
 
+  /**
+   * The readers Stripe lets a server drive (process_payment_intent): the only
+   * kind Go can send a payment to. Anything else (an M2, a phone's own Tap to
+   * Pay) answers "This device type does not support the server-driven
+   * integration mode" (owner, 2026-12-08), so it is marked and refused here.
+   */
+  const SERVER_DRIVEN = new Set(['bbpos_wisepos_e', 'stripe_s700', 'stripe_s710', 'simulated_wisepos_e', 'simulated_stripe_s700']);
   const readerView = (r) => ({
     id: r.id,
     label: r.label || r.serial_number || r.id,
     device_type: r.device_type,
     status: r.status,
     simulated: String(r.device_type || '').startsWith('simulated'),
+    server_driven: SERVER_DRIVEN.has(String(r.device_type || '')),
   });
 
   router.get('/till/stripe/readers', terminal, async (req, res, next) => {
@@ -394,6 +453,14 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       const amount = Math.round(Number(b.amount_minor));
       if (!Number.isInteger(amount) || amount < 30) return res.status(400).json({ error: 'At least 30p.' });
       if (!(await withinCap(req, res, row, amount))) return;
+      // Before any payment exists: a reader Stripe will not let a server drive is refused in words.
+      const target = await client.retrieveReader(row.account_id, reader, client.optsFor(row)).catch(() => null);
+      if (target && target.device_type && !SERVER_DRIVEN.has(String(target.device_type))) {
+        return res.status(409).json({
+          error: "This Stripe reader can't take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can). Use Tap to Pay, QR Pay or cash.",
+          code: 'not_server_driven',
+        });
+      }
       const pi = await client.createTerminalPayment(row.account_id, {
         amountMinor: amount,
         reference: b.reference ? String(b.reference).slice(0, 80) : undefined,

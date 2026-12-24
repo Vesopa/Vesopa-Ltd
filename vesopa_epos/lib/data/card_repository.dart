@@ -34,6 +34,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'swipe_cards.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Why a card could not be issued, in words a manager can act on.
 class CardException implements Exception {
@@ -162,8 +163,7 @@ class CardRepository {
     final token = terminalToken;
     if (token == null || token.isEmpty) {
       throw CardException(
-        'This terminal was set up before card issuing existed. Sign the till '
-        'in again from Settings to enable it.',
+        tr('This terminal was set up before card issuing existed. Sign the till in again from Settings to enable it.'),
       );
     }
 
@@ -187,15 +187,14 @@ class CardRepository {
           .timeout(_timeout);
     } catch (e) {
       throw CardException(
-        'The till could not reach the back office, so no card number was '
-        'issued. Nothing has been written to the card.',
+        tr('The till could not reach the back office, so no card number was issued. Nothing has been written to the card.'),
       );
     }
 
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode >= 400) {
       throw CardException(
-        body['error'] as String? ?? 'The back office refused to issue a card.',
+        body['error'] as String? ?? tr('The back office refused to issue a card.'),
       );
     }
 
@@ -227,8 +226,7 @@ class CardRepository {
     final token = terminalToken;
     if (token == null || token.isEmpty) {
       throw CardException(
-        'This terminal was set up before card issuing existed. Sign the till '
-        'in again from Settings to enable it.',
+        tr('This terminal was set up before card issuing existed. Sign the till in again from Settings to enable it.'),
       );
     }
 
@@ -252,15 +250,14 @@ class CardRepository {
           .timeout(_timeout);
     } catch (e) {
       throw CardException(
-        'The till could not reach the back office, so the card was not '
-        'attached to anybody.',
+        tr('The till could not reach the back office, so the card was not attached to anybody.'),
       );
     }
 
     if (res.statusCode >= 400) {
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       throw CardException(
-        body['error'] as String? ?? 'The back office refused that card.',
+        body['error'] as String? ?? tr('The back office refused that card.'),
       );
     }
   }

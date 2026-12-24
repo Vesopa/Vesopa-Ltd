@@ -8,14 +8,20 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:vesopa_go/ui/theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 const appName = 'Vesopa Go';
 
 /// Vesopa Go's mark: the V with its speed lines on ink, the app icon itself
 /// (tool/make_icons.py).
 class GoMark extends StatelessWidget {
-  const GoMark({super.key, this.size = 40});
+  const GoMark({super.key, this.size = 40, this.radius});
   final double size;
+
+  /// The corner radius in points; by default in proportion to the size. The
+  /// venue's mark on the idle and PIN screens takes the venue's own (4 to 9,
+  /// GoOptions.markRadius).
+  final double? radius;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -23,12 +29,12 @@ class GoMark extends StatelessWidget {
     // black tile does not vanish into the bar.
     position: DecorationPosition.foreground,
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(size * 0.22),
+      borderRadius: BorderRadius.circular(radius ?? size * 0.22),
       border: Theme.of(context).brightness == Brightness.dark ? Border.all(color: const Color(0x2EFFFFFF), width: 0.8) : null,
     ),
     child: ClipRRect(
-      borderRadius: BorderRadius.circular(size * 0.22),
-      child: Image.asset('assets/brand/go_mark.png', width: size, height: size, filterQuality: FilterQuality.medium, semanticLabel: 'Vesopa'),
+      borderRadius: BorderRadius.circular(radius ?? size * 0.22),
+      child: Image.asset('assets/brand/go_mark.png', width: size, height: size, filterQuality: FilterQuality.medium, semanticLabel: tr('Vesopa')),
     ),
   );
 }
@@ -53,11 +59,11 @@ class GoWordmark extends StatelessWidget {
         children: [
           if (mark) ...[GoMark(size: size * 1.5), SizedBox(width: size * 0.45)],
           Text(
-            'Vesopa ',
+            tr('Vesopa '),
             style: TextStyle(fontSize: size, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: colour),
           ),
           Text(
-            'Go',
+            tr('Go'),
             style: TextStyle(fontSize: size, fontWeight: FontWeight.w900, letterSpacing: -0.3, color: context.goLimeInk),
           ),
         ],
@@ -79,7 +85,7 @@ class GoLockup extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
           GoMark(size: size * 1.45),
           SizedBox(width: size * 0.18),
-          Text('Go', style: TextStyle(fontSize: size * 1.15, height: 1, fontWeight: FontWeight.w900, letterSpacing: -0.8, color: context.goLimeInk)),
+          Text(tr('Go'), style: TextStyle(fontSize: size * 1.15, height: 1, fontWeight: FontWeight.w900, letterSpacing: -0.8, color: context.goLimeInk)),
         ]),
       );
 }

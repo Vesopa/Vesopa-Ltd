@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../main.dart' show apiBaseProvider;
 import 'session_controller.dart';
 import 'staff_session.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The practice venue this till is talking to while a trainee is signed on.
 ///
@@ -75,7 +76,7 @@ class DemoSessionController extends AsyncNotifier<DemoVenue?> {
       return DemoVenue(
         token: token,
         office: (venue['email'] as String?) ?? '',
-        officeName: (venue['name'] as String?) ?? 'Demo',
+        officeName: (venue['name'] as String?) ?? tr('Demo'),
       );
     } catch (_) {
       // Offline, or a server too old to have practice venues. The till stays on

@@ -6,6 +6,7 @@ import '../../data/modifier_layout.dart';
 import '../../data/pricing_engine.dart';
 import '../theme.dart';
 import 'customer_card.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
@@ -182,7 +183,7 @@ class PayCheckPanel extends StatelessWidget {
     if (totals.lines.isEmpty) {
       return Center(
         child: Text(
-          'No items yet',
+          tr('No items yet'),
           style: TextStyle(fontSize: 16 * s, color: pay.inkDim),
         ),
       );
@@ -270,19 +271,23 @@ class PayCheckPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          row('Subtotal', t.grossMinor),
-          if (t.promoMinor > 0) row('Offers', -t.promoMinor, colour: teal),
+          row(tr('Subtotal'), t.grossMinor),
+          if (t.promoMinor > 0) row(tr('Offers'), -t.promoMinor, colour: teal),
+          // In the total and on no row until now: the rows did not add up.
+          if (t.dealMinor > 0) row(tr('Deals'), -t.dealMinor, colour: teal),
+          if (t.lineDiscountMinor > 0)
+            row(tr('Item discounts'), -t.lineDiscountMinor, colour: teal),
           if (t.manualDiscountMinor > 0)
-            row('Discount', -t.manualDiscountMinor, colour: teal),
+            row(tr('Discount'), -t.manualDiscountMinor, colour: teal),
           if (t.customerDiscountMinor > 0)
-            row('Customer discount', -t.customerDiscountMinor, colour: teal),
-          if (t.voucherMinor > 0) row('Voucher', -t.voucherMinor, colour: teal),
+            row(tr('Customer discount'), -t.customerDiscountMinor, colour: teal),
+          if (t.voucherMinor > 0) row(tr('Voucher'), -t.voucherMinor, colour: teal),
           if (t.pointsMinor > 0)
-            row('Points redeemed', -t.pointsMinor, colour: teal),
+            row(tr('Points redeemed'), -t.pointsMinor, colour: teal),
           row(
             t.gratuityBp > 0
-                ? 'Service ${(t.gratuityBp / 10).toStringAsFixed(t.gratuityBp % 10 == 0 ? 0 : 1)}%'
-                : 'Service',
+                ? tr('Service {0}%', [(t.gratuityBp / 10).toStringAsFixed(t.gratuityBp % 10 == 0 ? 0 : 1)])
+                : tr('Service'),
             t.gratuityMinor,
           ),
           Container(
@@ -296,7 +301,7 @@ class PayCheckPanel extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'TOTAL',
+                    tr('TOTAL'),
                     style: TextStyle(
                       fontSize: 17 * s,
                       fontWeight: FontWeight.w600,
@@ -353,7 +358,7 @@ class _CheckRow extends StatelessWidget {
     final detail = <Widget>[
       if (line.quantity != 1)
         Text(
-          '@ ${_money(line.unitPriceMinor)} each',
+          tr('@ {0} each', [_money(line.unitPriceMinor)]),
           style: TextStyle(fontSize: 14 * s, color: pay.inkMuted),
         ),
       if (line.note?.isNotEmpty ?? false)

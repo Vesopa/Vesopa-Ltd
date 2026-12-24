@@ -78,6 +78,9 @@ const CLIENT_IDS = {
   // Vesopa Go (vesopa_go/): a phone commissioned as one of the venue's tills,
   // with a Vesopa Auth client of its own (vesopa_auth schema_028).
   go: process.env.VESOPA_AUTH_GO_CLIENT_ID || '',
+  // Scrum V Express, Restaurant mode (src/delivery.js): a person's own phone,
+  // not a till, so its own client and no licence seat (vesopa_auth schema_0xx).
+  delivery: process.env.VESOPA_AUTH_DELIVERY_CLIENT_ID || '',
 };
 
 /**
@@ -98,6 +101,7 @@ const KIND_NOUNS = {
   display: 'the display',
   express: 'the kiosk',
   go: 'Vesopa Go',
+  delivery: 'Scrum V Express',
 };
 const ENABLED =
   String(process.env.VESOPA_AUTH_TILL_ENABLED || '').toLowerCase() === 'on' && Boolean(TILL_CLIENT_ID);
@@ -289,7 +293,7 @@ function terminalVesopaRoutes({ pool, secret, issueToken, issueTerminalToken }) 
     try {
       [rows] = await pool.query(
         `SELECT o.id, o.name, o.contact_email, COALESCE(o.status, 'active') AS status
-           FROM bo_licence_limits l JOIN offices o ON o.contact_email = l.office
+           FROM bo_licence_limits l JOIN offices o ON o.contact_email = l.office COLLATE utf8mb4_general_ci
           WHERE l.kind = 'go' AND l.seats > 0
           ORDER BY o.name`);
     } catch (e) {

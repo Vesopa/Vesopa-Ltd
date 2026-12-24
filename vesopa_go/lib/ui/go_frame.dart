@@ -28,12 +28,16 @@ import '../data/session.dart';
 import '../payments/teya_machine.dart';
 import 'device_prefs.dart';
 import 'fit_text.dart';
+import 'idle_sketch.dart';
 import 'pages/card_machine_page.dart' show deviceMachine;
 import 'pages/connection_page.dart';
+import 'pages/play_bubble.dart' show PlayTopBarButton;
+import 'pages/play_page.dart' show PlayPage;
 import 'sounds.dart';
 import 'theme.dart';
 import 'gateway_mark.dart';
 import 'pages/stripe_reader_page.dart' show deviceStripeReader;
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The app's navigator, so the frame (which sits above it, in
 /// MaterialApp.builder, and so covers every pushed page too) can tell whether a
@@ -54,15 +58,17 @@ class StatusChips extends ConsumerWidget {
     // The gateway that really takes the card, never an assumption of Dojo.
     final stripe = ref.watch(cardGatewayProvider) == CardGateway.stripe;
     final stripeStatus = ref.watch(stripeStatusProvider).value;
-    final teya = !stripe && s.config.teya.enabled;
+    final teya = !stripe && s.config.teya.any;
     final sandbox = stripe ? stripeStatus?.live != true : (teya ? s.config.teya.environment : s.config.environment) != 'live';
     final cardName = teya
-        ? 'Teya card machine'
-        : (via == 'tap' ? 'Tap to Pay on this device' : (stripe ? 'Vesopa card reader' : 'Dojo card machine'));
+        ? tr('Teya card machine')
+        : (via == 'tap' ? tr('Tap to Pay on this device') : (stripe ? tr('Vesopa card reader') : tr('Dojo card machine')));
     final lan = LanService.instance;
     // A phone's bar has room for one light: the link to the back office.
     final phone = MediaQuery.sizeOf(context).width < 600;
     return Row(mainAxisSize: MainAxisSize.min, children: [
+      // Vesopa Play, before the till light (owner, 2026-12-20).
+      PlayTopBarButton(onOpenPage: () => goNavigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const PlayPage()))),
       if (!phone) ...[
       _StatusIcon(
         icon: via == 'tap' ? Icons.contactless_rounded : Icons.point_of_sale_rounded,
@@ -76,13 +82,13 @@ class StatusChips extends ConsumerWidget {
           // Stripe's test mode uses a simulated reader: no NFC needed.
           final nfc = via == 'tap' && !(stripe && sandbox) ? await nfcProblem() : null;
           if (!context.mounted) return;
-          _info(context, 'Card payments', Icons.credit_card_rounded, [
-            ('Takes cards', cardName),
-            ('Provider', stripe ? 'Stripe' : (teya ? 'Teya' : 'Dojo')),
-            ('Mode', stripe && sandbox ? 'Sandbox (simulated reader)' : (sandbox ? 'Sandbox (test cards)' : 'Live')),
-            if (stripe && stripeStatus != null) ('Account', stripeStatus.ready ? 'Ready to take cards' : 'Not ready to take cards'),
-            if (via == 'machine') (stripe ? 'Reader' : 'Machine', machine ?? 'The venue\'s default'),
-            if (!teya && !stripe && s.config.softwareHouseId.isNotEmpty) ('Software house ID', s.config.softwareHouseId),
+          _info(context, tr('Card payments'), Icons.credit_card_rounded, [
+            (tr('Takes cards'), cardName),
+            (tr('Provider'), stripe ? tr('Stripe') : (teya ? tr('Teya') : tr('Dojo'))),
+            (tr('Mode'), stripe && sandbox ? tr('Sandbox (simulated reader)') : (sandbox ? tr('Sandbox (test cards)') : tr('Live'))),
+            if (stripe && stripeStatus != null) (tr('Account'), stripeStatus.ready ? tr('Ready to take cards') : tr('Not ready to take cards')),
+            if (via == 'machine') (stripe ? tr('Reader') : tr('Machine'), machine ?? tr('The venue\'s default')),
+            if (!teya && !stripe && s.config.softwareHouseId.isNotEmpty) (tr('Software house ID'), s.config.softwareHouseId),
             if (nfc != null) ('NFC', nfc),
           ]);
         },
@@ -90,14 +96,14 @@ class StatusChips extends ConsumerWidget {
       _StatusIcon(
         icon: Icons.print_rounded,
         ok: true,
-        tooltip: 'Receipts',
+        tooltip: tr('Receipts'),
         onTap: () async {
           final printer = await receiptPrinter();
           if (!context.mounted) return;
-          _info(context, 'Receipts', Icons.print_rounded, [
-            ('Receipt printer', printer.isEmpty ? 'None set' : printer),
-            ('Without one', s.config.go.printAirprintFallback ? 'AirPrint or Android printing' : 'No printing'),
-            ('Kitchen tickets', s.config.go.printKitchen ? 'To the kitchen printers and screens' : 'Off'),
+          _info(context, tr('Receipts'), Icons.print_rounded, [
+            (tr('Receipt printer'), printer.isEmpty ? tr('None set') : printer),
+            (tr('Without one'), s.config.go.printAirprintFallback ? tr('AirPrint or Android printing') : tr('No printing')),
+            (tr('Kitchen tickets'), s.config.go.printKitchen ? tr('To the kitchen printers and screens') : tr('Off')),
           ]);
         },
       ),
@@ -106,12 +112,12 @@ class StatusChips extends ConsumerWidget {
         icon: s.online ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
         ok: s.online,
         badge: s.pendingSync > 0 ? '${s.pendingSync}' : null,
-        tooltip: s.online ? 'Synced' : 'Offline',
-        onTap: () => _info(context, 'Connection', Icons.cloud_done_rounded, [
-          ('Back office', s.online ? 'Connected' : 'Offline'),
-          ('Waiting to send', s.pendingSync == 0 ? 'Nothing' : '${s.pendingSync}'),
-          ('Venue network', lan.linked ? (lan.isHub ? 'Linked, leading the tills' : 'Linked to the tills') : 'Not linked'),
-          ('This device', ref.read(tapProvider.notifier).terminalName),
+        tooltip: s.online ? tr('Synced') : tr('Offline'),
+        onTap: () => _info(context, tr('Connection'), Icons.cloud_done_rounded, [
+          (tr('Back office'), s.online ? tr('Connected') : tr('Offline')),
+          (tr('Waiting to send'), s.pendingSync == 0 ? tr('Nothing') : '${s.pendingSync}'),
+          (tr('Venue network'), lan.linked ? (lan.isHub ? tr('Linked, leading the tills') : tr('Linked to the tills')) : tr('Not linked')),
+          (tr('This device'), ref.read(tapProvider.notifier).terminalName),
         ], more: () => goNavigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const ConnectionPage()))),
       ),
     ]);
@@ -138,8 +144,8 @@ void _info(BuildContext context, String title, IconData icon, List<(String, Stri
             TextButton(onPressed: () {
               Navigator.pop(c);
               more();
-            }, child: const Text('Network and hardware')),
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Done')),
+            }, child: Text(tr('Network and hardware'))),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Done'))),
         ],
       ),
     );
@@ -304,8 +310,8 @@ class _GoFrameState extends ConsumerState<GoFrame> {
                       child: ListTile(
                         leading: Icon(Icons.room_service_rounded, color: Tp.onLime),
                         title: Text(s.alerts.first, style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w800)),
-                        subtitle: s.alerts.length > 1 ? Text('and ${s.alerts.length - 1} more', style: TextStyle(color: Tp.onLime)) : null,
-                        trailing: TextButton(onPressed: () => ref.read(tapProvider.notifier).clearAlerts(), child: Text('OK', style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w800))),
+                        subtitle: s.alerts.length > 1 ? Text(tr('and {0} more', [s.alerts.length - 1]), style: TextStyle(color: Tp.onLime)) : null,
+                        trailing: TextButton(onPressed: () => ref.read(tapProvider.notifier).clearAlerts(), child: Text(tr('OK'), style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w800))),
                       ),
                     ),
             ),
@@ -338,14 +344,14 @@ class _Offline extends ConsumerWidget {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const Icon(Icons.wifi_off_rounded, size: 48, color: Tp.amber),
                 const SizedBox(height: 12),
-                Text('Waiting for the back office', style: Theme.of(context).textTheme.titleLarge),
+                Text(tr('Waiting for the back office'), style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 6),
-                const Text('Orders are held until this device is back online, so nothing clashes with the till.', textAlign: TextAlign.center),
+                Text(tr('Orders are held until this device is back online, so nothing clashes with the till.'), textAlign: TextAlign.center),
                 const SizedBox(height: 18),
                 FilledButton.icon(
                   onPressed: () => ref.read(tapProvider.notifier).refresh(),
                   icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('Try again'),
+                  label: Text(tr('Try again')),
                 ),
               ]),
             ),
@@ -368,16 +374,16 @@ class _NotLicensed extends ConsumerWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const GoMark(size: 72),
           const SizedBox(height: 20),
-          Text('Vesopa Go is not on this venue\'s licence', style: t.headlineSmall, textAlign: TextAlign.center),
+          Text(tr('Vesopa Go is not on this venue\'s licence'), style: t.headlineSmall, textAlign: TextAlign.center),
           if (venue != null && venue.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(venue, style: t.titleMedium?.copyWith(color: context.goMuted), textAlign: TextAlign.center),
           ],
           const SizedBox(height: 8),
-          const Text('Ask Vesopa to add Vesopa Go to your licences. It works the moment it is added.', textAlign: TextAlign.center),
+          Text(tr('Ask Vesopa to add Vesopa Go to your licences. It works the moment it is added.'), textAlign: TextAlign.center),
           const SizedBox(height: 20),
           Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
-            OutlinedButton.icon(onPressed: () => ref.read(tapProvider.notifier).refresh(), icon: const Icon(Icons.refresh_rounded), label: const Text('Check again')),
+            OutlinedButton.icon(onPressed: () => ref.read(tapProvider.notifier).refresh(), icon: const Icon(Icons.refresh_rounded), label: Text(tr('Check again'))),
             OutlinedButton.icon(
               onPressed: () async {
                 // This screen sits above the app's Navigator (MaterialApp.builder),
@@ -388,18 +394,18 @@ class _NotLicensed extends ConsumerWidget {
                     true == await showDialog<bool>(
                   context: at,
                   builder: (c) => AlertDialog(
-                    title: const Text('Sign out of this venue?'),
-                    content: const Text('This device goes back to the first screen, to sign in to another venue.'),
+                    title: Text(tr('Sign out of this venue?')),
+                    content: Text(tr('This device goes back to the first screen, to sign in to another venue.')),
                     actions: [
-                      TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-                      FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sign out')),
+                      TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+                      FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Sign out'))),
                     ],
                   ),
                 );
                 if (sure == true) await ref.read(tapProvider.notifier).forgetPhone();
               },
               icon: const Icon(Icons.logout_rounded),
-              label: const Text('Sign out of this venue'),
+              label: Text(tr('Sign out of this venue')),
             ),
           ]),
         ]),
@@ -442,6 +448,12 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
     final now = TimeOfDay.now();
     final time = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     final narrow = MediaQuery.sizeOf(context).shortestSide < 600;
+    // No picture of the venue's own: Go's line art and the Vesopa wordmark,
+    // in Day or Night as the device is (owner, 2026-12-12), and the words in
+    // the colour that reads on it.
+    final sketch = image == null ? SketchPalette.of(context) : null;
+    final ink = sketch?.text ?? Colors.white;
+    final glassDark = sketch != null && sketch == SketchPalette.day;
     // A Material under it: text outside one is drawn with Flutter's warning
     // underlines (the two yellow lines under the words, iPad 2026-10-28).
     return Material(
@@ -453,10 +465,10 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
         const ColoredBox(color: Tp.inkDeep),
         // The whole picture in the middle, the rest of the screen in its own
         // background colour (Android, 2026-10-30: it was cropped off-centre).
-        if (image != null) IdleWallpaper(url: image, fill: DevicePrefs.idleFill),
+        if (image != null) IdleWallpaper(url: image, fill: DevicePrefs.idleFill) else const IdleSketch(),
         // Keeps the words readable on any picture; off in this device's
         // settings for a picture that is the whole idle screen.
-        if (DevicePrefs.idleShade && (DevicePrefs.idleTop || DevicePrefs.idleMessage))
+        if (image != null && DevicePrefs.idleShade && (DevicePrefs.idleTop || DevicePrefs.idleMessage))
           const DecoratedBox(
             decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x66000000), Color(0x00000000), Color(0xB3000000)])),
           ),
@@ -470,7 +482,7 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
               if (DevicePrefs.idleTop && narrow)
                 Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Center(
-                    child: Text(time, style: const TextStyle(fontSize: 72, height: 1.05, fontWeight: FontWeight.w800, color: Colors.white, fontFeatures: Tp.tabular)),
+                    child: Text(time, style: TextStyle(fontSize: 72, height: 1.05, fontWeight: FontWeight.w800, color: ink, fontFeatures: Tp.tabular)),
                   ),
                   const SizedBox(height: 12),
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -483,7 +495,7 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
                         fit: BoxFit.scaleDown,
                         child: Text(s.venue?.name ?? appName,
                             maxLines: 1,
-                            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Colors.white)),
+                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: ink)),
                       ),
                     ),
                   ]),
@@ -501,12 +513,12 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
                         alignment: Alignment.centerLeft,
                         child: FitText(s.venue?.name ?? appName,
                             maxLines: 2, minSize: 11,
-                            style: const TextStyle(fontSize: 20, height: 1.15, fontWeight: FontWeight.w700, color: Colors.white)),
+                            style: TextStyle(fontSize: 20, height: 1.15, fontWeight: FontWeight.w700, color: ink)),
                       ),
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Text(time, style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: Colors.white, fontFeatures: Tp.tabular)),
+                  Text(time, style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: ink, fontFeatures: Tp.tabular)),
                 ]),
               const Spacer(),
               if (DevicePrefs.idleMessage) Center(
@@ -521,9 +533,9 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
                     child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
+                      color: glassDark ? const Color(0xFF0B0E0A).withValues(alpha: 0.06) : Colors.white.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.35), width: 0.8),
+                      border: Border.all(color: (glassDark ? const Color(0xFF0B0E0A) : Colors.white).withValues(alpha: glassDark ? 0.22 : 0.35), width: 0.8),
                     ),
                     // A venue's message can be a sentence: it wraps between
                     // words and shrinks until it fits, never running off the
@@ -537,7 +549,7 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
                           textAlign: TextAlign.center,
                           maxLines: 4,
                           minSize: 14,
-                          style: const TextStyle(fontSize: 26, height: 1.2, fontWeight: FontWeight.w700, color: Colors.white, letterSpacing: 0.2)),
+                          style: TextStyle(fontSize: 26, height: 1.2, fontWeight: FontWeight.w700, color: ink, letterSpacing: 0.2)),
                     ),
                   ),
                   ),
@@ -548,7 +560,7 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
             ]),
           ),
         ),
-        const Positioned(left: 20, bottom: 20, child: SafeArea(child: _Brightness())),
+        Positioned(left: 20, bottom: 20, child: SafeArea(child: _Brightness(ink: ink))),
       ]),
       ),
     );
@@ -559,7 +571,10 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
 /// 2026-10-30, after iOS and Android's own): a tap opens a slider beside it,
 /// a tap on the button again puts it away. Taps here do not wake the screen.
 class _Brightness extends StatefulWidget {
-  const _Brightness();
+  const _Brightness({this.ink = Colors.white});
+
+  /// White over a picture or Night's sketch, ink over Day's.
+  final Color ink;
   @override
   State<_Brightness> createState() => _BrightnessState();
 }
@@ -595,20 +610,20 @@ class _BrightnessState extends State<_Brightness> {
             width: _open ? 300 : 52,
             height: 52,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.12),
+              color: widget.ink.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 0.8),
+              border: Border.all(color: widget.ink.withValues(alpha: 0.25), width: 0.8),
             ),
             child: Row(children: [
-              IconButton(color: Colors.white, onPressed: _toggle, icon: Icon(_open ? Icons.close_rounded : Icons.brightness_6_rounded)),
+              IconButton(color: widget.ink, onPressed: _toggle, icon: Icon(_open ? Icons.close_rounded : Icons.brightness_6_rounded)),
               if (_open)
                 Expanded(
                   child: SliderTheme(
                     data: SliderTheme.of(context).copyWith(
-                      activeTrackColor: Colors.white,
-                      inactiveTrackColor: Colors.white.withValues(alpha: 0.25),
-                      thumbColor: Colors.white,
-                      overlayColor: Colors.white.withValues(alpha: 0.12),
+                      activeTrackColor: widget.ink,
+                      inactiveTrackColor: widget.ink.withValues(alpha: 0.25),
+                      thumbColor: widget.ink,
+                      overlayColor: widget.ink.withValues(alpha: 0.12),
                     ),
                     child: Slider(value: _level.clamp(0.05, 1.0), min: 0.05, onChanged: _set),
                   ),
@@ -684,23 +699,35 @@ class IdleWallpaperState extends State<IdleWallpaper> {
 /// The venue's own logo, exactly as the venue made it: no tile, frame or
 /// background behind it (owner, 2026-10-31). Go's mark when the venue has
 /// none anywhere, or it will not load.
+///
+/// Its corners are rounded by the venue's own radius, 4 to 9 points, 6 unless
+/// set (owner, 2026-12-12; back office Vesopa Go options > Look, or a manager
+/// in Go's Settings > Appearance): Go's mark and the venue's logo alike.
 class VenueMark extends ConsumerWidget {
-  const VenueMark({super.key, this.height = 40, this.maxWidth = 180});
+  const VenueMark({super.key, this.height = 40, this.maxWidth = 180, this.radius});
   final double height;
   final double maxWidth;
+
+  /// A radius to draw with instead of the venue's (Settings' preview).
+  final double? radius;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final url = ref.watch(tapProvider.select((s) => s.config.markUrl));
-    if (url == null) return GoMark(size: height * 0.9);
+    final double r = radius ?? ref.watch(tapProvider.select<double>((s) => s.config.go.markRadius));
+    if (url == null) return GoMark(key: const ValueKey('venue-mark-go'), size: height * 0.9, radius: r);
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: height, maxWidth: maxWidth),
-      child: CachedNetworkImage(
-        imageUrl: url.startsWith('http') ? url : '$apiBase${url.startsWith('/') ? '' : '/'}$url',
-        fit: BoxFit.contain,
-        alignment: Alignment.centerLeft,
-        placeholder: (_, _) => SizedBox(height: height, width: height),
-        errorWidget: (_, _, _) => GoMark(size: height * 0.9),
+      child: ClipRRect(
+        key: const ValueKey('venue-mark-logo'),
+        borderRadius: BorderRadius.circular(r),
+        child: CachedNetworkImage(
+          imageUrl: url.startsWith('http') ? url : '$apiBase${url.startsWith('/') ? '' : '/'}$url',
+          fit: BoxFit.contain,
+          alignment: Alignment.centerLeft,
+          placeholder: (_, _) => SizedBox(height: height, width: height),
+          errorWidget: (_, _, _) => GoMark(size: height * 0.9, radius: r),
+        ),
       ),
     );
   }

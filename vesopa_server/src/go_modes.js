@@ -29,7 +29,9 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const { requireTerminal } = require('./auth');
 const licences = require('./licences');
+const { checkApproval, ApprovalError } = require('./go_approval');
 const { attachAccess, requirePermission } = require('./permissions');
+const goPlan = require('./go_plan');
 
 // 'terminal' since 2026-11-16: a card terminal for the venue's tills (src/go_terminal.js).
 const MODES = ['ask', 'epos', 'kitchen', 'display', 'terminal'];
@@ -70,20 +72,110 @@ function goModeRoutes({ pool, secret, auth }) {
     return id ? { id, name: clamp((req.body && req.body.device_name) || '', 120) || null, kind: null } : null;
   }
 
-  async function modeOf(office, deviceId) {
+  /**
+   * Whether `deviceId` is the caller's own device or one its venue already
+   * has: a mode row (every Go reports what it runs) or a licence seat.
+   */
+  async function deviceOfVenue(req, deviceId) {
+    const own = await deviceOf(req);
+    if (own && own.id === deviceId) return true;
+    await ensure();
+    const [[mode]] = await pool.query(
+      'SELECT device_id FROM bo_go_device_modes WHERE office = ? AND device_id = ?', [req.office, deviceId]);
+    if (mode) return true;
+    try {
+      const [[seat]] = await pool.query(
+        'SELECT device_id FROM bo_till_seats WHERE office = ? AND device_id = ? LIMIT 1', [req.office, deviceId]);
+      if (seat) return true;
+    } catch (e) {
+      if (e.code !== 'ER_NO_SUCH_TABLE' && e.code !== 'ER_BAD_FIELD_ERROR') throw e;
+    }
+    return false;
+  }
+
+  /**
+   * The device's mode. One the venue's plan no longer allows (a Go-registered
+   * venue's kitchen or display, set before the lock) reads as `ask`, so the
+   * device chooses again among what it may run.
+   */
+  async function modeOf(office, deviceId, plan) {
     await ensure();
     const [[row]] = await pool.query(
       'SELECT mode FROM bo_go_device_modes WHERE office = ? AND device_id = ?', [office, deviceId]);
-    return row && MODES.includes(row.mode) ? row.mode : 'ask';
+    const mode = row && MODES.includes(row.mode) ? row.mode : 'ask';
+    return goPlan.isLocked(plan === undefined ? await goPlan.planOf(pool, office) : plan, mode) ? 'ask' : mode;
+  }
+
+  /** Null when `mode` may be set for `office`, else the refusal to send (403). */
+  async function refusalFor(office, mode) {
+    return goPlan.isLocked(await goPlan.planOf(pool, office), mode) ? goPlan.lockedMessage(mode) : null;
   }
 
   router.get('/api/go/mode', terminal, async (req, res, next) => {
     try {
       res.set('Cache-Control', 'no-store');
+      // The venue's plan, and the modes it may not use (go_plan.js): the app
+      // shows them locked with the note.
+      const plan = await goPlan.planOf(pool, req.office);
+      const locks = { plan, locked: goPlan.lockedModes(plan), lock_note: goPlan.LOCK_NOTE };
       const device = await deviceOf(req);
-      if (!device) return res.json({ mode: 'ask', fixed: false });
-      const mode = await modeOf(req.office, device.id);
-      res.json({ mode, fixed: mode !== 'ask', device_id: device.id });
+      if (!device) return res.json({ mode: 'ask', fixed: false, ...locks });
+      const mode = await modeOf(req.office, device.id, plan);
+      res.json({ mode, fixed: mode !== 'ask', device_id: device.id, ...locks });
+    } catch (e) { next(e); }
+  });
+
+  /**
+   * Settings, Licences, This device (2026-12-17): the venue's Vesopa Go
+   * licence as this device may read it. The key's prefix only, never the
+   * key (licences.stateFor), and only for the venue the token proves.
+   */
+  router.get('/api/go/licence', terminal, async (req, res, next) => {
+    try {
+      res.set('Cache-Control', 'no-store');
+      const [state, plan, device] = await Promise.all([
+        licences.stateFor(pool, req.office, 'go'),
+        goPlan.planOf(pool, req.office),
+        deviceOf(req),
+      ]);
+      const [[venue]] = await pool.query('SELECT name FROM offices WHERE contact_email = ?', [req.office]).catch(() => [[null]]);
+      let seat = null;
+      let inUse = null;
+      try {
+        const seatId = req.seatId || (req.terminal && req.terminal.jti);
+        if (seatId) {
+          const [[row]] = await pool.query(
+            'SELECT device_name, kind, signed_in_at, signed_in_by, last_seen_at FROM bo_till_seats WHERE id = ? AND office = ?',
+            [seatId, req.office]);
+          if (row) {
+            seat = {
+              device_name: row.device_name || null,
+              kind: row.kind || null,
+              signed_in_at: row.signed_in_at || null,
+              signed_in_by: row.signed_in_by || null,
+              last_seen_at: row.last_seen_at || null,
+            };
+          }
+        }
+        const [[count]] = await pool.query(
+          "SELECT COUNT(*) AS n FROM bo_till_seats WHERE office = ? AND released_at IS NULL AND kind = 'go'", [req.office]);
+        inUse = count ? Number(count.n) : null;
+      } catch (e) {
+        if (e.code !== 'ER_NO_SUCH_TABLE' && e.code !== 'ER_BAD_FIELD_ERROR') throw e;
+      }
+      res.json({
+        venue: (venue && venue.name) || null,
+        plan,
+        product: state.label || 'Vesopa Go',
+        status: state.status,
+        ends_at: state.endsAt,
+        renew_by: state.renewBy,
+        locked: !!state.locked,
+        seats: { limit: state.limit, in_use: inUse },
+        key_prefix: state.key && state.key.prefix ? state.key.prefix : null,
+        device_id: device ? device.id : null,
+        seat,
+      });
     } catch (e) { next(e); }
   });
 
@@ -113,6 +205,8 @@ function goModeRoutes({ pool, secret, auth }) {
       const body = req.body || {};
       const want = clamp(body.mode, 12);
       if (!['kitchen', 'display'].includes(want)) return res.status(400).json({ error: 'A kitchen or display credential only.' });
+      const refused = await refusalFor(req.office, want);
+      if (refused) return res.status(403).json({ error: refused, locked: true });
       const device = await deviceOf(req);
       if (!device) return res.status(400).json({ error: 'This device has no id.' });
       const mode = await modeOf(req.office, device.id);
@@ -197,7 +291,16 @@ function goModeRoutes({ pool, secret, auth }) {
           last_seen_at: s.last_seen_at || s.signed_in_at || null,
         };
       });
-      return { modes: MODES.map((m) => ({ id: m, label: label(m) })), devices };
+      // A Go-registered venue's Kitchen and Display: listed, locked (go_plan.js).
+      const plan = await goPlan.planOf(pool, office);
+      const locked = goPlan.lockedModes(plan);
+      return {
+        plan,
+        modes: MODES.map((m) => (locked.includes(m)
+          ? { id: m, label: label(m), locked: true, note: goPlan.LOCK_NOTE }
+          : { id: m, label: label(m) })),
+        devices: devices.map((d) => (locked.includes(d.mode) ? { ...d, mode: 'ask' } : d)),
+      };
   }
 
   async function setMode(office, deviceId, mode, by) {
@@ -220,7 +323,10 @@ function goModeRoutes({ pool, secret, auth }) {
       const deviceId = clamp(req.params.id, 64);
       const mode = clamp((req.body || {}).mode, 12);
       if (!deviceId || !MODES.includes(mode)) return res.status(400).json({ error: 'That is not a mode a device can run in.' });
-      await setMode(await officeOf(req), deviceId, mode, req.user.email);
+      const office = await officeOf(req);
+      const refused = await refusalFor(office, mode);
+      if (refused) return res.status(403).json({ error: refused, locked: true });
+      await setMode(office, deviceId, mode, req.user.email);
       res.json({ device_id: deviceId, mode });
     } catch (e) { next(e); }
   });
@@ -251,6 +357,8 @@ function goModeRoutes({ pool, secret, auth }) {
       const deviceId = clamp(req.params.device, 64);
       const mode = clamp((req.body || {}).mode, 12);
       if (!deviceId || !MODES.includes(mode)) return res.status(400).json({ error: 'That is not a mode a device can run in.' });
+      const refused = await refusalFor(office, mode);
+      if (refused) return res.status(403).json({ error: refused, locked: true });
       await setMode(office, deviceId, mode, req.user.email);
       res.json({ device_id: deviceId, mode });
     } catch (e) { next(e); }
@@ -265,7 +373,28 @@ function goModeRoutes({ pool, secret, auth }) {
       const deviceId = clamp((req.body || {}).device_id, 64);
       const mode = clamp((req.body || {}).mode, 12);
       if (!deviceId || !MODES.includes(mode)) return res.status(400).json({ error: 'That is not a mode a device can run in.' });
-      await setMode(req.office, deviceId, mode, 'on the device');
+      const refused = await refusalFor(req.office, mode);
+      if (refused) return res.status(403).json({ error: refused, locked: true });
+      // The device must be this phone, or one this venue already has: Go's
+      // remote page changes a screen standing elsewhere in the venue. Any
+      // other id is refused (bug hunt 2026-12-10, id 24).
+      if (!(await deviceOfVenue(req, deviceId))) {
+        return res.status(403).json({ error: 'That device is not one of this venue\'s.' });
+      }
+      // The manager's PIN is asked for on the phone. Checked here when Go sends
+      // it (approver_id + approver_pin); today's Go does not, so the change is
+      // logged as unverified and made as before (go_approval.js).
+      let by = 'on the device';
+      try {
+        const approval = await checkApproval(pool, req.office,
+          { approved_by: 'a manager on the device', ...(req.body || {}) },
+          { action: `mode change of ${deviceId} to ${mode}` });
+        if (approval.verified) by = `on the device (${approval.name})`.slice(0, 191);
+      } catch (e) {
+        if (e instanceof ApprovalError) return res.status(e.status).json({ error: e.message });
+        throw e;
+      }
+      await setMode(req.office, deviceId, mode, by);
       res.json({ device_id: deviceId, mode });
     } catch (e) { next(e); }
   });

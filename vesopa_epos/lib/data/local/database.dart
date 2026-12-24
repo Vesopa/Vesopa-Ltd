@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 part 'database.g.dart';
 
@@ -401,6 +402,17 @@ class Orders extends Table {
   IntColumn get taxMinor => integer().withDefault(const Constant(0))();
   IntColumn get totalMinor => integer().withDefault(const Constant(0))();
 
+  /// The service charge put on the bill at the Pay screen, in tenths of a
+  /// percent as TenderSettings has it (125 = 12.5%), or 0 for none (1.16.66).
+  ///
+  /// It used to live only on the Pay screen, so the stored total left it out:
+  /// the bill closed on the payment that reached the total without it, every
+  /// later payment queued the sale again and was refused as a duplicate, and
+  /// the service charge never reached the back office (bug hunt 2026-12-10,
+  /// id 13). Now it is on the order, inside [totalMinor], and sent with the
+  /// sale as `service_minor`.
+  IntColumn get gratuityBp => integer().withDefault(const Constant(0))();
+
   /// Number of diners. Shown as "Covers" on the action bar.
   IntColumn get covers => integer().nullable()();
   TextColumn get notes => text().nullable()();
@@ -725,7 +737,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 32;
+  int get schemaVersion => 33;
 
 
   /// Add a column only if the table has not already got it.
@@ -783,7 +795,7 @@ class AppDatabase extends _$AppDatabase {
             // like at the time, so it has to keep adding the column it added
             // then, or the step-11 transform below has nothing to read.
             await m.database.customStatement(
-              'ALTER TABLE products ADD COLUMN printer_route TEXT NULL',
+              tr('ALTER TABLE products ADD COLUMN printer_route TEXT NULL'),
             );
             await _addColumnIfMissing(m, orders, orders.sessionId);
             await _addColumnIfMissing(m, orders, orders.customerId);
@@ -796,7 +808,7 @@ class AppDatabase extends _$AppDatabase {
             // Anything already discounted was keyed in by hand, so carry it
             // across rather than silently zeroing open bills.
             await m.database.customStatement(
-              'UPDATE orders SET manual_discount_minor = discount_minor',
+              tr('UPDATE orders SET manual_discount_minor = discount_minor'),
             );
           }
           if (from < 5) {
@@ -994,6 +1006,11 @@ class AppDatabase extends _$AppDatabase {
           if (from < 32) {
             // 1.16.57: which items a paid share of a split bill paid for.
             await _addColumnIfMissing(m, payments, payments.lineIds);
+          }
+          if (from < 33) {
+            // 1.16.66: the Pay screen's service charge, stored on the bill.
+            // 0 on every existing bill, which is what they were stored as.
+            await _addColumnIfMissing(m, orders, orders.gratuityBp);
           }
         },
       );

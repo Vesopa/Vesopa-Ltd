@@ -1,0 +1,111 @@
+{
+  "manifest": {
+    "publishingInformation": {
+      "locales": {
+        "en-GB": {
+          "name": "Vesopa Play",
+          "summary": "Music, kitchen orders and the customer screen for venues that use Vesopa.",
+          "description": "Vesopa Play links an Echo to your venue's Vesopa account. See the venue's music and change it by touch, show the open kitchen orders on an Echo Show and mark them ready, and show orders ready for collection to customers. Link an Echo from Vesopa Go: Vesopa Play, choose a screen, Link an Echo Show.",
+          "examplePhrases": [
+            "Alexa, open Customer Display",
+            "Alexa, ask Customer Display which orders are ready",
+            "Alexa, ask Customer Display to pause the adverts"
+          ],
+          "keywords": [
+            "Vesopa",
+            "kitchen display",
+            "restaurant",
+            "music",
+            "orders"
+          ],
+          "smallIconUri": "file://assets/images/en-GB_smallIcon.png",
+          "largeIconUri": "file://assets/images/en-GB_largeIcon.png"
+        },
+        "en-US": {
+          "name": "Vesopa Play",
+          "summary": "Music, kitchen orders and the customer screen for venues that use Vesopa.",
+          "description": "Vesopa Play links an Echo to your venue's Vesopa account. See the venue's music and change it by touch, show the open kitchen orders on an Echo Show and mark them ready, and show orders ready for collection to customers. Link an Echo from Vesopa Go: Vesopa Play, choose a screen, Link an Echo Show.",
+          "examplePhrases": [
+            "Alexa, open Customer Display",
+            "Alexa, ask Customer Display which orders are ready",
+            "Alexa, ask Customer Display to pause the adverts"
+          ],
+          "keywords": [
+            "Vesopa",
+            "kitchen display",
+            "restaurant",
+            "music",
+            "orders"
+          ],
+          "smallIconUri": "file://assets/images/en-US_smallIcon.png",
+          "largeIconUri": "file://assets/images/en-US_largeIcon.png"
+        }
+      },
+      "isAvailableWorldwide": false,
+      "distributionCountries": [
+        "GB",
+        "US",
+        "IE"
+      ],
+      "testingInstructions": "Make a link code in Vesopa Go (Vesopa Play > Customer Display > Link an Echo), then say: open Customer Display, and the six-digit code.",
+      "category": "BUSINESS_AND_FINANCE"
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "uri": "https://backoffice.vesopaepos.com/alexa/vesopa-play",
+          "sslCertificateType": "Trusted"
+        },
+        "interfaces": [
+          {
+            "type": "ALEXA_PRESENTATION_APL",
+            "supportedViewports": [
+              {
+                "mode": "HUB",
+                "shape": "RECTANGLE",
+                "minWidth": 960,
+                "maxWidth": 2560,
+                "minHeight": 480,
+                "maxHeight": 1600
+              },
+              {
+                "mode": "HUB",
+                "shape": "ROUND",
+                "minWidth": 480,
+                "maxWidth": 480,
+                "minHeight": 480,
+                "maxHeight": 480
+              }
+            ]
+          },
+          {
+            "type": "AUDIO_PLAYER"
+          }
+        ]
+      }
+    },
+    "manifestVersion": "1.0",
+    "privacyAndCompliance": {
+      "allowsPurchases": false,
+      "usesPersonalInfo": false,
+      "isChildDirected": false,
+      "isExportCompliant": true,
+      "containsAds": false,
+      "locales": {
+        "en-GB": {
+          "privacyPolicyUrl": "https://go.vesopa.com/privacy/",
+          "termsOfUseUrl": "https://go.vesopa.com/terms/"
+        },
+        "en-US": {
+          "privacyPolicyUrl": "https://go.vesopa.com/privacy/",
+          "termsOfUseUrl": "https://go.vesopa.com/terms/"
+        }
+      }
+    },
+    "permissions": [
+      {
+        "name": "alexa::person_id:read"
+      }
+    ]
+  }
+}

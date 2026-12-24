@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 
 import '../config/constants.dart';
 import 'models.dart';
+import 'package:vesopa_express/l10n/tr.dart';
 
 class ExpressApiError implements Exception {
   ExpressApiError(this.status, this.message, {this.code});
@@ -62,11 +63,11 @@ class ExpressApi {
         await _client.send(request).timeout(const Duration(seconds: 25)),
       );
     } on TimeoutException {
-      throw ExpressApiError(0, 'The kiosk could not reach the kitchen in time.');
+      throw ExpressApiError(0, tr('The kiosk could not reach the kitchen in time.'));
     } on SocketException {
-      throw ExpressApiError(0, 'The kiosk has lost its connection.');
+      throw ExpressApiError(0, tr('The kiosk has lost its connection.'));
     } on http.ClientException {
-      throw ExpressApiError(0, 'The kiosk has lost its connection.');
+      throw ExpressApiError(0, tr('The kiosk has lost its connection.'));
     }
 
     Map<String, dynamic> json;
@@ -79,7 +80,7 @@ class ExpressApi {
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw ExpressApiError(
         res.statusCode,
-        (json['error'] as String?) ?? 'Something went wrong (${res.statusCode}).',
+        (json['error'] as String?) ?? tr('Something went wrong ({0}).', [res.statusCode]),
         code: json['code'] as String?,
       );
     }
@@ -118,7 +119,7 @@ class ExpressApi {
     });
     return (
       token: j['token'] as String,
-      kioskName: ((j['kiosk'] as Map?)?['name'] as String?) ?? 'Kiosk',
+      kioskName: ((j['kiosk'] as Map?)?['name'] as String?) ?? tr('Kiosk'),
       venueName: ((j['venue'] as Map?)?['name'] as String?) ?? '',
       passcodeSet: j['passcode_set'] == true,
     );

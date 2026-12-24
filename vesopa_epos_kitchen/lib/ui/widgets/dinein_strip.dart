@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/dinein_orders.dart';
 import '../../data/providers.dart';
 import '../theme.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// QR orders waiting to be picked up, across the top of the board.
 ///
@@ -82,8 +83,8 @@ class DineInStrip extends ConsumerWidget {
   static String _heading(List<DineInOrder> orders) {
     final waiting = orders.where((o) => o.isWaiting).length;
     final n = orders.length;
-    final all = n == 1 ? '1 order from a phone' : '$n orders from phones';
-    return waiting == 0 ? all : '$all, $waiting waiting';
+    final all = n == 1 ? tr('1 order from a phone') : tr('{0} orders from phones', [n]);
+    return waiting == 0 ? all : tr('{0}, {1} waiting', [all, waiting]);
   }
 
   /// The one step the main button takes: accept, then ready, then served.
@@ -128,20 +129,19 @@ class DineInStrip extends ConsumerWidget {
         context: context,
         builder: (context) => AlertDialog(
           icon: const Icon(Icons.credit_card_off, size: 30, color: Kds.modifier),
-          title: Text('Cancel and refund $pounds?'),
+          title: Text(tr('Cancel and refund {0}?', [pounds])),
           content: Text(
-            '${order.tableLabel} paid online. $pounds goes back to their card '
-            'through Dojo, the order is cancelled and their phone says so.',
+            tr('{0} paid online. {1} goes back to their card through Dojo, the order is cancelled and their phone says so.', [order.tableLabel, pounds]),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Keep it'),
+              child: Text(tr('Keep it')),
             ),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: Kds.modifier),
               onPressed: () => Navigator.of(context).pop(true),
-              child: Text('Refund $pounds'),
+              child: Text(tr('Refund {0}', [pounds])),
             ),
           ],
         ),
@@ -149,10 +149,10 @@ class DineInStrip extends ConsumerWidget {
       if (ok != true || !context.mounted) return;
       final problem = await ref
           .read(dineInInboxProvider.notifier)
-          .refund(order, 'Sorry, the kitchen could not make this order');
+          .refund(order, tr('Sorry, the kitchen could not make this order'));
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(problem ?? 'Refunded $pounds to the customer\'s card.')),
+        SnackBar(content: Text(problem ?? tr('Refunded {0} to the customer\'s card.', [pounds]))),
       );
       return;
     }
@@ -160,21 +160,19 @@ class DineInStrip extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.block, size: 30, color: Kds.modifier),
-        title: Text('Turn down ${order.tableLabel}?'),
-        content: const Text(
-          'The customer is told their order was not accepted, and it does not '
-          'reach the till. There is no way to undo it — they would have to '
-          'order again.',
+        title: Text(tr('Turn down {0}?', [order.tableLabel])),
+        content: Text(
+          tr('The customer is told their order was not accepted, and it does not reach the till. There is no way to undo it — they would have to order again.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Keep it'),
+            child: Text(tr('Keep it')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Kds.modifier),
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Turn it down'),
+            child: Text(tr('Turn it down')),
           ),
         ],
       ),
@@ -237,7 +235,7 @@ class _OrderCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    order.tableLabel.isEmpty ? 'No table' : order.tableLabel,
+                    order.tableLabel.isEmpty ? tr('No table') : order.tableLabel,
                     style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
@@ -248,7 +246,7 @@ class _OrderCard extends StatelessWidget {
                 ),
                 Text(
                   order.isPaidOnline
-                      ? 'PAID £${(order.paidMinor / 100).toStringAsFixed(2)}'
+                      ? tr('PAID £{0}', [(order.paidMinor / 100).toStringAsFixed(2)])
                       : '£${(order.totalMinor / 100).toStringAsFixed(2)}',
                   style: const TextStyle(
                     fontSize: 16,
@@ -394,7 +392,7 @@ class _OrderCard extends StatelessWidget {
                       side: const BorderSide(color: Kds.modifier),
                       minimumSize: const Size.fromHeight(46),
                     ),
-                    child: Text(order.isPaidOnline ? 'Refund' : 'Turn down'),
+                    child: Text(order.isPaidOnline ? tr('Refund') : tr('Turn down')),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -418,9 +416,9 @@ class _OrderCard extends StatelessWidget {
                         : const Icon(Icons.check, size: 20),
                     label: Text(
                       switch (order.status) {
-                        'accepted' => 'Ready',
-                        'ready' => 'Served',
-                        _ => 'Accept',
+                        'accepted' => tr('Ready'),
+                        'ready' => tr('Served'),
+                        _ => tr('Accept'),
                       },
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),

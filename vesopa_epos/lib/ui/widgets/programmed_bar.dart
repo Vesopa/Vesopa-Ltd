@@ -19,6 +19,7 @@ import 'here_bar.dart';
 import '../dinein_sheet.dart';
 import 'open_bills_strip.dart';
 import 'print_status.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// What the bar needs to know about the sale it is sitting on.
 ///
@@ -575,7 +576,7 @@ class _BarKey extends ConsumerWidget {
 
     final Widget body = switch (key) {
       'order_total' => _twoLine(
-        button.label ?? 'Total',
+        button.label ?? tr('Total'),
         money(live.totalMinor),
         ink,
         big: true,
@@ -679,8 +680,8 @@ class _BarKey extends ConsumerWidget {
         final p = product;
         if (p == null) {
           return (
-            label: button.label ?? 'Unavailable',
-            note: 'Not in the catalogue',
+            label: button.label ?? tr('Unavailable'),
+            note: tr('Not in the catalogue'),
             icon: null,
             onTap: null,
           );
@@ -697,8 +698,8 @@ class _BarKey extends ConsumerWidget {
         final target = screens.byId(button.targetScreenId);
         if (target == null) {
           return (
-            label: button.label ?? 'Unavailable',
-            note: 'Screen removed',
+            label: button.label ?? tr('Unavailable'),
+            note: tr('Screen removed'),
             icon: null,
             onTap: null,
           );
@@ -716,7 +717,7 @@ class _BarKey extends ConsumerWidget {
         final key = button.functionKey;
         if (key == null || key.isEmpty) {
           return (
-            label: button.label ?? 'Unset',
+            label: button.label ?? tr('Unset'),
             note: null,
             icon: null,
             onTap: null,
@@ -738,8 +739,7 @@ class _BarKey extends ConsumerWidget {
           // them what they are about to switch to.
           label: button.label ??
               (key == 'price_level' ? priceLevelLabel : null) ??
-              _names[key] ??
-              key,
+              tr(_names[key] ?? key),
           note: key == 'pay' && live.totalMinor != 0
               ? money(live.totalMinor)
               : null,
@@ -751,8 +751,8 @@ class _BarKey extends ConsumerWidget {
         final g = group;
         if (g == null) {
           return (
-            label: button.label ?? 'Unavailable',
-            note: 'Question removed',
+            label: button.label ?? tr('Unavailable'),
+            note: tr('Question removed'),
             icon: null,
             onTap: null,
           );
@@ -773,8 +773,8 @@ class _BarKey extends ConsumerWidget {
         return (label: '', note: null, icon: null, onTap: null);
       case ScreenButtonKind.unknown:
         return (
-          label: button.label ?? 'Not supported',
-          note: 'Update the till',
+          label: button.label ?? tr('Not supported'),
+          note: tr('Update the till'),
           icon: null,
           onTap: null,
         );
@@ -1252,7 +1252,7 @@ class _StaffNameKey extends StatelessWidget {
         context: context,
         builder: (c) => AlertDialog(
           icon: CircleAvatar(radius: 26, child: Text(_initials, style: const TextStyle(fontWeight: FontWeight.w800))),
-          title: Text(name ?? 'Not signed on'),
+          title: Text(name ?? tr('Not signed on')),
           actions: [
             if (onSignOff != null)
               TextButton(
@@ -1260,16 +1260,16 @@ class _StaffNameKey extends StatelessWidget {
                   Navigator.pop(c);
                   onSignOff!();
                 },
-                child: const Text('Sign off'),
+                child: Text(tr('Sign off')),
               ),
-            FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Done')),
+            FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('Done'))),
           ],
         ),
       );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final text = name ?? 'Not signed on';
+        final text = name ?? tr('Not signed on');
         const style = TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700);
         final p = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, maxLines: 1)..layout();
         final fits = p.width + 22 <= box.maxWidth;

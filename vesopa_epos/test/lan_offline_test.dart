@@ -23,7 +23,7 @@ class _Offline extends TerminalService {
   Future<BillFeed?> pullBills({int since = 0}) async => null;
 
   @override
-  Future<bool> pushBill({
+  Future<BillPush> pushBill({
     required String id,
     required Map<String, dynamic> payload,
     required int totalMinor,
@@ -35,11 +35,12 @@ class _Offline extends TerminalService {
     int? staffId,
     String? clerkName,
     int? changedAt,
+    int? baseClaimRev,
   }) async {
     // The internet is down: each push takes the timeout to fail. The local
     // link must not wait for it.
     await Future<void>.delayed(const Duration(seconds: 3));
-    return false;
+    return BillPush.failed;
   }
 
   @override
@@ -49,7 +50,13 @@ class _Offline extends TerminalService {
   Future<RemoteBill> claimBill(String id) async => throw TerminalUnavailable('offline');
 }
 
-Future<void> until(bool Function() ok, {Duration within = const Duration(seconds: 10)}) async {
+/// Half the fake cloud's 3-second push: arriving sooner proves the local link
+/// did not wait for the cloud.
+const _beforeTheCloud = Duration(milliseconds: 1500);
+
+// 30 seconds: in the full suite a thousand tests share the CPU, and 10 was
+// sometimes not enough to start the link (2026-12-14). A pass is still fast.
+Future<void> until(bool Function() ok, {Duration within = const Duration(seconds: 30)}) async {
   final end = DateTime.now().add(within);
   while (!ok()) {
     if (DateTime.now().isAfter(end)) throw TimeoutException('condition not met');
@@ -57,7 +64,7 @@ Future<void> until(bool Function() ok, {Duration within = const Duration(seconds
   }
 }
 
-Future<bool> untilAsync(Future<bool> Function() ok, {Duration within = const Duration(seconds: 10)}) async {
+Future<bool> untilAsync(Future<bool> Function() ok, {Duration within = const Duration(seconds: 30)}) async {
   final end = DateTime.now().add(within);
   while (!await ok()) {
     if (DateTime.now().isAfter(end)) return false;
@@ -187,6 +194,10 @@ void main() {
       }
       return http.Response('{}', 200);
     });
+    // Ports of the test's own, never the real link's 47820/47821: a till
+    // running on this PC holds those (2026-12-14).
+    LanService.debugPorts = (discovery: 47971, link: 0);
+    addTearDown(() => LanService.debugPorts = null);
     await LanService.instance.configure(
       apiBase: 'http://backoffice.test',
       token: 'tok',
@@ -214,7 +225,7 @@ void main() {
       linkPort: 0,
       broadcast: false,
       claimAfter: const Duration(seconds: 30),
-      targets: [(host: '127.0.0.1', port: LanNode.defaultDiscoveryPort)],
+      targets: [(host: '127.0.0.1', port: 47971)],
     );
     final doorHeard = <LanMessage>[];
     door.subscribe(BillSync.lanChannel, doorHeard.add);
@@ -276,7 +287,10 @@ void main() {
     final took = DateTime.now().difference(added);
     // ignore: avoid_print
     print('a new bill reached the other till in ${took.inMilliseconds} ms, with the cloud timing out');
-    expect(took, lessThan(const Duration(milliseconds: 500)));
+    // Well under the cloud's 3-second timeout, so it never waited for it. Not
+    // 500 ms: that failed only when the whole suite loaded the PC (2026-12-14);
+    // alone it arrives in about 50 ms.
+    expect(took, lessThan(_beforeTheCloud));
 
     // A second change lands at once too, while the first cloud push is still waiting.
     final second = DateTime.now();
@@ -289,7 +303,7 @@ void main() {
         ));
     await until(() => doorHeard.any((m) =>
         m.key == mine && ((m.data as Map?)?['payload']?['lines'] as List?)?.length == 2));
-    expect(DateTime.now().difference(second), lessThan(const Duration(milliseconds: 500)));
+    expect(DateTime.now().difference(second), lessThan(_beforeTheCloud));
 
     // Bar takes table 6 with the internet down: Door hands it over.
     await sync.claim('bill-door-6');

@@ -16,6 +16,12 @@ assert.strictEqual(c.login_nfc, false);
 assert.strictEqual(c.note_chips, 'No ice,Well done');
 assert.strictEqual(c.layout_tablet, '[3,7]');
 assert.ok(!('evil' in c));
+// The logo's corner radius (owner, 2026-12-12): 4 to 9, default 6.
+assert.strictEqual(d.mark_radius, 6);
+assert.strictEqual(cleanGoOptions({ mark_radius: 2 }).mark_radius, 4);
+assert.strictEqual(cleanGoOptions({ mark_radius: '12' }).mark_radius, 9);
+assert.strictEqual(cleanGoOptions({ mark_radius: 7.4 }).mark_radius, 7);
+assert.strictEqual(cleanGoOptions({ mark_radius: 'x' }).mark_radius, 6);
 // A partial save keeps what was there.
 assert.strictEqual(cleanGoOptions({ haptics: false }, c).order_mode, 'send_to_till');
 console.log('go-options.test.js: all passed');

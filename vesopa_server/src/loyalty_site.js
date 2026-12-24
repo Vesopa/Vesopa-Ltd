@@ -660,7 +660,12 @@ ${req.query.error ? `<div class="bad">${esc(String(req.query.error).slice(0, 200
         });
       }
       const email = String(b.contact_email || '').trim().toLowerCase();
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.redirect(302, '/admin?notice=' + encodeURIComponent('The contact email is not right.'));
+      // Same rule as /^[^@\s]+@[^@\s]+\.[^@\s]+$/ without the slow backtracking:
+      // one @, no spaces, a dot inside the domain.
+      const [local, domain, extra] = email.split('@');
+      const emailOk = !/\s/.test(email) && extra === undefined
+        && !!local && !!domain && domain.slice(1, -1).includes('.');
+      if (!emailOk) return res.redirect(302, '/admin?notice=' + encodeURIComponent('The contact email is not right.'));
       const url = (v) => {
         const s = String(v || '').trim();
         return !s || /^https:\/\//.test(s) ? s.slice(0, 300) : null;

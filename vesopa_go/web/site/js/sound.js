@@ -12,18 +12,29 @@
 
   var ctx = null, master = null, fx = null, on = false, stopping = null;
   var LEVEL = 1;        // the file is already mixed quiet
-  var music = new Audio('/media/calm-piano.mp3');
-  music.loop = true;
-  music.preload = 'none';
-  music.setAttribute('playsinline', '');
+  // Played with Web Audio, not an <audio> element: for an <audio> of any length
+  // Chrome on Android puts a player in the phone's notifications (the owner,
+  // 2026-12-23, on Android: "the player running inside the chrome").
+  var tune = null, music = null;
+  function play() {
+    if (tune) return start();
+    fetch('/media/calm-piano.mp3').then(function (r) { return r.arrayBuffer(); })
+      .then(function (b) { return new Promise(function (yes, no) { ctx.decodeAudioData(b, yes, no); }); })
+      .then(function (t) { tune = t; start(); }).catch(function () {});
+  }
+  function start() {
+    if (!on || music || document.hidden) return;
+    music = ctx.createBufferSource();
+    music.buffer = tune; music.loop = true;
+    music.connect(master); music.start();
+  }
+  function halt() { if (music) { music.stop(); music.disconnect(); music = null; } }
 
   function build() {
     ctx = new AC();
     master = ctx.createGain();
     master.gain.value = 0;
     master.connect(ctx.destination);
-    // Through the graph so it can fade: iPhones ignore an audio element's volume.
-    ctx.createMediaElementSource(music).connect(master);
     fx = ctx.createGain();
     fx.gain.value = 1;
     fx.connect(ctx.destination);
@@ -44,8 +55,11 @@
   // iPhone: with the silent switch on, Safari mutes Web Audio unless the page
   // is also playing media. A looping, silent <audio> (and, on newer Safari,
   // the audio session set to playback) lets the sound through, as a video would.
+  // Only there: on Android it would only be one more thing playing.
   var keepAlive = null;
+  var apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function unmuteIOS() {
+    if (!apple) return;
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     if (!keepAlive) {
       var n = 4410, b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
@@ -72,8 +86,8 @@
     btn.classList.toggle('on', on);
     btn.querySelector('span').textContent = on ? 'Sound on' : 'Sound';
     clearTimeout(stopping);
-    if (on) music.play().catch(function () {});
-    else stopping = setTimeout(function () { music.pause(); }, 900);
+    if (on) play();
+    else stopping = setTimeout(halt, 900);
   }
   btn.addEventListener('click', function () { set(!on); });
 
@@ -93,35 +107,49 @@
   // Quiet when the tab is hidden.
   document.addEventListener('visibilitychange', function () {
     if (!ctx || !on) return;
-    if (document.hidden) { music.pause(); ctx.suspend(); } else { ctx.resume(); music.play().catch(function () {}); }
+    if (document.hidden) { ctx.suspend(); if (keepAlive) keepAlive.pause(); } else { ctx.resume(); if (apple) unmuteIOS(); play(); }
   });
 
   // The way in, as vesopasoftware.com does it: once a visit, a short welcome
-  // asks for sound, because only a click may start it. Either button lets the
-  // page in; the headline rises after, so it isn't spent behind the welcome.
+  // asks for sound, because only a click may start it. Since 2026-12-18 the
+  // Vesopa V draws itself first (the mark's three strokes: the left, the right,
+  // then the lime), and admin.vesopa.com > Websites can switch the whole way in
+  // off (js/switches.js). Either button lets the page in; the headline rises
+  // after, so it isn't spent behind the welcome.
   var asked = false;
   try { asked = sessionStorage.getItem('go-sound-asked') === '1'; } catch (e) {}
-  if (asked || !btn.closest('header')) return;
   var root = document.documentElement;
+  if (asked || !btn.closest('header') || root.classList.contains('no-intro')) return;
   var w = document.createElement('div');
   w.className = 'welcome';
   w.setAttribute('role', 'dialog');
   w.setAttribute('aria-label', 'Welcome to Vesopa Go');
   w.innerHTML = '<div class="welcome-in">'
-    + '<img src="/img/go-mark.png" alt="" width="84" height="84">'
+    + '<div class="v-mark" aria-hidden="true"><span class="v-ring"></span><span class="v-ring two"></span>'
+    + '<svg viewBox="10 14 44 36"><g fill-rule="evenodd">'
+    + '<path class="v-a" pathLength="1" d="M21.409,18.750L13.440,18.750L27.864,45.250L35.832,45.250Z"/>'
+    + '<path class="v-b" pathLength="1" d="M35.384,32.004L43.352,32.004L50.560,18.750L42.591,18.750Z"/>'
+    + '<path class="v-c" pathLength="1" d="M35.384,32.004L28.168,45.250L36.136,45.250L43.352,32.004Z"/>'
+    + '</g></svg></div>'
     + '<p class="welcome-name">Vesopa <b>Go</b></p>'
-    + '<p class="welcome-t">Best with sound.</p>'
+    + '<p class="welcome-tag">Now on Google Play</p>'
+    + '<div class="welcome-ask"><p class="welcome-t">Best with sound.</p>'
     + '<p class="welcome-s">Soft, calm music plays quietly under this page. Turn it off any time.</p>'
     + '<div class="welcome-go"><button type="button" class="btn primary" data-sound="1">Enter with sound</button>'
-    + '<button type="button" class="btn ghost" data-sound="0">Enter quietly</button></div></div>';
+    + '<button type="button" class="btn ghost" data-sound="0">Enter quietly</button></div></div></div>';
   document.body.appendChild(w);
   root.classList.add('welcoming');
   requestAnimationFrame(function () { w.classList.add('shown'); });
-  w.addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-sound]');
-    if (!b) return;
-    try { sessionStorage.setItem('go-sound-asked', '1'); } catch (er) {}
-    if (b.getAttribute('data-sound') === '1') set(true);
+
+  function leave(withSound) {
+    if (w.classList.contains('gone')) return;
+    if (withSound) {
+      try { sessionStorage.setItem('go-sound-asked', '1'); } catch (er) {}
+      set(true);
+      chime();
+    } else if (withSound === false) {
+      try { sessionStorage.setItem('go-sound-asked', '1'); } catch (er) {}
+    }
     // replay the headline's rise for the visitor, now that they can see it
     root.classList.add('snap');
     root.classList.remove('ready');
@@ -131,6 +159,23 @@
     w.classList.add('gone');
     setTimeout(function () { root.classList.add('ready'); }, 120);
     setTimeout(function () { w.remove(); }, 900);
+  }
+
+  w.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-sound]');
+    if (b) leave(b.getAttribute('data-sound') === '1');
   });
-  w.querySelector('[data-sound="1"]').focus({ preventScroll: true });
+  document.addEventListener('keydown', function esc(e) {
+    if (e.key !== 'Escape') return;
+    document.removeEventListener('keydown', esc);
+    leave(false);
+  });
+
+  // The V draws while admin's answer comes; switched off, the page opens.
+  (window.goSwitches || Promise.resolve({ intro: true })).then(function (s) {
+    if (s && s.intro === false) { leave(null); return; }
+    w.classList.add('asking');
+    var first = w.querySelector('[data-sound="1"]');
+    setTimeout(function () { first.focus({ preventScroll: true }); }, 1700);
+  });
 })();

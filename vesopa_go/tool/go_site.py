@@ -26,16 +26,19 @@ HOST = "root@34.63.118.67"
 DOMAIN = "go.vesopa.com"
 H = "export PATH=$PATH:/usr/local/hestia/bin; "
 # Every page of the site (each folder's index.html), then the files the pages need.
-PAGES = ["/"] + sorted(f"/{p.parent.relative_to(SITE).as_posix()}/" for p in SITE.glob("*/index.html") if p.parent.name != "preview") + [
+PAGES = ["/"] + sorted(f"/{p.parent.relative_to(SITE).as_posix()}/" for p in [*SITE.glob("*/index.html"), *SITE.glob("cy/**/index.html")] if p.parent.name != "preview") + [
+    "/js/welsh.js",
     "/.well-known/apple-app-site-association", "/robots.txt", "/sitemap.xml",
     "/js/signup.js", "/js/signup-config.js", "/style.css", "/css/premium.css",
     "/js/go.js", "/js/premium.js", "/js/extras.js", "/js/three.min.js", "/media/pay-iphone.mp4",
     "/img/og.jpg", "/img/shots/tv-02-kitchen.webp",
+    "/blog/vesopa-go/", "/js/switches.js", "/js/blog.js", "/css/blog.css", "/img/qr-android.svg",
 ]
 # The install page's version labels belong to publish_install.py, which stamps
 # them on the server with each build; an upload of the site keeps the server's.
 INSTALL_LABELS = {
-    "install/index.html": [r'<p class="version">[^<]*</p>', r'<p class="version-android">[^<]*</p>', r'<p class="version-tv">[^<]*</p>'],
+    "install/index.html": [r'<p class="version">[^<]*</p>', r'<p class="version-android">[^<]*</p>', r'<p class="version-tv">[^<]*</p>',
+                           r'<p class="version-testflight">[^<]*</p>'],
     "install/manifest.plist": [r"<key>bundle-version</key><string>[^<]*", r"<key>title</key><string>[^<]*"],
 }
 # --local: from the office PC through paramiko rather than the runner's ssh.

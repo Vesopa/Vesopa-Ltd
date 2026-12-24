@@ -57,6 +57,7 @@ const pool = {
     }
     if (/^SELECT id(, office_id)? FROM backoffice_users WHERE email/.test(s)) return [users.has(args[0]) ? [{ id: 1 }] : []];
     if (/^SELECT id(, name)? FROM offices WHERE contact_email/.test(s)) return [offices.has(args[0]) ? [offices.get(args[0])] : []];
+    if (s.startsWith('SELECT plan FROM offices WHERE contact_email')) return [offices.has(args[0]) ? [{ plan: offices.get(args[0]).plan }] : []];
     if (s.startsWith('INSERT INTO offices')) {
       const id = offices.size + 100;
       offices.set(args[1], { id, name: args[0], plan: 'tap' });
@@ -82,6 +83,8 @@ const pool = {
     }
     if (s.startsWith('SELECT dojo_key_enc FROM epos_express_settings')) return [[]];
     if (s.startsWith('SELECT demo_of FROM offices')) return [[{ demo_of: null }]];
+    if (s.startsWith('SELECT slug, enabled FROM epos_loyalty_app')) return [loyaltyApps[args[0]] ? [loyaltyApps[args[0]]] : []];
+    if (s.startsWith('SELECT members_only FROM epos_loyalty_app')) return [loyaltyApps[args[0]] ? [loyaltyApps[args[0]]] : []];
     if (s.startsWith('SELECT environment FROM epos_dojo_settings')) {
       const row = settings.get(args[0]);
       return [row ? [{ environment: row.environment }] : []];
@@ -145,6 +148,13 @@ const pool = {
     }
     throw new Error('unexpected SQL in test: ' + s.slice(0, 80));
   },
+};
+
+// Loyalty apps: one people may join, one switched off, one for listed members.
+const loyaltyApps = {
+  'machine@venue.test': { slug: 'the-kitchen', enabled: 1, members_only: 0 },
+  'live@venue.test': { slug: 'not-yet', enabled: 0, members_only: 0 },
+  'club@venue.test': { slug: 'the-club', enabled: 1, members_only: 1 },
 };
 
 // ---- Dojo, faked ------------------------------------------------------------
@@ -211,6 +221,21 @@ async function main() {
     assert.strictEqual(config.status, 200);
     assert.strictEqual(config.body.environment, 'sandbox');
     assert.strictEqual(config.body.android, false);
+    // Not a Go-registered venue: no modes locked.
+    assert.deepStrictEqual(config.body.locked_modes, []);
+    // "New here?" (2026-12-23): the venue's own loyalty app, or null. Never a
+    // made-up address: none, switched off, and members only all answer null.
+    assert.strictEqual(config.body.join_url, null);
+    const joinOf = async (office) => (await go('GET', '/api/tap/config', { auth: token(office) })).body.join_url;
+    assert.match(await joinOf('machine@venue.test'), /^https:\/\/[^/]+\/(app\/)?the-kitchen\/$/);
+    assert.strictEqual(await joinOf('live@venue.test'), null);
+    assert.strictEqual(await joinOf('club@venue.test'), null);
+    // Card Machines tabs (2026-12-20): Dojo always, the others where set up; the device follows the venue.
+    assert.deepStrictEqual(config.body.card_machines, { own: '', dojo: true, teya: false, stripe: false });
+    const notSet = await go('PUT', '/api/tap/card-provider', { body: { provider: 'teya' } });
+    assert.strictEqual(notSet.status, 409);
+    assert.match(notSet.body.error, /Teya is not set up/);
+    assert.strictEqual((await go('PUT', '/api/tap/card-provider', { body: { provider: 'barclays' } })).status, 400);
     const secret = await go('POST', '/api/tap/secret', { body: { platform: 'ios' } });
     assert.strictEqual(secret.status, 200);
     assert.strictEqual(secret.body.secret, 'tap-secret-123');
@@ -306,7 +331,11 @@ async function main() {
     assert.strictEqual((await go('POST', '/api/tap/register', { auth: null, body: { id_token: 'unverified:x@venue.test', venue_name: 'X Bar' } })).status, 403);
     assert.strictEqual((await go('POST', '/api/tap/register', { auth: null, body: { id_token: 'nonsense', venue_name: 'X Bar' } })).status, 401);
     // The new venue's phone can use its token at once.
-    assert.strictEqual((await go('GET', '/api/tap/config', { auth: reg.body.terminalToken })).status, 200);
+    const regConfig = await go('GET', '/api/tap/config', { auth: reg.body.terminalToken });
+    assert.strictEqual(regConfig.status, 200);
+    // Registered through Go: plan 'tap', Kitchen and Display locked (go_plan.js).
+    assert.strictEqual(regConfig.body.plan, 'tap');
+    assert.deepStrictEqual(regConfig.body.locked_modes, ['kitchen', 'display']);
 
     // The card machine instead of the phone: the venue's card-machine key and default machine.
     settings.set('machine@venue.test', { api_key_enc: seal('sk_sandbox_' + 'machine-test'), environment: 'sandbox', terminal_id: 'tm_123' });

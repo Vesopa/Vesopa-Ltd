@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/basket_feed.dart';
 import 'customer_qr.dart';
 import 'theme.dart';
+import 'package:vesopa_epos_display/l10n/tr.dart';
 
 /// What the card machine is doing, over the whole screen, while the till takes
 /// a card.
@@ -55,7 +56,7 @@ class CardOverlay extends StatelessWidget {
                 if (card.amountMinor > 0 && card.cashbackMinor > 0) ...[
                   const SizedBox(height: 6),
                   Text(
-                    '${money(card.amountMinor)} + ${money(card.cashbackMinor)} cashback',
+                    tr('{0} + {1} cashback', [money(card.amountMinor), money(card.cashbackMinor)]),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Brand.inkSoft,
@@ -73,7 +74,7 @@ class CardOverlay extends StatelessWidget {
                           data: card.qr!,
                           size: 300,
                           captionSize: 20,
-                          caption: 'Scan to pay by card, Apple Pay or Google Pay',
+                          caption: tr('Scan to pay by card, Apple Pay or Google Pay'),
                         )
                       : card.isResult
                       ? Icon(icon, key: ValueKey(icon), size: 120, color: colour)
@@ -124,7 +125,7 @@ class CardOverlay extends StatelessWidget {
   static (IconData, Color) _look(CardStatus c) {
     if (!c.isResult) {
       final t = c.title.toLowerCase();
-      if (t.contains('sign')) return (Icons.draw_outlined, Brand.ink);
+      if (t.contains('sign') || t.contains('llofnod')) return (Icons.draw_outlined, Brand.ink);
       return (Icons.contactless_outlined, Brand.ink);
     }
     if (c.approved) return (Icons.check_circle_rounded, Brand.lime);
@@ -148,15 +149,21 @@ class CardOverlay extends StatelessWidget {
   static bool _notThrough(CardStatus c) =>
       c.isResult && const {'declined', 'failed', 'signatureRejected'}.contains(c.outcome);
 
+  /// A refund, whichever language the till's heading is in.
+  static bool _isRefund(CardStatus c) =>
+      RegExp('refund|ad-dal', caseSensitive: false).hasMatch(c.heading ?? '');
+
   static String _title(CardStatus c) {
-    if (!_notThrough(c)) return c.title;
-    return (c.heading ?? '').toLowerCase().contains('refund') ? 'Refund not completed' : 'Payment not completed';
+    // The till sends its words in English; this screen says them in its own
+    // language.
+    if (!_notThrough(c)) return tr(c.title);
+    return _isRefund(c) ? tr('Refund not completed') : tr('Payment not completed');
   }
 
   static String? _detail(CardStatus c) {
-    if (!_notThrough(c)) return c.detail;
-    return (c.heading ?? '').toLowerCase().contains('refund')
-        ? 'Nothing went back to your card. Please ask a member of staff.'
-        : 'Please try again, or pay another way. No money has been taken.';
+    if (!_notThrough(c)) return c.detail == null ? null : tr(c.detail!);
+    return _isRefund(c)
+        ? tr('Nothing went back to your card. Please ask a member of staff.')
+        : tr('Please try again, or pay another way. No money has been taken.');
   }
 }

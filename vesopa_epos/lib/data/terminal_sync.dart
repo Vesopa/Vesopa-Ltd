@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'receipt_link.dart';
 import 'terminal_identity.dart';
 
 /// This terminal's own settings, kept in the back office.
@@ -199,6 +200,8 @@ Future<void> restoreTerminalSettings({
   final http_ = client ?? http.Client();
   try {
     final prefs = await SharedPreferences.getInstance();
+    // What was kept last time, so an offline start still prints the QR.
+    await ReceiptLink.load(prefs);
     final token = await _deviceToken(prefs);
     if (token == null) return;
     final uri = Uri.parse('$apiBase/api/device/terminal').replace(queryParameters: {
@@ -213,6 +216,9 @@ Future<void> restoreTerminalSettings({
         .timeout(const Duration(seconds: 4));
     if (res.statusCode != 200) return;
     final body = jsonDecode(res.body) as Map<String, dynamic>;
+    // The venue's receipt-link key, for the "Scan for your receipt" QR. Kept
+    // whatever the settings revision says: it is not a setting.
+    await ReceiptLink.save(prefs, body['receipt_link']);
     final rev = (body['rev'] as num?)?.toInt() ?? 0;
     if (rev <= (prefs.getInt(_revKey) ?? 0)) return;
 

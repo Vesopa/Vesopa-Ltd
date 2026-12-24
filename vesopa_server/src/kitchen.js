@@ -39,6 +39,7 @@ function lineId(id) {
 
 const { requireAuth, requireTerminal, verifyPassword, AccessDeniedError } = require('./auth');
 const { queueGoTicket } = require('./kitchen_prints');
+const tillGuard = require('./till_guard');
 const training = require('./training');
 const licences = require('./licences');
 const { cleanAllergens, readAllergens } = require('./allergens');
@@ -229,6 +230,28 @@ async function siteOfTill(conn, office, terminal) {
 }
 
 /**
+ * The id each line is stored under. A till fires the same line of a bill more
+ * than once: a void after it was sent, a reprint, one more of the same. That is
+ * a new ticket, but the line kept its id, and the id is the table's key: the
+ * whole ticket was refused, and the sender kept it and everything after it back
+ * (2026-12-23: no void from Vesopa Go had ever reached a kitchen). A line id
+ * another ticket has already is made anew from this ticket and the line, the
+ * same each time, so a ticket sent twice is still the same ticket.
+ */
+async function lineIds(conn, ticketId, lines) {
+  const wanted = lines.map((l) => lineId(l.id));
+  if (!wanted.length) return wanted;
+  const [rows] = await conn.query(
+    `SELECT id FROM epos_kitchen_ticket_lines WHERE id IN (${wanted.map(() => '?').join(',')})`, wanted);
+  const taken = new Set(rows.map((r) => r.id.toLowerCase())); // the key ignores case
+  return wanted.map((id, i) => {
+    const own = taken.has(id.toLowerCase()) ? lineId(`${ticketId}/${id}/${i}`) : id;
+    taken.add(own.toLowerCase()); // and never one line's id twice on one ticket
+    return own;
+  });
+}
+
+/**
  * Write one fired ticket: the header, its lines, and a progress row for each
  * station it is waiting on.
  *
@@ -302,6 +325,7 @@ async function recordTicket(conn, ticket) {
     for (const r of rows) allergensByPlu.set(r.pluid, r.allergens);
   }
 
+  const ids = await lineIds(conn, ticket.id, lines);
   let seq = 0;
   for (const line of lines) {
     // What the sender said wins over what the catalogue says, because a till
@@ -319,7 +343,7 @@ async function recordTicket(conn, ticket) {
           allergens)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        lineId(line.id),
+        ids[seq],
         ticket.id,
         seq++,
         Number(line.quantity) || 1,
@@ -1841,6 +1865,8 @@ function kitchenAppRoutes({ pool, broadcast, secret }) {
 function tillKitchenRoutes({ pool, broadcast, secret }) {
   const router = express.Router();
   const terminal = requireTerminal(secret);
+  // Tickets: a terminal token when one is sent, else as before (till_guard.js).
+  const tillToken = tillGuard.optionalTerminal(secret, { pool });
 
   // ---- Running the kitchen screen from the till (2026-10-17) ---------------
   //
@@ -2033,13 +2059,18 @@ function tillKitchenRoutes({ pool, broadcast, secret }) {
    * more here than it does for a sale, because a duplicated sale is a figure to
    * correct and a duplicated ticket is food that gets cooked.
    */
-  router.post('/till/kitchen/tickets', async (req, res, next) => {
+  router.post('/till/kitchen/tickets', tillToken, async (req, res, next) => {
     const ticket = req.body;
+    // A signed till's ticket is its own venue's, whatever the body says.
+    if (ticket && typeof ticket === 'object' && req.terminal) ticket.office = req.office;
     if (!ticket || !ticket.id || !ticket.office) {
       return res
         .status(400)
         .json({ error: 'A ticket id and an office are required' });
     }
+    // Only Vesopa Go, which always signs, may ask for a till to print it.
+    const unsigned = tillGuard.goTicketProblem(req, ticket);
+    if (unsigned) return res.status(unsigned.status).json({ error: unsigned.error });
 
     // Practice orders are not cooked. A trainee's ticket on the kitchen screen
     // is food somebody makes for nobody.
@@ -2268,4 +2299,11 @@ module.exports = {
   parseSites,
   formatSites,
   venueSites,
+  // For Vesopa Play's Alexa skill (src/play_alexa.js): the board on an Echo
+  // Show, and "order 12 is ready" by voice.
+  loadBoard,
+  bumpTicket,
+  recallTicket,
+  // For the live boxes (src/go_live.js): the tickets of a bill just paid.
+  loadTickets,
 };

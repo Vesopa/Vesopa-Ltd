@@ -22,6 +22,17 @@
 #   VESOPA_SSH_PASSWORD        the server's SSH password (deploy.sh asks for it)
 #   GOOGLE_WALLET_ISSUER_ID    for settings google-wallet: the Issuer ID from
 #                              the Google Pay & Wallet Console
+#   STRIPE_READER_TEST_KEY     for settings stripe-reader-test: the sk_test_ key
+#                              of Vesopa's own Stripe account, for the Vesopa
+#                              Reader's Stripe test-mode run (src/reader_stripe_test.js)
+#   BOSHEBOSHE_API_KEY         for settings bosheboshe: Vesopa's BosheBoshe (SSLCommerz)
+#   BOSHEBOSHE_API_SECRET      merchant key and secret, for Bangladesh venues' QR Pay
+#                              (src/bosheboshe.js). Without both, QR Pay in Bangladesh
+#                              stays in practice mode (no money moves)
+#   XERO_CLIENT_ID             for settings xero (2026-12-15): the Vesopa EPOS app's
+#   XERO_WEBHOOK_KEY           client id and webhooks key at developer.xero.com, and
+#   XERO_CLIENT_SECRET         its secret only if it is a Web app (a PKCE app has none).
+#                              The redirect is https://<target>/xero/oauth/callback
 #   PLAY_SERVICE_ACCOUNT_JSON  for settings google-wallet: the service account
 #                              that signs the cards (it must be added as a user
 #                              in the Wallet Console, and the Google Wallet API
@@ -33,9 +44,9 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Which server app (website = vesopaepos.com, files under vesopa_web)
+        description: Which server app (website = vesopaepos.com, files under vesopa_web; auth = auth.vesopa.com, files under vesopa_auth)
         type: choice
-        options: [staging, live, website]
+        options: [staging, live, website, auth]
         default: staging
       files:
         description: Files under vesopa_server (vesopa_web for website) to copy, space-separated (empty = settings only)
@@ -44,13 +55,25 @@ on:
       settings:
         description: Also set in the server's .env
         type: choice
-        options: [none, google-wallet, apns-pontardawe, both]
+        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator, xero, scrumv-express, apple-wallet-nfc, apple-wallet-nfc-off, google-smart-tap, wallet-tap-keys, drop-accounts]
         default: none
+      reader_test_key:
+        description: For settings stripe-reader-test when the STRIPE_READER_TEST_KEY secret is not set — a Stripe sk_test_ key only (owner, 2026-12-08)
+        required: false
+        default: ''
       run:
         description: After the deploy, run one of the server's set-up tools (back office targets only)
         type: choice
-        options: [none, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code]
+        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, grant-backoffice, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors, claude-sso]
         default: none
+      email:
+        description: For runs grant-venue-apps, grant-backoffice (the back office only), venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
+        required: false
+        default: ''
+      overwrite:
+        description: Files from the list above to replace even though they were edited on the server (only with the owner's say-so, each time); the server's copy is kept in the backup first
+        required: false
+        default: ''
       confirm:
         description: Type deploy to change the live server
         required: false
@@ -77,6 +100,7 @@ jobs:
       APP_USER: vesopasoftware
       TARGET: ${{ inputs.target }}
       FILES: ${{ inputs.files }}
+      OVERWRITE: ${{ inputs.overwrite }}
       SETTINGS: ${{ inputs.settings }}
       RUN_TOOL: ${{ inputs.run }}
     steps:
@@ -89,7 +113,7 @@ jobs:
           CONFIRM: ${{ inputs.confirm }}
           SSHPW: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
-          if [ "$TARGET" != staging ] && [ "$CONFIRM" != deploy ]; then
+          if [ "$TARGET" != staging ] && [ "$CONFIRM" != deploy ] && [ "${{ inputs.run }}" != compare ]; then
             echo "::error::The live server needs 'deploy' typed in the confirm box."; exit 1
           fi
           [ -n "$SSHPW" ] || { echo "::error::VESOPA_SSH_PASSWORD is not set in the 'App Store Connect API' environment."; exit 1; }
@@ -101,6 +125,9 @@ jobs:
             # listings and indexing), on the same box since the move off the
             # old AWS one (tool/migrate_old_box.py): pm2 "vesopaepos.com".
             website) domain=vesopaepos.com; src=vesopa_web ;;
+            # auth.vesopa.com, same box and Hestia user, pm2 "auth.vesopa.com"
+            # (vesopa_auth/scripts/deploy.py). Code files only: never .env or schema.
+            auth) domain=auth.vesopa.com; src=vesopa_auth ;;
           esac
           {
             echo "SRC=$src"
@@ -117,7 +144,176 @@ jobs:
           echo "SSH_ASKPASS_REQUIRE=force" >> "$GITHUB_ENV"
           echo "DISPLAY=:0" >> "$GITHUB_ENV"
 
+      # Let an existing Vesopa account into the venue applications on
+      # auth.vesopa.com (owner, 2026-12-09: Alltwen RFC's dylanking17 was
+      # turned away with "has just not been given access to Vesopa Back
+      # Office"). Runs vesopa_auth/scripts/grant-venue-apps.js: it never
+      # creates an account, only adds memberships, sends no email. Nothing
+      # else on the server is copied or restarted.
+      - name: Account tools (venue access, sign-in check, developer access)
+        if: ${{ contains(fromJSON('["grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_TOOL" = recent-errors ]; then
+            # Which line of the back office failed, and why, without what it
+            # was handling: this repository and its logs are public. The live
+            # back office's pm2 error log, the last errors only: their type
+            # and code, and the frames in its own src/. Quoted values, email
+            # addresses and long numbers are masked. Read only.
+            [ "$TARGET" = live ] || { echo "::error::recent-errors is for the live back office"; exit 1; }
+            R() { ssh -n "$SERVER" "$@"; }
+            # Where pm2 itself writes this app's errors (its own name for the file).
+            LOG=$(R "su - $APP_USER -c 'PM2_HOME=/home/$APP_USER/.pm2 pm2 describe $PM2_APP'" 2>/dev/null \
+              | sed -nE 's/.*error log path[^/]*(\/[^ │|[:cntrl:]]*).*/\1/p' | head -1)
+            [ -n "$LOG" ] || LOG=$(R "ls -t /home/$APP_USER/.pm2/logs/*rror*.log 2>/dev/null | grep -i backoffice | head -1")
+            [ -n "$LOG" ] || { echo "::error::no back office error log found"; exit 1; }
+            R "tail -n 4000 '$LOG'" \
+              | grep -E "^[[:alnum:]_]*(Error|Exception)\b|^[[:space:]]+at .*/nodeapp/src/|^[[:space:]]+(code|errno|sqlState):" \
+              | sed -E "s/'[^']*'/'…'/g; s/\"[^\"]*\"/\"…\"/g; s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<email>/g; s/[0-9]{5,}/#/g; s#/home/[^ )]*/nodeapp/#nodeapp/#g" \
+              | tail -n 80 | tee "$RUNNER_TEMP/out"
+            { echo "### recent-errors"; echo '```'; cat "$RUNNER_TEMP/out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$RUN_TOOL" = claude-sso ]; then
+            # Claude's single sign-on through auth.vesopa.com (owner,
+            # 2026-12-20): the "Claude" application made "On a server", with
+            # its grants and scopes and one client secret for WorkOS
+            # (vesopa_auth/scripts/claude-sso.js). This log is public: the
+            # secret is printed only encrypted to scripts/claude-sso.pub.pem.
+            # The client id is public; it is in the email box.
+            cid=$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')
+            printf '%s' "$cid" | grep -qE '^[0-9a-f]{32}$' || { echo "::error::Put the Claude application's client id in the email box."; exit 1; }
+            [ "$TARGET" = live ] || { echo "::error::claude-sso is for the live server (target live)"; exit 1; }
+            R() { ssh -n "$SERVER" "$@"; }
+            AU=$(R "ls -d /home/*/web/auth.vesopa.com/private/nodeapp 2>/dev/null | head -1")
+            [ -n "$AU" ] || { echo "::error::auth.vesopa.com app not found on the server"; exit 1; }
+            owner=$(R "stat -c %U '$AU'")
+            for f in claude-sso.js claude-sso.pub.pem; do
+              ssh "$SERVER" "mkdir -p '$AU/scripts' && cat > '$AU/scripts/$f' && chown $owner:$owner '$AU/scripts/$f'" < "vesopa_auth/scripts/$f"
+            done
+            R "su - $owner -c \"cd '$AU' && node scripts/claude-sso.js $cid scripts/claude-sso.pub.pem\"" 2>&1 | grep -v '^⚠' | tee "$RUNNER_TEMP/out"
+            grep -q 'failed:' "$RUNNER_TEMP/out" && exit 1
+            { echo "### claude-sso"; echo '```'; cat "$RUNNER_TEMP/out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Read from the event file, never interpolated into the script.
+          email=$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]' | tr 'A-Z' 'a-z')
+          printf '%s' "$email" | grep -qE '^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$' \
+            || { echo "::error::Give the account's email address in the email box."; exit 1; }
+          [ "$TARGET" = live ] || { echo "::error::grant-venue-apps is for the live server (target live)"; exit 1; }
+          R() { ssh -n "$SERVER" "$@"; }
+          AU=$(R "ls -d /home/*/web/auth.vesopa.com/private/nodeapp 2>/dev/null | head -1")
+          [ -n "$AU" ] || { echo "::error::auth.vesopa.com app not found on the server"; exit 1; }
+          owner=$(R "stat -c %U '$AU'")
+          # Copy one of auth.vesopa.com's scripts up and run it as the app's user.
+          auth_script() {
+            ssh "$SERVER" "mkdir -p '$AU/scripts' && cat > '$AU/scripts/$1' && chown $owner:$owner '$AU/scripts/$1'" < "vesopa_auth/scripts/$1"
+            R "su - $owner -c \"cd '$AU' && node scripts/$*\"" 2>&1 | grep -v '^⚠'
+          }
+          case "$RUN_TOOL" in
+            grant-venue-apps)
+              auth_script grant-venue-apps.js "'$email'" | tee -a "$RUNNER_TEMP/out" ;;
+            grant-backoffice)
+              # The back office alone: Vesopa's own support logins, who need no
+              # till, kitchen, display or kiosk (owner, 2026-12-22:
+              # support@vesopa.com, then the company picker in Back Office V2).
+              auth_script grant-venue-apps.js "'$email'" vesopa-backoffice | tee -a "$RUNNER_TEMP/out" ;;
+            grant-developer-all)
+              # Admin in auth.vesopa.com/developers on every application
+              # (owner, 2026-12-09: support@vesopa.com).
+              auth_script grant-developer.js "'$email'" all admin | tee -a "$RUNNER_TEMP/out" ;;
+            venue-login)
+              # Why can't they sign in to the till / back office? The auth side
+              # read only; the back office side fixed for this address only
+              # (vesopa_server/tool/venue-login.js --fix).
+              auth_script login-check.js "'$email'" | tee -a "$RUNNER_TEMP/out"
+              BO=/home/$APP_USER/web/backoffice.vesopaepos.com/private/nodeapp
+              ssh "$SERVER" "mkdir -p '$BO/tool' && cat > '$BO/tool/venue-login.js' && chown $APP_USER:$APP_USER '$BO/tool/venue-login.js'" < vesopa_server/tool/venue-login.js
+              R "su - $APP_USER -c \"cd '$BO' && node tool/venue-login.js '$email' --fix\"" 2>&1 | tee -a "$RUNNER_TEMP/out" ;;
+            venue-key-colours)
+              # One venue's till keys coloured by what they do: products,
+              # functions, navigation (Nicky, 2026-12-09; owner: that venue
+              # only). Old colours kept in backups/ on the server first.
+              BO=/home/$APP_USER/web/backoffice.vesopaepos.com/private/nodeapp
+              ssh "$SERVER" "mkdir -p '$BO/tool' && cat > '$BO/tool/venue-key-colours.js' && chown $APP_USER:$APP_USER '$BO/tool/venue-key-colours.js'" < vesopa_server/tool/venue-key-colours.js
+              R "su - $APP_USER -c \"cd '$BO' && node tool/venue-key-colours.js '$email' --apply\"" 2>&1 | tee -a "$RUNNER_TEMP/out" ;;
+            venue-card-check)
+              # Read only: the venue's saved card settings, whether Dojo still
+              # accepts the key, and its card log (Nicky, 2026-12-11: card
+              # integration stopped at Alltwen). Prints no keys or card numbers.
+              BO=/home/$APP_USER/web/backoffice.vesopaepos.com/private/nodeapp
+              ssh "$SERVER" "mkdir -p '$BO/tool' && cat > '$BO/tool/venue-card-check.js' && chown $APP_USER:$APP_USER '$BO/tool/venue-card-check.js'" < vesopa_server/tool/venue-card-check.js
+              R "su - $APP_USER -c \"cd '$BO' && node tool/venue-card-check.js '$email'\"" 2>&1 | tee -a "$RUNNER_TEMP/out" ;;
+            venue-key-colours-check|venue-key-colours-undo)
+              # Read only (check), or put the venue's own colours back from the
+              # oldest backup, on keys still in the tool's colour only (undo;
+              # Nicky, 2026-12-11: "Today the buttons have gone blue").
+              BO=/home/$APP_USER/web/backoffice.vesopaepos.com/private/nodeapp
+              mode=--check; [ "$RUN_TOOL" = venue-key-colours-undo ] && mode=--undo
+              ssh "$SERVER" "mkdir -p '$BO/tool' && cat > '$BO/tool/venue-key-colours.js' && chown $APP_USER:$APP_USER '$BO/tool/venue-key-colours.js'" < vesopa_server/tool/venue-key-colours.js
+              R "su - $APP_USER -c \"cd '$BO' && node tool/venue-key-colours.js '$email' $mode\"" 2>&1 | tee -a "$RUNNER_TEMP/out" ;;
+          esac
+          { echo "### $RUN_TOOL"; echo '```'; cat "$RUNNER_TEMP/out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # Read only (2026-12-17, Scrum V Express go-live): which version in git
+      # each named file on the server is, and whether the database already
+      # has the tables and columns named below. Prints commit ids, counts and
+      # names only, never file contents, settings values or data.
+      - name: Compare the server with git (read only)
+        if: ${{ inputs.run == 'compare' }}
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+        run: |
+          set -u
+          R() { ssh -n "$SERVER" "$@"; }
+          R true || { echo "::error::Could not sign in to $SERVER over SSH."; exit 1; }
+          out="$RUNNER_TEMP/out"; : > "$out"
+          for f in $FILES; do
+            case "$f" in *..*|/*) echo "::error::Not a path inside $SRC: $f"; exit 1;; esac
+            if [ "$(R "test -e '$REMOTE_APP/$f' && echo yes || echo no")" = no ]; then echo "$f: not on the server" >> "$out"; continue; fi
+            remote=$( { R "cat '$REMOTE_APP/$f'" || true; } | tr -d '\r' | git hash-object --stdin)
+            # Each version in git, line endings aside (older ones were CRLF).
+            known=$(git log --format='%H' -- "$SRC/$f" | while read c; do [ "$(git show "$c:$SRC/$f" 2>/dev/null | tr -d '\r' | git hash-object --stdin)" = "$remote" ] && { echo "$c"; break; }; done || true)
+            if [ -n "$known" ]; then
+              n=$(git rev-list --count "$known..HEAD" -- "$SRC/$f")
+              echo "$f: git ${known:0:8} ($(git log -1 --format=%cs "$known")), $n change(s) behind this branch" >> "$out"
+            else
+              # The nearest version in git and how many lines differ from it
+              # (counts only; the server's file is never printed).
+              R "cat '$REMOTE_APP/$f'" | tr -d '\r' > "$RUNNER_TEMP/srv"
+              best=$(git log --format='%H' -- "$SRC/$f" | head -40 | while read c; do
+                git show "$c:$SRC/$f" 2>/dev/null | tr -d '\r' > "$RUNNER_TEMP/g"
+                a=$(diff "$RUNNER_TEMP/g" "$RUNNER_TEMP/srv" | grep -c '^>' || true); b=$(diff "$RUNNER_TEMP/g" "$RUNNER_TEMP/srv" | grep -c '^<' || true)
+                echo "$((a+b)) ${c:0:8} +$a -$b"; done | sort -n | head -3 | tr '\n' ';')
+              echo "$f: NOT a version in git; nearest (lines differing, commit, server has +extra -missing): $best" >> "$out"
+              # Where it differs from the nearest: diff's line-number headers,
+              # and for each line only the server has, a short hash of it (to
+              # find that line elsewhere in git), never the line itself.
+              near=$(echo "$best" | cut -d' ' -f2)
+              git show "$near:$SRC/$f" | tr -d '\r' > "$RUNNER_TEMP/g"
+              diff "$RUNNER_TEMP/g" "$RUNNER_TEMP/srv" | while IFS= read -r l; do
+                case "$l" in [0-9]*) echo "  @ $l";; ">"*) echo "  > $(printf '%s' "${l#> }" | sha1sum | cut -c1-12)";; esac
+              done >> "$out" || true
+              rm -f "$RUNNER_TEMP/srv" "$RUNNER_TEMP/g"
+            fi
+          done
+          if [ "$SRC" = vesopa_server ]; then
+            db=$(R "grep -m1 '^DB_NAME=' '$REMOTE_APP/.env'" | cut -d= -f2- | tr -d "\r\"'")
+            printf '%s' "$db" | grep -qE '^[A-Za-z0-9_]+$' || { echo "::error::DB_NAME not found in .env"; exit 1; }
+            echo "database: $db" >> "$out"
+            R "mysql -N '$db' -e \"SELECT CONCAT('table ', table_name) FROM information_schema.tables WHERE table_schema='$db' AND table_name IN ('dinein_groups','dinein_group_members','dinein_diner_addresses') ORDER BY 1; SELECT CONCAT('column dinein_orders.', column_name) FROM information_schema.columns WHERE table_schema='$db' AND table_name='dinein_orders' AND column_name IN ('fulfilment','delivery_state','driver_user_id','cash_due_minor','cash_collected') ORDER BY 1; SELECT CONCAT('column dinein_venue.', column_name) FROM information_schema.columns WHERE table_schema='$db' AND table_name='dinein_venue' AND column_name LIKE 'delivery%' ORDER BY 1;\"" >> "$out" 2>&1 || echo "(database check failed)" >> "$out"
+            for k in VESOPA_AUTH_TILL_ENABLED VESOPA_AUTH_DELIVERY_CLIENT_ID VESOPA_AUTH_ISSUER; do
+              echo "setting $k: $(R "grep -q '^$k=.' '$REMOTE_APP/.env' && echo set || echo 'not set'")" >> "$out"
+            done
+            echo "auth client scrumv-express: $(R "mysql -N vesopasoftware_authdb -e \"SELECT COUNT(*) FROM applications WHERE slug='scrumv-express'\"" 2>/dev/null || echo 'check failed')" >> "$out"
+          fi
+          cat "$out"
+          { echo "### compare ($TARGET)"; echo '```'; cat "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: The server's files match git (nothing is changed if not)
+        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -152,6 +348,13 @@ jobs:
             elif [ "$remote" = "$before" ]; then
               echo "$f: the version before ${last:0:8}, will be replaced"
               echo "$f" >> "$RUNNER_TEMP/to-copy"
+            elif printf ' %s ' $OVERWRITE | grep -qF " $f "; then
+              # The owner said to replace it (2026-12-11, src/backoffice_auth.js).
+              # The backup step below keeps the server's copy first; how much
+              # it differed is said here, without printing what it holds.
+              diffs=$( { ssh -n "$SERVER" "cat '$REMOTE_APP/$f' 2>/dev/null" || true; } | tr -d '\r' | diff - "$local_path" | grep -c '^[<>]' || true)
+              echo "::warning::$f was edited on the server ($diffs lines differ from git); replaced as asked, the server's copy is in the backup."
+              echo "$f" >> "$RUNNER_TEMP/to-copy"
             else
               known=$(git log --format=%H -- "$local_path" | while read c; do [ "$(git rev-parse "$c:$local_path" 2>/dev/null)" = "$remote" ] && { echo "${c:0:8}"; break; }; done || true)
               echo "::error::$f on the server is not the version this change was made from (it matches ${known:-no version in git, so it was edited on the server}). Nothing was changed; deploy it with deploy.sh from the build PC instead."
@@ -159,11 +362,88 @@ jobs:
             fi
           done
 
+      # Scrum V Express go-live (owner, 2026-12-17: "Yes, put both live").
+      # After the file check, before any file is copied: a full backup of the back office database
+      # and of the auth server's application tables (kept on the server under
+      # /root/vesopa-backups, never downloaded), then the app's schema, which
+      # only adds tables, columns and one application row and is safe to run
+      # again: schema_menu_dinein_delivery.sql and schema_menu_dinein_groups.sql
+      # on the back office database, vesopa_auth's schema_031 on the auth one.
+      # The new client id (a public OAuth id, not a secret) goes to the step
+      # below, which writes it into .env as VESOPA_AUTH_DELIVERY_CLIENT_ID.
+      - name: Scrum V Express database (backs up first)
+        if: ${{ inputs.settings == 'scrumv-express' && !contains(fromJSON('["compare","grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+        run: |
+          set -eu
+          [ "$SRC" = vesopa_server ] || { echo "::error::settings scrumv-express is for the back office"; exit 1; }
+          R() { ssh -n "$SERVER" "$@"; }
+          ts=$(date -u +%Y%m%d%H%M%S)
+          db=$(R "grep -m1 '^DB_NAME=' '$REMOTE_APP/.env'" | cut -d= -f2- | tr -d "\r\"'")
+          printf '%s' "$db" | grep -qE '^[A-Za-z0-9_]+$' || { echo "::error::DB_NAME not found in the back office .env"; exit 1; }
+          R "mkdir -p /root/vesopa-backups && chmod 700 /root/vesopa-backups"
+          R "set -o pipefail; mysqldump --single-transaction --routines '$db' | gzip > /root/vesopa-backups/$db-$ts.sql.gz"
+          R "set -o pipefail; mysqldump --single-transaction vesopasoftware_authdb applications application_redirect_uris application_grants application_scopes | gzip > /root/vesopa-backups/authdb-apps-$ts.sql.gz"
+          R "ls -l /root/vesopa-backups/$db-$ts.sql.gz /root/vesopa-backups/authdb-apps-$ts.sql.gz" | awk '{print "backup: " $5 " bytes " $NF}'
+          echo "To undo, restore from those two files (mysql DB < file)."
+          for f in schema_menu_dinein_delivery.sql schema_menu_dinein_groups.sql; do
+            ssh "$SERVER" "mysql '$db'" < "vesopa_server/schema/$f"
+            echo "applied $f to $db"
+          done
+          out=$(ssh "$SERVER" "mysql -N vesopasoftware_authdb" < vesopa_auth/schema/schema_031_scrumv_express_client.sql)
+          id=$(printf '%s\n' "$out" | sed -n 's/^scrumv-express client_id=//p' | tail -1)
+          printf '%s' "$id" | grep -qE '^[0-9a-f]{32}$' || { echo "::error::The Scrum V Express client was not made (is the 'Vesopa EPOS' native client on auth.vesopa.com?). The database tables are in; no file was copied."; exit 1; }
+          echo "applied schema_031 to vesopasoftware_authdb: scrumv-express client_id=$id"
+          echo "SX_CLIENT_ID=$id" >> "$GITHUB_ENV"
+          R "mysql -N '$db' -e \"SELECT CONCAT('tables now: ', COUNT(*)) FROM information_schema.tables WHERE table_schema='$db' AND table_name IN ('dinein_groups','dinein_group_members','dinein_diner_addresses'); SELECT CONCAT('dinein_orders delivery columns now: ', COUNT(*)) FROM information_schema.columns WHERE table_schema='$db' AND table_name='dinein_orders' AND column_name IN ('fulfilment','delivery_state','driver_user_id','cash_due_minor','cash_collected')\"" 2>/dev/null || true
+
+      # Vesopa Drop sign-in go-live (owner, 2026-12-24: "put the Drop sign-in
+      # server part live"). Before any file is copied: a full backup of the
+      # back office database (on the server under /root/vesopa-backups, never
+      # downloaded), then schema_drop_accounts.sql, which only creates four
+      # new tables (drop_customers, drop_otp, drop_addresses,
+      # drop_customer_orders) and is safe to run again.
+      - name: Vesopa Drop database (backs up first)
+        if: ${{ inputs.settings == 'drop-accounts' && !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+        run: |
+          set -eu
+          [ "$SRC" = vesopa_server ] || { echo "::error::settings drop-accounts is for the back office"; exit 1; }
+          printf ' %s ' $FILES | grep -qF ' src/drop_accounts.js ' || { echo "::error::settings drop-accounts needs src/drop_accounts.js in the files"; exit 1; }
+          if printf ' %s ' $FILES | grep -qF ' src/server.js '; then echo "::error::leave src/server.js out: drop-accounts adds its one line to the server's own copy"; exit 1; fi
+          R() { ssh -n "$SERVER" "$@"; }
+          ts=$(date -u +%Y%m%d%H%M%S)
+          db=$(R "grep -m1 '^DB_NAME=' '$REMOTE_APP/.env'" | cut -d= -f2- | tr -d "\r\"'")
+          printf '%s' "$db" | grep -qE '^[A-Za-z0-9_]+$' || { echo "::error::DB_NAME not found in the back office .env"; exit 1; }
+          R "mkdir -p /root/vesopa-backups && chmod 700 /root/vesopa-backups"
+          R "set -o pipefail; mysqldump --single-transaction --routines '$db' | gzip > /root/vesopa-backups/$db-$ts.sql.gz"
+          R "ls -l /root/vesopa-backups/$db-$ts.sql.gz" | awk '{print "backup: " $5 " bytes " $NF}'
+          echo "To undo, restore from that file (mysql DB < file)."
+          ssh "$SERVER" "mysql '$db'" < vesopa_server/schema/schema_drop_accounts.sql
+          echo "applied schema_drop_accounts.sql to $db"
+          n=$(R "mysql -N '$db' -e \"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db' AND table_name IN ('drop_customers','drop_otp','drop_addresses','drop_customer_orders')\"")
+          echo "Drop tables now: $n of 4"
+          [ "$n" = 4 ] || { echo "::error::the Drop tables are not all there; no file was copied"; exit 1; }
+
       - name: Back up, copy, settings, restart, check (restores on failure)
+        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}
           SA_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          FCM_SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON || secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          READER_TEST_KEY: ${{ secrets.STRIPE_READER_TEST_KEY }}
+          BB_KEY: ${{ secrets.BOSHEBOSHE_API_KEY }}
+          BB_SECRET: ${{ secrets.BOSHEBOSHE_API_SECRET }}
+          BB_STORE_ID: ${{ secrets.BB_SSLCZ_STORE_ID }}
+          BB_STORE_PASSWD: ${{ secrets.BB_SSLCZ_STORE_PASSWD }}
+          XERO_ID: ${{ secrets.XERO_CLIENT_ID }}
+          XERO_WH: ${{ secrets.XERO_WEBHOOK_KEY }}
+          XERO_SECRET: ${{ secrets.XERO_CLIENT_SECRET }}
+          NFC_KEY: ${{ secrets.APPLE_WALLET_NFC_KEY }}
+          SMART_TAP_KEY: ${{ secrets.GOOGLE_SMART_TAP_PRIVATE_KEY }}
         run: |
           set -u
           ts=$(date -u +%Y%m%d%H%M%S)
@@ -193,8 +473,31 @@ jobs:
           }
           trap rollback ERR
 
+          # settings drop-accounts: live src/server.js has lines of its own
+          # that are not in git, so it is never replaced. Only the Drop lines
+          # (as in git) go in, after the dine-in sign-in line, which must be
+          # there exactly once; backed up first and restored with the rest.
+          if [ "$SETTINGS" = drop-accounts ]; then
+            anchor='app.use(dineinOtpRoutes({ pool, secret: JWT_SECRET }));'
+            grep -A3 -xF "$anchor" vesopa_server/src/server.js | tail -3 > "$RUNNER_TEMP/drop-lines"
+            grep -qF "require('./drop_accounts')" "$RUNNER_TEMP/drop-lines" || { echo "::error::the Drop lines are not after the anchor in git's server.js"; false; }
+            if [ "$(R "grep -cF \"require('./drop_accounts')\" '$app/src/server.js' || true")" != 0 ]; then
+              echo "src/server.js: the Drop line is already there, left as it is"
+            else
+              [ "$(R "grep -cxF '$anchor' '$app/src/server.js' || true")" = 1 ] || { echo "::error::src/server.js on the server does not have the dine-in sign-in line exactly once; nothing changed"; false; }
+              R "cp -p '$app/src/server.js' '$app/src/server.js.bak-$ts'"
+              echo src/server.js >> "$RUNNER_TEMP/to-copy"
+              ssh "$SERVER" "cat > '$app/src/.drop-lines-$ts'" < "$RUNNER_TEMP/drop-lines"
+              R "cd '$app/src' && sed '/^app\.use(dineinOtpRoutes({ pool, secret: JWT_SECRET }));\$/r .drop-lines-$ts' server.js > server.js.new-$ts && rm -f .drop-lines-$ts && chown --reference=server.js server.js.new-$ts && chmod --reference=server.js server.js.new-$ts && mv server.js.new-$ts server.js"
+              d=$(R "diff '$app/src/server.js.bak-$ts' '$app/src/server.js' | grep -c '^>' || true")
+              [ "$d" = 3 ] || { echo "::error::src/server.js: expected 3 added lines, got $d"; false; }
+              echo "src/server.js: the 3 Drop lines added to the server's own copy"
+            fi
+          fi
+
           while read -r f; do
             [ -n "$f" ] || continue
+            [ "$SETTINGS" = drop-accounts ] && [ "$f" = src/server.js ] && continue
             R "mkdir -p \"\$(dirname '$app/$f')\" && chown $APP_USER:$APP_USER \"\$(dirname '$app/$f')\""
             ssh "$SERVER" "cat > '$app/$f.new' && chown $APP_USER:$APP_USER '$app/$f.new' && mv '$app/$f.new' '$app/$f'" < "$SRC/$f"
             echo "copied $f"
@@ -214,6 +517,288 @@ jobs:
             setenv GOOGLE_WALLET_ISSUER_ID "$ISSUER"
             setenv GOOGLE_WALLET_SA_FILE "$sa"
             setenv GOOGLE_WALLET_ORIGINS "https://$DOMAIN,https://loyalty.vesopa.com"
+            ;;
+          esac
+          case "$SETTINGS" in wallet-tap-keys)
+            # Google Wallet Smart Tap's reader key, and Apple Wallet's (below), made here (owner, 2026-12-20:
+            # GoogleSmartTapKey1 was uploaded without its private half ever being
+            # kept, so it cannot be used). The private key goes only into the
+            # server's .env and is never printed; the public key is printed after
+            # the health check, for the Google Pay & Wallet Console (Smart Tap >
+            # Add a key, which makes it Version 2). Run again, it keeps the key
+            # already on the server and prints the same public key.
+            [ "$SRC" = vesopa_server ] || { echo "::error::settings wallet-tap-keys is for the back office"; false; }
+            st=$(R "grep -E '^GOOGLE_SMART_TAP_KEY=' '$app/.env' | tail -1 | cut -d= -f2-" | tr -d '\r' || true)
+            if [ -n "$st" ]; then
+              echo "::add-mask::$st"
+              echo "Smart Tap: the key already on the server is kept"
+            else
+              st=$(node -e 'const c=require("crypto");process.stdout.write(c.generateKeyPairSync("ec",{namedCurve:"prime256v1"}).privateKey.export({format:"der",type:"pkcs8"}).toString("base64"))')
+              echo "::add-mask::$st"
+              setenv GOOGLE_SMART_TAP_KEY "$st"
+              echo "Smart Tap: a new key was made, its private half written only to the server's .env"
+            fi
+            printf '%s' "$st" | node -e '
+              const c = require("crypto"); const { pkcs8Of } = require("./vesopa_server/src/go_smart_tap.js");
+              let raw = ""; process.stdin.on("data", (d) => (raw += d)).on("end", () => {
+                const k = pkcs8Of(raw); if (!k) { console.error("the key on the server is not a P-256 private key"); process.exit(2); }
+                process.stdout.write(c.createPublicKey(c.createPrivateKey({ key: Buffer.from(k, "base64"), format: "der", type: "pkcs8" })).export({ format: "pem", type: "spki" }));
+              });' > "$RUNNER_TEMP/smart-tap-public.pem"
+            setenv GOOGLE_SMART_TAP_KEY_VERSION 2
+            setenv GOOGLE_SMART_TAP_COLLECTOR_ID 55414480
+
+            # Apple Wallet "Hold Near Reader" (owner, 2026-12-20: "add that public
+            # key properly and signed inside the profile ... in iOS"). Its own
+            # P-256 key pair, made the same way: the private half only in .env
+            # (APPLE_WALLET_NFC_READER_KEY, for a reader to decrypt with), the
+            # public half as APPLE_WALLET_NFC_KEY, which wallet_apple.js puts in
+            # every member card's `nfc` (encryptionPublicKey) and signs into the
+            # pass with memberships_pass.cer, Apple's NFC pass certificate. Nothing
+            # is uploaded to Apple. Kept on a second run.
+            vas=$(R "grep -E '^APPLE_WALLET_NFC_READER_KEY=' '$app/.env' | tail -1 | cut -d= -f2-" | tr -d '\r' || true)
+            if [ -n "$vas" ]; then
+              echo "::add-mask::$vas"
+              echo "Apple Wallet NFC: the key already on the server is kept"
+            else
+              vas=$(node -e 'const c=require("crypto");process.stdout.write(c.generateKeyPairSync("ec",{namedCurve:"prime256v1"}).privateKey.export({format:"der",type:"pkcs8"}).toString("base64"))')
+              echo "::add-mask::$vas"
+              setenv APPLE_WALLET_NFC_READER_KEY "$vas"
+              echo "Apple Wallet NFC: a new key was made, its private half written only to the server's .env"
+            fi
+            vaspub=$(printf '%s' "$vas" | node -e '
+              const c = require("crypto");
+              let raw = ""; process.stdin.on("data", (d) => (raw += d)).on("end", () => {
+                const k = c.createPrivateKey({ key: Buffer.from(raw.trim(), "base64"), format: "der", type: "pkcs8" });
+                process.stdout.write(c.createPublicKey(k).export({ format: "der", type: "spki" }).toString("base64"));
+              });')
+            printf '%s' "$vaspub" | grep -qE '^MFkw[A-Za-z0-9+/]{80,120}={0,2}$' || { echo "::error::the Apple Wallet NFC public key did not come out as P-256"; false; }
+            cdir=$(R "grep -E '^APPLE_WALLET_CERT_DIR=' '$app/.env' | tail -1 | cut -d= -f2- | tr -d '\"'\''\r'")
+            [ -n "$cdir" ] || cdir="$app/../passes_and_oauth"
+            ssh "$SERVER" "mkdir -p '$cdir' && cat > '$cdir/memberships_pass.cer' && chown $APP_USER:$APP_USER '$cdir/memberships_pass.cer'" < passes_and_oauth/memberships_pass.cer
+            echo "copied memberships_pass.cer (Apple's NFC pass certificate) to the certificate folder"
+            setenv APPLE_WALLET_NFC_TYPE pass.com.vesopa.memberships
+            setenv APPLE_WALLET_NFC_CER memberships_pass.cer
+            setenv APPLE_WALLET_NFC_KEY "$vaspub"
+            printf '%s\n' "$vaspub" > "$RUNNER_TEMP/apple-nfc-public.txt"
+            ;;
+          esac
+          case "$SETTINGS" in google-smart-tap)
+            # Google Wallet Smart Tap on Vesopa Go for Android (src/go_smart_tap.js,
+            # owner 2026-12-20). The secret is the PRIVATE half of the key uploaded
+            # to the Google Pay & Wallet Console (Smart Tap, version 1, Collector
+            # ID 55414480); it is checked against that public key before it is
+            # written, as one line of base64 PKCS#8, and never printed.
+            [ "$SRC" = vesopa_server ] || { echo "::error::settings google-smart-tap is for the back office"; false; }
+            [ -n "$SMART_TAP_KEY" ] || { echo "::error::GOOGLE_SMART_TAP_PRIVATE_KEY is not set (repository or 'App Store Connect API' environment secret)"; false; }
+            st=$(printf '%s' "$SMART_TAP_KEY" | node -e '
+              const crypto = require("crypto");
+              const { pkcs8Of, publicOf } = require("./vesopa_server/src/go_smart_tap.js");
+              let raw = ""; process.stdin.on("data", (d) => (raw += d)).on("end", () => {
+                const k = pkcs8Of(raw);
+                if (!k) { console.error("not a P-256 private key"); process.exit(2); }
+                const uploaded = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEVtOZjPOD4i0sORR4v2ssLXMlrrcIB1DQy9Y6VWo016oU1iwZV/InJo5fB5e+9DMORvVpWzsn9PbvXt83BEdItQ==";
+                if (publicOf(k) !== uploaded) { console.error("its public half is not the key uploaded to Google (GoogleSmartTapKey1)"); process.exit(3); }
+                process.stdout.write(k);
+              });') || { echo "::error::GOOGLE_SMART_TAP_PRIVATE_KEY is not the private half of GoogleSmartTapKey1"; false; }
+            echo "::add-mask::$st"
+            setenv GOOGLE_SMART_TAP_KEY "$st"
+            setenv GOOGLE_SMART_TAP_KEY_VERSION 1
+            setenv GOOGLE_SMART_TAP_COLLECTOR_ID 55414480
+            ;;
+          esac
+          case "$SETTINGS" in apple-wallet-nfc)
+            # Apple Wallet "Hold Near Reader" (owner, 2026-12-20; Apple approved
+            # NFC for pass.com.vesopa.memberships on 2026-12-18). Members' cards
+            # are then issued as the NFC edition (storeCard with `nfc`, signed
+            # with memberships_pass.cer), see readConfig in src/wallet_apple.js.
+            # APPLE_WALLET_NFC_KEY is the VAS reader's PUBLIC key (base64 DER,
+            # P-256, starts MFkw); the private half stays in the reader only.
+            [ "$SRC" = vesopa_server ] || { echo "::error::settings apple-wallet-nfc is for the back office"; false; }
+            key=$(printf '%s' "$NFC_KEY" | tr -d ' \n\r')
+            printf '%s' "$key" | grep -qE '^MFkw[A-Za-z0-9+/]{80,120}={0,2}$' || { echo "::error::APPLE_WALLET_NFC_KEY is not set, or not a base64 P-256 public key (MFkw...)"; false; }
+            # The public NFC certificate, beside the others the server signs with.
+            cdir=$(R "grep -E '^APPLE_WALLET_CERT_DIR=' '$app/.env' | tail -1 | cut -d= -f2- | tr -d '\"'\''\r'")
+            [ -n "$cdir" ] || cdir="$app/../passes_and_oauth"
+            ssh "$SERVER" "mkdir -p '$cdir' && cat > '$cdir/memberships_pass.cer' && chown $APP_USER:$APP_USER '$cdir/memberships_pass.cer'" < passes_and_oauth/memberships_pass.cer
+            echo "copied memberships_pass.cer to the certificate folder"
+            setenv APPLE_WALLET_NFC_TYPE pass.com.vesopa.memberships
+            setenv APPLE_WALLET_NFC_CER memberships_pass.cer
+            setenv APPLE_WALLET_NFC_KEY "$key"
+            ;;
+          esac
+          case "$SETTINGS" in apple-wallet-nfc-off)
+            # Back to the plain cards, if iPhones refuse the NFC edition.
+            R "cd '$app' && sed -i '/^APPLE_WALLET_NFC_TYPE=/d;/^APPLE_WALLET_NFC_KEY=/d' .env"
+            echo ".env: Apple Wallet NFC off"
+            ;;
+          esac
+          case "$SETTINGS" in scrumv-express)
+            # From the database step above: the app's own client on auth.vesopa.com
+            # (src/terminal_vesopa.js), which turns on staff sign-in in Restaurant mode.
+            printf '%s' "${SX_CLIENT_ID:-}" | grep -qE '^[0-9a-f]{32}$' || { echo "::error::No Scrum V Express client id from the database step"; false; }
+            setenv VESOPA_AUTH_DELIVERY_CLIENT_ID "$SX_CLIENT_ID"
+            ;;
+          esac
+          case "$SETTINGS" in xero)
+            # Xero accounting (src/xero.js). Values from secrets only, checked to
+            # hold nothing a shell or sed could read as code; never printed.
+            [ "$SRC" = vesopa_server ] || { echo "::error::settings xero is for the back office"; false; }
+            printf '%s' "$XERO_ID" | grep -qE '^[A-Za-z0-9]{16,64}$' || { echo "::error::XERO_CLIENT_ID is not set, or not a Xero client id"; false; }
+            setenv XERO_CLIENT_ID "$XERO_ID"
+            setenv XERO_REDIRECT_URI "https://$DOMAIN/xero/oauth/callback"
+            if [ -n "$XERO_WH" ]; then
+              printf '%s' "$XERO_WH" | grep -qE '^[A-Za-z0-9+/=]{20,200}$' || { echo "::error::XERO_WEBHOOK_KEY has unexpected characters"; false; }
+              setenv XERO_WEBHOOK_KEY "$XERO_WH"
+            fi
+            if [ -n "$XERO_SECRET" ]; then
+              printf '%s' "$XERO_SECRET" | grep -qE '^[A-Za-z0-9_-]{16,128}$' || { echo "::error::XERO_CLIENT_SECRET has unexpected characters"; false; }
+              setenv XERO_CLIENT_SECRET "$XERO_SECRET"
+            fi
+            ;;
+          esac
+          case "$SETTINGS" in stripe-reader-test)
+            # The input is read from the event file, not the step's env: GitHub prints
+            # a step's env in the log before any mask, and only masks secrets itself.
+            if [ -z "$READER_TEST_KEY" ]; then READER_TEST_KEY=$(jq -r '.inputs.reader_test_key // ""' "$GITHUB_EVENT_PATH"); fi
+            [ -n "$READER_TEST_KEY" ] && echo "::add-mask::$READER_TEST_KEY"
+            # Only a Stripe test key, and nothing a shell or sed could read as code.
+            case "$READER_TEST_KEY" in
+              sk_test_*|rk_test_*) ;;
+              *) echo "::error::STRIPE_READER_TEST_KEY is not set, or is not a Stripe test key"; false ;;
+            esac
+            printf '%s' "$READER_TEST_KEY" | grep -qE '^[A-Za-z0-9_]+$' || { echo "::error::STRIPE_READER_TEST_KEY has unexpected characters"; false; }
+            setenv STRIPE_READER_TEST_KEY "$READER_TEST_KEY"
+            ;;
+          esac
+          case "$SETTINGS" in bosheboshe)
+            # Bangladesh QR Pay (2026-12-09): Vesopa's one BosheBoshe account.
+            if [ -n "$BB_KEY" ] && [ -n "$BB_SECRET" ]; then
+              # Secrets only (never an input), masked, and nothing a shell could run.
+              echo "::add-mask::$BB_KEY"; echo "::add-mask::$BB_SECRET"
+              for v in "$BB_KEY" "$BB_SECRET"; do
+                printf '%s' "$v" | grep -qE '^[A-Za-z0-9_.@-]+$' || { echo "::error::a BosheBoshe secret has unexpected characters"; false; }
+              done
+              setenv BOSHEBOSHE_API_KEY "$BB_KEY"
+              setenv BOSHEBOSHE_API_SECRET "$BB_SECRET"
+              setenv BOSHEBOSHE_MODE live
+            else
+              # No GitHub secrets: use cloud.vesopa.com's own BosheBoshe key
+              # (owner, 2026-12-10). Same box, same Linux user. Copied on the
+              # server itself, so the values never reach this runner or its
+              # log; cloud.vesopa.com's settings file is only read, never
+              # changed. Prints one word: copied, none or unusable.
+              got=$(ssh "$SERVER" "bash -s -- '$app'" <<'COPY'
+          set -u
+          cloud=/home/vesopasoftware/web/cloud.vesopa.com/private/nodeapp/.env
+          cd "$1" || exit 1
+          [ -r "$cloud" ] || { echo none; exit 0; }
+          get() { sed -n "s/^$1=//p" "$cloud" | tail -1 | tr -d '\r' | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//'; }
+          k=$(get SSLCZ_API_KEY); s=$(get SSLCZ_API_SECRET); u=$(get SSLCZ_BASE_URL)
+          [ -n "$k" ] && [ -n "$s" ] || { echo none; exit 0; }
+          for v in "$k" "$s"; do printf '%s' "$v" | grep -qE '^[A-Za-z0-9_.@-]+$' || { echo unusable; exit 0; }; done
+          put() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s\n' "$1=$2" >> .env; fi; }
+          put BOSHEBOSHE_API_KEY "$k"
+          put BOSHEBOSHE_API_SECRET "$s"
+          if printf '%s' "$u" | grep -qE '^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?$'; then put BOSHEBOSHE_BASE_URL "$u"; fi
+          put BOSHEBOSHE_MODE live
+          echo copied
+          COPY
+              )
+              case "$got" in
+                copied) echo ".env: BosheBoshe key copied from cloud.vesopa.com (BOSHEBOSHE_API_KEY, BOSHEBOSHE_API_SECRET, BOSHEBOSHE_MODE=live)" ;;
+                unusable) echo "::error::cloud.vesopa.com's BosheBoshe key has characters this cannot copy safely; nothing changed."; false ;;
+                *)
+                  echo "::error::cloud.vesopa.com has no BosheBoshe key (SSLCZ_API_KEY / SSLCZ_API_SECRET), and the BOSHEBOSHE_API_KEY / BOSHEBOSHE_API_SECRET secrets are not set. Generate an API key in BosheBoshe's merchant panel and add both as repository secrets."
+                  false ;;
+              esac
+            fi
+            ;;
+          esac
+          case "$SETTINGS" in stripe-live)
+            # Vesopa's live Stripe keys from vesopaepos.com's own settings
+            # (owner, 2026-12-11: "Stripe live key is in vesopaepos.com get it
+            # from there"), for the Bangladesh pay link's Apple Pay, Google
+            # Pay and cards. Copied on the server itself, so the values never
+            # reach this runner or its log; vesopaepos.com's file is only read.
+            # A live key the back office already has is left as it is.
+            got=$(ssh "$SERVER" "bash -s -- '$app'" <<'COPY'
+          set -u
+          site=/home/vesopasoftware/web/vesopaepos.com/private/nodeapp/.env
+          cd "$1" || exit 1
+          get() { sed -n "s/^$2=//p" "$1" | tail -1 | tr -d '\r' | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//'; }
+          have=$(get .env STRIPE_LIVE_SECRET_KEY)
+          if printf '%s' "$have" | grep -qE '^(sk|rk)_live_[A-Za-z0-9]+$' && printf '%s' "$(get .env STRIPE_LIVE_PUBLISHABLE_KEY)" | grep -qE '^pk_live_[A-Za-z0-9]+$'; then echo already; exit 0; fi
+          [ -r "$site" ] || { echo none; exit 0; }
+          sk=$(get "$site" STRIPE_SECRET_KEY); pk=$(get "$site" STRIPE_PUBLISHABLE_KEY)
+          printf '%s' "$sk" | grep -qE '^(sk|rk)_live_[A-Za-z0-9]+$' || { echo none; exit 0; }
+          printf '%s' "$pk" | grep -qE '^pk_live_[A-Za-z0-9]+$' || { echo none; exit 0; }
+          put() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s\n' "$1=$2" >> .env; fi; }
+          put STRIPE_LIVE_SECRET_KEY "$sk"
+          put STRIPE_LIVE_PUBLISHABLE_KEY "$pk"
+          echo copied
+          COPY
+            )
+            case "$got" in
+              copied) echo ".env: Stripe live keys copied from vesopaepos.com (STRIPE_LIVE_SECRET_KEY, STRIPE_LIVE_PUBLISHABLE_KEY)" ;;
+              already) echo ".env: the back office already has live Stripe keys; left as they are" ;;
+              *) echo "::error::vesopaepos.com has no live Stripe keys (STRIPE_SECRET_KEY sk_live_ / STRIPE_PUBLISHABLE_KEY pk_live_); nothing changed."; false ;;
+            esac
+            ;;
+          esac
+          case "$SETTINGS" in bosheboshe-validator)
+            # BosheBoshe's SSLCommerz store login, so the back office asks
+            # SSLCommerz about each payment instead of waiting for an IPN
+            # (owner, 2026-12-12: "Last time without IPN didn't work").
+            # From the BB_SSLCZ_STORE_ID / BB_SSLCZ_STORE_PASSWD secrets, or
+            # else read on the server from BosheBoshe's own successpayment.php
+            # when bosheboshe.com is on this box; never through this log.
+            if [ -n "$BB_STORE_ID" ] && [ -n "$BB_STORE_PASSWD" ]; then
+              echo "::add-mask::$BB_STORE_ID"; echo "::add-mask::$BB_STORE_PASSWD"
+              for v in "$BB_STORE_ID" "$BB_STORE_PASSWD"; do
+                printf '%s' "$v" | grep -qE '^[A-Za-z0-9_.@-]+$' || { echo "::error::a store secret has unexpected characters"; false; }
+              done
+              setenv SSLCOMMERZ_STORE_ID "$BB_STORE_ID"
+              setenv SSLCOMMERZ_STORE_PASSWD "$BB_STORE_PASSWD"
+            else
+              got=$(ssh "$SERVER" "bash -s -- '$app'" <<'COPY'
+          set -u
+          cd "$1" || exit 1
+          f=$(ls -d /home/*/web/*bosheboshe*/public_html/successpayment.php /home/*/web/*bosheboshe*/public_html/*/successpayment.php 2>/dev/null | head -1)
+          [ -n "$f" ] && [ -r "$f" ] || { echo none; exit 0; }
+          id=$(sed -n 's/.*\$store_id *= *urlencode("\([^"]*\)").*/\1/p' "$f" | head -1)
+          pw=$(sed -n 's/.*\$store_passwd *= *urlencode("\([^"]*\)").*/\1/p' "$f" | head -1)
+          [ -n "$id" ] && [ -n "$pw" ] || { echo none; exit 0; }
+          for v in "$id" "$pw"; do printf '%s' "$v" | grep -qE '^[A-Za-z0-9_.@-]+$' || { echo unusable; exit 0; }; done
+          put() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s\n' "$1=$2" >> .env; fi; }
+          put SSLCOMMERZ_STORE_ID "$id"
+          put SSLCOMMERZ_STORE_PASSWD "$pw"
+          echo copied
+          COPY
+              )
+              case "$got" in
+                copied) echo ".env: SSLCommerz store login copied from bosheboshe.com's successpayment.php (SSLCOMMERZ_STORE_ID, SSLCOMMERZ_STORE_PASSWD)" ;;
+                unusable) echo "::error::the store login has characters this cannot copy safely; nothing changed."; false ;;
+                *) echo "::error::bosheboshe.com is not on this server and the BB_SSLCZ_STORE_ID / BB_SSLCZ_STORE_PASSWD secrets are not set. Add both as repository secrets (Settings, Secrets and variables, Actions) and run this again."; false ;;
+              esac
+            fi
+            ;;
+          esac
+          case "$SETTINGS" in fcm)
+            # Push to Vesopa Go (and the club apps on Android) through Firebase
+            # Cloud Messaging (owner, 2026-12-11: "FCM configuration ... the
+            # secrets of GitHub"). The Firebase Admin service account of the
+            # "vesopa" project, from the secret, as a file beside the app that
+            # only the app's user can read; .env names the file. Nothing of the
+            # key is printed.
+            [ -n "$FCM_SA_JSON" ] || { echo "::error::FIREBASE_SERVICE_ACCOUNT_JSON (or PLAY_SERVICE_ACCOUNT_JSON) is not set"; false; }
+            printf '%s' "$FCM_SA_JSON" | jq -e '.type == "service_account" and (.project_id|length>0) and (.client_email|length>0) and (.private_key|startswith("-----BEGIN"))' > /dev/null \
+              || { echo "::error::the Firebase secret is not a service-account key file"; false; }
+            project=$(printf '%s' "$FCM_SA_JSON" | jq -r .project_id)
+            printf '%s' "$project" | grep -qE '^[a-z0-9-]+$' || { echo "::error::unexpected Firebase project id"; false; }
+            fsa="$(dirname "$app")/fcm-sa.json"
+            printf '%s' "$FCM_SA_JSON" | ssh "$SERVER" "umask 077 && cat > '$fsa.new' && chown $APP_USER:$APP_USER '$fsa.new' && mv '$fsa.new' '$fsa'"
+            setenv FCM_SA_FILE "$fsa"
+            echo "FCM: service account for Firebase project $project in place"
             ;;
           esac
           case "$SETTINGS" in apns-pontardawe|both)
@@ -239,6 +824,15 @@ jobs:
           [ "${ok:-}" = 1 ] || { echo "::error::https://$DOMAIN/health did not answer after the restart"; false; }
           trap - ERR
           echo "Healthy: https://$DOMAIN/health"
+          if [ -s "$RUNNER_TEMP/apple-nfc-public.txt" ]; then
+            echo "Apple Wallet NFC public key, now inside every member card's nfc (nothing to upload): $(cat "$RUNNER_TEMP/apple-nfc-public.txt")"
+            { echo "### Apple Wallet NFC public key"; echo "In every member card's nfc, signed with memberships_pass.cer. Nothing to upload to Apple."; echo '```'; cat "$RUNNER_TEMP/apple-nfc-public.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -s "$RUNNER_TEMP/smart-tap-public.pem" ]; then
+            echo "Smart Tap public key, for the Google Pay & Wallet Console (Smart Tap > Add a key; it becomes Version 2):"
+            cat "$RUNNER_TEMP/smart-tap-public.pem"
+            { echo "### Smart Tap public key"; echo "Upload in the Google Pay & Wallet Console: Google Wallet API > Smart Tap > Add a key (Version 2)."; echo '```'; cat "$RUNNER_TEMP/smart-tap-public.pem"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
           # One of the server's own set-up tools, from a fixed list (never a
           # free command): as the app's user, with the app's .env.

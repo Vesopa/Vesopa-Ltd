@@ -22,13 +22,17 @@ const path = require('path');
 const config = require('./config');
 const db = require('./db');
 
-/** The apps, in the order Downloads lists them. `role` is the roles.js app. */
+/**
+ * The apps, in the order Downloads lists them. `role` is the roles.js app.
+ * `online` is its online installer (tool/build-online-installers.ps1), served
+ * at /get/<online> and offered first on Downloads.
+ */
 const APPS = [
-  { key: 'till', label: 'Vesopa EPOS (till)', short: 'Till', role: 'epos' },
-  { key: 'kitchen', label: 'Vesopa Kitchen', short: 'Kitchen', role: 'epos' },
-  { key: 'display', label: 'Vesopa Customer Display', short: 'Display', role: 'epos' },
-  { key: 'express', label: 'Vesopa Express (kiosk)', short: 'Express', role: 'epos' },
-  { key: 'loyalty', label: 'Vesopa Loyalty', short: 'Loyalty', role: 'loyalty' },
+  { key: 'till', label: 'Vesopa EPOS (till)', short: 'Till', role: 'epos', online: 'VesopaEPOS-Online.exe' },
+  { key: 'kitchen', label: 'Vesopa Kitchen', short: 'Kitchen', role: 'epos', online: 'VesopaKitchen-Online.exe' },
+  { key: 'display', label: 'Vesopa Customer Display', short: 'Display', role: 'epos', online: 'VesopaDisplay-Online.exe' },
+  { key: 'express', label: 'Vesopa Express (kiosk)', short: 'Express', role: 'epos', online: 'VesopaExpress-Online.exe' },
+  { key: 'loyalty', label: 'Vesopa Loyalty', short: 'Loyalty', role: 'loyalty', online: 'VesopaLoyalty-Online.exe' },
 ];
 const BY_KEY = Object.fromEntries(APPS.map((a) => [a.key, a]));
 

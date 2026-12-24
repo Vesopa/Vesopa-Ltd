@@ -49,6 +49,19 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<!-- Notifications (lib/data/go_push.dart): lets Firebase Cloud Messaging
+	     wake Go for a message that carries data, and is what FCM expects. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>remote-notification</string>
+	</array>
+	<!-- The live boxes for orders and TVs (ios/VesopaLive): shown at all, and
+	     changed as often as a busy kitchen changes them. -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
@@ -67,7 +80,11 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NFCReaderUsageDescription</key>
-	<string>Vesopa Go reads staff cards and fobs to sign you in.</string>
+	<string>Vesopa Go reads staff cards and fobs to sign you in, and members' cards held on a phone or watch.</string>
+	<key>com.apple.developer.nfc.readersession.iso7816.select-identifiers</key>
+	<array>
+		<string>F05645534F504101</string>
+	</array>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Sign in to Vesopa Go with Face ID instead of your PIN.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
@@ -78,10 +95,12 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Vesopa Go finds and controls your venue's TVs, screens and Vesopa Readers on the same Wi-Fi, and prints receipts on your venue's receipt printer.</string>
+	<string>Vesopa Go finds and controls your venue's TVs (including Google TV and Chromecast), screens and Vesopa Readers on the same Wi-Fi, and prints receipts on your venue's receipt printer.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_vesopago._tcp</string>
+		<string>_googlecast._tcp</string>
+		<string>_A4D52737._googlecast._tcp</string>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
@@ -106,5 +125,11 @@
 	<string>Vesopa Go listens only while you hold the microphone on the TV remote, to turn what you say into commands for the screen.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Vesopa Go scans QR codes and barcodes (tables, products, member cards, tickets), a manager can photograph a product for the menu, and when signing a venue up the owner photographs their ID and takes a selfie for Stripe's identity check.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>spotify</string>
+	</array>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Vesopa Go plays the venue's Apple Music when you choose it in Vesopa Play.</string>
 </dict>
 </plist>

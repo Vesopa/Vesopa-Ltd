@@ -23,6 +23,11 @@ ESP32 (ESP-32S, 30-pin, ESP32-D0WD-V3) and a PN532 V3 module over I2C.
 | SDA | D22 (GPIO22) |
 | SCL | D21 (GPIO21) |
 
+Buzzer (optional, firmware 0.8.0; off until the back office names a pin):
+an **active** 3.3 V buzzer, + to the chosen GPIO (GPIO4 suggested), − to GND.
+Pins it may use: 4, 5, 12–19, 23, 25–27, 32, 33 (not 21/22, the PN532; not 2,
+the LED; not 0, BOOT).
+
 SDA and SCL are the reverse of the usual ESP32 pins; `PIN_SDA` / `PIN_SCL`
 in the sketch match the wiring. PN532 DIP switch for I2C: 1 ON, 2 OFF
 (unplug and replug after changing it). The PN532 answers at 0x24.
@@ -31,6 +36,10 @@ in the sketch match the wiring. PN532 DIP switch for I2C: 1 ON, 2 OFF
 
 Bluetooth is for set-up only: the reader switches it off before its first call to the Vesopa server (firmware 0.2.1), because with Bluetooth running the ESP32 has too little memory left to check the server's certificate ("X509 - Certificate verification failed"; seen on the bench 2026-12-08, the pairing code then failed with -1). To set it up again over Bluetooth, hold BOOT for 5 seconds.
 
+**Set-up readers boot without Bluetooth (firmware 0.9.1).** Starting Bluetooth and then switching it off in the same boot left the memory in pieces: 115 KB free but no block over 19 KB, so every TLS call failed with "SSL - Memory allocation failed" (-1) and the back office showed the reader offline (bench 2026-12-18, VR-68B340). A reader that has a Wi-Fi and a venue now boots with Bluetooth off and its memory freed (largest block 110 KB). Bluetooth still starts on a reader that is not set up, after BOOT is held 5 seconds, and on the restart after 90 s off the Wi-Fi (a mark kept in RTC memory over that restart), so **Reconnect over Bluetooth** still works. When Bluetooth was on and the reader is back online, it restarts without Bluetooth instead of switching it off in that boot. The server task also waits for the clock (NTP, at most 15 s) before its first call: without Bluetooth the first call came while SNTP was looking up its server, and lwIP asserted ("udp_new_ip_type ... Required to lock TCPIP core functionality!") and restarted the reader.
+
+**Press BOOT: Bluetooth for 3 minutes (firmware 0.9.2).** A short press of BOOT (under 2 seconds) restarts a set-up reader with Bluetooth on for 3 minutes, so Vesopa Go can find it and connect (Add a reader, Reconnect over Bluetooth). The Vesopa server waits during the window, because Bluetooth and TLS do not fit in memory together; the reader still answers Go over the Wi-Fi (port 8787). When the window ends, or a phone has finished a set-up, the reader restarts without Bluetooth and goes back to the server. A press while Bluetooth is on adds 3 more minutes. Holding BOOT 5 seconds still forgets the Wi-Fi and the pairing.
+
 The ESP32's blue LED (GPIO2): slow blink, not on Wi-Fi; fast blink, waiting
 for a tap; on, card read. Hold **BOOT** for 5 seconds to forget the Wi-Fi
 and the pairing.
@@ -38,10 +47,9 @@ and the pairing.
 ## Firmware
 
 `firmware/vesopa_reader/`: Arduino sketch. Board `esp32:esp32:esp32` (core
-3.3.x), Tools > Partition Scheme > **Huge APP**, library **ArduinoJson** 7.
+3.3.x), Tools > Partition Scheme > **Custom** (`partitions.csv` in the sketch), library **ArduinoJson** 7.
 The workflow "Vesopa Reader - firmware" compiles it on every pull request and
-keeps the `.bin` files as a download (flash `vesopa_reader.ino.merged.bin` at
-0x0 with esptool or the ESP Web Flasher).
+keeps the `.bin` files as a download.
 
 - `pn532.h`: a small PN532 I2C driver (replies up to 255 bytes; the usual
   libraries stop at 64, too short for card records).
@@ -50,6 +58,75 @@ keeps the `.bin` files as a download (flash `vesopa_reader.ino.merged.bin` at
   `g++ -std=c++17 -Wall -Werror -I firmware/vesopa_reader test/emv_test.cpp -o /tmp/emv_test && /tmp/emv_test`
 - `certs.h`: the Let's Encrypt roots the reader checks the Vesopa server
   against.
+
+- `vas.h`: reads a membership card from Apple Wallet. Tested by
+  `test/vas_test.cpp` with a recording of a real iPhone.
+- `ota_sign.h`: is an update genuine and newer? Tested by `test/ota_test.cpp`.
+
+## Updates (firmware 0.10.0)
+
+Owner, 2026-12-23: "build the Wi-Fi update with the Update button or update
+automatically". A reader is updated over its Wi-Fi from the back office
+(Devices > Vesopa Readers > **Update**) or Vesopa Go (Vesopa Reader Connect >
+**Update**). **Update automatically** is a switch per reader, off until
+someone turns it on: the reader then updates by itself once it has not been
+used for ten minutes.
+
+How it goes (`vesopa_server/src/reader_firmware.js`): the server offers the
+version (`{"t":"update","version","size","sha256","sig"}` on the live link, or
+`update` in the answer to a hello). The reader checks Vesopa's signature, waits
+until no card is awaited, closes the live link (only one TLS session fits in
+memory), downloads the file into its second program slot, checks its SHA-256
+and restarts: about a minute, the blue LED flashing very fast. The new version
+is kept once it has reached the Vesopa server. If it crashes, restarts or has
+not got there in 5 minutes, the ESP32 starts the old one again, which says so
+in its next hello. A download that stopped is tried three times; a version that
+was sent back is only tried again when someone presses Update.
+
+**Signing.** Every reader holds Vesopa's public key and installs nothing else.
+The private key is Vesopa's, outside this public repository
+(Documents/Vesopa-Keys/VesopaReaderFirmware). If it is lost, every reader needs
+a USB cable again.
+
+**Releasing a version:** raise `FW_VERSION`, merge, wait for the workflow, then
+
+    python vesopa_go/vesopa_reader/tool/release_firmware.py --run <run id> --notes "What is new"
+
+and put the two files it names on the server with the line it prints. A program
+may be up to 0x1F0000 bytes (0.10.0 is 95% of that; the workflow stops one that
+is bigger).
+
+**By USB, once, for a reader on 0.9.2 or older** (it has one slot). This keeps
+its Wi-Fi and pairing, because it leaves 0x9000 to 0xDFFF alone:
+
+    esptool --chip esp32 --baud 460800 write-flash 0x1000 vesopa_reader.ino.bootloader.bin 0x8000 vesopa_reader.ino.partitions.bin 0xe000 boot_app0.bin 0x10000 vesopa_reader.ino.bin
+
+A new board can take `vesopa_reader.ino.merged.bin` at 0x0 instead. On a reader
+that is set up, that file wipes the Wi-Fi and the pairing.
+
+## Membership cards in Apple Wallet (firmware 0.11.0)
+
+Owner, 2026-12-23: "a same way to read membership card" as an iPhone shows a
+bank card by itself near a reader. While a member's card is awaited (an
+identify job for a member, **Read a card** in the back office, the check-in and
+kiosk roles) the reader also sends the short frame that asks iPhones for a
+pass, so the membership card comes up. It then asks for our pass type
+(`vas.h`) and sends the answer on. The answer is encrypted to Vesopa's reader
+key: only the server can open it (`vesopa_server/src/reader_apple_pass.js`),
+and it finds the member by the card number, as the QR code does. An answer works
+once, for three minutes. Nothing changes for bank cards, tags or Android phones,
+or for a card read Go does straight over the Wi-Fi.
+
+Server `.env`: `APPLE_WALLET_NFC_READER_KEY` and `APPLE_WALLET_NFC_TYPE`;
+without both, readers are never told to ask. `READER_APPLE_PASS_TYPES` adds pass
+types for tests: `pass.io.passkit.dev` is PassKit's draft card, which an iPhone
+can hold today. It comes up and is read, but it was made with PassKit's key, so
+the answer is "made with a different reader key".
+
+Waiting on Apple: a card with tap must be signed with Apple's NFC pass
+certificate (case 24212344). Apple's programme also expects certified readers,
+which this one is not; ask Apple before using it with members. The protocol is
+written from public descriptions, not from Apple's own documents.
 
 ## Live log and set-up over USB
 
@@ -119,6 +196,155 @@ the reader during the minute of set-up. `ble_crypto.h` is the reader's side,
 `lib/reader/reader_ble_crypto.dart` Go's (tested against values made with
 Python's `cryptography`), and `test/ble_bench.py` checks a real reader.
 The USB serial set-up stays as it is (someone with the reader in their hands).
+
+## Reader modes (firmware 0.7.0: membership, loyalty, staff, till)
+
+Owner, 2026-12-08. The reader never takes real money (an ESP32 + PN532 is
+not a certified terminal): "act as terminal" means it runs the checkout
+steps around a certified payment (who the member is, points, staff
+approval). It only reports **what** was tapped; the server decides **who**
+(`vesopa_server/src/reader_credentials.js`). The full card number never
+leaves the reader.
+
+**Identify job** (phase 1): `{kind: "identify", purpose:
+member|loyalty|staff|enrol|any, prompt?}` (through Vesopa only: the live
+link or the HTTPS poll). The answer:
+
+    {"status":"read","credential":{"type":"uid|sun|phone","value":"...","tech":"ntag213|ntag215|ntag216|ntag|ultralight|classic|isodep|phone"}}
+
+- `uid`: a tag's or plain card's id. NTAG21x is told apart by GET_VERSION
+  (InCommunicateThru). Easy to copy: for earning and check-in.
+- `phone`: a phone or watch (4-byte random id starting 0x08, new every
+  tap). Never names anyone; the member QR in the app is the way.
+- `sun` (phase 5): an NTAG 424 DNA's SUN record, passed on unchanged and
+  checked by the server (CMAC and counter).
+
+The server keeps only HMAC-SHA256(type:value) under a random per-venue key
+(`bo_reader_credentials`), with one holder (a member: `epos_customers.id`;
+or staff, phase 3) and a status (active, blocked, lost), checked on every
+tap so a block works on every reader at once. Taps are logged in
+`bo_reader_taps`. The value never goes back out: Go and the back office see
+`{credential: {type, tech}, outcome: ok|refused|unknown, holder?}`.
+
+- Link: back office Customers › a member › Cards › Link a card, or Go's
+  Member sheet › Tap member card › (not linked) find the member › Link the
+  tapped card. Linked to someone else: "Move it here?". Phones refused.
+- Routes: `POST /api/{go,backoffice}/readers/:id/jobs/:job/link`,
+  `GET /api/{go,backoffice}/credentials?holder_kind=&holder_id=`,
+  `POST …/credentials/:ref/status`, `DELETE /api/backoffice/credentials/:ref`,
+  `GET /api/backoffice/credentials/:ref/taps`.
+- A reader before 0.7.0 answers an identify job as a plain read; the
+  server takes its tag id as a `uid` credential.
+
+**Loyalty (phase 2):**
+- Earn: Go now credits a member's points once the bill is paid (`POST
+  /api/loyalty/points` kind `earn` with the order id; before, Go filed
+  `points_earned` on the sale and never credited it). One earn per sale:
+  the server answers 409 `already_earned` to a second.
+- No member on the sale: the Paid screen shows "Tap a loyalty card to earn
+  points" for 30 s (an identify job, purpose `loyalty`).
+- Redeem: a member with a card linked taps it before their points are
+  spent (Loyalty points dialog). No reader, or no card: as before.
+- Balance: Member sheet › Tap member card shows it.
+- Stamps: Loyalty › Earning › Earn by "Stamps: one per paid visit"
+  (`earn_mode`, `stamps_per_visit`). A stamp is a point, so the minimum to
+  redeem is the stamps for a reward and the point value makes up the reward.
+
+**Staff (phase 3):** a staff card is a card linked under Staff › a person
+› Cards (back office), or the staff card the tills already keep
+(`bo_clarks.swipe_card`, matched by the server for purpose `staff`/`any`).
+An identify job stays `resolving` until the server knows whose it is.
+- Sign in: Go's lock screen › Staff card on the reader.
+- Clock in or out: Go's lock screen › Clock in or out (`POST
+  …/jobs/:job/clock`; the open shift decides, as `/till/clock`; one use per
+  tap). Timesheets as before (corrections stamped `adjusted_by`).
+- Manager approval: void and refund in Go take a manager's PIN, or with it
+  left empty "Manager approval: tap card" (`POST …/jobs/:job/approve`): the
+  server checks the approver's permission group (the key, or Is manager; no
+  group = every key) and logs it in `bo_reader_audit`, as PIN approvals are
+  (`POST /api/go/audit`). Back office: Devices › Card readers › Approvals.
+
+**Always-on roles (phase 4, firmware 0.8.0, `src/reader_roles.js`):** a
+back-office setting per reader (Devices › Card readers › a reader › Role,
+Buzzer). **Till** is the default and changes nothing: the reader waits for
+jobs from Go. The others listen all the time, between Go's jobs:
+- **Check-in**: a member's linked card checks them in at the door
+  (`bo_reader_checkins`; `GET /api/backoffice/reader-checkins`).
+- **Staff clock**: a staff card (linked, or the tills' swipe card) clocks
+  in or out, as Go's lock screen does (`epos_time_clock`, terminal
+  `reader:<id>`).
+- **Kiosk**: says whether a card is known (member or staff).
+- Link frames: the server sends `{"t":"config","role","buzzer"}` after a
+  hello carrying `"roles":1` (0.8.0; older readers get nothing new) and at
+  once when the back office changes it. Each tap goes up as `{"t":"tap",
+  "id","credential","ts"}` (the same card again within 3 s is one tap); the
+  answer is `{"t":"tap_result","id","outcome":"ok|refused|unknown",
+  "message"}`. A tap id seen before is answered without acting again.
+- Beeps (and the blue LED with them): one short, ok; three, refused; one
+  long, unknown.
+- Offline: check-in and clock taps the server could not answer within 4 s
+  are kept, up to 200, in NVS (kept over a restart), and sent oldest first
+  with `"queued":true` and the time they were made, so a shift starts when
+  the card was tapped. The reader gives one short beep for a kept tap (it
+  cannot yet know the answer). A kept tap older than 7 days is refused; a
+  kept clock-out from before the open shift began is left out. A kiosk tap
+  with no answer gets the long beep. Changing the role lets go of kept
+  taps.
+
+**Secure tags, NTAG 424 DNA `sun` (phase 5, firmware 0.9.0,
+`src/reader_sun.js`):** behind a setting, back office Devices › Card
+readers › Secure tags (the tags' SDM meta-read and file-read keys, 32 hex
+each; kept encrypted under the server secret, never shown again).
+- The reader reads the tag's NDEF URL (SELECT D2760000850101, file E104) and
+  sends `{"type":"sun","value":<the URL>,"uid":<plain id>}`; an always-on
+  reader keeps just the two parts, `"<PICC data>:<CMAC>"` (48 bytes a kept
+  tap).
+- The server decrypts the PICC data (AES-128, meta key: tag 0xC7, the id, a
+  3-byte counter), derives the session key (CMAC over `3CC3 0001 0080` + id
+  + counter, file key) and checks the 8-byte SDMMAC over nothing
+  (SDMMACInputOffset = SDMMACOffset, as NXP's example tags) or over the URL
+  from the PICC data to the CMAC. Checked against NXP's published example
+  (UID 04DE5F1EACC040, counter 61) and RFC 4493.
+- The counter must go up: the same or a lower one is refused
+  (`replayed`), so a copied URL works at most once, never after the real
+  tag. Counters per tag in `bo_reader_sun_counters` (by hash, not the id).
+- A card linked from a checked tap (type `sun`) is refused when only its
+  plain id is shown (`needs_sun`): a clone of the id is not enough.
+- Without keys, nothing changes: the tag counts by its plain id, as in
+  phases 1–4.
+- Tags must be set up (personalised) with SDM by the venue's tag supplier
+  or NXP's TagXplorer; the reader does not write keys to tags.
+
+**Charge screen (phase 6):**
+- Card machine only where it can work. Go sends a payment to a Stripe
+  reader from the server (`process_payment_intent`, Stripe's
+  "server-driven" integration), which only the WisePOS E, S700/S710 and
+  the sandbox's simulated reader take. Others (an M2, a phone's Tap to Pay)
+  answered "This device type does not support the server-driven
+  integration mode" (the owner's £0.60 test, 2026-12-08).
+  - The server marks each reader `server_driven` and refuses the rest
+    (409 `not_server_driven`) before any payment exists.
+  - Go never picks one, greys it out under Card reader, and hides the
+    Card machine key when the venue has none. From Go 1.2.84 the main
+    Card key is never the card machine either, even on a device set to
+    "Card machine" (the owner's £0.66, 2026-12-08: the setting sent it to
+    an M2); it is Tap to Pay where the device has it. With no reader Go
+    can drive and no Tap to Pay, Card says so at once, before anything is
+    sent.
+- The reader's own payments are **Training payments** (no money): the
+  ESP32 + PN532 is not a certified terminal. The charge goes through Tap to
+  Pay, a supported Stripe machine, QR Pay or cash. From Go 1.2.84 the charge
+  screen has a **Vesopa Reader Training** key (last, as in the spec) when
+  a reader is paired: a training payment of the amount on the pad; no money
+  is taken and the bill stays open.
+- **Sell in Stripe test mode (Go 1.2.84; owner, 2026-12-08: "it's a test
+  card payment and it should work also"):** on a venue whose Stripe is the
+  sandbox, with no reader Go can drive and a Vesopa Reader paired, Card (or
+  the "Vesopa Reader (test)" key) takes the sale on the Vesopa Reader. The
+  server runs it again in Stripe's sandbox (`reader_stripe_test.js`), and
+  once Stripe says succeeded the bill closes with a card tender whose
+  reference is `test:pi_…` (never treated as real money). In live mode it
+  is refused with a clear message: the reader is not a certified terminal.
 
 ## How it talks
 

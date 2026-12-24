@@ -16,6 +16,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'counter/data/journal.dart';
@@ -33,20 +34,24 @@ import 'modes/device_mode.dart';
 import 'modes/mode_chooser_page.dart';
 import 'modes/terminal_mode_page.dart';
 import 'payments/go_terminal.dart';
+import 'data/go_push.dart';
 import 'data/session.dart';
 import 'ui/deep_links.dart';
 import 'ui/accent.dart';
 import 'ui/appearance.dart';
 import 'ui/device_prefs.dart';
 import 'ui/go_frame.dart';
+import 'ui/push_notices.dart';
 import 'ui/sounds.dart';
 import 'ui/splash.dart';
 import 'ui/venue_font.dart';
 import 'ui/pages/onboarding.dart' show OnboardingPage, onboardingGateProvider, holdForSignup;
 import 'ui/pages/setup.dart';
 import 'ui/theme.dart';
+import 'l10n/tr.dart';
 import 'ui/tv.dart';
 import 'ui/resume_cover.dart';
+import 'ui/pages/play_bubble.dart' show PlayOverlay;
 
 const demoOnly = bool.fromEnvironment('GO_DEMO_ONLY');
 
@@ -55,11 +60,22 @@ void main() {
   TapSession.product = appName;
   WidgetsFlutterBinding.ensureInitialized();
   GoSounds.load();
+  // Notifications for the venue's people (data/go_push.dart): Firebase, if
+  // this build has its settings. Never awaited and never fatal: without it Go
+  // starts exactly as before. Nothing is asked here; the question waits for a
+  // clerk to sign on.
+  final firebase = GoPush.start().catchError((Object _) => false);
   DevicePrefs.load();
   // Whether this is a television, before the first frame: a TV draws its
   // focus ring from the start and opens on a code, not a sign-in page.
   GoTerminalChoice.load();
-  GoDevice.load().whenComplete(() => runApp(const ProviderScope(child: GoApp())));
+  // English or Welsh before the first frame (l10n/tr.dart).
+  Future.wait([GoDevice.load(), Lang.load()]).whenComplete(() {
+    // While a TV shows Vesopa, its notification is kept right with Go closed
+    // (data/live_cast.dart). Not on a TV itself, nor without Firebase.
+    if (!GoDevice.isTv) unawaited(firebase.then((on) => on ? GoPush.listenWhileClosed() : null));
+    runApp(const ProviderScope(child: GoApp()));
+  });
 }
 
 /// The demo venue: The Vesopa Kitchen's menu at the counter, and a floor of
@@ -80,7 +96,6 @@ class GoApp extends ConsumerWidget {
     final phase = ref.watch(tapProvider.select((s) => s.phase));
     // The device's accent (Settings, Appearance), in place before any colour is read.
     Tp.palette = ref.watch(accentProvider);
-    final asked = ref.watch(accentAskedProvider);
     // Read the day's sales from storage now, not at the first payment.
     ref.watch(journalProvider.select((j) => j.loaded));
     // Every paid bill, the counter's and the tables', goes in the day's journal
@@ -101,6 +116,8 @@ class GoApp extends ConsumerWidget {
     final signedOn = phase == Phase.locked || phase == Phase.ready;
     final modes = signedOn && !demo && venueMode == VenueMode.connected;
     if (signedOn) Future.microtask(() => ref.read(deviceModeProvider.notifier).load());
+    // The venue's language, as the back office has it (Settings, Language can override it here).
+    if (signedOn && !demo) Lang.refreshVenue(() => ref.read(apiProvider).tapLanguage());
     Widget orMode(Widget epos) {
       if (!modes) return epos;
       if (!device.loaded) return const Scaffold(key: ValueKey('mode-boot'), body: Center(child: GoMark(size: 72)));
@@ -117,18 +134,28 @@ class GoApp extends ConsumerWidget {
     // no EPOS, no other mode before then (owner, 2026-11-17).
     final signup = signedOn && !demo && holdForSignup(ref.watch(onboardingGateProvider).value);
     // The focus ring comes on with the first key from a remote (ui/tv.dart).
-    return ValueListenableBuilder<bool>(
+    // A change of language rebuilds every page, in the new one (l10n/tr.dart).
+    return ValueListenableBuilder<String>(
+      valueListenable: Lang.current,
+      builder: (context, lang, _) => ValueListenableBuilder<bool>(
+      key: ValueKey('lang-$lang'),
       valueListenable: GoDevice.remote,
       builder: (context, _, _) => MaterialApp(
+      locale: Lang.locale,
+      supportedLocales: const [Locale('en', 'GB'), Locale('cy')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       navigatorKey: goNavigator,
       // Signed on: the licence, offline and idle rules over every page.
       // The start animation over the first screen, then the frame's rules.
       builder: (context, child) => TvRemote(
         // A screen's QR, opened with the phone's camera (ui/deep_links.dart).
         child: GoLinks(
-          child: ResumeCover(
-            onResume: () => unawaited(ref.read(tapProvider.notifier).refresh().catchError((Object _) {})),
-            child: GoSplash(child: !signup && phase == Phase.ready && (!modes || device.mode == DeviceMode.epos) ? GoFrame(child: child!) : child!),
+          // A notification while Go is open, or the one that opened it.
+          child: GoNotices(
+            child: ResumeCover(
+              onResume: () => unawaited(ref.read(tapProvider.notifier).refresh().catchError((Object _) {})),
+              child: GoSplash(child: !signup && phase == Phase.ready && (!modes || device.mode == DeviceMode.epos) ? GoFrame(child: PlayOverlay(navigator: goNavigator, child: child!)) : child!),
+            ),
           ),
         ),
       ),
@@ -155,9 +182,6 @@ class GoApp extends ConsumerWidget {
           Phase.welcome when demoOnly => const Scaffold(key: ValueKey('boot'), body: Center(child: GoMark(size: 72))),
           Phase.welcome => const LiteWelcomePage(key: ValueKey('welcome')),
           Phase.setup => const SetupPage(key: ValueKey('setup')),
-          // The first time Go opens, before the PIN: pick a colour (dark, as the PIN pad).
-          Phase.locked when asked == null => const Scaffold(key: ValueKey('boot'), body: Center(child: GoMark(size: 72))),
-          Phase.locked when asked == false => Theme(key: const ValueKey('accent'), data: Tp.theme(Brightness.dark), child: const AccentWelcomePage()),
           // The PIN pad stays dark, as the till's.
           Phase.locked => orMode(Theme(key: const ValueKey('locked'), data: Tp.theme(Brightness.dark), child: const LiteLockPage())),
           // Beside tills, the sale also goes to any customer display following this device.
@@ -165,6 +189,6 @@ class GoApp extends ConsumerWidget {
         },
       ),
       ),
-    ));
+    )));
   }
 }

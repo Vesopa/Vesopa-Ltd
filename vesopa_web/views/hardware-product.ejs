@@ -154,7 +154,8 @@
   if (gal) gal.addEventListener('click', function (e) {
     var t = e.target.closest('[data-pp-thumb]');
     if (!t) return;
-    gal.querySelector('[data-pp-main]').src = t.getAttribute('data-pp-thumb');
+    var src = t.getAttribute('data-pp-thumb') || '';
+    if (/^(\/(?!\/)|https?:)/i.test(src)) gal.querySelector('[data-pp-main]').src = src;
     gal.querySelectorAll('[data-pp-thumb]').forEach(function (b) { b.setAttribute('aria-current', b === t ? 'true' : 'false'); });
   });
   var n = 1, out = document.querySelector('[data-pp-n]');

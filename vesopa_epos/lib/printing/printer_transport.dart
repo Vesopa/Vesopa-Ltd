@@ -10,6 +10,7 @@ import 'windows_printing.dart';
 
 export 'print_options.dart';
 export 'print_targets.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// How a printer is reached.
 ///
@@ -402,8 +403,7 @@ class _SerialTransport implements PrinterTransport {
   Future<void> send(List<int> bytes) async {
     if (!(Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
       throw UnsupportedError(
-        'Serial printing is not available on this platform. '
-        'Use a network printer instead.',
+        tr('Serial printing is not available on this platform. Use a network printer instead.'),
       );
     }
     final path = config.serialPort!;
@@ -419,7 +419,7 @@ void writeSerial(String path, int baud, Uint8List data, {bool gentle = false}) {
   final port = SerialPort(path);
   if (!port.openWrite()) {
     port.dispose();
-    throw StateError('Could not open $path.');
+    throw StateError(tr('Could not open {0}.', [path]));
   }
   try {
     port.config = SerialPortConfig()
@@ -439,8 +439,7 @@ void writeSerial(String path, int baud, Uint8List data, {bool gentle = false}) {
       );
       if (wrote <= 0) {
         throw StateError(
-          'The printer on $path stopped accepting data. Check it is switched '
-          'on and has paper.',
+          tr('The printer on {0} stopped accepting data. Check it is switched on and has paper.', [path]),
         );
       }
       offset += wrote;
@@ -469,7 +468,7 @@ class _UsbTransport implements PrinterTransport {
   Future<void> send(List<int> bytes) async {
     final path = config.usbDevicePath;
     if (path == null || path.isEmpty) {
-      throw StateError('No USB printer chosen for ${config.name}.');
+      throw StateError(tr('No USB printer chosen for {0}.', [config.name]));
     }
     // Copied into a plain list before crossing the isolate boundary.
     final payload = List<int>.unmodifiable(bytes);
@@ -489,7 +488,7 @@ class _WindowsQueueTransport implements PrinterTransport {
   Future<void> send(List<int> bytes) async {
     final queue = config.windowsQueueName;
     if (queue == null || queue.isEmpty) {
-      throw StateError('No Windows printer chosen for ${config.name}.');
+      throw StateError(tr('No Windows printer chosen for {0}.', [config.name]));
     }
     final payload = List<int>.unmodifiable(bytes);
     final name = config.name;

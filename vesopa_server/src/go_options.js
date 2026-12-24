@@ -32,6 +32,9 @@ const GO_DEFAULTS = Object.freeze({
   idle_enabled: true,
   idle_seconds: 120,
   idle_require_pin: true,
+  // The corner radius of the venue's logo (or Go's mark) beside its name on
+  // the idle and PIN screens, in points: 4 to 9 (owner, 2026-12-12).
+  mark_radius: 6,
   // Sounds (0-100 volume; 0 is off).
   sound_add: 40,
   sound_approved: 70,
@@ -104,6 +107,12 @@ const CHOICES = {
   split_default: ['items', 'equally', 'amount'],
 };
 
+/** Number options with their own range; any other is 0-100. */
+const NUMBER_RANGES = {
+  idle_seconds: [0, 3600],
+  mark_radius: [4, 9],
+};
+
 /** body's known keys, typed and bounded like the defaults; unknown keys dropped. */
 function cleanGoOptions(body = {}, old = GO_DEFAULTS) {
   const out = {};
@@ -115,8 +124,8 @@ function cleanGoOptions(body = {}, old = GO_DEFAULTS) {
       out[key] = v === true || v === 1 || v === '1' || v === 'true';
     } else if (typeof def === 'number') {
       const n = Math.round(Number(v));
-      const max = key === 'idle_seconds' ? 3600 : 100;
-      out[key] = Number.isFinite(n) ? Math.min(Math.max(n, 0), max) : def;
+      const [min, max] = NUMBER_RANGES[key] || [0, 100];
+      out[key] = Number.isFinite(n) ? Math.min(Math.max(n, min), max) : def;
     } else if (CHOICES[key]) {
       out[key] = CHOICES[key].includes(v) ? v : (CHOICES[key].includes(prev) ? prev : def);
     } else if (key === 'note_chips') {
@@ -219,4 +228,4 @@ async function saveGoLayout(pool, office, form, screenId, buttons, by) {
     [office, form, screenId, buttons == null ? null : JSON.stringify(buttons), String(by || '').slice(0, 255)]);
 }
 
-module.exports = { GO_DEFAULTS, CHOICES, FORMS, cleanGoOptions, goOptionsFor, saveGoOptions, goLayoutsFor, saveGoLayout };
+module.exports = { GO_DEFAULTS, CHOICES, NUMBER_RANGES, FORMS, cleanGoOptions, goOptionsFor, saveGoOptions, goLayoutsFor, saveGoLayout };

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 /// The push half of the link to the back office.
@@ -55,7 +57,11 @@ class LiveLink {
     if (_disposed || _channel != null) return;
 
     try {
-      final channel = WebSocketChannel.connect(Uri.parse(wsUrl));
+      final channel = kIsWeb
+          ? WebSocketChannel.connect(Uri.parse(wsUrl))
+          // Asked every 25 seconds: a tablet that slept, or moved to another
+          // Wi-Fi, holds a socket that says nothing and never closes.
+          : IOWebSocketChannel.connect(Uri.parse(wsUrl), pingInterval: const Duration(seconds: 25), connectTimeout: const Duration(seconds: 10));
       _channel = channel;
 
       channel.stream.listen(

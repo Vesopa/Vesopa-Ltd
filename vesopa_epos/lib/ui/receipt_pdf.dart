@@ -8,6 +8,7 @@ import '../data/branding.dart';
 import '../data/receipt_repository.dart';
 import '../printing/receipt_fonts.dart';
 import '../data/cash_tally.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String _rawMoney(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
@@ -34,6 +35,7 @@ Future<Uint8List> buildReceiptPdf(
   Branding branding = const Branding(),
   bool isReprint = false,
   bool isBill = false,
+  String? receiptUrl,
 }) async {
   // A Unicode font when one is bundled; otherwise text is degraded so "£" and
   // non-Western names stay legible instead of silently vanishing.
@@ -190,7 +192,7 @@ Future<Uint8List> buildReceiptPdf(
                 border: pw.Border.all(width: 0.8),
               ),
               child: centred(
-                isBill ? '*** BILL - NOT A RECEIPT ***' : '*** REPRINT ***',
+                isBill ? tr('*** BILL - NOT A RECEIPT ***') : tr('*** REPRINT ***'),
                 style: boldStyle,
               ),
             ),
@@ -199,16 +201,16 @@ Future<Uint8List> buildReceiptPdf(
           rule(),
 
           // ---- Sale context --------------------------------------------
-          row('Date', _dateStamp.format(s.closedAt), size: base - 0.5),
-          row('Time', _timeStamp.format(s.closedAt), size: base - 0.5),
+          row(tr('Date'), _dateStamp.format(s.closedAt), size: base - 0.5),
+          row(tr('Time'), _timeStamp.format(s.closedAt), size: base - 0.5),
           if (s.tableNumber != null)
-            row('Table', '${s.tableNumber}', size: base - 0.5),
+            row(tr('Table'), '${s.tableNumber}', size: base - 0.5),
           if (s.covers != null && s.covers! > 0)
-            row('Covers', '${s.covers}', size: base - 0.5),
+            row(tr('Covers'), '${s.covers}', size: base - 0.5),
           if (b.showServedBy && (s.clerkName?.isNotEmpty ?? false))
-            row('Served by', t(s.clerkName!), size: base - 0.5),
+            row(tr('Served by'), t(s.clerkName!), size: base - 0.5),
           if (s.customerName?.isNotEmpty ?? false)
-            row('Customer', t(s.customerName!), size: base - 0.5),
+            row(tr('Customer'), t(s.customerName!), size: base - 0.5),
 
           rule(),
 
@@ -255,17 +257,17 @@ Future<Uint8List> buildReceiptPdf(
           // ---- Money ----------------------------------------------------
           // Subtotal only earns its place when something is taken off it.
           if (s.discountMinor > 0 || s.hasVoucher || s.serviceMinor > 0)
-            row('Subtotal', money(s.grossMinor)),
+            row(tr('Subtotal'), money(s.grossMinor)),
           if (s.discountMinor > 0)
-            row('Discount', '-${money(s.discountMinor)}'),
+            row(tr('Discount'), '-${money(s.discountMinor)}'),
           if (s.hasVoucher)
             row(
               s.voucherCode?.isNotEmpty ?? false
                   ? t('Voucher ${s.voucherCode}')
-                  : 'Voucher',
+                  : tr('Voucher'),
               '-${money(s.voucherMinor)}',
             ),
-          if (s.serviceMinor > 0) row('Service', money(s.serviceMinor)),
+          if (s.serviceMinor > 0) row(tr('Service'), money(s.serviceMinor)),
 
           pw.SizedBox(height: 2),
           pw.Container(
@@ -275,7 +277,7 @@ Future<Uint8List> buildReceiptPdf(
               children: [
                 pw.Expanded(
                   child: pw.Text(
-                    'TOTAL',
+                    tr('TOTAL'),
                     style: pw.TextStyle(
                       fontSize: narrow ? 11 : 12.5,
                       fontWeight: pw.FontWeight.bold,
@@ -298,7 +300,7 @@ Future<Uint8List> buildReceiptPdf(
           // On an unpaid bill there are none, and the total is what is owed.
           // Saying so beats a silent gap where the payment lines would be.
           if (isBill)
-            row('Due', money(s.totalMinor), bold: true)
+            row(tr('Due'), money(s.totalMinor), bold: true)
           else ...[
             for (final tender in r.tenders) ...[
               row(_tenderLabel(tender.method), money(tender.amountMinor)),
@@ -314,25 +316,25 @@ Future<Uint8List> buildReceiptPdf(
                   ),
                 ),
             ],
-            if (change > 0) row('Change', money(change), bold: true),
+            if (change > 0) row(tr('Change'), money(change), bold: true),
           ],
 
           // ---- VAT breakdown ---------------------------------------------
           if (vatByRate.isNotEmpty) ...[
             rule(),
-            pw.Text('VAT ANALYSIS', style: smallStyle),
+            pw.Text(tr('VAT ANALYSIS'), style: smallStyle),
             pw.SizedBox(height: 1),
             pw.Row(
               children: [
-                pw.Expanded(flex: 3, child: pw.Text('Rate', style: smallStyle)),
+                pw.Expanded(flex: 3, child: pw.Text(tr('Rate'), style: smallStyle)),
                 pw.Expanded(
                   flex: 4,
-                  child: pw.Text('Net', style: smallStyle,
+                  child: pw.Text(tr('Net'), style: smallStyle,
                       textAlign: pw.TextAlign.right),
                 ),
                 pw.Expanded(
                   flex: 4,
-                  child: pw.Text('VAT', style: smallStyle,
+                  child: pw.Text(tr('VAT'), style: smallStyle,
                       textAlign: pw.TextAlign.right),
                 ),
               ],
@@ -357,7 +359,7 @@ Future<Uint8List> buildReceiptPdf(
                 ],
               ),
           ] else if (s.taxMinor > 0)
-            row('VAT included', money(s.taxMinor), size: base - 1),
+            row(tr('VAT included'), money(s.taxMinor), size: base - 1),
 
           // ---- Loyalty ----------------------------------------------------
           if (s.pointsEarned > 0 ||
@@ -365,11 +367,11 @@ Future<Uint8List> buildReceiptPdf(
               s.pointsBalance != null) ...[
             rule(),
             if (s.pointsRedeemed > 0)
-              row('Points redeemed', '-${s.pointsRedeemed}', size: base - 0.5),
+              row(tr('Points redeemed'), '-${s.pointsRedeemed}', size: base - 0.5),
             if (s.pointsEarned > 0)
-              row('Points earned', '${s.pointsEarned}', size: base - 0.5),
+              row(tr('Points earned'), '${s.pointsEarned}', size: base - 0.5),
             if (s.pointsBalance != null)
-              row('Points balance', '${s.pointsBalance}',
+              row(tr('Points balance'), '${s.pointsBalance}',
                   bold: true, size: base - 0.5),
           ],
 
@@ -431,15 +433,31 @@ Future<Uint8List> buildReceiptPdf(
             ),
           ],
 
+          // The customer's own receipt online (2026-12-10, data/receipt_link.dart).
+          if (receiptUrl != null && receiptUrl.isNotEmpty && !s.training) ...[
+            pw.SizedBox(height: 7),
+            pw.Center(
+              child: pw.BarcodeWidget(
+                barcode: pw.Barcode.qrCode(),
+                data: receiptUrl,
+                width: narrow ? 58 : 66,
+                height: narrow ? 58 : 66,
+                drawText: false,
+              ),
+            ),
+            pw.SizedBox(height: 3),
+            centred(tr('Scan for your receipt'), style: boldStyle.copyWith(fontSize: base - 1)),
+          ],
+
           pw.SizedBox(height: 4),
-          centred('Receipt ${_receiptNumber(s.id)}', style: smallStyle),
+          centred(tr('Receipt {0}', [_receiptNumber(s.id)]), style: smallStyle),
           if (b.companyNumber.isNotEmpty)
             centred(t('Co. No ${b.companyNumber}'), style: smallStyle),
 
           if (b.showPoweredBy) ...[
             pw.SizedBox(height: 4),
             centred(
-              'Powered by VESOPA EPOS',
+              tr('Powered by VESOPA EPOS'),
               style: pw.TextStyle(fontSize: base - 1.5, color: PdfColors.grey600),
             ),
           ],
@@ -461,11 +479,11 @@ String _receiptNumber(String id) {
 }
 
 String _tenderLabel(String method) => switch (method.toLowerCase()) {
-      'cash' => 'Cash',
-      'card' => 'Card',
-      'voucher' => 'Voucher',
-      'account' => 'On account',
+      'cash' => tr('Cash'),
+      'card' => tr('Card'),
+      'voucher' => tr('Voucher'),
+      'account' => tr('On account'),
       _ => method.isEmpty
-          ? 'Payment'
+          ? tr('Payment')
           : method[0].toUpperCase() + method.substring(1).toLowerCase(),
     };

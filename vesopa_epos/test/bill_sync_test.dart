@@ -11,7 +11,7 @@
 /// clerks taking payment for one table.
 library;
 
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show Value, Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vesopa_epos/data/bill_sync.dart';
@@ -35,12 +35,19 @@ class _FakeTerminals extends TerminalService {
   RemoteBill? claimAnswer;
   bool reachable = true;
 
+  /// What the server answers a push with: its claim rev, or stale.
+  int? claimRev;
+  bool stale = false;
+
+  /// Run as each push goes out, to change things while it is in flight.
+  Future<void> Function(String id)? onPush;
+
   @override
   Future<BillFeed?> pullBills({int since = 0}) async =>
       reachable ? feed : null;
 
   @override
-  Future<bool> pushBill({
+  Future<BillPush> pushBill({
     required String id,
     required Map<String, dynamic> payload,
     required int totalMinor,
@@ -52,8 +59,10 @@ class _FakeTerminals extends TerminalService {
     int? staffId,
     String? clerkName,
     int? changedAt,
+    int? baseClaimRev,
   }) async {
-    if (!reachable) return false;
+    if (!reachable) return BillPush.failed;
+    await onPush?.call(id);
     pushed.add({
       'id': id,
       'status': status,
@@ -61,8 +70,9 @@ class _FakeTerminals extends TerminalService {
       'line_count': lineCount,
       'table_number': tableNumber,
       'payload': payload,
+      'base_claim_rev': baseClaimRev,
     });
-    return true;
+    return BillPush(ok: true, stale: stale, claimRev: claimRev);
   }
 
   @override
@@ -87,11 +97,13 @@ RemoteBill _remote({
   int total = 1250,
   List<Map<String, dynamic>>? lines,
   int? changedAt,
+  int? claimRev,
 }) => RemoteBill(
   id: id,
   status: 'parked',
   rev: 1,
   changedAt: changedAt,
+  claimRev: claimRev,
   terminal: terminal,
   tableNumber: table,
   totalMinor: total,
@@ -120,13 +132,15 @@ void main() {
   late TableRepository tables;
   late _FakeTerminals terminals;
   late BillSync sync;
+  late MemoryBillSyncStore store;
 
   setUp(() {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     orders = OrderRepository(db);
     tables = TableRepository(db, orders);
     terminals = _FakeTerminals();
-    sync = BillSync(db, terminals);
+    store = MemoryBillSyncStore();
+    sync = BillSync(db, terminals, store: store);
   });
 
   tearDown(() async {
@@ -299,6 +313,51 @@ void main() {
       expect((await orders.orderOnce('other-1'))!.totalMinor, 2250, reason: 'a newer one does');
     });
 
+    // The Vesopa Kitchen, 2026-12-14: the feed hands back every open bill on
+    // each poll, and an unchanged one was rewritten every 3 seconds (500-odd
+    // lines deleted and re-inserted), so keys on the sale screen did nothing.
+    test('the same change arriving again is not written again', () async {
+      terminals.feed = BillFeed(rev: 4, changed: [_remote(total: 1750, changedAt: 2000)]);
+      await sync.pull();
+      // Same change time: the same change. Its copy must be left as it is (a
+      // different total here only proves no write happened).
+      terminals.feed = BillFeed(rev: 5, changed: [_remote(total: 9999, changedAt: 2000)]);
+      await sync.pull();
+      expect((await orders.orderOnce('other-1'))!.totalMinor, 1750);
+    });
+
+    // The owner, 2026-12-14: "only write whatever changed". A changed bill
+    // touches only its changed lines; the others keep their rows.
+    test('a new round writes the new line and leaves the old one alone', () async {
+      terminals.feed = BillFeed(rev: 4, changed: [_remote(changedAt: 1000)]);
+      await sync.pull();
+      Future<int> rowOf(String id) async => (await db
+              .customSelect('SELECT rowid AS r FROM order_lines WHERE id = ?', variables: [Variable(id)])
+              .getSingle())
+          .read<int>('r');
+      final before = await rowOf('other-1-l1');
+
+      // The same copy again writes nothing at all.
+      await sync.pull();
+      expect(await rowOf('other-1-l1'), before);
+
+      terminals.feed = BillFeed(rev: 5, changed: [
+        _remote(total: 2000, changedAt: 2000, lines: [
+          {'id': 'other-1-l1', 'plu_id': 1, 'name': 'IPA', 'quantity': 2, 'unit_price_minor': 500},
+          {'id': 'other-1-l2', 'plu_id': 2, 'name': 'Pie', 'quantity': 1, 'unit_price_minor': 1000},
+        ]),
+      ]);
+      await sync.pull();
+      expect(await rowOf('other-1-l1'), before, reason: 'unchanged line not rewritten');
+      expect((await orders.linesOnce('other-1')).map((l) => l.name), ['IPA', 'Pie']);
+
+      // A line taken off there goes here, and only that one.
+      terminals.feed = BillFeed(rev: 6, changed: [_remote(total: 1000, changedAt: 3000)]);
+      await sync.pull();
+      expect((await orders.linesOnce('other-1')).map((l) => l.id), ['other-1-l1']);
+      expect(await rowOf('other-1-l1'), before);
+    });
+
     test('a table that moved to another till is not judged by the old till\'s clock', () async {
       terminals.feed = BillFeed(rev: 4, changed: [_remote(terminal: 'Door', total: 1750, changedAt: 9000)]);
       await sync.pull();
@@ -357,7 +416,7 @@ void main() {
     late BillSync solo;
     setUp(() {
       alone = false;
-      solo = BillSync(db, terminals, independent: () => alone);
+      solo = BillSync(db, terminals, independent: () => alone, store: MemoryBillSyncStore());
     });
     tearDown(() => solo.dispose());
 
@@ -434,6 +493,136 @@ void main() {
         () => sync.claim('other-1'),
         throwsA(isA<TerminalUnavailable>()),
       );
+    });
+  });
+
+  // Bug hunt 2026-12-10, ids 19, 52-55 and 75 (EPOS 1.16.66).
+  group('bills between tills, 1.16.66', () {
+    Future<void> settle(String id) =>
+        (db.update(db.orders)..where((o) => o.id.equals(id))).write(
+          const OrdersCompanion(status: Value('closed')),
+        );
+
+    test('a bill settled offline is still retired after a restart (id 19)', () async {
+      final id = await billWithBeer();
+      await sync.pushAll();
+      await settle(id);
+      terminals.reachable = false;
+      await sync.pushAll();
+      await sync.dispose();
+
+      // The till is restarted before the internet comes back.
+      terminals.reachable = true;
+      sync = BillSync(db, terminals, store: store);
+      await sync.pushAll();
+      expect(terminals.retired, [id]);
+
+      // And it is not retired again on the next run.
+      terminals.retired.clear();
+      await sync.dispose();
+      sync = BillSync(db, terminals, store: store);
+      await sync.pushAll();
+      expect(terminals.retired, isEmpty);
+    });
+
+    test('the venue still showing a bill of ours that is settled here retires it (id 19)', () async {
+      final id = await billWithBeer();
+      await settle(id);
+      // No memory of having held it (an older till's state, or a hand-over).
+      terminals.feed = BillFeed(rev: 9, changed: [_remote(id: id, terminal: 'Bar')]);
+      await sync.pull();
+      await sync.pushAll();
+      expect(terminals.retired, contains(id));
+      expect((await orders.orderOnce(id))!.status, 'closed');
+    });
+
+    test('a settled bill here is never written over by another till\'s copy (id 19)', () async {
+      final id = await billWithBeer();
+      await settle(id);
+      terminals.feed = BillFeed(rev: 9, changed: [_remote(id: id, terminal: 'Door', claimRev: 50)]);
+      await sync.pull();
+      final order = (await orders.orderOnce(id))!;
+      expect(order.status, 'closed', reason: 'a paid table is not reopened');
+      expect(order.heldBy, isNull);
+      expect(await orders.linesOnce(id), hasLength(1));
+    });
+
+    test('a bill taken over while the push loop runs is not pushed back (id 54)', () async {
+      final first = await billWithBeer();
+      final second = await billWithBeer();
+      terminals.onPush = (id) async {
+        if (id == first) {
+          // While the first push is on the wire, Door takes the second.
+          await (db.update(db.orders)..where((o) => o.id.equals(second))).write(
+            const OrdersCompanion(heldBy: Value('Door')),
+          );
+        }
+      };
+      await sync.pushAll();
+      expect(terminals.pushed.map((p) => p['id']), [first]);
+    });
+
+    test('a claim by the server\'s counter is a takeover whatever the clocks say (id 52)', () async {
+      final id = await billWithBeer();
+      terminals.claimRev = 10;
+      await sync.pushAll();
+      expect(terminals.pushed.single['base_claim_rev'], isNull);
+      // Our own clock is far ahead of the till that took it.
+      await orders.addLine(id, beer);
+      await sync.pushAll();
+      expect(terminals.pushed.last['base_claim_rev'], 10, reason: 'the push says which hold it rests on');
+
+      terminals.feed = BillFeed(rev: 12, changed: [
+        _remote(id: id, terminal: 'Door', claimRev: 12, changedAt: 1),
+      ]);
+      await sync.pull();
+      expect((await orders.orderOnce(id))!.heldBy, 'Door');
+    });
+
+    test('a venue copy from before our own claim is not a takeover', () async {
+      final id = await billWithBeer();
+      terminals.claimRev = 10;
+      await sync.pushAll();
+      terminals.feed = BillFeed(rev: 12, changed: [
+        _remote(id: id, terminal: 'Door', claimRev: 10, changedAt: 1 << 50),
+      ]);
+      await sync.pull();
+      expect((await orders.orderOnce(id))!.heldBy, isNull, reason: 'still ours');
+    });
+
+    test('a bill handed over the local link is not taken back by an older venue copy (id 55)', () async {
+      // Handed to Door over the link before a restart: a mirror here.
+      store.state = {
+        'handed_over': {'b1': {'rev': 10, 'at': 5000}},
+      };
+      sync = BillSync(db, terminals, store: store);
+      terminals.feed = BillFeed(rev: 4, changed: [_remote(id: 'b1', terminal: 'Door', claimRev: 10)]);
+      await sync.pull();
+      expect((await orders.orderOnce('b1'))!.heldBy, 'Door');
+
+      // The venue has not heard of the hand-over yet: it still says Bar.
+      terminals.feed = BillFeed(rev: 5, changed: [_remote(id: 'b1', terminal: 'Bar', claimRev: 10)]);
+      await sync.pull();
+      expect((await orders.orderOnce('b1'))!.heldBy, 'Door', reason: 'not taken back');
+
+      // A claim back to Bar on the venue, after the hand-over: ours again.
+      terminals.feed = BillFeed(rev: 6, changed: [_remote(id: 'b1', terminal: 'Bar', claimRev: 13)]);
+      await sync.pull();
+      expect((await orders.orderOnce('b1'))!.heldBy, isNull);
+    });
+
+    test('a reset feed drops mirrors that are no longer open anywhere (id 75)', () async {
+      terminals.feed = BillFeed(rev: 4, changed: [
+        _remote(id: 'gone', table: 2),
+        _remote(id: 'kept', table: 3),
+      ]);
+      await sync.pull();
+      final mine = await billWithBeer();
+      terminals.feed = BillFeed(rev: 90, reset: true, changed: [_remote(id: 'kept', table: 3)]);
+      await sync.pull();
+      expect(await orders.orderOnce('gone'), isNull);
+      expect(await orders.orderOnce('kept'), isNotNull);
+      expect(await orders.orderOnce(mine), isNotNull, reason: 'our own bills are never touched');
     });
   });
 }

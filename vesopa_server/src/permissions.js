@@ -97,6 +97,15 @@ const BACKOFFICE_PERMISSIONS = [
     keys: [{ key: 'dashboard.view', label: 'View dashboard' }],
   },
   {
+    group: 'Vesopa AI',
+    keys: [
+      { key: 'ai.advisor', label: 'Vesopa AI' },
+      { key: 'ai.profit', label: 'Vesopa AI: profit and margins' },
+      { key: 'ai.staff', label: 'Vesopa AI: staff performance' },
+      { key: 'ai.invite', label: 'Vesopa AI: invite people' },
+    ],
+  },
+  {
     group: 'Reports',
     keys: [
       { key: 'reports.financial_summary', label: 'Reports' },
@@ -183,6 +192,14 @@ const BACKOFFICE_PERMISSIONS = [
     ],
   },
   {
+    // Scrum V Express (2026-12-12): Restaurant mode of the delivery app.
+    group: 'Delivery',
+    keys: [
+      { key: 'delivery.manage', label: 'Delivery: take orders, assign drivers, delivery settings' },
+      { key: 'delivery.drive', label: 'Delivery: driver (their own deliveries only)' },
+    ],
+  },
+  {
     group: 'Commerce',
     keys: [
       { key: 'commerce.promotions', label: 'Promotions' },
@@ -194,6 +211,22 @@ const BACKOFFICE_PERMISSIONS = [
       { key: 'commerce.tender', label: 'Tender & gratuity' },
       { key: 'commerce.rules', label: 'Automation rules' },
       { key: 'commerce.edit', label: 'Change commerce settings' },
+    ],
+  },
+  {
+    // Xero (2026-12-15): see and send the days; connecting and mapping are an admin's.
+    group: 'Accounting',
+    keys: [
+      { key: 'accounting.xero', label: 'Xero: see and send the days' },
+      { key: 'accounting.xero.connect', label: 'Xero: connect, disconnect and map accounts' },
+    ],
+  },
+  {
+    // Vesopa Play (2026-12-19): steer the music; connecting accounts is an admin's.
+    group: 'Vesopa Play',
+    keys: [
+      { key: 'play.music', label: 'Vesopa Play: choose music and speakers' },
+      { key: 'play.music.connect', label: 'Vesopa Play: connect Spotify / Apple Music and change settings' },
     ],
   },
 ];
@@ -243,7 +276,13 @@ const STANDARD_ROLES = [
       'reports.timesheets',
       'reports.schedules',
       'reports.schedules.edit',
+      'accounting.xero',
     ],
+  },
+  {
+    display_name: 'Driver',
+    description: 'Delivers orders: sees only the deliveries a manager gives them, in Scrum V Express.',
+    permissions: ['delivery.drive'],
   },
   {
     display_name: 'Staff',
@@ -697,10 +736,17 @@ function permissionRoutes({ pool, broadcast, secret }) {
       if (!row) {
         return res.json({ unrestricted: true, permissions: [...BACKOFFICE_KEYS] });
       }
+      // Vesopa AI (2026-11-16) is for the owner and managers: a role named
+      // Owner or Manager saved before the ai.* keys existed still opens it,
+      // as ai_advisor.js already allows on the server.
+      const permissions = parsePermissions(row.permissions);
+      if (/^(owner|manager)$/i.test(String(row.display_name || '').trim())) {
+        for (const k of ['ai.advisor', 'ai.profit', 'ai.staff', 'ai.invite']) if (!permissions.includes(k)) permissions.push(k);
+      }
       res.json({
         unrestricted: false,
         role: row.display_name,
-        permissions: parsePermissions(row.permissions),
+        permissions,
       });
     } catch (e) {
       next(e);

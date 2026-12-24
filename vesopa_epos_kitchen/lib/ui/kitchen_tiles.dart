@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../data/screen_profile.dart';
 import '../data/ticket.dart';
 import 'theme.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// Kitchen widgets (2026-10-17), along the top of the board.
 ///
@@ -86,24 +87,24 @@ class KitchenTileStrip extends StatelessWidget {
         .join('  ·  ');
 
     Widget tile(String id) => switch (id) {
-      'clock' => _Tile(label: 'Time', value: DateFormat('HH:mm').format(now)),
-      'open' => _Tile(label: 'Open orders', value: '${open.length}'),
+      'clock' => _Tile(label: tr('Time'), value: DateFormat('HH:mm').format(now)),
+      'open' => _Tile(label: tr('Open orders'), value: '${open.length}'),
       'late' => _Tile(
-          label: 'Late',
+          label: tr('Late'),
           value: '$late',
           colour: late > 0 ? Kds.late : null,
         ),
       'oldest' => _Tile(
-          label: 'Oldest',
+          label: tr('Oldest'),
           value: oldest == null ? '-' : _clockOf(oldest),
           colour: oldest != null && oldest >= profile.late ? Kds.late : null,
         ),
       'average' => _Tile(
-          label: 'Average (last hour)',
+          label: tr('Average (last hour)'),
           value: average == null ? '-' : _clockOf(average),
         ),
-      'allday' => _Tile(label: 'All day', value: allDayText.isEmpty ? 'Nothing waiting' : allDayText, wide: true),
-      'note' => _Tile(label: 'From the front', value: note.trim(), wide: true, colour: Kds.warn),
+      'allday' => _Tile(label: tr('All day'), value: allDayText.isEmpty ? tr('Nothing waiting') : allDayText, wide: true),
+      'note' => _Tile(label: tr('From the front'), value: note.trim(), wide: true, colour: Kds.warn),
       _ => const SizedBox.shrink(),
     };
 

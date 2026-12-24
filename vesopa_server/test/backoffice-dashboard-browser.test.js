@@ -56,6 +56,9 @@ function startStub() {
           return send(200, { ok: true, layout: state.layout });
         }
         if (url.pathname === '/api/live') return send(200, { recent: [] });
+        // Everything else, /api/modules included, gets {}. That one is kept on
+        // purpose: a modules answer that is not a list once threw in
+        // applyModules (public/app.js) and the dashboard never drew at all.
         return send(200, req.method === 'GET' ? {} : { ok: true });
       });
     }
@@ -73,7 +76,9 @@ function startStub() {
 }
 
 const order = `return [...document.querySelectorAll('#dash-widgets .dash-widget')].filter((w) => !w.hidden).map((w) => w.dataset.widget);`;
-const STANDARD = ['stats', 'takings', 'hourly', 'tenders', 'products', 'departments', 'weekday', 'liabilities', 'live'];
+// Sites, live leads the standard layout since it was added (2026-10-19,
+// 3c0a4924); this list and the positions below predate it.
+const STANDARD = ['sites', 'stats', 'takings', 'hourly', 'tenders', 'products', 'departments', 'weekday', 'liabilities', 'live'];
 
 async function main() {
   console.log('Back office: dashboard cards, in a browser\n');
@@ -127,15 +132,15 @@ async function main() {
 
     await check('Customise shows a bar on every card, and the arrows move one', async () => {
       await cdp.clickOn('#dash-customise');
-      assert.strictEqual(await cdp.eval(`return document.querySelectorAll('.dash-widget-bar').length;`), 9);
+      assert.strictEqual(await cdp.eval(`return document.querySelectorAll('.dash-widget-bar').length;`), STANDARD.length);
       await cdp.clickOn('.dash-widget[data-widget="products"] [data-dw-move="-1"]');
       await cdp.clickOn('.dash-widget[data-widget="products"] [data-dw-move="-1"]');
       await cdp.clickOn('.dash-widget[data-widget="products"] [data-dw-move="-1"]');
       const now = await cdp.eval(order);
-      assert.deepStrictEqual(now.slice(0, 3), ['stats', 'products', 'takings']);
+      assert.deepStrictEqual(now.slice(0, 4), ['sites', 'stats', 'products', 'takings']);
       await sleep(200);
       assert.ok(state.puts >= 3, 'the moves were not saved');
-      assert.deepStrictEqual(state.layout.slice(0, 2).map((x) => x.key), ['stats', 'products']);
+      assert.deepStrictEqual(state.layout.slice(0, 3).map((x) => x.key), ['sites', 'stats', 'products']);
     });
 
     await check('a card is dragged by its handle to where it is dropped', async () => {
@@ -151,8 +156,8 @@ async function main() {
       }
       await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.tx, y: at.ty, button: 'left', buttons: 0, clickCount: 1 });
       await sleep(200);
-      assert.deepStrictEqual((await cdp.eval(order)).slice(0, 2), ['products', 'stats']);
-      assert.deepStrictEqual(state.layout.slice(0, 2).map((x) => x.key), ['products', 'stats']);
+      assert.deepStrictEqual((await cdp.eval(order)).slice(0, 3), ['sites', 'products', 'stats']);
+      assert.deepStrictEqual(state.layout.slice(0, 3).map((x) => x.key), ['sites', 'products', 'stats']);
     });
 
     await check('half or full width, and hide then put back', async () => {
@@ -195,7 +200,7 @@ async function main() {
       await reload();
       const now = await cdp.eval(order);
       assert.strictEqual(now[0], 'live');
-      assert.strictEqual(now.length, 9);
+      assert.strictEqual(now.length, STANDARD.length);
     });
 
     if (process.env.SHOT) {

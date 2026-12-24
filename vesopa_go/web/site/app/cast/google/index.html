@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Vesopa Play</title>
+<!--
+  Vesopa Play on a Google TV or Chromecast: Google Cast custom receiver,
+  Cast app A4D52737 (owner, 2026-12-20). Vesopa Go finds the TV on the Wi-Fi,
+  launches this page and sends it {type:'show', role, token, api} on
+  urn:x-cast:com.vesopa.go. The page then shows that screen:
+    kitchen     the open orders, rushed ones in amber, new ones slide in
+    customer    the bill as it is rung up, or the venue's adverts, with the
+                numbers to collect in a bar over them
+    nowplaying  the song
+  the same words as the Echo Show and Go (vesopa_server/src/play_alexa.js).
+
+  The bar over the adverts comes up when there is news, for a few seconds, and
+  goes by itself while the advert plays on, as on the Echo Show.
+
+  Live (2026-12-23): the back office's WebSocket says {type:'cast.changed'} the
+  moment something moves and the page reads its screen again. With the socket
+  down it asks every 5 seconds; with it up, every 20, for the times.
+
+  The phone's live notification (2026-12-24, vesopa_server/src/go_live.js) has
+  buttons for the other screens and for Stop: they arrive on the same socket as
+  {type:'cast.role', token} and {type:'cast.stop'}.
+
+  Old Chromecasts run old browsers: plain ES5, no script libraries.
+-->
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<style>
+  :root { --ink: #111111; --card: #20201D; --paper: #F5F5F0; --muted: #B8B8AE; --accent: #C6E24A; --amber: #F5B301; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--ink); color: var(--paper); overflow: hidden;
+    font-family: "Inter", "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { position: absolute; top: 0; right: 0; bottom: 0; left: 0; padding: 4.5vh 3.5vw 3.5vh; display: flex; flex-direction: column; }
+  .cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header { display: flex; align-items: center; justify-content: space-between; height: 8vh; flex: none; }
+  #title { color: var(--accent); font-weight: 700; font-size: 4.4vh; }
+  #venue { color: var(--muted); font-size: 3.4vh; font-weight: 600; max-width: 45vw; }
+  #logo { max-height: 8vh; max-width: 26vw; }
+  #body { flex: 1; min-height: 0; position: relative; margin-top: 2vh; }
+  footer { flex: none; display: flex; justify-content: space-between; color: var(--muted); font-size: 2.6vh; font-weight: 600; padding-top: 1.6vh; }
+  #hint { color: var(--accent); }
+  .big { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .big b { font-size: 11vh; line-height: 1.08; font-weight: 800; max-width: 84vw; }
+  .big span { color: var(--muted); font-size: 4.6vh; margin-top: 2.4vh; max-width: 80vw; }
+
+  .orders { display: grid; height: 100%; gap: 1.8vh; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  .orders.n1 { grid-template-columns: minmax(0, 1fr); } .orders.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .orders.n3, .orders.n5, .orders.n6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .order { background: var(--card); border-radius: 1.8vh; border-top: 1vh solid var(--accent); padding: 1.6vh 1.4vw; overflow: hidden; display: flex; flex-direction: column; }
+  .order .top { display: flex; justify-content: space-between; align-items: baseline; }
+  .order .no { font-size: 7vh; font-weight: 800; line-height: 1; } .order .when { color: var(--muted); font-size: 3vh; }
+  .order .where { font-size: 3.6vh; font-weight: 700; margin-top: .8vh; }
+  .order .items { font-size: 3.6vh; line-height: 1.28; margin-top: 1vh; overflow: hidden; flex: 1; }
+  .orders.n1 .order .no { font-size: 13vh; } .orders.n1 .order .items, .orders.n1 .order .where { font-size: 6vh; }
+  .orders.n3 .order .items, .orders.n4 .order .items { font-size: 4.4vh; }
+  .orders.n2 .order .no { font-size: 10vh; } .orders.n2 .order .items { font-size: 4.8vh; }
+
+  .numbers { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 4vw; height: 100%; }
+  .numbers h2 { font-size: 4.4vh; margin: 0 0 1.6vh; font-weight: 700; } .numbers .ready { color: var(--accent); }
+  .numbers div div { display: flex; flex-wrap: wrap; } .numbers i { font-style: normal; font-weight: 800; width: 50%; }
+  .numbers .ready i { font-size: 17vh; line-height: 1.12; } .numbers .making i { font-size: 10vh; line-height: 1.2; }
+
+  .bill { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 4vw; height: 100%; align-items: center; }
+  .bill ul { list-style: none; margin: 0; padding: 0; max-height: 100%; overflow: hidden; }
+  .bill li { display: flex; justify-content: space-between; font-size: 5vh; font-weight: 700; padding: 1.1vh 0; }
+  .bill li.more { font-size: 3.6vh; font-weight: 500; color: var(--muted); padding: 0 0 1vh 2.4vw; } .bill li b { padding-left: 2vw; font-weight: inherit; white-space: nowrap; }
+  .bill .sum { background: var(--card); border-radius: 3.6vh; padding: 7vh 2vw; text-align: center; } .bill .sum span { display: block; font-size: 4.6vh; font-weight: 700; color: var(--muted); }
+  .bill .sum b { display: block; font-size: 13vh; font-weight: 800; color: var(--accent); line-height: 1.15; }
+  .bill .sum.paid { background: var(--accent); } .bill .sum.paid span, .bill .sum.paid b { color: var(--ink); }
+
+  .song { display: flex; align-items: center; height: 100%; } .song img { width: 56vh; height: 56vh; border-radius: 1.2vh; flex: none; margin-right: 5vw; background: var(--card); }
+  .song b { display: block; font-size: 9vh; line-height: 1.08; font-weight: 800; } .song span { display: block; color: var(--muted); font-size: 5vh; margin-top: 1.6vh; }
+  .song em { display: block; color: var(--accent); font-style: normal; font-weight: 600; font-size: 3.6vh; margin-top: 3vh; }
+  .line { height: 1.2vh; border-radius: 1vh; background: #3A3A35; margin-top: 4vh; overflow: hidden; } .line i { display: block; height: 100%; background: var(--accent); }
+
+  #adverts { position: absolute; top: 0; left: 0; right: 0; height: 100%; background: #000; display: none; }
+  #adverts img, #adverts video { position: absolute; width: 100%; height: 100%; object-fit: contain; }
+  .advert #adverts { display: block; } .advert header { display: none; }
+  .advert #body { margin-top: 0; flex: none; height: 14vh; }
+  .advert main { top: auto; padding-top: 2.4vh; padding-bottom: 2.4vh; background: rgba(17, 17, 17, .9); transition: opacity .6s; }
+  .advert.quiet main { opacity: 0; } .still.advert main { transition: none; }
+  .advert .strip b { display: block; font-size: 6.4vh; font-weight: 800; line-height: 1.1; } .advert .strip span { display: block; color: var(--muted); font-size: 3.4vh; }
+  .advert footer { display: none; }
+
+  .new { animation: arrive .55s cubic-bezier(.2,.8,.2,1) backwards; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(7vh); } }
+  .still .new { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .new { animation: none; } }
+</style>
+</head>
+<body>
+<div id="adverts"></div>
+<main>
+  <header><div id="title" class="cut">Vesopa Play</div><div id="venue" class="cut"></div><img id="logo" alt="" hidden></header>
+  <div id="body"><div class="big"><b>Ready for Vesopa Go</b><span>In Vesopa Go, open Vesopa Play, tap the cast button and choose this TV.</span></div></div>
+  <footer><span id="hint" class="cut"></span><span id="clock"></span></footer>
+</main>
+<script>
+(function () {
+  'use strict';
+  var NS = 'urn:x-cast:com.vesopa.go';
+  var API_OK = /^https:\/\/([a-z0-9-]+\.)*vesopaepos\.com$/;
+  var state = { token: null, api: null, role: null, timer: null, ws: null, live: false, fails: 0, asked: 0, shown: 0, drawn: '', seen: null };
+  var $ = function (id) { return document.getElementById(id); };
+
+  /** el('div', 'order new', 'words' | [children]) */
+  function el(tag, cls, inside) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (Array.isArray(inside)) inside.forEach(function (c) { if (c) e.appendChild(c); });
+    else if (inside != null) e.textContent = String(inside);
+    return e;
+  }
+  function put(node) { var b = $('body'); while (b.firstChild) b.removeChild(b.firstChild); b.appendChild(node); }
+  function big(one, two) { return el('div', 'big', [el('b', '', one), two ? el('span', '', two) : null]); }
+  var colour = function (c, other) { return /^#[0-9A-Fa-f]{6}$/.test(c || '') ? c : other; };
+
+  function kitchen(s) {
+    var cards = s.cards || [];
+    if (!cards.length) return big(s.line1, s.line2);
+    var room = cards.length > 8 ? 7 : 8;
+    var before = state.seen; state.seen = {};
+    var nodes = cards.slice(0, room).map(function (c) {
+      state.seen[c.id] = true;
+      var o = el('div', 'order' + (before && !before[c.id] ? ' new' : ''), [
+        el('div', 'top', [el('span', 'no', c.badge), el('span', 'when', c.when)]),
+        c.where ? el('div', 'where cut', c.where) : null, el('div', 'items', c.items)]);
+      o.style.borderTopColor = colour(c.colour, '#C6E24A');
+      o.querySelector('.no').style.color = colour(c.colour, '#C6E24A');
+      return o;
+    });
+    cards.slice(room).forEach(function (c) { state.seen[c.id] = true; });
+    if (cards.length > room) nodes.push(el('div', 'order', [big('+' + (cards.length - room), 'more waiting')]));
+    return el('div', 'orders n' + nodes.length, nodes);
+  }
+
+  function bill(b) {
+    var from = Math.max(0, b.lines.length - 8);
+    return el('div', 'bill', [
+      el('ul', '', b.lines.slice(from).map(function (l) { return el('li', l.more ? 'more' : '', [el('span', 'cut', l.name), el('b', '', l.price)]); })),
+      el('div', 'sum' + (b.paid ? ' paid' : ''), [el('span', '', b.label), el('b', '', b.total), b.change ? el('span', '', 'Change ' + b.change) : b.saved ? el('span', '', 'You save ' + b.saved) : null])]);
+  }
+
+  function customer(s) {
+    if (s.bill) { state.seen = state.seen || {}; return bill(s.bill); }
+    var ready = s.ready || [], making = s.making || [];
+    if (!ready.length && !making.length) { state.seen = {}; return big(s.line1, s.line2); }
+    var before = state.seen; state.seen = {};
+    var list = function (xs, mark) { return el('div', '', xs.map(function (n) { if (mark) state.seen[n] = true; return el('i', mark && before && !before[n] ? 'new' : '', n); })); };
+    return el('div', 'numbers', [el('div', 'ready', [el('h2', '', 'Please collect'), list(ready, true)]), el('div', 'making', [el('h2', '', 'Being made'), list(making, false)])]);
+  }
+
+  function song(s) {
+    if (!s.duration) return big(s.line1, s.line2);
+    var img = /^https:/.test(s.image || '') ? document.createElement('img') : null;
+    if (img) { img.src = s.image; img.alt = ''; }
+    var bar = el('i', ''); state.song = { bar: bar, at: Date.now(), progress: s.progress || 0, duration: s.duration, playing: s.playing };
+    move();
+    var words = el('div', '', [el('b', '', s.line1), el('span', '', s.line2), el('div', 'line', [bar]), el('em', '', s.on)]);
+    words.style.flex = '1'; words.style.minWidth = '0';
+    return el('div', 'song', [img, words]);
+  }
+  function move() {
+    var g = state.song; if (!g) return;
+    g.bar.style.width = Math.min(100, (g.progress + (g.playing ? Date.now() - g.at : 0)) / g.duration * 100) + '%';
+  }
+
+  function render(role, s, adverts) {
+    var look = s.look || {};
+    document.documentElement.style.setProperty('--accent', colour(look.accent, '#C6E24A'));
+    var ads = (adverts || []).length > 0;
+    if (ads) news(s); else { clearTimeout(bar.timer); bar.words = null; bar.quiet = false; }
+    document.body.className = (ads ? 'advert' + (bar.quiet ? ' quiet' : '') : '') + (look.motion === false ? ' still' : '');
+    $('title').textContent = s.title || '';
+    $('venue').textContent = look.logo ? '' : s.venue || '';
+    $('logo').hidden = !look.logo; if (look.logo && $('logo').getAttribute('src') !== look.logo) $('logo').src = look.logo;
+    $('hint').textContent = role === 'customer' && s.bill ? s.hint || '' : '';
+    play(adverts || [], role === 'customer');
+    // Only what changed is drawn: a refresh must not make anything flicker.
+    var what = JSON.stringify([role, ads, role === 'nowplaying' ? s : [s.line1, s.line2, s.title, s.cards, s.ready, s.making, s.bill, look.accent]]);
+    if (what === state.drawn) return;
+    state.drawn = what; state.song = null;
+    put(ads ? el('div', 'strip', [el('b', 'cut', s.line1), el('span', 'cut', s.line2)]) : role === 'kitchen' ? kitchen(s) : role === 'customer' ? customer(s) : song(s));
+  }
+
+  // ---- The bar over them: up for news, then away by itself --------------------
+  var bar = { words: null, at: 0, timer: null, quiet: false };
+  function news(s) {
+    var words = JSON.stringify([s.title, s.line1, s.line2]), first = bar.words === null;
+    var collect = (s.ready || []).length > 0, order = collect || (s.making || []).length > 0;
+    // A number nobody has collected is shown again each minute.
+    if (words === bar.words && !(collect && Date.now() - bar.at >= 60000)) return;
+    bar.words = words; bar.at = Date.now();
+    if (!first && !order) return;
+    clearTimeout(bar.timer);
+    bar.quiet = false;
+    bar.timer = setTimeout(function () { bar.quiet = true; document.body.classList.add('quiet'); }, collect ? 15000 : 8000);
+  }
+
+  // ---- The venue's adverts --------------------------------------------------
+  var reel = { key: '[]', timer: null, i: 0, list: [] };
+  function play(list, sound) {
+    var key = JSON.stringify(list);
+    if (key === reel.key) return;
+    clearTimeout(reel.timer);
+    reel = { key: key, timer: null, i: 0, list: list, sound: sound };
+    if (list.length) next(reel); else empty();
+  }
+  function empty() {
+    var box = $('adverts');
+    while (box.firstChild) { if (box.firstChild.pause) { box.firstChild.pause(); box.firstChild.removeAttribute('src'); } box.removeChild(box.firstChild); }
+  }
+  function next(r) {
+    if (r !== reel) return;
+    clearTimeout(r.timer);
+    var a = r.list[r.i % r.list.length]; r.i++;
+    var film = a.kind === 'video', one = r.list.length === 1, failed = false;
+    var e = document.createElement(film ? 'video' : 'img');
+    var on = function () { clearTimeout(r.timer); r.timer = setTimeout(function () { next(r); }, 200); };
+    var bad = function () { if (failed || r !== reel) return; failed = true; clearTimeout(r.timer); r.timer = setTimeout(function () { next(r); }, 3000); };
+    e.onerror = bad;
+    empty(); $('adverts').appendChild(e);
+    e.src = a.url;
+    if (film) {
+      e.muted = !r.sound; e.loop = one;
+      if (!one) e.onended = on;
+      // A browser that will not start with sound starts without it.
+      var p = e.play(); if (p && p.catch) p.catch(function () { if (r === reel && !e.muted) { e.muted = true; var q = e.play(); if (q && q.catch) q.catch(bad); } });
+    } else if (!one) r.timer = setTimeout(function () { next(r); }, a.seconds * 1000);
+  }
+
+  // ---- Reading the screen, and being told when to -----------------------------
+  function problem(words) {
+    state.drawn = ''; state.song = null; document.body.className = ''; clearTimeout(bar.timer); bar.words = null; bar.quiet = false; play([], false);
+    $('title').textContent = 'Vesopa Play'; $('hint').textContent = '';
+    put(big(words, 'Choose this TV again in Vesopa Go.'));
+  }
+  function save() { try { localStorage.setItem('vesopa.cast', JSON.stringify({ token: state.token, api: state.api })); } catch (e) {} }
+
+  function load() {
+    if (!state.token || !state.api) return;
+    var token = state.token, mine = ++state.asked;
+    clearTimeout(state.timer);
+    state.timer = setTimeout(load, state.live ? 20000 : 5000);
+    fetch(state.api + '/play/cast/screen?t=' + encodeURIComponent(token), { cache: 'no-store' })
+      .then(function (r) { return r.json().then(function (j) { return { status: r.status, j: j }; }); })
+      .then(function (x) {
+        // An answer overtaken by a newer one, or for the screen before this.
+        if (token !== state.token || mine < state.shown) return;
+        state.shown = mine;
+        if (x.status === 200 && x.j.screen) {
+          if (state.role !== x.j.role) { state.role = x.j.role; state.seen = null; }
+          render(x.j.role, x.j.screen, x.j.adverts);
+          if (x.j.token) { state.token = String(x.j.token); save(); hello(); }
+        } else if (x.status === 401) problem(x.j.error || 'This screen is not linked.');
+      })
+      .catch(function () { /* a blip on the Wi-Fi: the next round tries again */ });
+  }
+
+  function hello() { if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify({ type: 'cast.hello', token: state.token })); }
+  function connect() {
+    if (state.ws) return;
+    var ws;
+    try { ws = new WebSocket(state.api.replace(/^http/, 'ws') + '/ws'); } catch (e) { return; }
+    state.ws = ws;
+    ws.onopen = hello;
+    ws.onmessage = function (m) {
+      var msg; try { msg = JSON.parse(m.data); } catch (e) { return; }
+      if (msg.type === 'cast.ready') { state.live = true; state.fails = 0; load(); }
+      else if (msg.type === 'cast.changed') load();
+      else if (msg.type === 'cast.role' && msg.token) show({ type: 'show', token: msg.token, api: state.api });
+      else if (msg.type === 'cast.stop') stop();
+    };
+    ws.onclose = function () {
+      if (state.ws !== ws) return;
+      state.ws = null; state.live = false; state.fails++;
+      load();
+      setTimeout(connect, Math.min(30000, 1000 * Math.pow(2, Math.min(state.fails, 5))));
+    };
+  }
+
+  function show(msg) {
+    if (!msg || msg.type !== 'show' || !msg.token) return;
+    var api = String(msg.api || 'https://backoffice.vesopaepos.com').replace(/\/+$/, '');
+    if (!API_OK.test(api)) return;
+    state.token = String(msg.token); state.seen = null; state.drawn = '';
+    if (state.api !== api && state.ws) { var old = state.ws; state.ws = null; state.live = false; old.close(); }
+    state.api = api;
+    save();
+    if (state.ws) { hello(); load(); } else { load(); connect(); }
+  }
+  window.vesopaShow = show;
+
+  /** Stop, pressed on the phone: this screen forgets the venue and the TV goes home. */
+  function stop() {
+    var ws = state.ws;
+    clearTimeout(state.timer);
+    state.token = null; state.ws = null; state.live = false; state.role = null; state.seen = null;
+    try { localStorage.removeItem('vesopa.cast'); } catch (e) {}
+    if (ws) ws.close();
+    problem('Ready for Vesopa Go');
+    $('venue').textContent = ''; $('logo').hidden = true;
+    if (window.cast && cast.framework) cast.framework.CastReceiverContext.getInstance().stop();
+    // Inside Vesopa Go on the TV there is no script of Google's: CastScreenActivity.kt closes on this.
+    else location.href = 'vesopago://tv/stop';
+  }
+
+  function tick() {
+    var d = new Date();
+    $('clock').textContent = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    move();
+  }
+  tick(); setInterval(tick, 1000);
+
+  // The last screen this TV showed comes back when the page opens again.
+  try { var saved = JSON.parse(localStorage.getItem('vesopa.cast') || 'null'); if (saved) show({ type: 'show', token: saved.token, api: saved.api }); } catch (e) {}
+
+  if (window.cast && cast.framework) {
+    var context = cast.framework.CastReceiverContext.getInstance();
+    context.addCustomMessageListener(NS, function (event) {
+      var data = event.data;
+      if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { data = null; } }
+      show(data);
+    });
+    var options = new cast.framework.CastReceiverOptions();
+    // A screen, not a film: stay on with no media playing.
+    options.disableIdleTimeout = true;
+    options.customNamespaces = {};
+    options.customNamespaces[NS] = cast.framework.system.MessageType.JSON;
+    context.start(options);
+  }
+})();
+</script>
+</body>
+</html>

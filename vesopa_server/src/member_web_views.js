@@ -613,7 +613,8 @@ function card({ m, brand, unread, classes, me, ua }) {
   // open (owner, 2026-10-25). Safari on an iPad says it is a Mac, so that note
   // waits hidden and the page's script shows it on a touch screen (BUSY).
   const IPAD_NOTE = `<p class="wallet-note"${/iPad/.test(ua) ? '' : ' data-ipad-note hidden'}>${icon('info')}Apple Wallet is not available on iPad. Open this page or the app on your iPhone to add your card.</p>`;
-  if (/iPhone|iPod/.test(ua)) wallet.push(`<a href="${esc(m.base)}wallet/apple">${APPLE.replace('<svg ', '<svg width="20" height="20" ')}Add to Apple Wallet</a>`);
+  if (/iPhone|iPod/.test(ua)) wallet.push(`<a href="${esc(m.base)}wallet/apple">${APPLE.replace('<svg ', '<svg width="20" height="20" ')}Add to Apple Wallet</a>`,
+    `<p class="wallet-note"><span>No card in Wallet? Tap the button again, or <a href="${esc(m.base)}wallet/apple?card=standard" style="display:inline;background:none;border:0;padding:0;margin:0;min-height:0;color:inherit;text-decoration:underline">get the standard card</a>.</span></p>`);
   else if (/iPad|Macintosh/.test(ua)) wallet.push(IPAD_NOTE);
   if (/Android/.test(ua)) wallet.push(`<a href="${esc(m.base)}wallet/google">${GOOGLE.replace('<svg ', '<svg width="18" height="18" ')}Add to Google Wallet</a>`);
 

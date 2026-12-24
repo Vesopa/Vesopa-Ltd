@@ -10,6 +10,8 @@ const { pool } = require('../db');
 const { sanitiseHtml, stripTags } = require('../admin/sanitise');
 const { resolveLayout } = require('../blog-layouts');
 const { formatDate, isoDateTime } = require('../admin/util');
+const { isPublic } = require('../welsh-site');
+const { imageSize, postLd } = require('../blog-seo');
 
 const router = express.Router();
 
@@ -64,6 +66,8 @@ const TAG_MATCH = `CONCAT(',', REPLACE(REPLACE(tags, ', ', ','), ' ,', ','), ','
 
 router.use((_req, res, next) => {
   res.locals.tagSlug = tagSlug;
+  // Marks the words of a post that has no Welsh, so the Welsh site leaves them alone.
+  res.locals.own = (slug) => (isPublic(`/blog/${slug}`) ? '' : ' bl-own');
   next();
 });
 
@@ -244,6 +248,8 @@ router.get('/blog/:slug', async (req, res, next) => {
       readingMinutes: readingMinutes(post.body),
       description: post.seo_description || post.excerpt || stripTags(post.body, 160),
       ogImage: post.cover_url || null,
+      ogImageSize: imageSize(post.cover_url),
+      ld: postLd(post, res.locals.SITE_URL, req.lang),
       // The headline, not the SEO title with " | Vesopa EPOS" bolted on: a
       // share card already carries the site name on its own line.
       ogTitle: post.title,

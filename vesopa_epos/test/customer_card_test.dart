@@ -19,6 +19,7 @@ Order order({
       discountMinor: 0,
       taxMinor: 0,
       totalMinor: 0,
+      gratuityBp: 0,
       customerId: customerId,
       customerName: customerName,
       customerPhone: phone,

@@ -203,6 +203,14 @@ foreach ($key in $Apps) {
   } finally { Pop-Location }
   $release = Join-Path $dir 'build\windows\x64\runner\Release'
   if (-not (Test-Path (Join-Path $release $a.Exe))) { throw "No $($a.Exe) in $release" }
+  # Starts on every Windows 10, 2016 IoT included (2026-12-09: Nicky's
+  # "api-ms-win-core-console-l1-2-0.dll is missing"). See tool/check_till_imports.py.
+  $python = @('python', 'py') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+  if ($python) {
+    Invoke-Native { & $python (Join-Path $root 'tool\check_till_imports.py') $release } "Windows 10 2016 check ($key)"
+  } else {
+    Write-Host 'Python not found: skipped the Windows 10 2016 check.' -ForegroundColor Yellow
+  }
 
   # The Visual C++ runtime beside the program (see above). Microsoft signs these.
   if ($vcCrt) {
@@ -234,7 +242,9 @@ foreach ($key in $Apps) {
     "/DOutputBase=$($a.Base)-Setup-$version", "/DIconFile=$(Join-Path $dir 'windows\runner\resources\app_icon.ico')"
   )
   for ($i = 0; $i -lt $a.Schemes.Count; $i++) { $defines += "/DScheme$($i + 1)=$($a.Schemes[$i])" }
-  if ($vcRedist) { $defines += "/DVcRedist=$vcRedist" }
+  # No vc_redist in the installer any more (owner, 2026-12-11: "I don't want restart"):
+  # Microsoft's runtime installer can need a Windows restart. The program carries
+  # its own runtime DLLs ($crtNames) and the helper and launcher have it built in.
   Invoke-Native { & $iscc /Q @defines (Join-Path $root 'installer\vesopa-app.iss') } "Inno Setup ($key)"
 
   $setup = Join-Path $out "$($a.Base)-Setup-$version.exe"

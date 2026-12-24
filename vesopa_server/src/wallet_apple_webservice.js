@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
 
+const A = require('./wallet_apple');
 const G = require('./wallet_google');
 const walletLog = require('./wallet_log');
 
@@ -63,12 +64,15 @@ function appleWebServiceRoutes({ pool, config, build }) {
     const match = /^ApplePass\s+(.+)$/i.exec(header.trim());
     if (!match) return null;
 
+    // The NFC edition's serial is the card's own plus a suffix (see
+    // NFC_SERIAL_SUFFIX in wallet_apple.js); both editions share the token.
+    const { base, nfc } = A.splitSerial(serial);
     const [[pass]] = await pool.query(
       `SELECT id, office, kind, subject_id, apple_serial, apple_auth_token,
               apple_issued_at, apple_updated_at
          FROM epos_wallet_passes
         WHERE apple_serial = ?`,
-      [String(serial)]
+      [base]
     );
     if (!pass || !pass.apple_auth_token) return null;
 
@@ -78,7 +82,12 @@ function appleWebServiceRoutes({ pool, config, build }) {
     // be written under the wrong topic — which pushes as `TopicDisallowed`
     // months later with nothing to connect it to.
     const type = G.PASS_TYPES[pass.kind];
-    if (!type || type.appleType !== String(passTypeId)) return null;
+    if (!type) return null;
+    if (nfc) {
+      if (!A.nfcEdition(config, pass.kind) || config.nfcType !== String(passTypeId)) return null;
+    } else if (type.appleType !== String(passTypeId)) {
+      return null;
+    }
 
     // Constant-time, because the alternative leaks the token a character at a
     // time to anyone willing to measure. Lengths are compared first because
@@ -88,7 +97,7 @@ function appleWebServiceRoutes({ pool, config, build }) {
     if (given.length !== held.length) return null;
     if (!crypto.timingSafeEqual(given, held)) return null;
 
-    return pass;
+    return { ...pass, nfc };
   }
 
   /**
@@ -257,12 +266,17 @@ function appleWebServiceRoutes({ pool, config, build }) {
       const since = Number(req.query.passesUpdatedSince) || 0;
 
       const [rows] = await pool.query(
-        `SELECT p.apple_serial AS serial,
+        // d.serial_number, not p.apple_serial: an NFC edition is registered
+        // under the card's serial plus the suffix, and iOS must get back the
+        // serial it holds.
+        `SELECT d.serial_number AS serial,
                 UNIX_TIMESTAMP(COALESCE(p.apple_updated_at, p.apple_issued_at)) AS tag
            FROM epos_wallet_devices d
-           JOIN epos_wallet_passes p ON p.apple_serial = d.serial_number
+           JOIN epos_wallet_passes p
+             ON p.apple_serial = d.serial_number
+             OR CONCAT(p.apple_serial, ?) = d.serial_number
           WHERE d.device_id = ? AND d.pass_type_id = ?`,
-        [String(deviceId), String(passTypeId)]
+        [A.NFC_SERIAL_SUFFIX, String(deviceId), String(passTypeId)]
       );
 
       const changed = rows.filter((r) => Number(r.tag) > since);
@@ -320,7 +334,7 @@ function appleWebServiceRoutes({ pool, config, build }) {
 
       let built;
       try {
-        built = await build(pass.office, pass.kind, pass.subject_id, req);
+        built = await build(pass.office, pass.kind, pass.subject_id, req, { nfc: pass.nfc });
         walletLog.record(pool, {
           office: pass.office,
           event: 'refreshed',

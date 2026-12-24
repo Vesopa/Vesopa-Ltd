@@ -34,6 +34,7 @@ import 'theme.dart';
 import 'permission_gate.dart';
 import 'widgets/pos_message.dart';
 import 'room_walls.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The furniture a room is actually made of.
 ///
@@ -71,8 +72,7 @@ Future<void> openFloorEditor(BuildContext context, WidgetRef ref) async {
   if (repo == null || !repo.canEdit) {
     PosMessenger.error(
       context,
-      'This till has not been commissioned, so it cannot change the floor plan. '
-      'Sign the terminal in, or lay the room out in the back office.',
+      tr('This till has not been commissioned, so it cannot change the floor plan. Sign the terminal in, or lay the room out in the back office.'),
     );
     return;
   }
@@ -162,7 +162,7 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
         _dirty = false;
         _saving = false;
       });
-      PosMessenger.success(context, 'Layout saved to every till.');
+      PosMessenger.success(context, tr('Layout saved to every till.'));
     } on FloorSaveFailed catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -170,7 +170,7 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      PosMessenger.error(context, 'Could not reach the back office.\n$e');
+      PosMessenger.error(context, tr('Could not reach the back office.\n{0}', [e]));
     }
   }
 
@@ -206,7 +206,7 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
           seats: preset.seats,
         ));
       });
-      PosMessenger.success(context, 'Table $number added. Drag it into place.');
+      PosMessenger.success(context, tr('Table {0} added. Drag it into place.', [number]));
     } on FloorSaveFailed catch (e) {
       if (!mounted) return;
       PosMessenger.error(context, e.message);
@@ -226,7 +226,7 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
       });
       PosMessenger.success(
         context,
-        outline == null ? 'Back to a plain rectangle.' : 'Room shape saved.',
+        outline == null ? tr('Back to a plain rectangle.') : tr('Room shape saved.'),
       );
     } on FloorSaveFailed catch (e) {
       if (!mounted) return;
@@ -280,7 +280,7 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Lay out the room'),
+        title: Text(tr('Lay out the room')),
         actions: [
           if (_dirty && _drawing == null)
             Padding(
@@ -294,7 +294,7 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.check),
-                label: const Text('Save layout'),
+                label: Text(tr('Save layout')),
               ),
             ),
         ],
@@ -302,12 +302,11 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
       body: !_loaded
           ? const Center(child: CircularProgressIndicator())
           : room == null
-              ? const Center(
+              ? Center(
                   child: Padding(
                     padding: EdgeInsets.all(32),
                     child: Text(
-                      'No rooms yet. Create one in the back office and it will '
-                      'appear here to lay out.',
+                      tr('No rooms yet. Create one in the back office and it will appear here to lay out.'),
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -353,7 +352,7 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
               return OutlinedButton.icon(
                 onPressed: _startDrawing,
                 icon: const Icon(Icons.crop_free),
-                label: const Text('Draw the room'),
+                label: Text(tr('Draw the room')),
               );
             }
             final preset = TablePreset.all[i];
@@ -365,10 +364,10 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
   Widget _drawBar() {
     final points = _drawing ?? const <List<int>>[];
     final message = points.isEmpty
-        ? 'Tap the first corner of the room.'
+        ? tr('Tap the first corner of the room.')
         : points.length < 3
-            ? 'Corner ${points.length} down. Keep tapping round the walls.'
-            : '${points.length} corners. Tap the first one again to close it.';
+            ? tr('Corner {0} down. Keep tapping round the walls.', [points.length])
+            : tr('{0} corners. Tap the first one again to close it.', [points.length]);
 
     return Container(
       width: double.infinity,
@@ -386,11 +385,11 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
             onPressed: points.isEmpty
                 ? null
                 : () => setState(() => points.removeLast()),
-            child: const Text('Undo corner'),
+            child: Text(tr('Undo corner')),
           ),
           TextButton(
             onPressed: () => setState(() => _drawing = null),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             // Fewer than three corners is not a room. Saved as null rather than
@@ -398,7 +397,7 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
             // "no custom shape", and that is a rectangle.
             onPressed: () =>
                 _saveShape(points.length >= 3 ? List<List<int>>.from(points) : null),
-            child: const Text('Done'),
+            child: Text(tr('Done')),
           ),
         ],
       ),
@@ -659,7 +658,7 @@ class _PresetButton extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              preset.label,
+              tr(preset.label),
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               overflow: TextOverflow.ellipsis,
             ),

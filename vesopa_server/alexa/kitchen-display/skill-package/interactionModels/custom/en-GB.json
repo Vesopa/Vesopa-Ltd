@@ -1,0 +1,348 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "kitchen display",
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.PauseIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.ResumeIntent",
+          "samples": []
+        },
+        {
+          "name": "LinkIntent",
+          "slots": [
+            {
+              "name": "code",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "{code}",
+            "the code is {code}",
+            "my code is {code}",
+            "link {code}",
+            "link with {code}",
+            "code {code}"
+          ]
+        },
+        {
+          "name": "ChooseScreenIntent",
+          "slots": [
+            {
+              "name": "screen",
+              "type": "ScreenName"
+            }
+          ],
+          "samples": [
+            "{screen}",
+            "the {screen}",
+            "show the {screen}",
+            "make this the {screen}",
+            "make this echo the {screen}",
+            "change to the {screen}",
+            "switch to the {screen}",
+            "choose the {screen}",
+            "change the screen",
+            "show me {screen}",
+            "show me the {screen}",
+            "show me our {screen}",
+            "show {screen}",
+            "show the {screen} here",
+            "can you show me the {screen}",
+            "open {screen}",
+            "open the {screen}",
+            "open up the {screen}",
+            "put on the {screen}",
+            "put the {screen} on",
+            "put up the {screen}",
+            "display the {screen}",
+            "start the {screen}",
+            "bring up the {screen}",
+            "bring the {screen} up",
+            "turn on the {screen}",
+            "go to the {screen}",
+            "go to {screen}",
+            "switch to {screen}",
+            "change to {screen}",
+            "make this {screen}",
+            "use this as the {screen}",
+            "use this echo as the {screen}",
+            "i want the {screen}",
+            "i want to see the {screen}",
+            "let me see the {screen}",
+            "for the {screen}",
+            "for {screen}",
+            "{screen} please",
+            "choose {screen}",
+            "vesopa play",
+            "open vesopa play",
+            "open the displays",
+            "show the displays",
+            "show me the displays",
+            "change display",
+            "change the display",
+            "switch display",
+            "switch the display",
+            "show the buttons",
+            "show me the buttons",
+            "show the menu",
+            "open the menu"
+          ]
+        },
+        {
+          "name": "NextOrderIntent",
+          "slots": [],
+          "samples": [
+            "what's next",
+            "what is next",
+            "next order",
+            "what's the next order",
+            "read the next order",
+            "show the orders",
+            "show orders",
+            "what do I make next",
+            "what should I cook next"
+          ]
+        },
+        {
+          "name": "OrdersCountIntent",
+          "slots": [],
+          "samples": [
+            "how many orders are waiting",
+            "how many orders",
+            "how many tickets are open",
+            "how busy are we",
+            "how many are waiting",
+            "how many orders do we have"
+          ]
+        },
+        {
+          "name": "OrderReadyIntent",
+          "slots": [
+            {
+              "name": "number",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "order {number} is ready",
+            "{number} is ready",
+            "mark order {number} ready",
+            "mark {number} ready",
+            "order number {number} is ready",
+            "ticket {number} is ready",
+            "bump {number}",
+            "bump order {number}",
+            "order {number} is done",
+            "{number} is done",
+            "finish order {number}",
+            "order {number} ready"
+          ]
+        },
+        {
+          "name": "AMAZON.RepeatIntent",
+          "samples": []
+        },
+        {
+          "name": "RecallOrderIntent",
+          "slots": [
+            {
+              "name": "number",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "bring back order {number}",
+            "bring back {number}",
+            "bring order {number} back",
+            "undo order {number}",
+            "order {number} is not ready",
+            "recall order {number}",
+            "put order {number} back"
+          ]
+        },
+        {
+          "name": "ReadOrderIntent",
+          "slots": [
+            {
+              "name": "number",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "what's in order {number}",
+            "what is in order {number}",
+            "read order {number}",
+            "tell me about order {number}",
+            "is order {number} ready",
+            "where is order {number}"
+          ]
+        },
+        {
+          "name": "ReadyOrdersIntent",
+          "slots": [],
+          "samples": [
+            "which orders are ready",
+            "what orders are ready",
+            "what's ready",
+            "which orders can be collected",
+            "read the ready orders"
+          ]
+        },
+        {
+          "name": "PauseAdvertsIntent",
+          "slots": [],
+          "samples": [
+            "pause the adverts",
+            "pause adverts",
+            "stop the adverts",
+            "stop the video",
+            "pause the video",
+            "pause the ads"
+          ]
+        },
+        {
+          "name": "ResumeAdvertsIntent",
+          "slots": [],
+          "samples": [
+            "resume the adverts",
+            "resume adverts",
+            "start the adverts",
+            "show the adverts",
+            "carry on with the adverts",
+            "resume the video",
+            "resume the ads"
+          ]
+        },
+        {
+          "name": "NextAdvertIntent",
+          "slots": [],
+          "samples": [
+            "next advert",
+            "next ad",
+            "the next advert",
+            "skip the advert",
+            "skip this advert",
+            "skip the ad",
+            "skip advert",
+            "show the next advert",
+            "change the advert",
+            "next video",
+            "next picture"
+          ]
+        }
+      ],
+      "types": [
+        {
+          "name": "ScreenName",
+          "values": [
+            {
+              "id": "kitchen",
+              "name": {
+                "value": "kitchen display",
+                "synonyms": [
+                  "kitchen",
+                  "kitchen screen",
+                  "kitchen orders",
+                  "kitchen display screen",
+                  "kitchen view",
+                  "order screen",
+                  "orders screen",
+                  "order display",
+                  "chef screen",
+                  "kitchen monitor",
+                  "the kitchen",
+                  "vesopa kitchen display",
+                  "vesopa kitchen",
+                  "chef display",
+                  "orders display"
+                ]
+              }
+            },
+            {
+              "id": "customer",
+              "name": {
+                "value": "customer display",
+                "synonyms": [
+                  "customer",
+                  "customer screen",
+                  "customers",
+                  "customer display screen",
+                  "customer view",
+                  "customer orders",
+                  "customer facing display",
+                  "customers screen",
+                  "collection screen",
+                  "order numbers",
+                  "till display",
+                  "customer monitor",
+                  "vesopa customer display",
+                  "vesopa customer"
+                ]
+              }
+            },
+            {
+              "id": "nowplaying",
+              "name": {
+                "value": "now playing",
+                "synonyms": [
+                  "now playing screen",
+                  "music screen",
+                  "the music",
+                  "music display",
+                  "display music",
+                  "song screen",
+                  "player",
+                  "music",
+                  "vesopa music",
+                  "vesopa display music",
+                  "music player",
+                  "now playing display"
+                ]
+              }
+            },
+            {
+              "id": "sounds",
+              "name": {
+                "value": "order sounds",
+                "synonyms": [
+                  "order sound",
+                  "order bell",
+                  "the bell",
+                  "kitchen sounds",
+                  "kitchen bell",
+                  "sounds",
+                  "order chime",
+                  "new order sounds"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

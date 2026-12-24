@@ -8,14 +8,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
+import '../../data/session.dart';
 import '../data/lite_state.dart';
 import 'pay_page.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class QuickSalePage extends ConsumerStatefulWidget {
-  const QuickSalePage({super.key, this.onAdded});
+  const QuickSalePage({super.key, this.onAdded, this.qr = false, this.terminal = false, this.tips});
+
+  /// A Card terminal's standalone payment (2026-12-15): its own one-line sale,
+  /// card only, never mixed with a sale left open on this device.
+  final bool terminal;
+
+  /// The terminal's tip setting (back office), passed to the pay screen.
+  final bool? tips;
 
   /// Back to the sale screen after "Add to sale".
   final VoidCallback? onAdded;
+
+  /// Show pay QR (the Home of a venue with no products, 2026-12-12): the
+  /// amount goes straight to the QR Pay screen for the customer to scan.
+  final bool qr;
   @override
   ConsumerState<QuickSalePage> createState() => _QuickSalePageState();
 }
@@ -37,6 +50,13 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
   }
 
   String _add() {
+    if (widget.terminal) {
+      final session = ref.read(tapProvider.notifier);
+      final bill = session.openTab('Card payment');
+      session.addLine(bill.id, Product(id: 'terminal', name: 'Card payment', priceMinor: _minor, category: 'quick'));
+      setState(() => _minor = 0);
+      return bill.id;
+    }
     final id = ref.read(currentSaleProvider.notifier).add(
           Product(id: 'quick', name: 'Quick sale', priceMinor: _minor, category: 'quick'),
         );
@@ -81,6 +101,7 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
                 ]),
               const SizedBox(height: 12),
               Row(children: [
+                if (!widget.qr && !widget.terminal) ...[
                 Expanded(
                   child: OutlinedButton(
                     onPressed: _minor == 0
@@ -89,20 +110,39 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
                             _add();
                             widget.onAdded?.call();
                           },
-                    child: const Text('Add to sale'),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('Add to sale'), maxLines: 1, softWrap: false)),
                   ),
                 ),
                 const SizedBox(width: 10),
+                ],
                 Expanded(
                   child: FilledButton(
                     key: const ValueKey('qs-charge'),
                     onPressed: _minor == 0
                         ? null
-                        : () {
+                        : () async {
                             final id = _add();
-                            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PayPage(billId: id)));
+                            final session = ref.read(tapProvider.notifier);
+                            await Navigator.of(context).push(MaterialPageRoute<void>(
+                                builder: (_) => PayPage(billId: id, startQr: widget.qr, startTap: widget.terminal, tips: widget.tips)));
+                            if (!widget.terminal) return;
+                            // Backed out before any money moved: nothing kept.
+                            final left = ref.read(tapProvider).bills[id];
+                            if (left != null && left.tenders.isEmpty) session.discard(id);
+                            if (context.mounted) Navigator.of(context).maybePop();
                           },
-                    child: Text(_minor == 0 ? 'Charge' : 'Charge ${money(_minor)}'),
+                    // One line, shrinking to fit (owner, 2026-12-12: "Charge"
+                    // and the amount broke onto two lines).
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        widget.qr
+                            ? (_minor == 0 ? tr('Type the amount') : tr('Show pay QR {0}', [money(_minor)]))
+                            : (_minor == 0 ? tr('Charge') : tr('Charge {0}', [money(_minor)])),
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
                   ),
                 ),
               ]),

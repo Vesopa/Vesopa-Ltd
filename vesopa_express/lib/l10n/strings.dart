@@ -6,18 +6,16 @@
 /// screen comes from here, and the language button on every screen switches
 /// the lot.
 ///
-/// THE WELSH IS A DRAFT. It was written by the developer, not a translator, and
-/// has to be checked by a Welsh speaker before a venue shows it to the public
-/// (tasks.md, P0.6). Keys with no Welsh fall back to the English rather than
-/// to a blank, so a missing line is visible and never an empty button.
+/// THE WELSH IS NOT YET READ BY A WELSH SPEAKER (tasks.md, P0.6). Keys with no
+/// Welsh fall back to the English rather than to a blank.
 ///
-/// So it is HIDDEN: the server's config lists the languages to offer, English
-/// only for now, and the language button is drawn only when there are two.
-/// Bringing Welsh back is adding 'cy' to LANGUAGES in
-/// vesopa_server/src/express_kiosk.js -- no kiosk release -- once somebody who
-/// speaks it has read every line below.
+/// A kiosk shows it only where somebody chose it: Cymraeg in the kiosk's
+/// Settings, or as the venue's language in the back office (l10n/tr.dart;
+/// owner, 2026-12-22). Customers there get the language button both ways. On a
+/// kiosk in English the button waits for 'cy' in LANGUAGES in
+/// vesopa_server/src/express_kiosk.js.
 ///
-/// Staff-only screens (setup, settings) are English only.
+/// Staff-only screens (setup, settings) are in l10n/tr.dart.
 library;
 
 enum Lang {

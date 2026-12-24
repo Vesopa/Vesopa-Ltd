@@ -30,6 +30,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// A bill sitting somewhere in the venue, as this terminal last heard of it.
 class RemoteBill {
@@ -47,6 +48,7 @@ class RemoteBill {
     this.lineCount = 0,
     this.payload,
     this.changedAt,
+    this.claimRev,
   });
 
   factory RemoteBill.fromJson(Map<String, dynamic> j) => RemoteBill(
@@ -63,7 +65,16 @@ class RemoteBill {
     lineCount: (j['line_count'] as num?)?.toInt() ?? 0,
     payload: j['payload'] as Map<String, dynamic>?,
     changedAt: (j['changed_at'] as num?)?.toInt(),
+    claimRev: (j['claim_rev'] as num?)?.toInt(),
   );
+
+  /// The server's change number at which [terminal] took hold of this bill
+  /// (1.16.66): set when a bill is first shared, when a claim moves it, and
+  /// when a push from another till is accepted as a hand-over. Who holds a
+  /// bill is decided by this, one counter on one server, rather than by the
+  /// wall clocks of different machines (bug hunt 2026-12-10, ids 52, 53).
+  /// Null from a server, or over the local link from a till, too old to say.
+  final int? claimRev;
 
   /// When the till holding it last changed it, on the venue's main-till clock;
   /// null from a back office or a till too old to say.
@@ -98,13 +109,36 @@ class RemoteBill {
   bool get isParked => status == 'parked';
 }
 
+/// What came back from sharing one bill.
+class BillPush {
+  const BillPush({required this.ok, this.stale = false, this.claimRev});
+
+  static const failed = BillPush(ok: false);
+
+  /// The server answered. A refused stale copy is still an answer.
+  final bool ok;
+
+  /// Another till holds the bill now; this copy was logged, not saved.
+  final bool stale;
+
+  /// The claim rev the bill is held on, when the server says (1.16.66).
+  final int? claimRev;
+}
+
 /// What came back from a poll of the change feed.
 class BillFeed {
   const BillFeed({
     required this.rev,
     this.changed = const [],
     this.removed = const [],
+    this.reset = false,
   });
+
+  /// The server no longer has every retirement since the cursor asked from
+  /// (they are pruned after a day), so this is the full list of open bills
+  /// instead, and any mirror not in it has gone (1.16.66; bug hunt
+  /// 2026-12-10, id 75).
+  final bool reset;
 
   /// The cursor to send next time.
   final int rev;
@@ -230,7 +264,7 @@ class TerminalService {
 
   Map<String, String> get _headers => {
     'Content-Type': 'application/json',
-    'Authorization': 'Bearer $terminalToken',
+    'Authorization': tr('Bearer {0}', [terminalToken]),
   };
 
   static const _quick = Duration(seconds: 8);
@@ -258,6 +292,7 @@ class TerminalService {
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       return BillFeed(
         rev: (body['rev'] as num?)?.toInt() ?? since,
+        reset: body['reset'] == true,
         changed: [
           for (final b in (body['bills'] as List? ?? const []))
             RemoteBill.fromJson(b as Map<String, dynamic>),
@@ -280,7 +315,7 @@ class TerminalService {
   /// for a timeout between presses. It returns false and the next push carries
   /// the whole basket anyway — the payload is the bill entire, not a delta, so
   /// one that got through makes every one that did not irrelevant.
-  Future<bool> pushBill({
+  Future<BillPush> pushBill({
     required String id,
     required Map<String, dynamic> payload,
     required int totalMinor,
@@ -292,8 +327,9 @@ class TerminalService {
     int? staffId,
     String? clerkName,
     int? changedAt,
+    int? baseClaimRev,
   }) async {
-    if (!canShare) return false;
+    if (!canShare) return BillPush.failed;
     try {
       final res = await _client
           .post(
@@ -315,12 +351,26 @@ class TerminalService {
               // server keeps the newer change when the local link and the
               // cloud meet (2026-10-27).
               'changed_at': ?changedAt,
+              // The claim this till's hold rests on (1.16.66): the server
+              // refuses the push when another till has taken the bill since.
+              'base_claim_rev': ?baseClaimRev,
             }),
           )
           .timeout(_quick);
-      return res.statusCode == 200;
+      if (res.statusCode != 200) return BillPush.failed;
+      Map<String, dynamic>? body;
+      try {
+        body = jsonDecode(res.body) as Map<String, dynamic>?;
+      } catch (_) {
+        body = null;
+      }
+      return BillPush(
+        ok: true,
+        stale: body?['stale'] == true,
+        claimRev: (body?['claim_rev'] as num?)?.toInt(),
+      );
     } catch (_) {
-      return false;
+      return BillPush.failed;
     }
   }
 
@@ -349,8 +399,7 @@ class TerminalService {
   Future<RemoteBill> claimBill(String id) async {
     if (!canShare) {
       throw TerminalUnavailable(
-        'This terminal was set up before shared tables existed. Sign the till '
-        'in again from Settings to enable them.',
+        tr('This terminal was set up before shared tables existed. Sign the till in again from Settings to enable them.'),
       );
     }
     late final http.Response res;
@@ -364,18 +413,16 @@ class TerminalService {
           .timeout(_quick);
     } catch (_) {
       throw TerminalUnavailable(
-        'Could not reach the other tills. This one is offline, so it can only '
-        'open bills it is holding itself.',
+        tr('Could not reach the other tills. This one is offline, so it can only open bills it is holding itself.'),
       );
     }
     if (res.statusCode == 404) {
       throw TerminalUnavailable(
-        'That bill is no longer open — it has been settled or cancelled on '
-        'another terminal.',
+        tr('That bill is no longer open — it has been settled or cancelled on another terminal.'),
       );
     }
     if (res.statusCode != 200) {
-      throw TerminalUnavailable('The server refused that (${res.statusCode}).');
+      throw TerminalUnavailable(tr('The server refused that ({0}).', [res.statusCode]));
     }
     return RemoteBill.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
@@ -485,8 +532,7 @@ class TerminalService {
   Future<String> punch({required int staffId, required String staffName}) async {
     if (!canShare) {
       throw TerminalUnavailable(
-        'This terminal was set up before the time clock existed. Sign the till '
-        'in again from Settings to enable it.',
+        tr('This terminal was set up before the time clock existed. Sign the till in again from Settings to enable it.'),
       );
     }
     late final http.Response res;
@@ -504,12 +550,11 @@ class TerminalService {
           .timeout(_quick);
     } catch (_) {
       throw TerminalUnavailable(
-        'Could not reach the back office, so nothing was recorded. Try again '
-        'when the till is back online.',
+        tr('Could not reach the back office, so nothing was recorded. Try again when the till is back online.'),
       );
     }
     if (res.statusCode != 200) {
-      throw TerminalUnavailable('The server refused that (${res.statusCode}).');
+      throw TerminalUnavailable(tr('The server refused that ({0}).', [res.statusCode]));
     }
     return (jsonDecode(res.body) as Map<String, dynamic>)['state'] as String;
   }

@@ -15,6 +15,7 @@ const { wantsApple } = require('./wallet_apple_service');
 const { ensureMemberNumber } = require('./member_numbers');
 const loyaltySchemes = require('./loyalty_schemes');
 const venueLooks = require('./venue_looks');
+const dayNight = require('./wallet_daynight');
 
 /**
  * Google Wallet passes: the back-office routes that configure and mint them,
@@ -35,9 +36,21 @@ const venueLooks = require('./venue_looks');
  * credentials gets a readable 503 from the wallet routes and a back office that
  * otherwise behaves exactly as before.
  */
-function walletCore({ pool, secret }) {
+/**
+ * Where a venue offer stands on a given day (Europe/London dates).
+ * `live` is the first day (true = from now), `until` the last day, inclusive.
+ */
+function offerState(offer, at = new Date()) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(at);
+  const started = offer.live === true || (typeof offer.live === 'string' && offer.live <= today);
+  const ended = Boolean(offer.until) && today > offer.until;
+  return { ...offer, active: Boolean(started && !ended) };
+}
+
+function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule = !process.env.WALLET_NO_DAYNIGHT }) {
   const config = G.readConfig();
   const client = config.configured ? G.makeClient(config) : null;
+  const now = clock;
 
   const BRAND_DEFAULTS = {
     enabled: 0,
@@ -151,12 +164,239 @@ function walletCore({ pool, secret }) {
     // The club's own Google Wallet profile: class ids, modules, links, place,
     // callbacks, Smart Tap (venue_looks.js `google`; wallet_google buildPass).
     if (look.google) brand.google = look.google;
+    // A venue offer on the members' card (venue_looks.js `google.offer`): on
+    // from `live` until the end of `until`, venue time. Outside those dates
+    // the card keeps the slot ("No offers right now") so the next offer is a
+    // change Apple can notify about.
+    if (look.google && look.google.offer) brand.offer = offerState(look.google.offer, now());
+    // Its Google card art when the Wallet screen has none: Google will not
+    // create a loyalty class without a programme logo (Pontardawe RFC,
+    // 2026-12-12: "LoyaltyClass cannot be created without a program logo").
+    // Only the Wallet screen's own pictures win over the club's (not the
+    // receipt logo readBrand fell back to).
+    if (look.google && look.google.logo && !String((own && own.logo_url) || '').trim()) brand.logo_url = look.google.logo;
+    if (look.google && look.google.hero && !String((own && own.hero_url) || '').trim()) brand.hero_url = look.google.hero;
     if (!brand.homepage_url && look.website) brand.homepage_url = look.website;
+    // The ground, for Apple's lock-screen card, when the Wallet screen has none.
+    if (look.location && !Number(brand.latitude) && !Number(brand.longitude)) {
+      brand.latitude = look.location.lat;
+      brand.longitude = look.location.lon;
+    }
     if (!brand.support_phone && look.phone) brand.support_phone = look.phone;
     // The club's crest, strip and icon, always (the owner, 2026-10-15: the
     // card still carried the Vesopa V and green band because a logo had been
     // uploaded on the Wallet screen, which used to switch the look off).
     brand.look_art = String(slug).toLowerCase();
+    // The Hold Near Reader card's own look (wallet_apple.js, NFC edition only).
+    if (look.nfcCard) brand.nfc_card = look.nfcCard;
+
+    // A card with a day look and a night look (venue_looks.js `card`,
+    // wallet_daynight.js): the phase's colours, Google pictures and Apple art
+    // folder, over everything above, Wallet screen included. The picture's
+    // edges are drawn in exactly these colours, so a colour typed on the
+    // Wallet screen would put a seam round it (the owner, 2026-12-17: "top
+    // and bottom section must match the colours blending the passes").
+    const phase = dayNight.phaseFor(look, now());
+    if (phase) {
+      const p = look.card[phase];
+      brand.look_phase = phase;
+      brand.hex_background = p.background;
+      brand.hex_foreground = p.foreground;
+      brand.hex_label = p.label;
+      if (p.google) {
+        if (p.google.logo) brand.logo_url = p.google.logo;
+        if (p.google.hero) brand.hero_url = p.google.hero;
+        // The tall picture of the Generic poster card. One picture only: the
+        // banner under the hero showed the same match twice (owner,
+        // 2026-12-17).
+        if (p.google.poster) brand.poster_url = p.google.poster;
+        if (p.google.howto) brand.howto_url = p.google.howto;
+        if (p.google.offer) brand.offer_banner_url = p.google.offer;
+        // The club's name beside the crest, white at night and maroon by day,
+        // so it reads on either card.
+        if (p.google.wordmark && brand.google) brand.google = { ...brand.google, wordmark: p.google.wordmark };
+      }
+    }
+  }
+
+  /**
+   * At each sunrise and sunset, every card of a day/night venue already in
+   * somebody's wallet moves to the new look (wallet_daynight.js). Google: the
+   * class carries the colour and pictures, so rebuilding it moves every card
+   * at once. Apple: each pass is touched and its phones pushed, and Wallet
+   * fetches the card again, which applyLook() now builds in the new phase.
+   */
+  async function changePhase(slug) {
+    const [apps] = await pool.query('SELECT office FROM epos_loyalty_app WHERE slug = ?', [slug]);
+    const result = { offices: apps.length, google: 0, apple: 0, failed: 0 };
+    for (const { office } of apps) {
+      const [kinds] = await pool.query(
+        'SELECT DISTINCT kind FROM epos_wallet_passes WHERE office = ? AND object_id IS NOT NULL',
+        [office]
+      );
+      if (client) {
+        for (const { kind } of kinds) {
+          try {
+            const brand = await readProgramBrand(office, kind);
+            const built = G.buildPass({ kind, config, office, brand, subject: { id: 'template' } });
+            const resource = built.resource || kind;
+            await client.upsertClass(resource, built.klass);
+            result.google++;
+            // The old loyalty class too, while old cards are about: its
+            // colours and picture follow the sun as before.
+            if (built.legacy) {
+              const old = G.buildPass({ kind, config, office, brand: { ...brand, google: { ...brand.google, poster: null } }, subject: { id: 'template' } });
+              await client.upsertClass(kind, old.klass).catch((e) => console.warn(`[wallet] ${slug} old ${kind} class: ${e.message}`));
+            }
+            // A Generic card keeps its colour and picture on each card, not on
+            // the class, so each is changed (and its points brought up to
+            // date while it is). A card still on the old loyalty class is told
+            // the new one is ready.
+            if (G.KINDS[resource].objectResource === 'genericObject') {
+              const r = await refreshCards(office, kind, brand, built);
+              result.google += r.done;
+              result.failed += r.failed;
+            }
+          } catch (e) {
+            result.failed++;
+            console.error(`[wallet] ${slug} ${kind} class for the new phase:`, e.message);
+          }
+        }
+      }
+      const push = require('./wallet_apple_push');
+      const pushConfig = push.cachedPushConfig();
+      if (!pushConfig.pushEnabled) continue;
+      const [serials] = await pool.query(
+        'SELECT apple_serial FROM epos_wallet_passes WHERE office = ? AND apple_serial IS NOT NULL',
+        [office]
+      );
+      // A few at a time: a club's few hundred cards, not a burst at Apple.
+      for (let i = 0; i < serials.length; i += 10) {
+        const batch = serials.slice(i, i + 10);
+        const done = await Promise.all(
+          batch.map((s) => push.notifySerial({ pool, serial: s.apple_serial, config: pushConfig }).catch(() => null))
+        );
+        for (const r of done) {
+          if (r && r.pushed) result.apple += r.pushed;
+          if (!r || r.failed) result.failed++;
+        }
+      }
+    }
+    console.log(`[wallet] ${slug} cards now ${JSON.stringify(result)}`);
+    return result;
+  }
+
+  /**
+   * Every Google card of one kind at one venue, rebuilt (Generic cards keep
+   * their colour and picture on the card itself). A member whose row still
+   * names the old loyalty card is sent the venue's "new card" message on it,
+   * with the link that issues the new one. Five at a time.
+   */
+  async function refreshCards(office, kind, brand, template) {
+    const out = { done: 0, failed: 0 };
+    const [rows] = await pool.query(
+      'SELECT subject_id, object_id FROM epos_wallet_passes WHERE office = ? AND kind = ? AND object_id IS NOT NULL',
+      [office, kind]
+    );
+    const newCard = (brand.google && brand.google.newCard) || null;
+    const one = async (row) => {
+      const subject = await loadSubject(office, kind, row.subject_id);
+      if (!subject) return;
+      subject.rewards_url = rewardsUrl(office, kind, row.subject_id);
+      const built = G.buildPass({ kind, config, office, brand, subject });
+      const resource = built.resource || kind;
+      if (built.legacy && row.object_id === built.legacy.objectId) {
+        if (!newCard) return;
+        await client.patchObject(kind, built.legacy.objectId, {
+          messages: [{ id: 'newcard', header: newCard.header, body: newCard.body, messageType: 'TEXT' }],
+          linksModuleData: { uris: [{ uri: shortLink(office, kind, row.subject_id), description: newCard.link, id: 'newcard' }] },
+        });
+        return;
+      }
+      if (row.object_id !== built.objectId) return;
+      // The offer's notification, once per card: Google sends one only for a
+      // message added with addMessage, and a card that already has the
+      // message is not told twice (each sunrise and sunset comes here).
+      const offer = brand.offer;
+      if (offer && offer.active && offer.notify && built.offerMessage) {
+        const card = await client.getObject(resource, built.objectId).catch(() => null);
+        if (card && !(card.messages || []).some((m) => m.id === built.offerMessage.id)) {
+          await client.addMessage(resource, built.objectId, { ...built.offerMessage, messageType: 'TEXT_AND_NOTIFY' });
+        }
+      }
+      await client.upsertObject(resource, built.object);
+    };
+    for (let i = 0; i < rows.length; i += 5) {
+      const done = await Promise.all(rows.slice(i, i + 5).map((row) => one(row).then(() => true, (e) => {
+        if (e.googleStatus !== 404) console.warn(`[wallet] card ${row.object_id}: ${e.message}`);
+        return e.googleStatus === 404;
+      })));
+      for (const ok of done) ok ? out.done++ : out.failed++;
+    }
+    return out;
+  }
+
+  /** The member's own rewards page (wallet_pages.js), signed as the QR is. */
+  function rewardsUrl(office, kind, subjectId) {
+    try {
+      const { pageLink } = require('./wallet_pages');
+      return pageLink(kind, jwt.sign({ scope: 'wallet', office, kind, sub: String(subjectId) }, secret, { expiresIn: '365d' })) || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Google says a card was saved. When it is a venue's new Generic poster
+   * card, the member's old loyalty card is expired: it moves to Expired
+   * passes on the phone (owner, 2026-12-17: "message, then expire").
+   */
+  async function retireOldCard(message) {
+    if (!client || message.eventType !== 'save' || !message.objectId) return;
+    for (const look of Object.values(venueLooks.LOOKS || {})) {
+      const g = look && look.google;
+      if (!g || !g.poster || !g.poster.loyalty || !g.classIds || !g.classIds.loyalty) continue;
+      const prefix = `${config.issuerId}.${g.poster.loyalty}.`;
+      if (!String(message.objectId).startsWith(prefix)) continue;
+      const old = `${config.issuerId}.${g.classIds.loyalty}.${String(message.objectId).slice(prefix.length)}`;
+      try {
+        await client.patchObject('loyalty', old, { state: 'EXPIRED' });
+        console.log(`[wallet] old card ${old} expired: its member saved the new one`);
+      } catch (e) {
+        if (e.googleStatus !== 404) console.warn(`[wallet] could not expire ${old}: ${e.message}`);
+      }
+      return;
+    }
+  }
+
+  /**
+   * A member's points just moved at the till: their Google card is brought
+   * up to date at once, as Apple's is pushed (commerce.js), with the change
+   * as a phone notification on a poster card ("+12 points"). Before this a
+   * Google card only changed when it was rebuilt, up to half a day later.
+   * Never throws: a sale must not wait on Google.
+   */
+  async function googlePassChanged({ office, kind, subjectId, words }) {
+    if (!client) return { skipped: true };
+    try {
+      const [[row]] = await pool.query(
+        'SELECT object_id FROM epos_wallet_passes WHERE office = ? AND kind = ? AND subject_id = ? AND object_id IS NOT NULL',
+        [office, kind, String(subjectId)]
+      );
+      if (!row) return { skipped: true };
+      const brand = await readProgramBrand(office, kind);
+      const subject = await loadSubject(office, kind, subjectId);
+      if (!subject) return { skipped: true };
+      subject.rewards_url = rewardsUrl(office, kind, subjectId);
+      if (words) subject.points_message = { id: `points-${Date.now()}`, header: words.title, body: words.body };
+      const built = G.buildPass({ kind, config, office, brand, subject });
+      if (row.object_id !== built.objectId) return { skipped: true };
+      await client.upsertObject(built.resource || kind, built.object);
+      return { updated: true };
+    } catch (e) {
+      if (e.googleStatus !== 404) console.warn(`[wallet] Google card for ${kind} ${subjectId} not updated: ${e.message}`);
+      return { failed: true };
+    }
   }
 
   // ---- The sign-up code ---------------------------------------------------
@@ -203,9 +443,8 @@ function walletCore({ pool, secret }) {
 
   /** Six characters from the reduced alphabet. */
   function randomSlug() {
-    const bytes = crypto.randomBytes(6);
     let out = '';
-    for (const b of bytes) out += SLUG_ALPHABET[b % SLUG_ALPHABET.length];
+    for (let i = 0; i < 6; i += 1) out += SLUG_ALPHABET[crypto.randomInt(SLUG_ALPHABET.length)];
     return out;
   }
 
@@ -288,6 +527,11 @@ function walletCore({ pool, secret }) {
       if (value !== null && value !== undefined && String(value).trim() !== '') {
         merged[field] = value;
       }
+    }
+    // A day/night card keeps its phase's colours: they are the picture's
+    // edges (applyLook), so a card's own colour would put a seam round it.
+    if (base.look_phase) {
+      for (const field of ['hex_background', 'hex_foreground', 'hex_label']) merged[field] = base[field];
     }
     merged.program_code = row.code || null;
     return merged;
@@ -849,21 +1093,25 @@ function walletCore({ pool, secret }) {
     const subject = await loadSubject(office, kind, subjectId);
     if (!subject) throw new G.WalletError('No such customer, staff member or promotion', 404);
 
+    subject.rewards_url = rewardsUrl(office, kind, subjectId);
     const built = G.buildPass({ kind, config, office, brand, subject });
     let state = 'pending';
     let link;
     let lastError = null;
 
+    // The Google type behind the card: a venue's poster card is a Generic
+    // pass whatever kind it is (wallet_google.js posterCard).
+    const resource = built.resource || kind;
     try {
-      await client.upsertClass(kind, built.klass);
-      await client.upsertObject(kind, built.object);
+      await client.upsertClass(resource, built.klass);
+      await client.upsertObject(resource, built.object);
       state = 'active';
       // Registered, so the link only has to name the object. This is what keeps
       // it comfortably under the length at which browsers start truncating.
-      link = G.saveUrl({ config, kind, ids: [built.objectId] });
+      link = G.saveUrl({ config, kind: resource, ids: [built.objectId] });
     } catch (e) {
       lastError = e.message.slice(0, 500);
-      link = G.saveUrl({ config, kind, klass: built.klass, object: built.object });
+      link = G.saveUrl({ config, kind: resource, klass: built.klass, object: built.object });
     }
 
     const [[existing]] = await pool.query(
@@ -948,9 +1196,36 @@ function walletCore({ pool, secret }) {
     return `${base}/wallet/s/${token}`;
   }
 
+  // Day/night cards follow the sun while the server runs. Off in tests that
+  // build a core without a database (WALLET_NO_DAYNIGHT, or the option).
+  // The running server's instance answers the till's points hook below.
+  if (dayNightSchedule) liveGooglePassChanged = googlePassChanged;
+
+  const stopDayNight = dayNightSchedule
+    ? dayNight.startSchedule({ looks: venueLooks.LOOKS, onChange: (slug) => changePhase(slug) })
+    : () => {};
+  // Once, a minute and a half after the server starts: every card of a venue
+  // with a Generic poster card is brought up to the current design, and old
+  // loyalty cards are told the new card is ready (owner, 2026-12-17). The
+  // same sweep then runs at each sunrise and sunset.
+  if (dayNightSchedule && client) {
+    const t = setTimeout(() => {
+      for (const [slug, look] of Object.entries(venueLooks.LOOKS || {})) {
+        if (look && look.google && look.google.poster) {
+          changePhase(slug).catch((e) => console.error(`[wallet] ${slug} card sweep:`, e.message));
+        }
+      }
+    }, 90 * 1000);
+    if (t.unref) t.unref();
+  }
+
   return {
     config,
     client,
+    changePhase,
+    retireOldCard,
+    googlePassChanged,
+    stopDayNight,
     BRAND_DEFAULTS,
     BRAND_FIELDS,
     readBrand,
@@ -1395,8 +1670,14 @@ function walletRoutes({ pool, broadcast, secret, core }) {
         // each a random name; this is the only place the pair becomes a pair.
         const base = path.basename(one.filename, '.png');
         const dir = path.dirname(one.path);
+        // Both names are multer's own randomUUID() (see `artwork` above); refuse
+        // anything else rather than rename across directories.
+        const UUID_PNG = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$/;
+        if (!UUID_PNG.test(one.filename) || !UUID_PNG.test(two.filename) || path.dirname(two.path) !== dir) {
+          return res.status(500).json({ error: 'Could not store the artwork' });
+        }
         try {
-          fs.renameSync(two.path, path.join(dir, `${base}@2x.png`));
+          fs.renameSync(path.join(dir, two.filename), path.join(dir, `${base}@2x.png`));
         } catch (e) {
           return res.status(500).json({ error: `Could not store the artwork: ${e.message}` });
         }
@@ -1583,7 +1864,7 @@ function walletRoutes({ pool, broadcast, secret, core }) {
  */
 function walletPublicRoutes({ pool, secret, core, fetchImpl = fetch }) {
   const router = express.Router();
-  const { mint, readBrand, officeForHandle } = core || walletCore({ pool, secret });
+  const { mint, readBrand, officeForHandle, retireOldCard } = core || walletCore({ pool, secret });
 
   /*
    * Google's call when a member saves or deletes a pass (the class's
@@ -1609,10 +1890,21 @@ function walletPublicRoutes({ pool, secret, core, fetchImpl = fetch }) {
       // Kept, so the club app shows "Added to Google Wallet" (and the button
       // again once the card is deleted). Google is answered whatever happens.
       await GoogleState.recordEvent(pool, message).catch((e) => console.warn(`[wallet] could not record the Google event: ${e.message}`));
+      if (retireOldCard) await retireOldCard(message).catch(() => {});
       res.status(200).json({ ok: true });
     } catch (e) {
       res.status(e.status && e.status < 500 ? e.status : 400).json({ error: e.message });
     }
+  });
+
+  /*
+   * Google's update request address (callbackOptions.updateRequestUrl).
+   * Google has retired it and no longer calls it; it is set at the owner's
+   * word (2026-12-17) and answered so a call, if one comes, is not a 404.
+   */
+  router.all('/wallet/google/update', express.text({ type: '*/*', limit: '64kb' }), (req, res) => {
+    console.log(`[wallet] Google update request (${req.method}, ${String(req.body || '').length} bytes)`);
+    res.status(200).json({ ok: true });
   });
 
   /**
@@ -2053,13 +2345,16 @@ ${socialHead({
   p{margin:0 0 20px;color:#9aa7b4;font-size:.95rem}
   a{display:block;margin-top:12px;text-decoration:none}
   a svg{display:block;width:100%;height:auto;max-width:15rem;margin:0 auto}
+  .again{margin:10px 0 0;font-size:.85rem}
+  .again a{display:inline;margin:0;color:#e6edf3;text-decoration:underline}
   .fine{margin:18px 0 0;color:#6b7889;font-size:.78rem}
 </style>
 <div class="card">
   ${logo ? `<img class="logo" src="${escapeHtml(logo)}" alt="">` : ''}
   <h1>You're in</h1>
   <p>Add your card to your phone.</p>
-  ${available.apple ? `<a href="/wallet/c/${encodeURIComponent(token)}">${appleWalletBadge()}</a>` : ''}
+  ${available.apple ? `<a href="/wallet/c/${encodeURIComponent(token)}">${appleWalletBadge()}</a>
+  <p class="again">No card in Wallet? Tap the button again, or <a href="/wallet/c/${encodeURIComponent(token)}?card=standard">get the standard card</a>.</p>` : ''}
   ${available.google ? `<a href="/wallet/s/${encodeURIComponent(token)}">${googleWalletBadge()}</a>` : ''}
   <p class="fine">Show the card at the till to collect points.</p>
 </div>`;
@@ -2072,4 +2367,14 @@ function escapeHtml(value) {
   );
 }
 
-module.exports = { walletCore, walletRoutes, walletPublicRoutes };
+/**
+ * For commerce.js: a member's points moved, so their Google card should too.
+ * Answered by the server's own wallet core; a no-op before it starts and in
+ * tests.
+ */
+let liveGooglePassChanged = null;
+function googlePassChanged(args) {
+  return liveGooglePassChanged ? liveGooglePassChanged(args) : Promise.resolve({ skipped: true });
+}
+
+module.exports = { walletCore, walletRoutes, walletPublicRoutes, googlePassChanged, offerState };

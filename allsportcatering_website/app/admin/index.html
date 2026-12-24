@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<title>Admin · Scrum V Café &amp; Bistro</title>
+<title>Admin · Scrum V</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230A0B09'/%3E%3Cpolygon points='8,10 20,10 34,54 24,54' fill='%239CD613'/%3E%3Cpolygon points='44,10 56,10 40,54 30,54' fill='%239CD613'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#11140E;--panel:#171A14;--deep:#0A0B09;--line:#2A2E25;--text:#F3F5F0;--muted:#C9CCC5;--neon:#9CD613;--warn:#E4761B;
@@ -51,6 +51,21 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 8px 
 .toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--neon);color:#000;padding:10px 16px;border-radius:10px;font-weight:700;display:none;z-index:9}
 .toast.show{display:block}
 .hidden{display:none!important}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi b{display:block;font:700 1.9rem/1.1 var(--sans);font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:.85rem}
+.chart-card{position:relative}
+#stat-range{margin:8px 0}
+.chart{position:relative;display:flex;align-items:flex-end;justify-content:space-around;gap:2px;height:180px;border-bottom:1px solid var(--line);padding-top:8px}
+.chart .b{flex:1;min-width:3px;max-width:36px;display:flex;align-items:flex-end;height:100%;cursor:default}
+.chart .b i{display:block;width:100%;background:var(--neon);border-radius:4px 4px 0 0;min-height:1px}
+.chart .b.zero i{background:var(--line)}
+.chart .b:hover i,.chart .b:focus i{background:#C6F25A}
+.axis{display:flex;justify-content:space-between;color:var(--muted);font:.75rem var(--mono);margin-top:4px}
+.tip{position:absolute;pointer-events:none;background:var(--deep);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:.85rem;white-space:nowrap;transform:translate(-50%,-100%);display:none;z-index:2}
+.stat-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.stat-cols td:last-child,.stat-cols th:last-child{text-align:right;font-variant-numeric:tabular-nums}
 pre{white-space:pre-wrap;font:inherit}
 </style>
 </head>
@@ -63,32 +78,25 @@ pre{white-space:pre-wrap;font:inherit}
     <button data-tab="messages">Messages<span class="badge hidden" id="n-messages"></span></button>
     <button data-tab="menu">Menu</button>
     <button data-tab="hours">Hours</button>
+    <button data-tab="stats">Stats</button>
     <button data-tab="settings">Settings</button>
     <button id="logout">Sign out</button>
   </nav>
 </div></header>
 
 <main class="wrap">
-  <!-- sign in / forgot / reset -->
+  <!-- sign in: the admin password (owner, 2026-12-12) -->
   <section id="login" class="login hidden">
     <div class="card">
       <h1>Sign in</h1>
       <form id="login-form">
-        <label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" value="info@vesopasoftware.com" required>
-        <label for="l-pw">Password</label><input id="l-pw" type="password" autocomplete="current-password" required>
-        <div class="row" style="margin-top:14px"><button class="btn" type="submit">Sign in</button><button class="btn ghost" type="button" id="forgot">Forgot password</button></div>
+        <input type="text" autocomplete="username" value="Scrum V admin" hidden aria-hidden="true">
+        <label for="l-pw">Password</label>
+        <div class="row" style="flex-wrap:nowrap"><input id="l-pw" type="password" autocomplete="current-password" required><button class="btn ghost" type="button" id="l-show" aria-pressed="false">Show</button></div>
+        <div class="row" style="margin-top:14px"><button class="btn" type="submit" id="login-btn">Sign in</button></div>
+        <p class="muted small" style="margin-top:10px">Forgotten it? Ask Vesopa to set a new one.</p>
       </form>
       <div class="msg" id="login-msg" role="status"></div>
-    </div>
-  </section>
-  <section id="reset" class="login hidden">
-    <div class="card">
-      <h1>Set a new password</h1>
-      <form id="reset-form">
-        <label for="r-pw">New password (at least 10 characters)</label><input id="r-pw" type="password" autocomplete="new-password" minlength="10" required>
-        <button class="btn" type="submit" style="margin-top:14px">Save password</button>
-      </form>
-      <div class="msg" id="reset-msg" role="status"></div>
     </div>
   </section>
 
@@ -112,6 +120,14 @@ pre{white-space:pre-wrap;font:inherit}
       <button class="btn" id="save-hours" type="button" style="margin-top:14px">Save hours</button></div>
   </section>
 
+  <section id="stats" class="tab hidden">
+    <h1>Stats</h1>
+    <p class="muted small">Counted by the website itself from 12 December 2026: no cookies, nothing about visitors is kept. Bots are left out. Visits before that are in the server logs (ask Claude for them).</p>
+    <div class="filters" id="stat-range"><button type="button" data-days="7" aria-pressed="true">7 days</button><button type="button" data-days="30" aria-pressed="false">30 days</button><button type="button" data-days="90" aria-pressed="false">90 days</button></div>
+    <div class="kpis" id="stat-kpis"></div>
+    <div class="card chart-card"><h2 style="font-size:1rem;margin-bottom:6px">Visitors per day</h2><div class="chart" id="stat-chart" role="img"></div><div class="axis" id="stat-axis"></div><div class="tip" id="stat-tip"></div></div>
+    <div class="stat-cols" id="stat-tables"></div>
+  </section>
   <section id="settings" class="tab hidden">
     <h1>Settings</h1>
     <div class="card">
@@ -122,11 +138,16 @@ pre{white-space:pre-wrap;font:inherit}
       <button class="btn" id="save-settings" type="button" style="margin-top:14px">Save</button>
     </div>
     <div class="card">
-      <h2 style="margin-top:0">Change password</h2>
-      <p class="muted small">Signed in as <span id="me"></span>.</p>
-      <label for="p-cur">Current password</label><input id="p-cur" type="password" autocomplete="current-password">
-      <label for="p-new">New password (at least 10 characters)</label><input id="p-new" type="password" autocomplete="new-password">
-      <button class="btn" id="save-pw" type="button" style="margin-top:14px">Change password</button>
+      <h2 style="margin-top:0">Sign-in</h2>
+      <p class="muted small">You sign in with a password. <span id="pw-when"></span> Changing it signs out every other device.</p>
+      <form id="pw-form">
+        <input type="text" autocomplete="username" value="Scrum V admin" hidden aria-hidden="true">
+        <label for="p-cur">Current password</label><input id="p-cur" type="password" autocomplete="current-password" required>
+        <label for="p-new">New password (at least 10 characters)</label><input id="p-new" type="password" autocomplete="new-password" minlength="10" required>
+        <label for="p-new2">New password again</label><input id="p-new2" type="password" autocomplete="new-password" minlength="10" required>
+        <button class="btn" type="submit" style="margin-top:14px">Change password</button>
+      </form>
+      <div class="msg" id="pw-msg" role="status"></div>
     </div>
   </section>
 </main>
@@ -160,25 +181,31 @@ pre{white-space:pre-wrap;font:inherit}
   function when(iso){ try { return new Date(iso).toLocaleString('en-GB', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}); } catch (e) { return iso; } }
 
   function show(id){
-    ['login','reset'].forEach(function(s){ $(s).classList.toggle('hidden', s !== id); });
+    $('login').classList.toggle('hidden', id !== 'login');
     document.querySelectorAll('.tab').forEach(function(t){ t.classList.toggle('hidden', t.id !== id); });
-    $('tabs').classList.toggle('hidden', id === 'login' || id === 'reset');
+    $('tabs').classList.toggle('hidden', id === 'login');
     document.querySelectorAll('#tabs [data-tab]').forEach(function(b){ if (b.dataset.tab === id) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
   }
 
   // ---------- sign in
   $('login-form').addEventListener('submit', function(e){
     e.preventDefault();
-    api('login', {email:$('l-email').value, password:$('l-pw').value}).then(function(){ $('l-pw').value = ''; load('orders'); }).catch(function(err){ msg('login-msg', err.message, true); });
+    var b = $('login-btn'); b.disabled = true;
+    api('login', {password:$('l-pw').value}).then(function(){
+      $('l-pw').value = ''; $('login-msg').className = 'msg'; load('orders');
+    }).catch(function(err){ msg('login-msg', err.message, true); $('l-pw').select(); }).then(function(){ b.disabled = false; });
   });
-  $('forgot').addEventListener('click', function(){
-    api('forgot', {}).then(function(){ msg('login-msg', 'If that account exists, a reset link has gone to info@vesopasoftware.com. It works for 30 minutes.'); });
+  $('l-show').addEventListener('click', function(){
+    var on = $('l-pw').type === 'password'; $('l-pw').type = on ? 'text' : 'password';
+    this.textContent = on ? 'Hide' : 'Show'; this.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
-  $('reset-form').addEventListener('submit', function(e){
+  $('pw-form').addEventListener('submit', function(e){
     e.preventDefault();
-    var token = (location.hash.match(/reset=([a-f0-9]+)/) || [])[1];
-    api('reset', {token:token, password:$('r-pw').value}).then(function(){ history.replaceState(null, '', '/admin'); msg('login-msg', 'Password saved. Sign in with it now.'); show('login'); })
-      .catch(function(err){ msg('reset-msg', err.message, true); });
+    if ($('p-new').value !== $('p-new2').value) return msg('pw-msg', 'The two new passwords are not the same.', true);
+    if ($('p-new').value.length < 10) return msg('pw-msg', 'The new password needs at least 10 characters.', true);
+    api('password', {current:$('p-cur').value, next:$('p-new').value}).then(function(){
+      this.reset(); msg('pw-msg', 'Password changed. Use the new one next time you sign in.');
+    }.bind(this)).catch(function(err){ msg('pw-msg', err.message, true); });
   });
   $('logout').addEventListener('click', function(){ api('logout', {}).finally(function(){ show('login'); }); });
   document.querySelectorAll('#tabs [data-tab]').forEach(function(b){ b.addEventListener('click', function(){ show(b.dataset.tab); render(); }); });
@@ -186,7 +213,7 @@ pre{white-space:pre-wrap;font:inherit}
   // ---------- data
   function load(tab){
     return api('state').then(function(s){
-      state = s; $('me').textContent = s.email;
+      state = s; $('pw-when').textContent = s.pwSetAt ? 'Last set ' + when(s.pwSetAt) + '.' : '';
       render(); if (tab) show(tab);
     });
   }
@@ -196,13 +223,13 @@ pre{white-space:pre-wrap;font:inherit}
       var b = $('n-' + k); b.textContent = n; b.classList.toggle('hidden', !n);
     });
     var n = state.orders.filter(function(r){ return r.status === 'new'; }).length + state.bookings.filter(function(r){ return r.status === 'new'; }).length;
-    document.title = (n ? '(' + n + ') ' : '') + 'Admin · Scrum V Café & Bistro';
+    document.title = (n ? '(' + n + ') ' : '') + 'Admin · Scrum V';
   }
   function render(){
     if (!state) return;
     counts();
     ['orders','bookings','messages'].forEach(renderList);
-    renderMenu(); renderHours();
+    renderMenu(); renderHours(); renderStats();
     $('s-notice').value = state.site.notice || ''; $('s-notify').value = state.site.notifyEmail || '';
   }
 
@@ -220,11 +247,11 @@ pre{white-space:pre-wrap;font:inherit}
     var rows = state[kind].filter(function(r){ var f = filter[kind]; return f === 'all' || (f === 'open' ? DONE[kind].indexOf(r.status) < 0 : r.status === f); });
     if (!rows.length) { list.appendChild(el('p', {class:'muted', text:'Nothing here.'})); return; }
     rows.forEach(function(r){
-      var head = el('div', {class:'row'}, [el('span', {class:'status ' + r.status, text:r.status}), el('strong', {class:'grow', text:r.name}), el('span', {class:'muted small', text:when(r.at)})]);
+      var head = el('div', {class:'row'}, [el('span', {class:'status ' + r.status, text:r.status})].concat(r.payment === 'paid' ? [el('span', {class:'status new', text:'paid online'})] : [], [el('strong', {class:'grow', text:r.name}), el('span', {class:'muted small', text:when(r.at)})]));
       var body = [];
       if (kind === 'orders') {
         body.push(el('p', {}, ['Collection: ', el('strong', {text:r.time}), ' · ', el('a', {href:'tel:' + r.phone, text:r.phone}), ' · ref ' + r.id.slice(-6).toUpperCase()]));
-        var t = el('table', {}, [el('tbody', {}, r.lines.map(function(l){ return el('tr', {}, [el('td', {text:l.qty + ' × ' + l.name}), el('td', {text:money(l.qty * l.price)})]); }).concat([el('tr', {}, [el('th', {text:'Total (pay on collection)'}), el('th', {text:money(r.total)})])]))]);
+        var t = el('table', {}, [el('tbody', {}, r.lines.map(function(l){ return el('tr', {}, [el('td', {text:l.qty + ' × ' + l.name}), el('td', {text:money(l.qty * l.price)})]); }).concat([el('tr', {}, [el('th', {text:r.payment === 'paid' ? 'Total (paid online)' : 'Total (pay on collection)'}), el('th', {text:money(r.total)})])]))]);
         body.push(t);
         if (r.notes) body.push(el('p', {class:'small'}, [el('strong', {text:'Notes / allergies: '}), r.notes]));
       } else if (kind === 'bookings') {
@@ -232,7 +259,7 @@ pre{white-space:pre-wrap;font:inherit}
         if (r.occasion) body.push(el('p', {class:'small', text:'Occasion: ' + r.occasion}));
         if (r.notes) body.push(el('p', {class:'small', text:'Requests: ' + r.notes}));
       } else {
-        body.push(el('p', {}, [el('a', {href:'mailto:' + r.email + '?subject=' + encodeURIComponent('Re: your message to Scrum V Café & Bistro'), text:r.email})]));
+        body.push(el('p', {}, [el('a', {href:'mailto:' + r.email + '?subject=' + encodeURIComponent('Re: your message to Scrum V'), text:r.email})]));
         body.push(el('pre', {class:'small', text:r.message}));
       }
       var actions = el('div', {class:'row', style:'margin-top:10px'});
@@ -255,6 +282,9 @@ pre{white-space:pre-wrap;font:inherit}
       var delCat = el('button', {class:'btn warn', type:'button', text:'Remove section'});
       delCat.addEventListener('click', function(){ if (confirm('Remove the section "' + c.cat + '" and its ' + c.items.length + ' dishes?')) { state.site.menu.splice(ci, 1); renderMenu(); } });
       card.appendChild(el('div', {class:'row'}, [el('div', {class:'grow'}, [cat]), delCat]));
+      var note = el('input', {value:c.note || '', placeholder:'Section note, e.g. meal deal prices (optional)', 'aria-label':'Section note'});
+      note.addEventListener('input', function(){ c.note = note.value; });
+      card.appendChild(el('div', {style:'margin-top:8px'}, [note]));
       c.items.forEach(function(it, ii){
         var name = el('input', {value:it.name, 'aria-label':'Dish name'}), price = el('input', {value:Number(it.price).toFixed(2), inputmode:'decimal', 'aria-label':'Price in pounds', style:'max-width:110px'});
         var desc = el('input', {value:it.desc || '', 'aria-label':'Description'});
@@ -293,6 +323,57 @@ pre{white-space:pre-wrap;font:inherit}
   });
 
   // ---------- hours
+  // ---------- stats (owner, 2026-12-12: "show me website clicks and views")
+  var statDays = 7;
+  var PAGE_NAMES = {home:'Home', menu:'Menu', order:'Order ahead', book:'Book a table', about:'Our story', contact:'Contact'};
+  var TAP_NAMES = {call:'Tapped the phone number', email:'Tapped the email address', directions:'Opened Google Maps', basket:'Opened the basket', reorder:'Order again', track:'Opened their order tracker',
+    'pay-online':'Sent an order, paying online', 'pay-collect':'Sent an order, paying on collection', game:'Played Kick the conversion', a11y:'Opened the accessibility menu', cup:'Turned the 3D cup'};
+  document.querySelectorAll('#stat-range [data-days]').forEach(function(b){ b.addEventListener('click', function(){
+    statDays = +b.dataset.days; document.querySelectorAll('#stat-range [data-days]').forEach(function(x){ x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); renderStats(); }); });
+  function dayList(n){
+    var out = [], d = new Date(state.today + 'T12:00:00Z');
+    for (var i = n - 1; i >= 0; i--) { var x = new Date(d.getTime() - i * 864e5); out.push(x.toISOString().slice(0, 10)); }
+    return out;
+  }
+  function sum(o){ return Object.keys(o || {}).reduce(function(t, k){ return t + o[k]; }, 0); }
+  function niceDay(k){ return new Date(k + 'T12:00:00Z').toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'}); }
+  function renderStats(){
+    if (!state || !state.stats) return;
+    var days = dayList(statDays), S = state.stats, V = {}, C = {}, vis = 0, views = 0;
+    days.forEach(function(k){ var d = S[k]; if (!d) return; vis += d.u || 0; views += sum(d.v);
+      Object.keys(d.v || {}).forEach(function(p){ V[p] = (V[p] || 0) + d.v[p]; }); Object.keys(d.c || {}).forEach(function(p){ C[p] = (C[p] || 0) + d.c[p]; }); });
+    var from = days[0], orders = state.orders.filter(function(o){ return o.at.slice(0, 10) >= from; });
+    var adds = Object.keys(C).filter(function(k){ return k.indexOf('add:') === 0; }).reduce(function(t, k){ return t + C[k]; }, 0);
+    var kp = [[vis, 'visitors'], [views, 'page views'], [adds, 'added to basket'], [orders.length, 'orders'], [C.call || 0, 'phone taps'], [C.directions || 0, 'map opens']];
+    var K = $('stat-kpis'); K.textContent = '';
+    kp.forEach(function(x){ K.appendChild(el('div', {class:'kpi'}, [el('b', {text:String(x[0])}), el('span', {text:x[1] + ', last ' + statDays + ' days'})])); });
+    // visitors per day
+    var max = Math.max.apply(null, days.map(function(k){ return (S[k] || {}).u || 0; }).concat([1]));
+    var ch = $('stat-chart'), tip = $('stat-tip'); ch.textContent = '';
+    ch.setAttribute('aria-label', 'Visitors per day for the last ' + statDays + ' days; the numbers are in the tables below.');
+    days.forEach(function(k){
+      var d = S[k] || {}, u = d.u || 0, v = sum(d.v);
+      var bar = el('div', {class:'b' + (u ? '' : ' zero'), tabindex:'0'}, [el('i', {style:'height:' + Math.max(1, Math.round(u / max * 100)) + '%'})]);
+      var showTip = function(){ tip.textContent = niceDay(k) + ': ' + u + ' visitor' + (u === 1 ? '' : 's') + ', ' + v + ' page view' + (v === 1 ? '' : 's');
+        var r = bar.getBoundingClientRect(), c = ch.parentNode.getBoundingClientRect(); tip.style.left = (r.left - c.left + r.width / 2) + 'px'; tip.style.top = (r.top - c.top + bar.firstChild.offsetTop - 6) + 'px'; tip.style.display = 'block'; };
+      bar.addEventListener('mouseenter', showTip); bar.addEventListener('focus', showTip);
+      bar.addEventListener('mouseleave', function(){ tip.style.display = 'none'; }); bar.addEventListener('blur', function(){ tip.style.display = 'none'; });
+      ch.appendChild(bar);
+    });
+    $('stat-axis').innerHTML = ''; [days[0], days[days.length - 1]].forEach(function(k){ $('stat-axis').appendChild(el('span', {text:niceDay(k)})); });
+    // tables
+    var dish = {}; state.site.menu.forEach(function(c){ c.items.forEach(function(i){ dish[i.id] = i.name; }); });
+    function table(title, rows, empty){
+      rows.sort(function(a, b){ return b[1] - a[1]; });
+      return el('div', {class:'card'}, [el('h2', {style:'font-size:1rem;margin-bottom:6px', text:title}),
+        rows.length ? el('table', {}, [el('tbody', {}, rows.map(function(r){ return el('tr', {}, [el('td', {text:r[0]}), el('td', {text:String(r[1])})]); }))]) : el('p', {class:'muted small', text:empty})]);
+    }
+    var T = $('stat-tables'); T.textContent = '';
+    T.appendChild(table('Pages viewed', Object.keys(V).map(function(k){ return [PAGE_NAMES[k] || k, V[k]]; }), 'No visits counted yet.'));
+    T.appendChild(table('Taps and clicks', Object.keys(C).filter(function(k){ return k.indexOf('add:') !== 0; }).map(function(k){ return [TAP_NAMES[k] || k, C[k]]; }), 'No taps counted yet.'));
+    T.appendChild(table('Dishes added to basket', Object.keys(C).filter(function(k){ return k.indexOf('add:') === 0; }).map(function(k){ return [dish[k.slice(4)] || k.slice(4), C[k]]; }).sort(function(a, b){ return b[1] - a[1]; }).slice(0, 15), 'Nothing added yet.'));
+  }
+
   function renderHours(){
     var tb = $('hours-edit'); tb.textContent = '';
     state.site.hours.forEach(function(h){
@@ -306,9 +387,6 @@ pre{white-space:pre-wrap;font:inherit}
   }
   $('save-hours').addEventListener('click', function(){ api('site', {hours:state.site.hours}).then(function(j){ state.site = j.site; toast('Hours saved'); }).catch(function(e){ toast(e.message); }); });
   $('save-settings').addEventListener('click', function(){ api('site', {notice:$('s-notice').value, notifyEmail:$('s-notify').value}).then(function(j){ state.site = j.site; toast('Saved'); }).catch(function(e){ toast(e.message); }); });
-  $('save-pw').addEventListener('click', function(){
-    api('password', {current:$('p-cur').value, password:$('p-new').value}).then(function(){ msg('login-msg', 'Password changed. Sign in with the new one.'); show('login'); }).catch(function(e){ toast(e.message); });
-  });
 
   // ---------- start
   // Every 30 s: new orders, bookings and messages only (menu and hours edits are kept).
@@ -316,8 +394,7 @@ pre{white-space:pre-wrap;font:inherit}
     if (!state || $('tabs').classList.contains('hidden') || document.visibilityState !== 'visible') return;
     api('state').then(function(s){ state.orders = s.orders; state.bookings = s.bookings; state.messages = s.messages; counts(); ['orders','bookings','messages'].forEach(renderList); }).catch(function(){});
   }, 30000);
-  if (/reset=/.test(location.hash)) show('reset');
-  else load('orders').catch(function(){ show('login'); });
+  load('orders').catch(function(){ show('login'); });
 })();
 </script>
 </body>

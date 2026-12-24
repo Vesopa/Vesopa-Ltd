@@ -41,6 +41,7 @@ import '../data/modifiers.dart';
 import '../data/screens.dart';
 import 'widgets/pos_message.dart';
 import 'widgets/programmed_grid.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Put every question this product asks, in order.
 ///
@@ -107,9 +108,7 @@ Future<List<Product>?> askModifiers(
     final names = empty.map((n) => '"$n"').join(', ');
     PosMessenger.info(
       context,
-      '$names ${empty.length == 1 ? 'has' : 'have'} no answers set up yet, so '
-      '${empty.length == 1 ? 'it was' : 'they were'} not asked. Add buttons to '
-      '${empty.length == 1 ? 'its' : 'their'} screen in the back office.',
+      tr('{0} {1} no answers set up yet, so {2} not asked. Add buttons to {3} screen in the back office.', [names, empty.length == 1 ? tr('has') : tr('have'), empty.length == 1 ? tr('it was') : tr('they were'), empty.length == 1 ? tr('its') : tr('their')]),
     );
   }
   return chosen;
@@ -271,7 +270,7 @@ class _ModifierDialogState extends State<_ModifierDialog> {
                 children: [
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Cancel item'),
+                    child: Text(tr('Cancel item')),
                   ),
                   const Spacer(),
                   // Offered only where it means something. A Skip on a
@@ -280,7 +279,7 @@ class _ModifierDialogState extends State<_ModifierDialog> {
                   if (_group.skippable && _chosen.isEmpty)
                     TextButton(
                       onPressed: () => Navigator.of(context).pop(<Product>[]),
-                      child: const Text('Skip'),
+                      child: Text(tr('Skip')),
                     ),
                   if (!_group.closesOnFirstPick) ...[
                     const SizedBox(width: 8),
@@ -289,7 +288,7 @@ class _ModifierDialogState extends State<_ModifierDialog> {
                           ? () => Navigator.of(context).pop([..._chosen])
                           : null,
                       child: Text(
-                        _chosen.isEmpty ? 'Done' : 'Done (${_chosen.length})',
+                        _chosen.isEmpty ? tr('Done') : tr('Done ({0})', [_chosen.length]),
                       ),
                     ),
                   ],
@@ -306,15 +305,15 @@ class _ModifierDialogState extends State<_ModifierDialog> {
   /// this in front of me and what will make it go away".
   String _subtitle() {
     final item = widget.itemName;
-    if (_group.closesOnFirstPick) return 'For $item — pick one';
+    if (_group.closesOnFirstPick) return tr('For {0} — pick one', [item]);
     if (_group.unlimited) {
       return _group.skippable
-          ? 'For $item — pick any, or skip'
-          : 'For $item — pick at least ${_group.minSelect}';
+          ? tr('For {0} — pick any, or skip', [item])
+          : tr('For {0} — pick at least {1}', [item, _group.minSelect]);
     }
     if (_group.skippable) {
-      return 'For $item — up to ${_group.maxSelect}, or skip';
+      return tr('For {0} — up to {1}, or skip', [item, _group.maxSelect]);
     }
-    return 'For $item — ${_group.minSelect} to ${_group.maxSelect}';
+    return tr('For {0} — {1} to {2}', [item, _group.minSelect, _group.maxSelect]);
   }
 }

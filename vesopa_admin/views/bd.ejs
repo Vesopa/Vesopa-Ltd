@@ -1,0 +1,97 @@
+<%- include('_top') %>
+<% if (error) { %><div class="flash bad">The back office did not answer: <%= error %></div><% } %>
+<div class="bar">
+  <span class="muted">Bangladesh venues on Vesopa Go: QR Pay through Vesopa's BosheBoshe account. Fees are 2% (3% on a card from outside Bangladesh), BosheBoshe's charge included. Payouts are batched every day at <%= payoutAt %> UK time.</span>
+  <nav class="chips">
+    <a class="chip <%= !status ? 'on' : '' %>" href="/bd">Every venue</a>
+    <a class="chip <%= status === 'pending' ? 'on' : '' %>" href="/bd?status=pending">Waiting for approval</a>
+    <a class="chip <%= status === 'approved' ? 'on' : '' %>" href="/bd?status=approved">Approved</a>
+    <a class="chip" href="/bd/payouts">Payouts</a>
+  </nav>
+</div>
+
+<% if (alerts.length) { %>
+<section class="card flush">
+  <div class="pad"><h3>Needs checking</h3><p class="muted small">Payments held out of payouts, and anything BosheBoshe said that did not match. Check each one in BosheBoshe's panel, then verify or correct it on the venue's page.</p></div>
+  <table class="list">
+    <thead><tr><th>When</th><th>Venue</th><th>What</th><th>Detail</th><th></th></tr></thead>
+    <tbody>
+    <% for (const a of alerts) { %>
+      <tr>
+        <td><%= when(a.created_at) %></td>
+        <td><% if (a.office) { %><a href="/bd/merchant?office=<%= encodeURIComponent(a.office) %>"><%= a.office %></a><% } %></td>
+        <td><span class="pill <%= a.kind === 'held' ? 'amber' : 'red' %>"><%= ({ held: 'Held', amount_mismatch: 'Amount did not match', payout_failed: 'Payout failed' })[a.kind] || a.kind %></span></td>
+        <td class="detail"><%= a.detail || '' %></td>
+        <td><% if (can('licences.sell', 'epos')) { %>
+          <form method="post" action="/bd/alerts/<%= a.id %>/resolve" class="inline">
+            <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="office" value="<%= a.office || '' %>">
+            <button class="btn">Resolved</button>
+          </form><% } %></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+</section>
+<% } %>
+
+<% if (requests.length) { %>
+<section class="card flush">
+  <div class="pad"><h3>Feature requests</h3><p class="muted small">A Bangladesh venue starts with QR Pay and what it needs to sell, and asks for the rest.</p></div>
+  <table class="list">
+    <thead><tr><th>Asked</th><th>Venue</th><th>Feature</th><th>Note</th><th></th></tr></thead>
+    <tbody>
+    <% for (const r of requests) { %>
+      <tr>
+        <td><%= when(r.created_at) %></td>
+        <td><a href="/bd/merchant?office=<%= encodeURIComponent(r.office) %>"><%= r.venue || r.office %></a></td>
+        <td><%= r.label %></td>
+        <td class="detail"><%= r.note || '' %></td>
+        <td><% if (can('licences.sell', 'epos')) { %>
+          <form method="post" action="/bd/feature/<%= r.id %>/approve" class="inline">
+            <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="office" value="<%= r.office %>"><input type="hidden" name="from" value="list">
+            <button class="btn primary">Switch on</button>
+          </form>
+          <form method="post" action="/bd/feature/<%= r.id %>/decline" class="inline">
+            <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="office" value="<%= r.office %>"><input type="hidden" name="from" value="list">
+            <button class="btn">Decline</button>
+          </form><% } %></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+</section>
+<% } %>
+
+<section class="card flush">
+  <table class="list">
+    <thead><tr><th>Venue</th><th>Business</th><th>ID check</th><th>Payout to</th><th>Approval</th><th>Owed now</th><th>Signed up</th></tr></thead>
+    <tbody>
+    <% for (const m of merchants) { const bal = balances.find((b) => b.office === m.office); %>
+      <tr>
+        <td><a href="/bd/merchant?office=<%= encodeURIComponent(m.office) %>"><%= m.venue || m.office %></a><br><span class="muted small"><%= m.office %></span></td>
+        <td><%= m.legal_name || '' %><br><span class="muted small"><%= m.trade_licence || '' %></span></td>
+        <td><span class="pill <%= m.identity === 'verified' ? 'green' : m.identity === 'manual_review' ? 'amber' : 'grey' %>"><%= String(m.identity).replace(/_/g, ' ') %></span></td>
+        <td><%= m.payout ? m.payout.hint : '—' %></td>
+        <td><span class="pill <%= m.approval === 'approved' ? 'green' : m.approval === 'rejected' ? 'red' : m.approval === 'pending' ? 'amber' : 'grey' %>"><%= String(m.approval).replace(/_/g, ' ') %></span></td>
+        <td><%= bal ? taka(bal.owed_minor) : '—' %><% if (bal && bal.held) { %> <span class="pill amber"><%= bal.held %> held</span><% } %></td>
+        <td><%= when(m.created_at) %></td>
+      </tr>
+    <% } %>
+    <% if (!merchants.length) { %><tr><td colspan="7" class="muted">No Bangladesh venues<%= status ? ' here' : ' yet' %>.</td></tr><% } %>
+    </tbody>
+  </table>
+</section>
+
+<section class="card flush">
+  <div class="pad"><h3>Daily payout runs</h3></div>
+  <table class="list">
+    <thead><tr><th>Day</th><th>Payouts</th><th>Total</th><th>Finished</th></tr></thead>
+    <tbody>
+    <% for (const r of runs.slice(0, 14)) { %>
+      <tr><td><%= String(r.run_date).slice(0, 10) %></td><td><%= r.batches %></td><td><%= taka(r.total_minor) %></td><td><%= r.finished_at ? when(r.finished_at) : 'running' %></td></tr>
+    <% } %>
+    <% if (!runs.length) { %><tr><td colspan="4" class="muted">The first run is at <%= payoutAt %> UK time.</td></tr><% } %>
+    </tbody>
+  </table>
+</section>
+<%- include('_bottom') %>

@@ -33,10 +33,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/database.dart';
 import '../main.dart';
-import 'pin_dialog.dart' show pinLength;
+import 'pin_dialog.dart' show maxPinLength;
 import 'staff_handover.dart';
 import 'widgets/pos_message.dart';
 import 'widgets/staff_pin_pad.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Offer the till to somebody else.
 ///
@@ -49,8 +50,7 @@ Future<String?> showSignOnPad(BuildContext context, WidgetRef ref) async {
   if (!ref.read(canSignOnProvider)) {
     PosMessenger.info(
       context,
-      'Nobody is set up to sign on at this venue yet, or this terminal has not '
-      'downloaded the staff list. Settings › Staff.',
+      tr('Nobody is set up to sign on at this venue yet, or this terminal has not downloaded the staff list. Settings › Staff.'),
     );
     return null;
   }
@@ -106,10 +106,21 @@ class _SignOnPadState extends ConsumerState<_SignOnPad> {
         _spent = false;
         _error = null;
       }
-      if (_pin.length < pinLength) _pin += key;
+      if (_pin.length < maxPinLength) _pin += key;
     });
 
-    if (_pin.length == pinLength) _submit();
+    if (key != '<') _submitIfWhole();
+  }
+
+  /// Signs on the moment the digits are exactly somebody's PIN (1 to 8
+  /// digits), and checks whatever was typed at eight, so a wrong PIN is told.
+  Future<void> _submitIfWhole() async {
+    final typed = _pin;
+    if (typed.isEmpty || _checking) return;
+    final whole = typed.length >= maxPinLength ||
+        await ref.read(staffRepositoryProvider).isWholePin(typed);
+    if (!whole || !mounted || _pin != typed) return;
+    _submit();
   }
 
   Future<void> _submit() async {
@@ -128,9 +139,12 @@ class _SignOnPadState extends ConsumerState<_SignOnPad> {
     if (who == null) {
       setState(() {
         _checking = false;
-        _spent = true;
+        // Cleared, with the warning, so the next attempt starts from nothing
+        // (owner, 2026-12-16).
+        _pin = '';
+        _spent = false;
         _rejections++;
-        _error = 'That PIN was not recognised. Type it again, or correct it.';
+        _error = tr('That PIN was not recognised. Type your PIN again.');
       });
       return;
     }
@@ -167,7 +181,7 @@ class _SignOnPadState extends ConsumerState<_SignOnPad> {
             pin: _pin,
             onKey: _key,
             onCancel: _checking ? () {} : () => Navigator.of(context).pop(),
-            prompt: 'Type your PIN to take the till',
+            prompt: tr('Type your PIN to take the till'),
             error: _error,
             busy: _checking,
             rejections: _rejections,

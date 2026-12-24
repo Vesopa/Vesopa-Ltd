@@ -16,6 +16,7 @@ import '../../data/bill_math.dart';
 import '../../data/go_options.dart';
 import '../../data/models.dart';
 import '../../ui/theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 enum GoSplitMethod { items, equally, amount }
 
@@ -28,7 +29,7 @@ class GoShare {
   /// A set amount (equally, by amount); null for an item share.
   int? amountMinor;
 
-  String labelOf(int index) => name.trim().isEmpty ? 'Share ${index + 1}' : name.trim();
+  String labelOf(int index) => name.trim().isEmpty ? tr('Share {0}', [index + 1]) : name.trim();
 }
 
 /// What the clerk built, kept on the pay page so the next share is ready.
@@ -80,7 +81,7 @@ class GoSplitPlan {
 
   String labelOf(int index) {
     if (index < shares.length) return shares[index].labelOf(index);
-    return method == GoSplitMethod.items ? 'The rest' : 'Share ${index + 1}';
+    return method == GoSplitMethod.items ? tr('The rest') : tr('Share {0}', [index + 1]);
   }
 
   /// The items a share pays for ({} for an amount share): marked paid on the bill.
@@ -153,17 +154,17 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
     final name = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('Who is share ${i + 1}?'),
+        title: Text(tr('Who is share {0}?', [i + 1])),
         content: TextField(
           controller: field,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(hintText: 'A name, such as Carys'),
+          decoration: InputDecoration(hintText: tr('A name, such as Carys')),
           onSubmitted: (v) => Navigator.pop(c, v),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, field.text), child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, field.text), child: Text(tr('Save'))),
         ],
       ),
     );
@@ -175,7 +176,7 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
     final typed = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('How much does this person pay?'),
+        title: Text(tr('How much does this person pay?')),
         content: TextField(
           controller: field,
           autofocus: true,
@@ -184,8 +185,8 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
           onSubmitted: (v) => Navigator.pop(c, v),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, field.text), child: const Text('Add')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, field.text), child: Text(tr('Add'))),
         ],
       ),
     );
@@ -210,11 +211,11 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
     final wide = MediaQuery.sizeOf(context).width >= 700;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Split the bill'),
+        title: Text(tr('Split the bill')),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
-            child: Center(child: Text('${money(_bill.dueMinor)} to pay', style: t.titleSmall)),
+            child: Center(child: Text(tr('{0} to pay', [money(_bill.dueMinor)]), style: t.titleSmall)),
           ),
         ],
       ),
@@ -223,10 +224,10 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: SegmentedButton<GoSplitMethod>(
             segments: [
-              const ButtonSegment(value: GoSplitMethod.items, icon: Icon(Icons.checklist_rounded), label: Text('By item')),
-              const ButtonSegment(value: GoSplitMethod.equally, icon: Icon(Icons.pie_chart_outline_rounded), label: Text('Equally')),
+              ButtonSegment(value: GoSplitMethod.items, icon: Icon(Icons.checklist_rounded), label: Text(tr('By item'))),
+              ButtonSegment(value: GoSplitMethod.equally, icon: Icon(Icons.pie_chart_outline_rounded), label: Text(tr('Equally'))),
               if (widget.options.splitByAmount)
-                const ButtonSegment(value: GoSplitMethod.amount, icon: Icon(Icons.payments_outlined), label: Text('By amount')),
+                ButtonSegment(value: GoSplitMethod.amount, icon: Icon(Icons.payments_outlined), label: Text(tr('By amount'))),
             ],
             selected: {_p.method},
             onSelectionChanged: _locked ? null : (v) => _method(v.first),
@@ -243,15 +244,15 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
             GoSplitMethod.equally => ListView(padding: const EdgeInsets.all(16), children: [
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   for (var n = 2; n <= 10; n++)
-                    ChoiceChip(label: Text('$n ways'), selected: _p.ways == n, onSelected: _locked ? null : (_) => setState(() => _p.ways = n)),
+                    ChoiceChip(label: Text(tr('{0} ways', [n])), selected: _p.ways == n, onSelected: _locked ? null : (_) => setState(() => _p.ways = n)),
                 ]),
                 const SizedBox(height: 12),
                 _cards(amounts, scroll: false),
               ]),
             GoSplitMethod.amount => ListView(padding: const EdgeInsets.all(16), children: [
                 Row(children: [
-                  const Expanded(child: Text('A set amount for each person who pays one. What is left is the last share.')),
-                  FilledButton.icon(onPressed: _locked ? null : _addAmount, icon: const Icon(Icons.add_rounded), label: const Text('Add an amount')),
+                  Expanded(child: Text(tr('A set amount for each person who pays one. What is left is the last share.'))),
+                  FilledButton.icon(onPressed: _locked ? null : _addAmount, icon: const Icon(Icons.add_rounded), label: Text(tr('Add an amount'))),
                 ]),
                 const SizedBox(height: 12),
                 _cards(amounts, scroll: false),
@@ -270,15 +271,15 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
                     _picked.clear();
                   }),
                   icon: const Icon(Icons.undo_rounded),
-                  label: const Text('Undo split'),
+                  label: Text(tr('Undo split')),
                 ),
               if (widget.options.splitPrintAll && amounts.length >= 2)
                 OutlinedButton.icon(
                   onPressed: () => Navigator.pop(context, (plan: _p, pay: null, print: -1)),
                   icon: const Icon(Icons.print_rounded),
-                  label: Text('Print all ${amounts.length}'),
+                  label: Text(tr('Print all {0}', [amounts.length])),
                 ),
-              FilledButton(onPressed: () => Navigator.pop(context, (plan: _p, pay: null, print: null)), child: const Text('Done')),
+              FilledButton(onPressed: () => Navigator.pop(context, (plan: _p, pay: null, print: null)), child: Text(tr('Done'))),
             ]),
           ),
         ),
@@ -289,7 +290,7 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
   Widget _pool(TextTheme t) => Card(
         margin: const EdgeInsets.fromLTRB(16, 0, 8, 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          ListTile(title: const Text('Not split yet', style: TextStyle(fontWeight: FontWeight.w700)), dense: true, tileColor: context.goRaised),
+          ListTile(title: Text(tr('Not split yet'), style: TextStyle(fontWeight: FontWeight.w700)), dense: true, tileColor: context.goRaised),
           Expanded(
             child: ListView(children: [
               for (final l in _open)
@@ -300,7 +301,7 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
                     leading: Icon((_picked[l.id] ?? 0) > 0 ? Icons.check_circle_rounded : Icons.circle_outlined,
                         color: (_picked[l.id] ?? 0) > 0 ? context.goLimeInk : context.goMuted),
                     title: Text(l.product.name),
-                    subtitle: _left(l) > 1 ? Text('${_picked[l.id] ?? 0} of ${_left(l)} picked · tap for one more') : null,
+                    subtitle: _left(l) > 1 ? Text(tr('{0} of {1} picked · tap for one more', [_picked[l.id] ?? 0, _left(l)])) : null,
                     trailing: Text(money(l.unitMinor * _left(l))),
                   ),
             ]),
@@ -310,7 +311,7 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
             child: FilledButton.icon(
               onPressed: _picked.isEmpty || _locked ? null : _splitOff,
               icon: const Icon(Icons.call_split_rounded),
-              label: Text(_picked.isEmpty ? 'Pick items to split off' : 'Split off ${_picked.values.fold<int>(0, (a, b) => a + b)}'),
+              label: Text(_picked.isEmpty ? tr('Pick items to split off') : tr('Split off {0}', [_picked.values.fold<int>(0, (a, b) => a + b)])),
             ),
           ),
         ]),
@@ -324,7 +325,7 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
       return Padding(
         padding: const EdgeInsets.all(24),
         child: Text(
-          _p.method == GoSplitMethod.amount ? 'Add the first amount.' : 'Pick items on the left and split them off.',
+          _p.method == GoSplitMethod.amount ? tr('Add the first amount.') : tr('Pick items on the left and split them off.'),
           textAlign: TextAlign.center,
           style: TextStyle(color: context.goMuted),
         ),
@@ -345,10 +346,10 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
           ListTile(
             dense: true,
             title: Text(_p.labelOf(i), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-            subtitle: Text(paid ? 'Paid' : (rest ? 'Whatever is left' : '${i + 1} of $count')),
+            subtitle: Text(paid ? tr('Paid') : (rest ? tr('Whatever is left') : tr('{0} of {1}', [i + 1, count]))),
             onTap: widget.options.splitNames && !rest ? () => _rename(i) : null,
             trailing: itemShare && _picked.isNotEmpty && !_locked
-                ? IconButton(icon: Icon(Icons.add_circle_rounded, color: context.goLimeInk), tooltip: 'Add the picked items here', onPressed: () => _addPicked(i))
+                ? IconButton(icon: Icon(Icons.add_circle_rounded, color: context.goLimeInk), tooltip: tr('Add the picked items here'), onPressed: () => _addPicked(i))
                 : (_p.method == GoSplitMethod.amount && i < _p.shares.length && !_locked
                     ? IconButton(icon: const Icon(Icons.remove_circle_outline_rounded, color: Tp.danger), onPressed: () => setState(() => _p.shares.removeAt(i)))
                     : null),
@@ -364,7 +365,7 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.remove_circle_outline_rounded, color: Tp.danger, size: 20),
-                      tooltip: 'One back to the pool',
+                      tooltip: tr('One back to the pool'),
                       onPressed: () => _minus(i, e.key),
                     ),
                 ]),
@@ -383,7 +384,7 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
             color: context.goRaised,
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Row(children: [
-              const Expanded(child: Text('Total')),
+              Expanded(child: Text(tr('Total'))),
               Text(money(amount), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
             ]),
           ),
@@ -394,7 +395,7 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
                 child: OutlinedButton.icon(
                   onPressed: () => Navigator.pop(context, (plan: _p, pay: null, print: i)),
                   icon: const Icon(Icons.print_rounded, size: 18),
-                  label: const Text('Bill'),
+                  label: Text(tr('Bill')),
                 ),
               ),
               const SizedBox(width: 8),
@@ -402,7 +403,7 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
                 child: FilledButton.icon(
                   onPressed: paid || amount <= 0 ? null : () => Navigator.pop(context, (plan: _p, pay: i, print: null)),
                   icon: const Icon(Icons.payments_outlined, size: 18),
-                  label: const Text('Pay now'),
+                  label: Text(tr('Pay now')),
                 ),
               ),
             ]),

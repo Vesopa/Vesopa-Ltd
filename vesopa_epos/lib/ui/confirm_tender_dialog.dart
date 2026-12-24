@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../data/commerce.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
@@ -78,39 +79,39 @@ class _ConfirmTenderDialog extends StatelessWidget {
   }
 
   (IconData, String) get _identity => switch (kind) {
-    TenderKind.cash => (Icons.payments, 'Cash'),
-    TenderKind.manualCard => (Icons.dialpad, 'Manual card'),
+    TenderKind.cash => (Icons.payments, tr('Cash')),
+    TenderKind.manualCard => (Icons.dialpad, tr('Manual card')),
     TenderKind.card => (
       Icons.credit_card,
-      manual ? 'Manual card' : 'Card',
+      manual ? tr('Manual card') : tr('Card'),
     ),
-    TenderKind.giftCard => (Icons.card_giftcard, 'Gift Card'),
-    TenderKind.voucher => (Icons.confirmation_number_outlined, 'Voucher'),
-    TenderKind.deposit => (Icons.account_balance_wallet_outlined, 'Deposit'),
-    TenderKind.points => (Icons.stars_outlined, 'Points'),
-    TenderKind.account => (Icons.receipt_long, 'On account'),
+    TenderKind.giftCard => (Icons.card_giftcard, tr('Gift Card')),
+    TenderKind.voucher => (Icons.confirmation_number_outlined, tr('Voucher')),
+    TenderKind.deposit => (Icons.account_balance_wallet_outlined, tr('Deposit')),
+    TenderKind.points => (Icons.stars_outlined, tr('Points')),
+    TenderKind.account => (Icons.receipt_long, tr('On account')),
   };
 
   /// What happens next, in the words the clerk will use at the counter.
   String get _consequence {
     if (_changeMinor > 0) {
-      return 'Settles the bill and gives ${_money(_changeMinor)} change.';
+      return tr('Settles the bill and gives {0} change.', [_money(_changeMinor)]);
     }
     if (_remainingMinor > 0) {
-      return '${_money(_remainingMinor)} will still be left to pay.';
+      return tr('{0} will still be left to pay.', [_money(_remainingMinor)]);
     }
-    return 'This settles the bill.';
+    return tr('This settles the bill.');
   }
 
   String get _action => switch (kind) {
-    TenderKind.cash => 'Take cash',
+    TenderKind.cash => tr('Take cash'),
     TenderKind.card ||
     TenderKind.manualCard => separateMachine
-        ? 'Paid on card machine'
+        ? tr('Paid on card machine')
         : manual
-        ? 'Key the card'
-        : 'Take card',
-    _ => 'Take payment',
+        ? tr('Key the card')
+        : tr('Take card'),
+    _ => tr('Take payment'),
   };
 
   @override
@@ -122,7 +123,7 @@ class _ConfirmTenderDialog extends StatelessWidget {
 
     return AlertDialog(
       icon: Icon(icon, size: 30, color: scheme.primary),
-      title: Text('$label payment'),
+      title: Text(tr('{0} payment', [label])),
       content: SizedBox(
         width: 360,
         child: Column(
@@ -140,7 +141,7 @@ class _ConfirmTenderDialog extends StatelessWidget {
               child: Column(
                 children: [
                   Text(
-                    'Taking',
+                    tr('Taking'),
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: scheme.onPrimaryContainer.withValues(alpha: 0.8),
                     ),
@@ -156,12 +157,12 @@ class _ConfirmTenderDialog extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
-            _Line(label: 'Bill outstanding', value: _money(dueMinor)),
+            _Line(label: tr('Bill outstanding'), value: _money(dueMinor)),
             if (_changeMinor > 0)
-              _Line(label: 'Change owed', value: _money(_changeMinor), bold: true)
+              _Line(label: tr('Change owed'), value: _money(_changeMinor), bold: true)
             else if (_remainingMinor > 0)
               _Line(
-                label: 'Left to pay after this',
+                label: tr('Left to pay after this'),
                 value: _money(_remainingMinor),
                 bold: true,
               ),
@@ -171,14 +172,10 @@ class _ConfirmTenderDialog extends StatelessWidget {
               const SizedBox(height: 10),
               Text(
                 separateMachine
-                    ? 'Use this once the customer has paid on the separate card '
-                          'machine. It records the card payment on this bill; '
-                          'nothing is sent to Dojo.'
+                    ? tr('Use this once the customer has paid on the separate card machine. It records the card payment on this bill; nothing is sent to Dojo.')
                     : manual
-                    ? 'The card number is keyed rather than presented. Only do '
-                          'this when the card cannot be read or the customer is '
-                          'not here.'
-                    : 'The customer will be asked to present their card next.',
+                    ? tr('The card number is keyed rather than presented. Only do this when the card cannot be read or the customer is not here.')
+                    : tr('The customer will be asked to present their card next.'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -190,7 +187,7 @@ class _ConfirmTenderDialog extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton.icon(
           onPressed: () => Navigator.pop(context, true),

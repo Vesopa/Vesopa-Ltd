@@ -51,9 +51,22 @@ function lift(names) {
   return context;
 }
 
-const { cropGeometry, clampCropOffset } = lift([
+const {
+  cropGeometry,
+  clampCropOffset,
+  cropRotatedSize,
+  cropZoomAt,
+  cropRotatePoint,
+  cropKeyAction,
+  cropWheelFactor,
+} = lift([
   'cropGeometry',
   'clampCropOffset',
+  'cropRotatedSize',
+  'cropZoomAt',
+  'cropRotatePoint',
+  'cropKeyAction',
+  'cropWheelFactor',
 ]);
 
 // The product tile's frame, from CROP_SHAPES.landscape.
@@ -154,6 +167,96 @@ check('a picture smaller than the frame is centred, not cornered', () => {
 
 check('a picture exactly the frame’s size sits flush', () => {
   assert.strictEqual(clampCropOffset(VIEW_W, VIEW_W, 37), 0);
+});
+
+// ---- Turning it (owner, 2026-12-11: "zoom, pinch, rotate, crop") ---------
+
+check('a quarter turn swaps the sides; a half turn does not', () => {
+  assert.deepStrictEqual({ ...cropRotatedSize(1000, 2000, 1) }, { w: 2000, h: 1000 });
+  assert.deepStrictEqual({ ...cropRotatedSize(1000, 2000, 2) }, { w: 1000, h: 2000 });
+  assert.deepStrictEqual({ ...cropRotatedSize(1000, 2000, 3) }, { w: 2000, h: 1000 });
+  // Anticlockwise from upright is three quarters clockwise, not an error.
+  assert.deepStrictEqual({ ...cropRotatedSize(1000, 2000, -1) }, { w: 2000, h: 1000 });
+});
+
+check('turning a tall picture into a wide frame changes what Fit can do', () => {
+  // Upright, a portrait bottle has to zoom well out to fit a 16:9 frame;
+  // turned on its side it is nearly the frame's shape already.
+  const up = cropRotatedSize(1000, 2000, 0);
+  const side = cropRotatedSize(1000, 2000, 1);
+  const a = cropGeometry(up.w, up.h, VIEW_W, VIEW_H).minZoom;
+  const b = cropGeometry(side.w, side.h, VIEW_W, VIEW_H).minZoom;
+  assert.ok(b > a, `upright ${a}, turned ${b}`);
+});
+
+check('a quarter turn clockwise moves each corner one corner clockwise', () => {
+  const r = (u, v) => ({ ...cropRotatePoint(u, v, 1) });
+  assert.deepStrictEqual(r(0, 0), { u: 1, v: 0 }); // top left -> top right
+  assert.deepStrictEqual(r(1, 0), { u: 1, v: 1 }); // top right -> bottom right
+  assert.deepStrictEqual(r(1, 1), { u: 0, v: 1 }); // bottom right -> bottom left
+  assert.deepStrictEqual(r(0.5, 0.5), { u: 0.5, v: 0.5 }); // the middle stays
+});
+
+check('turning right then left comes back to the same framing', () => {
+  for (const [u, v] of [[0.2, 0.7], [0.9, 0.1], [0.5, 0.5]]) {
+    const there = cropRotatePoint(u, v, 1);
+    const back = cropRotatePoint(there.u, there.v, -1);
+    assert.ok(Math.abs(back.u - u) < 1e-9 && Math.abs(back.v - v) < 1e-9, `${u},${v}`);
+  }
+});
+
+// ---- Zooming about a point (wheel at the pointer, pinch at the fingers) --
+
+check('the point under the fingers stays under them while zooming', () => {
+  // A picture drawn from x = -40, its pixel at frame x 100 under a finger.
+  const off = -40;
+  const focus = 100;
+  const scale = 2;
+  const pictureX = (focus - off) / scale; // which pixel of the picture is there
+  const ratio = 1.5;
+  const next = cropZoomAt(off, focus, ratio);
+  const after = (focus - next) / (scale * ratio);
+  assert.ok(Math.abs(after - pictureX) < 1e-9, `${after} vs ${pictureX}`);
+});
+
+check('zooming by 1 leaves the picture where it was', () => {
+  assert.strictEqual(cropZoomAt(-37, 120, 1), -37);
+});
+
+check('a wheel notch in and the same notch out come back to the start', () => {
+  const zin = cropWheelFactor(-100, 0, false);
+  const zout = cropWheelFactor(100, 0, false);
+  assert.ok(zin > 1 && zout < 1);
+  assert.ok(Math.abs(zin * zout - 1) < 1e-12);
+});
+
+check('a wheel counted in lines zooms like one counted in pixels', () => {
+  assert.ok(Math.abs(cropWheelFactor(3, 1, false) - cropWheelFactor(48, 0, false)) < 1e-12);
+});
+
+check('a trackpad pinch (Ctrl + wheel) zooms more per pixel than a wheel', () => {
+  assert.ok(cropWheelFactor(-10, 0, true) > cropWheelFactor(-10, 0, false));
+});
+
+check('one huge wheel event cannot fling the zoom', () => {
+  assert.ok(cropWheelFactor(-100000, 0, false) < 1.25);
+});
+
+// ---- Keys -----------------------------------------------------------------
+
+check('arrows move the picture, further with Shift', () => {
+  assert.deepStrictEqual([...cropKeyAction('ArrowLeft', false).pan], [10, 0]);
+  assert.deepStrictEqual([...cropKeyAction('ArrowDown', true).pan], [0, -40]);
+});
+
+check('plus and minus zoom; R and Shift+R turn opposite ways; 0 resets', () => {
+  assert.ok(cropKeyAction('+', false).zoom > 1);
+  assert.ok(cropKeyAction('=', false).zoom > 1);
+  assert.ok(cropKeyAction('-', false).zoom < 1);
+  assert.strictEqual(cropKeyAction('r', false).rotate, 1);
+  assert.strictEqual(cropKeyAction('R', true).rotate, -1);
+  assert.strictEqual(cropKeyAction('0', false).reset, true);
+  assert.strictEqual(cropKeyAction('x', false), null);
 });
 
 console.log(`\n${passed} checks passed`);

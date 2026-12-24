@@ -65,7 +65,9 @@ CALL vesopa_add_column('offices', 'auth_organisation_id', 'INT NULL');
 -- Existing rows default to 'override' because that is what they are: every one
 -- of them was typed by an admin before this existed.
 CALL vesopa_add_column('bo_licence_limits', 'source',
-                       "ENUM('auth','override') NOT NULL DEFAULT 'override'");
+                       "ENUM('auth','override','trial') NOT NULL DEFAULT 'override'");
+-- 'trial': the Go sign-up's trial seats (src/go_onboarding.js trialSeats), which
+-- adds the value to a table made before it (2026-12-11).
 
 -- When auth was last asked. Null on an override, which is never asked about.
 CALL vesopa_add_column('bo_licence_limits', 'checked_at', 'DATETIME NULL');

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'customer_repository.dart' show parseMembershipDay;
 import 'lan/lan_link.dart' show LanUnavailable;
@@ -11,6 +12,7 @@ import 'lan/offline_money.dart';
 import 'loyalty_schemes.dart';
 
 export 'loyalty_schemes.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Money the till can take, beyond cash and card.
 ///
@@ -30,14 +32,14 @@ enum TenderKind {
   account;
 
   String get label => switch (this) {
-        TenderKind.cash => 'Cash',
-        TenderKind.card => 'Card',
-        TenderKind.manualCard => 'Manual card',
-        TenderKind.giftCard => 'Gift Card',
-        TenderKind.voucher => 'Voucher',
-        TenderKind.deposit => 'Deposit',
-        TenderKind.points => 'Points',
-        TenderKind.account => 'On account',
+        TenderKind.cash => tr('Cash'),
+        TenderKind.card => tr('Card'),
+        TenderKind.manualCard => tr('Manual card'),
+        TenderKind.giftCard => tr('Gift Card'),
+        TenderKind.voucher => tr('Voucher'),
+        TenderKind.deposit => tr('Deposit'),
+        TenderKind.points => tr('Points'),
+        TenderKind.account => tr('On account'),
       };
 
   /// What goes in the `method` column, and therefore on the receipt.
@@ -190,10 +192,19 @@ class Promotion {
     this.stackable = false,
     this.priority = 0,
     this.products = const [],
+    this.startsOn,
+    this.endsOn,
   });
 
   final int id;
   final String name;
+
+  /// The first and last day the offer runs, as yyyy-mm-dd, or null for no
+  /// limit. The server sends only offers live on the day it is asked, but a
+  /// till left on overnight keeps that list: checked here as well, so an offer
+  /// whose last day was yesterday stops at midnight.
+  final String? startsOn;
+  final String? endsOn;
 
   /// 'percent' | 'amount' | 'fixed_price' | 'multibuy' | 'bogof'
   final String kind;
@@ -226,20 +237,51 @@ class Promotion {
   /// the day and time window has to be checked on the till, because a happy
   /// hour starts while the terminal is already running.
   bool activeAt(DateTime now) {
-    // DateTime.weekday is 1=Monday, matching the mask's order.
-    if (daysOfWeek.length == 7) {
-      if (daysOfWeek[now.weekday - 1] != '1') return false;
-    }
     final from = _minutes(startTime);
     final to = _minutes(endTime);
-    if (from == null || to == null) return true;
-
     final nowMins = now.hour * 60 + now.minute;
-    // A window that ends before it starts runs over midnight.
-    return to >= from
-        ? nowMins >= from && nowMins <= to
-        : nowMins >= from || nowMins <= to;
+
+    // A window that ends before it starts runs over midnight, and the small
+    // hours belong to the evening it started: a Friday 22:00-02:00 late bar is
+    // still Friday's offer at 01:00 on Saturday.
+    final overnight = from != null && to != null && to < from;
+    final day = overnight && nowMins < to
+        ? now.subtract(const Duration(days: 1))
+        : now;
+
+    if (!_withinDates(day)) return false;
+
+    // DateTime.weekday is 1=Monday, matching the mask's order.
+    if (daysOfWeek.length == 7) {
+      if (daysOfWeek[day.weekday - 1] != '1') return false;
+    }
+    if (from == null || to == null || from == to) return true;
+
+    // The end time is when it stops: a happy hour to 19:00 is over at 19:00.
+    return overnight
+        ? nowMins >= from || nowMins < to
+        : nowMins >= from && nowMins < to;
   }
+
+  bool _withinDates(DateTime day) {
+    final d = _ymd(day);
+    final start = _day(startsOn);
+    final end = _day(endsOn);
+    if (start != null && d.compareTo(start) < 0) return false;
+    if (end != null && d.compareTo(end) > 0) return false;
+    return true;
+  }
+
+  static String _ymd(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
+  /// The date part of what MySQL sends for a DATE: "2026-12-27" or
+  /// "2026-12-27T00:00:00.000Z". Only the first ten characters are read, so
+  /// a time zone on the end cannot move the day.
+  static String? _day(String? v) =>
+      (v == null || v.length < 10) ? null : v.substring(0, 10);
 
   static int? _minutes(String? hhmm) {
     if (hhmm == null || hhmm.isEmpty) return null;
@@ -285,6 +327,8 @@ class Promotion {
         products: ((j['products'] as List?) ?? const [])
             .map((p) => (p as num).toInt())
             .toList(),
+        startsOn: j['starts_on'] as String?,
+        endsOn: j['ends_on'] as String?,
       );
 }
 
@@ -449,7 +493,7 @@ class VoucherCheck {
   final List<String> reasons;
   final int? freeProductPluid;
 
-  String get problem => reasons.isEmpty ? 'Not valid' : reasons.first;
+  String get problem => reasons.isEmpty ? tr('Not valid') : reasons.first;
 
   factory VoucherCheck.fromJson(Map<String, dynamic> j) => VoucherCheck(
         code: j['code'] as String? ?? '',
@@ -764,7 +808,7 @@ class CommerceRepository {
   Map<String, String> _headers({bool json = false}) => {
         if (json) 'Content-Type': 'application/json',
         if ((terminalToken ?? '').isNotEmpty)
-          'Authorization': 'Bearer $terminalToken',
+          'Authorization': tr('Bearer {0}', [terminalToken]),
       };
 
   TenderSettings? _tender;
@@ -817,19 +861,42 @@ class CommerceRepository {
     }
   }
 
+  /// The venue's offers. Kept on the till as well as in memory: a till that
+  /// started without the internet used to have none at all, and charged full
+  /// price all through happy hour while its deals (in the database) still
+  /// worked.
   Future<List<Promotion>> loadPromotions() async {
     try {
       final res = await _client
           .get(Uri.parse('$apiBase/api/promotions/public?$_officeParam'),
               headers: _headers())
           .timeout(_timeout);
-      if (res.statusCode != 200) return promotions;
-      return _promotions = (jsonDecode(res.body) as List)
+      if (res.statusCode != 200) return _promotions ??= await _cachedPromotions();
+      final list = (jsonDecode(res.body) as List).cast<Map<String, dynamic>>();
+      _promotions = list.map(Promotion.fromJson).toList();
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_promotionsKey, res.body);
+      } catch (_) {/* the in-memory copy still works */}
+      return promotions;
+    } catch (_) {
+      return _promotions ??= await _cachedPromotions();
+    }
+  }
+
+  String get _promotionsKey => 'promotions_cache:$office';
+
+  Future<List<Promotion>> _cachedPromotions() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_promotionsKey);
+      if (raw == null) return const [];
+      return (jsonDecode(raw) as List)
           .cast<Map<String, dynamic>>()
           .map(Promotion.fromJson)
           .toList();
     } catch (_) {
-      return promotions;
+      return const [];
     }
   }
 
@@ -843,7 +910,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
-      throw CommerceException(body['error'] as String? ?? 'No such gift card');
+      throw CommerceException(body['error'] as String? ?? tr('No such gift card'));
     }
     return GiftCard.fromJson(body);
   }
@@ -869,7 +936,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
-      throw CommerceException(body['error'] as String? ?? 'Could not redeem');
+      throw CommerceException(body['error'] as String? ?? tr('Could not redeem'));
     }
     return GiftCard.fromJson(body);
   }
@@ -900,7 +967,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = _json(res) ?? const <String, dynamic>{};
     if (res.statusCode != 200) {
-      throw CommerceException(body['error'] as String? ?? 'The gift card could not be topped up');
+      throw CommerceException(body['error'] as String? ?? tr('The gift card could not be topped up'));
     }
     return GiftCard.fromJson(body);
   }
@@ -943,7 +1010,7 @@ class CommerceRepository {
     final body = _json(res);
     if (res.statusCode == 404 && body == null) throw const HoldsUnsupported();
     if (res.statusCode != 200 || body == null) {
-      throw CommerceException(body?['error'] as String? ?? 'Could not hold that card');
+      throw CommerceException(body?['error'] as String? ?? tr('Could not hold that card'));
     }
     return GiftCardHold.fromJson(body, code);
   }
@@ -960,7 +1027,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = _json(res);
     if (res.statusCode != 200 || body?['captured'] != true) {
-      throw CommerceException(body?['error'] as String? ?? 'Could not spend the gift card');
+      throw CommerceException(body?['error'] as String? ?? tr('Could not spend the gift card'));
     }
   }
 
@@ -976,7 +1043,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = _json(res);
     if (res.statusCode != 200 || body == null) {
-      throw CommerceException(body?['error'] as String? ?? 'Could not give the card back');
+      throw CommerceException(body?['error'] as String? ?? tr('Could not give the card back'));
     }
     return body['released'] == true;
   }
@@ -1007,9 +1074,14 @@ class CommerceRepository {
         )
         .timeout(_timeout);
     final body = _json(res);
+    // Nothing left to put back: every penny the cards paid for this sale has
+    // gone back already (an earlier partial refund). Not an error -- the rest
+    // of this refund goes back the other ways the sale was paid (1.16.66; bug
+    // hunt 2026-12-10, id 39).
+    if (res.statusCode == 409) return (reversedMinor: 0, codes: const <String>[]);
     if (res.statusCode != 200 || body == null) {
       throw CommerceException(
-          body?['error'] as String? ?? 'Could not put the money back on the card');
+          body?['error'] as String? ?? tr('Could not put the money back on the card'));
     }
     final cards = ((body['cards'] as List?) ?? const [])
         .cast<Map<String, dynamic>>()
@@ -1030,7 +1102,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
-      throw CommerceException(body['error'] as String? ?? 'No such deposit');
+      throw CommerceException(body['error'] as String? ?? tr('No such deposit'));
     }
     return Deposit.fromJson(body);
   }
@@ -1054,7 +1126,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
-      throw CommerceException(body['error'] as String? ?? 'Could not redeem');
+      throw CommerceException(body['error'] as String? ?? tr('Could not redeem'));
     }
     return (body['applied_minor'] as num?)?.toInt() ?? 0;
   }
@@ -1071,7 +1143,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
-      throw CommerceException(body['error'] as String? ?? 'No such voucher');
+      throw CommerceException(body['error'] as String? ?? tr('No such voucher'));
     }
     return VoucherCheck.fromJson(body);
   }
@@ -1126,7 +1198,7 @@ class CommerceRepository {
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
       throw CommerceException(
-          body['error'] as String? ?? 'No customer with that number');
+          body['error'] as String? ?? tr('No customer with that number'));
     }
     return LoyaltyCustomer.fromJson(body);
   }
@@ -1161,7 +1233,7 @@ class CommerceRepository {
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
       throw CommerceException(
-        body['error'] as String? ?? 'Could not look that card up',
+        body['error'] as String? ?? tr('Could not look that card up'),
       );
     }
     return LoyaltyCustomer.fromJson(body);
@@ -1228,7 +1300,7 @@ class CommerceRepository {
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
       throw CommerceException(
-        body['error'] as String? ?? 'Could not renew that membership',
+        body['error'] as String? ?? tr('Could not renew that membership'),
       );
     }
     return LoyaltyCustomer.fromJson(body);
@@ -1261,7 +1333,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode >= 400) {
-      throw CommerceException(body['error'] as String? ?? 'Could not enrol');
+      throw CommerceException(body['error'] as String? ?? tr('Could not enrol'));
     }
     // The create response is a bare customer row without the settings block,
     // so re-read it to get the redemption rules with it.
@@ -1301,7 +1373,7 @@ class CommerceRepository {
         .timeout(_timeout);
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
-      throw CommerceException(body['error'] as String? ?? 'Could not update points');
+      throw CommerceException(body['error'] as String? ?? tr('Could not update points'));
     }
     return (body['points_balance'] as num?)?.toDouble() ?? 0;
   }
@@ -1315,15 +1387,53 @@ class CommerceRepository {
   // server's ("There is not that much on the card"). With no main till to ask
   // either, the original network error stands, exactly as before.
 
-  static bool _offlineError(Object e) =>
-      e is SocketException || e is TimeoutException || e is http.ClientException || e is HandshakeException;
+  //
+  // A write the back office cannot recognise a second time (a gift card or
+  // voucher redeemed, points spent, a membership renewed) goes to the main
+  // till ONLY when it plainly never reached the back office: the connection
+  // could not be made. A timeout is not that. The back office may have done
+  // it and been slow to say so, and the main till's copy is replayed to it
+  // later as a new request -- so the card was debited, or the points taken,
+  // twice for one sale (bug hunt 2026-12-10, id 41). Such a timeout now
+  // stands as the error it is, and the clerk is told.
 
-  Future<T> _orLocal<T>(Future<T> Function() online, Future<T> Function(OfflineMoney o) local) async {
+  /// Whether a failed call may be done on the main till's ledger instead.
+  ///
+  /// [idempotent] calls -- reads, and writes the back office keys on the sale
+  /// so a replay is recognised -- fall back on any network failure, as they
+  /// always have. Others only when the request cannot have been received.
+  static bool offlineFallbackAllowed(Object e, {bool idempotent = true}) {
+    if (idempotent) {
+      return e is SocketException || e is TimeoutException || e is http.ClientException || e is HandshakeException;
+    }
+    return _neverSent(e);
+  }
+
+  /// A failure that means the request did not reach the back office at all.
+  static bool _neverSent(Object e) {
+    if (e is HandshakeException) return true;
+    final message = switch (e) {
+      SocketException() => '${e.message} ${e.osError?.message ?? ''}',
+      http.ClientException() => e.message,
+      _ => null,
+    };
+    if (message == null) return false;
+    return RegExp(
+      r'host lookup|refused|unreachable|no route to host|no address associated|nodename nor servname',
+      caseSensitive: false,
+    ).hasMatch(message);
+  }
+
+  Future<T> _orLocal<T>(
+    Future<T> Function() online,
+    Future<T> Function(OfflineMoney o) local, {
+    bool idempotent = true,
+  }) async {
     try {
       return await online();
     } catch (e, st) {
       final o = OfflineMoney.instance;
-      if (!_offlineError(e) || !o.ready) rethrow;
+      if (!offlineFallbackAllowed(e, idempotent: idempotent) || !o.ready) rethrow;
       try {
         return await local(o);
       } on LedgerRefused catch (r) {
@@ -1336,7 +1446,7 @@ class CommerceRepository {
 
   Future<GiftCard> giftCard(String code) => _orLocal(() => _giftCardOnline(code), (o) async {
         final j = o.ledger.giftCard(code);
-        if (j == null) throw const CommerceException('No such gift card');
+        if (j == null) throw CommerceException(tr('No such gift card'));
         return GiftCard.fromJson(j);
       });
 
@@ -1358,6 +1468,7 @@ class CommerceRepository {
           });
           return GiftCard.fromJson(o.ledger.giftCard(code) ?? {'code': code});
         },
+        idempotent: false,
       );
 
   Future<GiftCard> loadGiftCard({
@@ -1393,12 +1504,12 @@ class CommerceRepository {
         () => _holdGiftCardOnline(code: code, amountMinor: amountMinor, orderId: orderId, clerkName: clerkName),
         (o) async {
           final card = o.ledger.giftCard(code);
-          if (card == null) throw const CommerceException('No such gift card');
+          if (card == null) throw CommerceException(tr('No such gift card'));
           final available = (card['available_minor'] as num?)?.toInt() ?? 0;
           if (card['redeemable'] != true) {
             throw CommerceException('${card['reason'] ?? 'This gift card cannot be used'}');
           }
-          if (amountMinor > available) throw const CommerceException('There is not that much on the card');
+          if (amountMinor > available) throw CommerceException(tr('There is not that much on the card'));
           final id = 'offline-${DateTime.now().microsecondsSinceEpoch}';
           o.holds[id] = (code: code, amountMinor: amountMinor, orderId: orderId, clerk: clerkName);
           return GiftCardHold(
@@ -1417,7 +1528,7 @@ class CommerceRepository {
     if (holdId.startsWith('offline-')) {
       final o = OfflineMoney.instance;
       final h = o.holds[holdId];
-      if (h == null) throw const CommerceException('That gift card hold has gone; take the card again');
+      if (h == null) throw CommerceException(tr('That gift card hold has gone; take the card again'));
       try {
         await o.apply('gift_redeem', {
           'office': office,
@@ -1429,7 +1540,7 @@ class CommerceRepository {
       } on LedgerRefused catch (r) {
         throw CommerceException(r.message);
       } on LanUnavailable {
-        throw const CommerceException('The main till could not be reached to spend the gift card');
+        throw CommerceException(tr('The main till could not be reached to spend the gift card'));
       }
       o.holds.remove(holdId);
       return;
@@ -1446,7 +1557,7 @@ class CommerceRepository {
         () => _checkVoucherOnline(code: code, subtotalMinor: subtotalMinor),
         (o) async {
           final j = o.ledger.voucher(code, subtotalMinor);
-          if (j == null) throw const CommerceException('No such voucher');
+          if (j == null) throw CommerceException(tr('No such voucher'));
           return VoucherCheck.fromJson(j);
         },
       );
@@ -1456,6 +1567,7 @@ class CommerceRepository {
         (o) async {
           await o.apply('voucher', {'office': office, 'code': code});
         },
+        idempotent: false,
       );
 
   Future<List<LoyaltyCustomer>> searchLoyalty(String query) => _orLocal(
@@ -1475,7 +1587,7 @@ class CommerceRepository {
         () => _loyaltyByPhoneOnline(phone),
         (o) async {
           final j = o.ledger.memberByPhone(phone);
-          if (j == null) throw const CommerceException('No customer with that number');
+          if (j == null) throw CommerceException(tr('No customer with that number'));
           return LoyaltyCustomer.fromJson(j);
         },
       );
@@ -1492,7 +1604,7 @@ class CommerceRepository {
         () => _renewMembershipOnline(customerId),
         (o) async {
           final member = o.ledger.memberById(customerId);
-          if (member == null) throw const CommerceException('No such member');
+          if (member == null) throw CommerceException(tr('No such member'));
           // What the till says until the server, back online, works out the
           // real date (/loyalty/renew computes it; this is only the estimate).
           final today = DateTime.now();
@@ -1505,6 +1617,7 @@ class CommerceRepository {
           await o.apply('renew', {'office': office, 'customer_id': customerId, 'offline_expiry': day});
           return LoyaltyCustomer.fromJson(o.ledger.memberById(customerId)!);
         },
+        idempotent: false,
       );
 
   Future<double> movePoints({
@@ -1539,6 +1652,8 @@ class CommerceRepository {
           });
           return (o.ledger.memberById(customerId)?['points_balance'] as num?)?.toDouble() ?? 0;
         },
+        // Earning is recognised by the sale it is for; spending is not.
+        idempotent: kind == 'earn',
       );
 }
 

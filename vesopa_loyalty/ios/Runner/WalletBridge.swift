@@ -12,9 +12,12 @@ import UIKit
 ///
 /// `vesopa_loyalty/wallet`:
 ///   available      -> Bool
+///   nfc            -> Bool: an iPhone, whose Wallet card can tap a reader
 ///   add(bytes) or add({pass, key}) -> "added" | "cancelled" | "already"
 ///                  (Wallet is opened at the card)
 ///   contains(key)  -> Bool: the card added under [key] is still in Wallet
+///   open(key)      -> Bool: Wallet opened at that card, ready to hold near
+///                  the reader (false when it is not in Wallet on this phone)
 ///   tapped(viewId) <- from the button below, to Dart
 ///
 /// A card added here is kept (Application Support, one file per member key)
@@ -37,6 +40,9 @@ final class WalletBridge: NSObject, PKAddPassesViewControllerDelegate {
     switch call.method {
     case "available":
       result(PKPassLibrary.isPassLibraryAvailable() && PKAddPassesViewController.canAddPasses())
+    case "nfc":
+      // An iPhone's Wallet card can be held to a reader; an iPad has no NFC.
+      result(UIDevice.current.userInterfaceIdiom == .phone && PKPassLibrary.isPassLibraryAvailable())
     case "add":
       let args = call.arguments as? [String: Any]
       guard let bytes = (args?["pass"] ?? call.arguments) as? FlutterStandardTypedData else {
@@ -54,6 +60,21 @@ final class WalletBridge: NSObject, PKAddPassesViewControllerDelegate {
         return
       }
       result(PKPassLibrary().containsPass(pass))
+    case "open":
+      // The contactless icon on the app's card (owner, 2026-12-18: "Tap to
+      // open the NFC there"): Wallet's own card is what a reader reads.
+      guard
+        let key = call.arguments as? String,
+        let data = try? Data(contentsOf: Self.kept(key)),
+        let kept = try? PKPass(data: data),
+        PKPassLibrary().containsPass(kept),
+        let url = kept.passURL
+      else {
+        result(false)
+        return
+      }
+      UIApplication.shared.open(url)
+      result(true)
     default:
       result(FlutterMethodNotImplemented)
     }

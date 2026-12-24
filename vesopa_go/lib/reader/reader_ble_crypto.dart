@@ -4,11 +4,13 @@
 /// made fresh for each connection with X25519. The reader's side is
 /// vesopa_go/vesopa_reader/firmware/vesopa_reader/ble_crypto.h.
 ///
+/// ```text
 ///   reader INFO "pk": its X25519 public key for this connection (base64)
 ///   Go:   {"op":"hello","pk": base64(Go's X25519 public key)}       plain
 ///   key = HMAC-SHA256(shared secret, "vesopa-reader-ble-v1" | reader pk | Go pk)
 ///   then: {"op":"sealed","n": base64(12-byte nonce),"c": base64(ciphertext + tag)}
 ///         aad "vesopa-ble:<reader id>", inside the message with "seq" 1, 2, 3...
+/// ```
 ///
 /// A reader already paired to this device (firmware 0.6.0) takes set-up only
 /// with "proof" = base64 HMAC-SHA256(pairing key, "vesopa-reader-ble-auth" |
@@ -22,6 +24,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart' as hashes;
 import 'package:cryptography/dart.dart';
 import 'package:cryptography/cryptography.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class ReaderBleCrypto {
   ReaderBleCrypto._(this.readerId, this.hello, this._key, this._readerPk, this._goPk);
@@ -48,7 +51,7 @@ class ReaderBleCrypto {
   /// [FormatException] if that is not a 32-byte key.
   static Future<ReaderBleCrypto> start(String readerId, String readerPkB64, {List<int>? seed}) async {
     final readerPk = base64.decode(readerPkB64);
-    if (readerPk.length != 32) throw const FormatException('The reader\'s key is not 32 bytes.');
+    if (readerPk.length != 32) throw FormatException(tr('The reader\'s key is not 32 bytes.'));
     final pair = await _x25519.newKeyPairFromSeed(seed ?? List<int>.generate(32, (_) => _random.nextInt(256)));
     final goPk = (await pair.extractPublicKey()).bytes;
     final shared = await (await _x25519.sharedSecretKey(
@@ -56,7 +59,7 @@ class ReaderBleCrypto {
       remotePublicKey: SimplePublicKey(readerPk, type: KeyPairType.x25519),
     ))
         .extractBytes();
-    if (shared.every((b) => b == 0)) throw const FormatException('The reader\'s key is not usable.');
+    if (shared.every((b) => b == 0)) throw FormatException(tr('The reader\'s key is not usable.'));
     return ReaderBleCrypto._(
       readerId,
       {'op': 'hello', 'pk': base64.encode(goPk)},

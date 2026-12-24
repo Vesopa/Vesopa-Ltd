@@ -7,9 +7,11 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart' show openAppSettings;
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class DevicePrefs {
   DevicePrefs._();
@@ -112,6 +114,20 @@ class DevicePrefs {
     } catch (_) {}
   }
 
+  /// The system's settings for Wi-Fi ([what] 'wifi') or Bluetooth ('bluetooth'):
+  /// Android opens that page; iPhone and iPad open Vesopa Go's page in
+  /// Settings (Apple lets an app open no other).
+  static Future<void> openSystemSettings(String what) async {
+    if (kIsWeb) return;
+    try {
+      if (Platform.isAndroid) {
+        await _channel.invokeMethod<void>(what == 'bluetooth' ? 'openBluetoothSettings' : 'openWifiSettings');
+      } else {
+        await openAppSettings();
+      }
+    } catch (_) {}
+  }
+
   /// Android's NFC settings, to switch NFC on.
   static Future<void> openNfcSettings() async {
     try {
@@ -120,16 +136,43 @@ class DevicePrefs {
   }
 }
 
-/// NFC on this device, in words a clerk can act on; null when it is on.
-Future<String?> nfcProblem() async {
-  if (kIsWeb) return 'This device has no NFC.';
+/// NFC on this device: there and on, there but switched off, not there at
+/// all, or not known (the check failed).
+enum NfcState {
+  on,
+  off,
+  none,
+  unknown;
+
+  /// Whether cards can be tapped on this device now.
+  bool get ready => this == NfcState.on;
+
+  /// The reason, in words a clerk can act on; null when it is on.
+  String? get problem => switch (this) {
+        NfcState.on => null,
+        NfcState.off => tr('NFC is switched off. Switch it on in the device\'s settings to tap cards here.'),
+        NfcState.none => tr('This device has no NFC, so cards cannot be tapped on it.'),
+        NfcState.unknown => tr('NFC could not be checked on this device.'),
+      };
+
+  /// Whether Go can open the settings page where NFC is switched on: Android
+  /// only. An iPhone's NFC has no switch; an iPad has none at all.
+  bool get canOpenSettings => this == NfcState.off && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+}
+
+/// This device's NFC, as the NFC plugin (nfc_manager) reports it.
+Future<NfcState> nfcState() async {
+  if (kIsWeb) return NfcState.none;
   try {
     return switch (await NfcManager.instance.checkAvailability()) {
-      NfcAvailability.enabled => null,
-      NfcAvailability.disabled => 'NFC is switched off. Switch it on in the device\'s settings to tap cards here.',
-      NfcAvailability.unsupported => 'This device has no NFC, so cards cannot be tapped on it.',
+      NfcAvailability.enabled => NfcState.on,
+      NfcAvailability.disabled => NfcState.off,
+      NfcAvailability.unsupported => NfcState.none,
     };
   } catch (_) {
-    return 'NFC could not be checked on this device.';
+    return NfcState.unknown;
   }
 }
+
+/// NFC on this device, in words a clerk can act on; null when it is on.
+Future<String?> nfcProblem() async => (await nfcState()).problem;

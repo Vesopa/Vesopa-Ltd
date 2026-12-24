@@ -16,9 +16,14 @@ prepare     registers the App ID com.vesopa.go with NFC tag reading (staff cards
             finds the app record (Apple ID 6827395109) and prints the next free
             build number (`build=N`), and whether Apple has granted Tap to Pay
             on iPhone to the App ID (`taptopay=true|false`): signing with that
-            entitlement fails until Apple has.
-signing     this run's distribution certificate and App Store profile, named
-            "Vesopa CI ..." like the venue runs' so each run clears the last.
+            entitlement fails until Apple has. Also switches Push Notifications
+            on (`push=true|false`: whether the App ID has it, so whether the
+            build keeps aps-environment). The live boxes' extension
+            (com.vesopa.go.VesopaLive, ios/VesopaLive) is an App ID of its own,
+            registered here too; it needs no capability.
+signing     this run's distribution certificate and an App Store profile (a
+            development one with ADHOC=1) for the app and for its extension,
+            named "Vesopa CI ..." like the venue runs' so each run clears the last.
 testflight  waits for the build, fills TestFlight's test information and the
             review contact, gives it to the team, puts it in "Closed testing"
             (made with a public link the first time) and sends it to Beta App
@@ -41,6 +46,8 @@ sys.path.insert(0, str(REPO / "vesopa_loyalty" / "tool"))
 import app_store_connect as asc  # noqa: E402
 
 APP_ID = "com.vesopa.go"
+# The live boxes on the Lock Screen (ios/VesopaLive): signed on its own.
+LIVE_ID = f"{APP_ID}.VesopaLive"
 NAME = "Vesopa Go"
 TEAM = "G238FR2ZC9"
 LOCALE = "en-GB"
@@ -98,6 +105,10 @@ def cmd_prepare():
     # Universal links: a TV's QR (go.vesopa.com/link/?c=...) opens Go itself
     # (owner, 2026-11-18). The domain's apple-app-site-association names this app.
     asc.ensure_capability(c, bundle, "ASSOCIATED_DOMAINS")
+    # Notifications for the venue's people (owner, 2026-12-11), by Firebase
+    # Cloud Messaging through APNs: the aps-environment entitlement.
+    asc.ensure_capability(c, bundle, "PUSH_NOTIFICATIONS")
+    asc.ensure_bundle_id(c, LIVE_ID, f"{NAME} Live")
     applepay = ensure_apple_pay(c, bundle)
     caps = {x["attributes"].get("capabilityType") or "" for x in c.all(f"/v1/bundleIds/{bundle['id']}/bundleIdCapabilities")}
     taptopay = any("PROXIMITY" in x or "TAP_TO_PAY" in x for x in caps)
@@ -115,7 +126,8 @@ def cmd_prepare():
     asc.note(f"  build number: {build} for version {version()}")
     output(build=build, version=version(), app=app["id"], taptopay=str(taptopay).lower(),
            nfc=str("NFC_TAG_READING" in caps).lower(),
-           links=str("ASSOCIATED_DOMAINS" in caps).lower(), applepay=str(applepay).lower())
+           links=str("ASSOCIATED_DOMAINS" in caps).lower(), applepay=str(applepay).lower(),
+           push=str("PUSH_NOTIFICATIONS" in caps).lower())
 
 
 MERCHANT_ID = "merchant.com.vesopa.go"
@@ -153,7 +165,8 @@ def ensure_apple_pay(c, bundle):
 
 
 def cmd_signing(out_dir):
-    """The venue runs' signing (app_store_connect.py cmd_signing), for one App ID."""
+    """The venue runs' signing (app_store_connect.py cmd_signing), for the app
+    and its extension."""
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
@@ -172,35 +185,48 @@ def cmd_signing(out_dir):
     # One long-lived certificate, never revoked (app_store_connect.py).
     cert = {"id": dev_certificate(c, out) if adhoc else asc.ci_certificate(c, out)}
 
-    bundles = [b for b in c.all("/v1/bundleIds", **{"filter[identifier]": APP_ID}) if b["attributes"]["identifier"] == APP_ID]
-    if not bundles:
-        raise SystemExit(f"No App ID {APP_ID}: run `prepare` first.")
     devices = []
     if adhoc:
         devices = [d for d in c.all("/v1/devices", **{"filter[platform]": "IOS", "filter[status]": "ENABLED"})]
+        # ONLY_UDID (owner, 2026-12-10: "only for this device"): the profile
+        # names that one iPhone, so the build installs on nothing else.
+        only = os.environ.get("ONLY_UDID", "").strip().upper()
+        if only:
+            devices = [d for d in devices if d["attributes"].get("udid", "").upper() == only]
+            if not devices:
+                raise SystemExit(f"The iPhone {only} is not registered (or not enabled): run devices_only with register_udid first.")
         if not devices:
             raise SystemExit("No registered iPhones: register the test iPhone (testflight.py register-device NAME UDID) first.")
         asc.note(f"  {len(devices)} registered device(s): " + ", ".join(d["attributes"]["name"] for d in devices))
-    name = f"{asc.CI_PREFIX} {APP_ID} {'adhoc ' if adhoc else ''}cert {cert['id']}"
-    rel = {
-        "bundleId": {"data": {"type": "bundleIds", "id": bundles[0]["id"]}},
-        "certificates": {"data": [{"type": "certificates", "id": cert["id"]}]},
-    }
-    if adhoc:
-        rel["devices"] = {"data": [{"type": "devices", "id": d["id"]} for d in devices]}
-        # A new device means a new profile: the last run's, of the same name,
-        # goes first (Apple refuses two with one name).
-        for old in c.all("/v1/profiles", **{"filter[name]": name}):
-            c.delete(f"/v1/profiles/{old['id']}")
-            asc.note(f"  replaced the previous {name}")
-    prof = c.post("/v1/profiles", {"data": {
-        "type": "profiles",
-        "attributes": {"name": name, "profileType": "IOS_APP_DEVELOPMENT" if adhoc else "IOS_APP_STORE"},
-        "relationships": rel,
-    }})["data"]
-    (out / f"{prof['attributes']['uuid']}.mobileprovision").write_bytes(base64.b64decode(prof["attributes"]["profileContent"]))
-    asc.note(f"  {'Development' if adhoc else 'App Store'} profile for {APP_ID}")
-    profiles = {APP_ID: name}
+    profiles = {}
+    for identifier in (APP_ID, LIVE_ID):
+        bundles = [b for b in c.all("/v1/bundleIds", **{"filter[identifier]": identifier})
+                   if b["attributes"]["identifier"] == identifier]
+        if not bundles:
+            raise SystemExit(f"No App ID {identifier}: run `prepare` first.")
+        name = f"{asc.CI_PREFIX} {identifier} {'adhoc ' if adhoc else ''}cert {cert['id']}"
+        rel = {
+            "bundleId": {"data": {"type": "bundleIds", "id": bundles[0]["id"]}},
+            "certificates": {"data": [{"type": "certificates", "id": cert["id"]}]},
+        }
+        if adhoc:
+            rel["devices"] = {"data": [{"type": "devices", "id": d["id"]} for d in devices]}
+            # A new device means a new profile: the last run's, of the same name,
+            # goes first (Apple refuses two with one name). By the exact name:
+            # Apple's filter may answer with more than was asked for.
+            for old in c.all("/v1/profiles", **{"filter[name]": name}):
+                if old["attributes"]["name"] != name:
+                    continue
+                c.delete(f"/v1/profiles/{old['id']}")
+                asc.note(f"  replaced the previous {name}")
+        prof = c.post("/v1/profiles", {"data": {
+            "type": "profiles",
+            "attributes": {"name": name, "profileType": "IOS_APP_DEVELOPMENT" if adhoc else "IOS_APP_STORE"},
+            "relationships": rel,
+        }})["data"]
+        (out / f"{prof['attributes']['uuid']}.mobileprovision").write_bytes(base64.b64decode(prof["attributes"]["profileContent"]))
+        asc.note(f"  {'Development' if adhoc else 'App Store'} profile for {identifier}")
+        profiles[identifier] = name
     with open(out / "ExportOptions.plist", "wb") as f:
         plistlib.dump({
             "method": "debugging" if adhoc else "app-store-connect",
@@ -255,11 +281,12 @@ def dev_certificate(c, out):
 
 
 def cmd_sign_project(profiles_json):
-    """Manual signing with this run's profile on the app's build configurations."""
+    """Manual signing with this run's profiles, target by target: the app and
+    its extension each with its own."""
     IDENTITY = "Apple Development" if os.environ.get("ADHOC") == "1" else "Apple Distribution"
     profiles = json.loads(Path(profiles_json).read_text())
     text = PBX.read_text(encoding="utf-8")
-    out, changed = [], 0
+    out, changed, signed = [], 0, set()
     for block in re.split(r"(buildSettings = \{.*?\n\t\t\t\};)", text, flags=re.S):
         m = re.search(r"PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);", block) if block.startswith("buildSettings") else None
         ident = m.group(1).strip('"') if m else None
@@ -274,9 +301,10 @@ def cmd_sign_project(profiles_json):
                 f"\t\t\t\tDEVELOPMENT_TEAM = {TEAM};\n"
                 f"\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = \"{profiles[ident]}\";"), 1)
             changed += 1
+            signed.add(ident)
         out.append(block)
-    if not changed:
-        raise SystemExit(f"{PBX}: no build settings for {', '.join(profiles)}")
+    if signed != set(profiles):
+        raise SystemExit(f"{PBX}: no build settings for {', '.join(sorted(set(profiles) - signed))}")
     PBX.write_text("".join(out), encoding="utf-8")
     asc.note(f"  manual signing on {changed} build configurations")
 

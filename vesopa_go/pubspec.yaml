@@ -4,13 +4,15 @@ publish_to: 'none'
 
 # The store version and build. The workflows give each upload the next build
 # number the store has not seen; this is the floor.
-version: 1.2.82+1
+version: 1.3.16+1
 
 environment:
   sdk: ^3.13.4
 
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_localizations:
     sdk: flutter
 
   cupertino_icons: ^1.0.8
@@ -41,6 +43,13 @@ dependencies:
   printing: ^5.14.2
   pdf: ^3.11.3
   flutter_web_auth_2: ^5.1.0
+  # Vesopa Play: Spotify's official SDK (App Remote): plays through the Spotify
+  # app on this device. 4.3.4 is the newest for Flutter 3.47 (CI).
+  spotify_sdk: 4.3.4
+  # Vesopa Play's own media notification on Android (channel "Vesopa Play").
+  audio_service: ^0.18.19
+  # Vesopa Play's Videos with picture-in-picture (Android and iOS).
+  better_player_plus: ^2.2.1
   image_picker: ^1.2.4
   wakelock_plus: ^1.8.2
   screen_brightness: ^2.1.11
@@ -55,10 +64,22 @@ dependencies:
   # sheet (packages/stripe_onboarding; owner 2026-11-17).
   stripe_onboarding:
     path: packages/stripe_onboarding
+  # Android's own notifications: a channel and a colour for each kind, and the
+  # live one while a TV shows Vesopa (packages/go_notice; owner, 2026-12-24).
+  go_notice:
+    path: packages/go_notice
   permission_handler: ^13.0.2
   pay: ^3.3.0
   app_links: ^7.2.2
   speech_to_text: ^7.5.0
+  # Notifications for the people who run the venue (owner, 2026-12-11): every
+  # sale, refunds and voids, tills gone offline, new orders and the day's
+  # takings, as the back office sends by Web Push (vesopa_server/src/bo_push.js).
+  # Firebase Cloud Messaging only: no Analytics, no Crashlytics. Optional at
+  # run time: a build without the Firebase files runs, without notifications
+  # (lib/data/go_push.dart).
+  firebase_core: ^5.2.0
+  firebase_messaging: ^17.1.0
 
 dev_dependencies:
   flutter_test:
@@ -68,9 +89,19 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/translations/
     - assets/brand/vesopa_v.png
+    - assets/play/
     - assets/brand/go_mark.png
     - assets/brand/vesopa_wordmark.png
     - assets/sounds/
     # Card and wallet marks for QR Pay (Visa, Amex, Apple Pay, Google Pay).
     - assets/marks/
+
+# spotify_sdk 4.3.4 is the newest for Flutter 3.47 (CI): keep its platform
+# packages on the same version on newer local Flutters too.
+dependency_overrides:
+  spotify_sdk_android: 4.3.4
+  spotify_sdk_ios: 4.3.4
+  spotify_sdk_platform_interface: 4.3.4
+  spotify_sdk_web: 4.3.4

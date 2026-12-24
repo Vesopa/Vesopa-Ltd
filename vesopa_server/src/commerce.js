@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { requireAuth } = require('./auth');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const applePush = require('./wallet_apple_push');
 const memberPush = require('./loyalty_push');
 const { ensureMemberNumber } = require('./member_numbers');
@@ -1305,7 +1306,21 @@ function commerceRoutes({ pool, broadcast, secret }) {
     // Null is a real answer — the till then rings a plain line at the fee above
     // with no VAT on it, and the settings form says so.
     membership_plu: null,
+    // Stamps instead of points per £ (Vesopa Reader loyalty, owner 2026-12-08: "points
+    // per £, with a stamps option"). A stamp is a point earned per paid visit, so the
+    // rest is the points machinery as it is: "N stamps for a reward" is the minimum
+    // and step to redeem, and the reward's value is N × the value of a point.
+    earn_mode: 'points',
+    stamps_per_visit: 1,
   };
+
+  // The two stamp settings, on a database from before them (the ALTER fails once they exist).
+  if (pool) {
+    for (const sql of ["ALTER TABLE epos_loyalty_settings ADD COLUMN earn_mode VARCHAR(8) NOT NULL DEFAULT 'points'",
+      'ALTER TABLE epos_loyalty_settings ADD COLUMN stamps_per_visit INT NOT NULL DEFAULT 1']) {
+      Promise.resolve().then(() => pool.query(sql)).catch(() => {});
+    }
+  }
 
   async function readLoyalty(office) {
     const [[row]] = await pool.query(
@@ -1420,6 +1435,11 @@ function commerceRoutes({ pool, broadcast, secret }) {
           // else goes through `money`, which turns null into 0 — and a PLU of
           // 0 is a product nobody has, so the till would look one up, fail to
           // find it, and fall back silently for ever.
+          if (f === 'earn_mode') return v === 'stamps' ? 'stamps' : 'points';
+          if (f === 'stamps_per_visit') {
+            const n = Math.round(Number(v));
+            return Number.isFinite(n) && n >= 1 && n <= 10 ? n : 1;
+          }
           if (f === 'membership_plu') {
             const plu = Number(v);
             return v === null || v === '' || !Number.isFinite(plu) || plu <= 0
@@ -2026,6 +2046,23 @@ function commerceRoutes({ pool, broadcast, secret }) {
         });
       }
 
+      // One earn per sale. Vesopa Go credits a member's points after payment, and
+      // "tap loyalty card to earn" can come after that (Vesopa Reader, owner
+      // 2026-12-08): the second must not pay out twice, whichever came first.
+      if (kind === 'earn' && req.body.order_id) {
+        const [[already]] = await conn.query(
+          "SELECT id FROM epos_loyalty_txns WHERE office = ? AND order_id = ? AND kind = 'earn' LIMIT 1",
+          [office, String(req.body.order_id)]);
+        if (already) {
+          await conn.rollback();
+          return res.status(409).json({
+            error: 'Points for this sale have already been given.',
+            code: 'already_earned',
+            points_balance: customer.points_balance,
+          });
+        }
+      }
+
       // The tier the customer is on *now* is what earns — a promotion applies
       // from the next sale, not retrospectively to the one that triggered it.
       const tier = settings.tiers.find((t) => t.name === customer.tier_name);
@@ -2037,6 +2074,8 @@ function commerceRoutes({ pool, broadcast, secret }) {
       let points = round5(req.body.points);
       if (kind === 'earn') {
         points = Math.round(Number(req.body.points) || 0);
+        // Stamps: so many a paid visit, whatever was spent (the minimum spend still counts, below).
+        if (settings.earn_mode === 'stamps') points = Math.max(1, Number(settings.stamps_per_visit) || 1);
         if (!points) {
           // Earned from the spend when the till does not compute it itself.
           points = Math.floor(earningSpend / 100) * settings.points_per_pound;
@@ -2174,6 +2213,14 @@ function commerceRoutes({ pool, broadcast, secret }) {
       // And the member's phone, if they have the app: "+12 points". Skipped on
       // an iPhone whose Wallet card has just said the same (loyalty_push.js).
       const words = memberPush.pointsMessage({ kind, points: delta, balance: balanceAfter });
+      // Google cards too, at once, the loyalty card with the change as a
+      // notification (wallet.js googlePassChanged). Lazily required:
+      // wallet.js is a large module the till's other routes do not need.
+      for (const card of ['loyalty', 'customer']) {
+        require('./wallet')
+          .googlePassChanged({ office, kind: card, subjectId: customerId, words: card === 'loyalty' ? words : null })
+          .catch(() => {});
+      }
       if (words) {
         memberPush
           .notifyMember({ pool, office, customerId, ...words, walletCovers: true })
@@ -2257,11 +2304,27 @@ function commerceRoutes({ pool, broadcast, secret }) {
     } catch (e) { next(e); }
   });
 
-  router.post('/promotions', auth, async (req, res, next) => {
+  // Editing offers is a manager at a screen: a generous limit, per signed-in
+  // user, that only stops a runaway or hostile client.
+  const promoWrites = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 120,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const a = String(req.headers.authorization || '');
+      return a ? `t:${a.slice(-48)}` : `ip:${ipKeyGenerator(req.ip || '')}`;
+    },
+  });
+
+  router.post('/promotions', promoWrites, auth, async (req, res, next) => {
     try {
       const office = await tenantEmail(req);
       const given = PROMO_FIELDS.filter((f) =>
         Object.prototype.hasOwnProperty.call(req.body, f));
+      if (promoScope(req.body.scope) === 'product' && !promoPlus(req.body.products).length) {
+        return res.status(400).json({ error: NO_PRODUCTS });
+      }
 
       const [r] = await pool.execute(
         `INSERT INTO epos_promotions (office ${given.length ? ',' + given.map((f) => `\`${f}\``).join(',') : ''})
@@ -2277,11 +2340,52 @@ function commerceRoutes({ pool, broadcast, secret }) {
     } catch (e) { next(e); }
   });
 
-  router.put('/promotions/:id', auth, async (req, res, next) => {
+  /**
+   * Whether promotion [id] is this office's. The products of a promotion are
+   * keyed by its id alone, so without this a manager of one venue could
+   * rewrite or delete the product list of another venue's offer by guessing
+   * its id, and read the offer back from the PUT's reply.
+   */
+  async function ownsPromotion(id, office) {
+    const [[row]] = await pool.query(
+      'SELECT id FROM epos_promotions WHERE id = ? AND office = ?',
+      [id, office]
+    );
+    return !!row;
+  }
+
+  router.put('/promotions/:id', promoWrites, auth, async (req, res, next) => {
     try {
       const office = await tenantEmail(req);
+      if (!(await ownsPromotion(req.params.id, office))) {
+        return res.status(404).json({ error: 'No such promotion' });
+      }
       const given = PROMO_FIELDS.filter((f) =>
         Object.prototype.hasOwnProperty.call(req.body, f));
+
+      // The offer as it will be once saved: its scope, and its products --
+      // the ones sent, or the ones it already has.
+      const [found] = await pool.query(
+        'SELECT scope FROM epos_promotions WHERE id = ? AND office = ?',
+        [req.params.id, office]
+      );
+      const current = Array.isArray(found) ? found[0] : null;
+      const scope = promoScope(
+        Object.prototype.hasOwnProperty.call(req.body, 'scope') ? req.body.scope : current?.scope
+      );
+      if (scope === 'product') {
+        let count;
+        if (Array.isArray(req.body.products)) {
+          count = promoPlus(req.body.products).length;
+        } else {
+          const [counted] = await pool.query(
+            'SELECT COUNT(*) AS n FROM epos_promotion_products WHERE promotion_id = ?',
+            [req.params.id]
+          );
+          count = Number(Array.isArray(counted) ? counted[0]?.n : 0) || 0;
+        }
+        if (!count) return res.status(400).json({ error: NO_PRODUCTS });
+      }
 
       if (given.length) {
         await pool.execute(
@@ -2294,16 +2398,20 @@ function commerceRoutes({ pool, broadcast, secret }) {
         await setPromoProducts(req.params.id, req.body.products);
       }
 
-      const [[row]] = await pool.query('SELECT * FROM epos_promotions WHERE id = ?',
-        [req.params.id]);
+      const [[row]] = await pool.query(
+        'SELECT * FROM epos_promotions WHERE id = ? AND office = ?',
+        [req.params.id, office]);
       broadcast({ type: 'promotions' });
       res.json(row);
     } catch (e) { next(e); }
   });
 
-  router.delete('/promotions/:id', auth, async (req, res, next) => {
+  router.delete('/promotions/:id', promoWrites, auth, async (req, res, next) => {
     try {
       const office = await tenantEmail(req);
+      if (!(await ownsPromotion(req.params.id, office))) {
+        return res.status(404).json({ error: 'No such promotion' });
+      }
       await pool.execute('DELETE FROM epos_promotions WHERE id = ? AND office = ?',
         [req.params.id, office]);
       await pool.execute('DELETE FROM epos_promotion_products WHERE promotion_id = ?',
@@ -2328,13 +2436,35 @@ function commerceRoutes({ pool, broadcast, secret }) {
     return value ?? null;
   }
 
+  /**
+   * An offer on named products with none named (bug hunt 2026-12-10, plan
+   * phase 2 item 8). It saved, listed as live, and never applied to anything:
+   * the till only discounts a product on the offer's list. Refused instead,
+   * with what to do about it.
+   */
+  const NO_PRODUCTS = 'Choose at least one product for this offer, or make it a '
+    + 'whole bill, department or group offer. An offer on named products with '
+    + 'none named never applies on the till.';
+
+  /** The scope an offer is saved with: what the till reads, "product" when unsaid. */
+  function promoScope(scope) {
+    const s = String(scope ?? '').trim();
+    return s === '' ? 'product' : s;
+  }
+
+  /** The real PLUs in a product list (the editor sends 0 for an empty box). */
+  function promoPlus(products) {
+    if (!Array.isArray(products)) return [];
+    return products.map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  }
+
   async function setPromoProducts(promotionId, products) {
     if (!Array.isArray(products)) return;
     await pool.execute('DELETE FROM epos_promotion_products WHERE promotion_id = ?',
       [promotionId]);
     for (const pluid of products) {
       const id = Number(pluid);
-      if (!Number.isFinite(id)) continue;
+      if (!Number.isFinite(id) || id <= 0) continue;
       await pool.execute(
         `INSERT IGNORE INTO epos_promotion_products (promotion_id, pluid)
          VALUES (?,?)`,

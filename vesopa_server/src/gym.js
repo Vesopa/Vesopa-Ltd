@@ -216,7 +216,12 @@ function gymRoutes({ pool, broadcast, secret }) {
     const day = 24 * 3600_000;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const on = new Date(expiry);
+    // The expiry arrives as 'YYYY-MM-DD' (DATE_FORMAT in the queries below).
+    // `new Date` reads that form as midnight UTC, which west of Greenwich is
+    // the evening before, so the card ran out a day early: read it as a local
+    // date instead.
+    const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(expiry).trim());
+    const on = ymd ? new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])) : new Date(expiry);
     on.setHours(0, 0, 0, 0);
     const days = Math.round((on.getTime() - today.getTime()) / day);
     const grace = Math.min(Math.max(Number(settings.grace_days) || 0, 0), 90);

@@ -28,6 +28,7 @@ import 'dart:math';
 
 import 'customer_display_control.dart' show DisplayStatus;
 import 'lan/lan_service.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The note beside the basket that tells a display on this PC where to dial.
 const displayLinkFile = 'link.json';
@@ -184,7 +185,7 @@ class DisplayLinkHub {
   String? _apiBase;
   String? _token;
   String _device = '';
-  String _name = 'Till';
+  String _name = tr('Till');
 
   /// Connect to the back office for displays on other computers. Cheap to
   /// call often; reconnects only when something changed.

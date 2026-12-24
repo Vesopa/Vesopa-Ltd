@@ -338,8 +338,7 @@ function listVenue(v) {
 /** The path of a venue's backup file, or null: a name from listVenue only. */
 function venueFile(v, name) {
   if (!/^[0-9]{8}-[0-9]{6}-(nightly|manual)\.sql\.gz$/.test(String(name))) return null;
-  const file = path.join(venueDir(v), name);
-  return fs.existsSync(file) ? file : null;
+  return existingInside(venueDir(v), name);
 }
 
 function listFull() {
@@ -352,7 +351,14 @@ function listFull() {
 
 function fullFile(name) {
   if (!/^(full|schema)-[A-Za-z0-9_]+-[0-9]{8}-[0-9]{6}\.sql\.gz$/.test(String(name))) return null;
-  const file = path.join(FULL, name);
+  return existingInside(FULL, name);
+}
+
+/** [base]/[name] if it exists and resolves to a file directly inside [base], else null. */
+function existingInside(base, name) {
+  const dir = path.resolve(base);
+  const file = path.resolve(dir, String(name));
+  if (path.dirname(file) !== dir || !file.startsWith(dir + path.sep)) return null;
   return fs.existsSync(file) ? file : null;
 }
 

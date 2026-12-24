@@ -63,7 +63,9 @@ const SCOPE_KINDS = {
 const DEVICE_TOKEN_TTL = '3650d';
 
 /** Who takes this device's cards, where it differs from the venue. '' follows the venue. */
-const CARD_PROVIDERS = ['', 'dojo', 'teya', 'barclays', 'stripe'];
+// 'vesopa' (2026-12-17): a Vesopa Reader, either a Vesopa Go phone taking the
+// card with Tap to Pay or the Vesopa Reader hardware (src/till_reader.js).
+const CARD_PROVIDERS = ['', 'dojo', 'teya', 'barclays', 'stripe', 'vesopa'];
 const MAX_ROWS = 800;
 const MAX_VALUE = 8000;
 
@@ -161,6 +163,8 @@ function terminalView(row) {
     key_prefix: row.key_prefix,
     device_name: row.device_name,
     bound: Boolean(row.device_fingerprint || row.device_id),
+    // Which till it is, to match its Vesopa Reader pairing (src/till_reader.js).
+    device_id: row.device_id || null,
     version: row.app_version,
     card_provider: row.card_provider || '',
     licensed_at: row.licensed_at,
@@ -692,6 +696,9 @@ function pageRoutes(store, router, officeOf, { enforce, guard }) {
       if (!office) return;
       const provider = clamp((req.body || {}).provider, 16);
       if (!CARD_PROVIDERS.includes(provider)) return res.status(400).json({ error: 'That is not a card provider' });
+      if (provider === 'vesopa' && !require('./till_reader').vesopaReaderAllowed(office)) {
+        return res.status(403).json({ error: 'Vesopa Reader is not switched on for this venue yet.' });
+      }
       const row = await store.get(office, asInt(req.params.id));
       if (!row) return res.status(404).json({ error: 'No such terminal' });
       await store.writeSettings(row.id, [{
@@ -959,9 +966,8 @@ function terminalLicenceRoutes({ pool, secret, auth, requireAdmin }) {
     for (const [code, link] of links) if (link.until < now) links.delete(code);
   }
   function linkCode() {
-    const bytes = crypto.randomBytes(8);
     let out = '';
-    for (let i = 0; i < 8; i += 1) out += LINK_ALPHABET[bytes[i] % LINK_ALPHABET.length];
+    for (let i = 0; i < 8; i += 1) out += LINK_ALPHABET[crypto.randomInt(LINK_ALPHABET.length)];
     return out;
   }
   const cleanCode = (value) => String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
@@ -1126,10 +1132,15 @@ function terminalLicenceRoutes({ pool, secret, auth, requireAdmin }) {
         fingerprint: clamp(req.query.fingerprint, 64),
       });
       const rows = await store.settings(row.id);
+      // The venue's receipt-link key and this server's address, so the till can
+      // print a signed "Scan for your receipt" QR, offline too (src/public_receipt.js).
+      const host = req.get('host') || '';
+      const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
       res.json({
         terminal: terminalView(row),
         rev: Number(row.settings_rev),
         settings: rows.map((r) => ({ category: r.category, name: r.name, value: parse(r.value) })),
+        receipt_link: { key: require('./public_receipt').officeKey(req.office, secret), base: `${local ? req.protocol : 'https'}://${host}` },
       });
     } catch (e) { next(e); }
   });
@@ -1247,13 +1258,18 @@ function terminalLicenceRoutes({ pool, secret, auth, requireAdmin }) {
  *
  * Never throws: every till and phone asks this on its way to taking a card, and
  * a failed read must leave it doing what the venue does.
+ *
+ * The two tables differ in collation on the live database (bo_till_seats
+ * utf8mb4_uca1400_ai_ci, bo_terminals utf8mb4_general_ci), so the join names
+ * one: without it every read failed and no per-till provider ever applied
+ * (found 2026-12-11, 1,495 failures in the log).
  */
 async function deviceProvider(pool, office, seatId) {
   if (!seatId) return '';
   try {
     const [[row]] = await pool.query(
       `SELECT s.value FROM bo_till_seats q
-         JOIN bo_terminals t ON t.office = q.office AND t.device_id = q.device_id AND t.revoked_at IS NULL
+         JOIN bo_terminals t ON t.office = q.office COLLATE utf8mb4_general_ci AND t.device_id = q.device_id COLLATE utf8mb4_general_ci AND t.revoked_at IS NULL
          JOIN bo_terminal_settings s ON s.terminal_id = t.id
         WHERE q.id = ? AND q.office = ? AND s.category = 'Payment' AND s.name = 'card_provider'
         LIMIT 1`,
@@ -1267,7 +1283,44 @@ async function deviceProvider(pool, office, seatId) {
   }
 }
 
+/**
+ * A till choosing its own card provider (its Dojo | Teya tabs): written to the
+ * same Payment / card_provider setting the back office edits in Devices,
+ * Terminals. Returns false when the till has no terminal row yet.
+ */
+async function setDeviceProvider(pool, office, seatId, provider, by) {
+  if (!seatId || !CARD_PROVIDERS.includes(provider)) return false;
+  const [[row]] = await pool.query(
+    `SELECT t.id FROM bo_till_seats q
+       JOIN bo_terminals t ON t.office = q.office COLLATE utf8mb4_general_ci AND t.device_id = q.device_id COLLATE utf8mb4_general_ci AND t.revoked_at IS NULL
+      WHERE q.id = ? AND q.office = ? LIMIT 1`,
+    [seatId, office]
+  );
+  if (!row) return false;
+  await terminalStore(pool).writeSettings(row.id, [{
+    category: 'Payment', name: 'card_provider', value: JSON.stringify(provider),
+  }], by || 'till');
+  return true;
+}
+
+/**
+ * The same, by the till's device id (the back office unpairing a till's
+ * Vesopa Reader, src/till_reader.js). False when no terminal row has it.
+ */
+async function setProviderForDevice(pool, office, deviceId, provider, by) {
+  if (!deviceId || !CARD_PROVIDERS.includes(provider)) return false;
+  const [[row]] = await pool.query(
+    'SELECT id FROM bo_terminals WHERE office = ? AND device_id = ? AND revoked_at IS NULL LIMIT 1', [office, deviceId]);
+  if (!row) return false;
+  await terminalStore(pool).writeSettings(row.id, [{
+    category: 'Payment', name: 'card_provider', value: JSON.stringify(provider),
+  }], by || 'back office');
+  return true;
+}
+
 module.exports = {
+  setDeviceProvider,
+  setProviderForDevice,
   terminalLicenceRoutes,
   requireDevice,
   deviceProvider,

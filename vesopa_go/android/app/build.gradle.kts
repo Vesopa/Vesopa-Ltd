@@ -6,6 +6,16 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Notifications (lib/data/go_push.dart): the Google Services plugin turns
+// google-services.json into the resources Firebase reads at start-up. Without
+// the file the plugin fails the build rather than doing without, so it is
+// applied only when the file is there: go-android.yml fetches it from the
+// "vesopa" Firebase project; a build without it (a PC, the PR build check)
+// runs as before, with no notifications. The file is gitignored.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 // The Vesopa upload key, for Play: android/key.properties (storeFile,
 // storePassword, keyAlias, keyPassword), written by .github/workflows/go-android.yml
 // from the repository's secrets and never committed. Without it a release is
@@ -68,3 +78,28 @@ flutter {
     source = "../.."
 }
 
+
+dependencies {
+    // Teya's official Unified ePOS SDK, POSLink with pairing credentials
+    // (owner, 2026-12-17): Teya on Android through Teya's own SDK, as the
+    // certified Windows till does. Callback API; bridge in TeyaBridge.kt.
+    implementation("com.teya.epos:unified-sdk:1.10.0")
+    // Teya's SDK brings OkHttp 5.3.2 (through Ktor's OkHttp engine), which
+    // raises OkHttp for the whole app; an older okhttp-tls (4.x, used by the
+    // Stripe Terminal SDK) then points at okhttp3.internal.Util, gone in 5,
+    // and R8 stops the release build. okhttp-tls in step with OkHttp: same
+    // public API (HandshakeCertificates, HeldCertificate).
+    implementation("com.squareup.okhttp3:okhttp-tls:5.3.2")
+    // Spotify's own sign-in library, for SpotifySignIn.kt: the version
+    // spotify_sdk_android 4.3.4 brings (its plugin keeps it to itself).
+    implementation("com.spotify.android:auth:5.0.0")
+    // Stripe Terminal for VesopaGoApplication: skip the Tap to Pay process and
+    // nothing more (Stripe's Tap to Pay on Android guide).
+    // Same version the build pins for the plugin (android/build.gradle.kts).
+    implementation("com.stripe:stripeterminal-taptopay:5.8.2")
+    // Google Cast (owner, 2026-12-24), as Google's guides ask. The phone: the
+    // sender framework, Cast Connect and Intent to Join (CastBridge.kt). The TV:
+    // Vesopa Go opens itself when it is cast to (CastScreenActivity.kt).
+    implementation("com.google.android.gms:play-services-cast-framework:23.0.0")
+    implementation("com.google.android.gms:play-services-cast-tv:21.1.1")
+}

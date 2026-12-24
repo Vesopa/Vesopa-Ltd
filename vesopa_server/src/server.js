@@ -1,4 +1,5 @@
 require('dotenv').config();
+const staffPin = require('./staff_pin');
 
 const fs = require('fs');
 const path = require('path');
@@ -6,6 +7,7 @@ const express = require('express');
 const mysql = require('mysql2/promise');
 const cors = require('cors');
 const { WebSocketServer } = require('ws');
+const jwt = require('jsonwebtoken');
 
 const { dineinRoutes } = require('./dinein');
 const { dineinPageRoutes, isMenuAddress } = require('./dinein_pages');
@@ -46,12 +48,17 @@ const { saveProductExtras, PRODUCT_EXTRA_FIELDS, OPEN_PRICE_FIELDS, STAFF_ITEM_F
 const { cleanAllergens } = require('./allergens');
 const { screenScheduleRoutes } = require('./screen_schedules');
 const { dashboardLayoutRoutes } = require('./dashboard_layout');
+const { permissionGate } = require('./permission_gate');
+const { feedbackRoutes } = require('./feedback');
+const { homeSummaryRoutes } = require('./home_summary');
+const boPush = require('./bo_push');
+const { toV2, SPLASH } = require('./v2_shell');
 const { fontsRoutes, tillFontRoutes } = require('./fonts');
 const { assetVersions, staticCache } = require('./assets');
 const { modifierRoutes, tillModifierRoutes } = require('./modifiers');
 const { dojoWebhookRoutes, webhookStatus } = require('./dojo');
 const { dojoSettingsRoutes } = require('./dojo_settings');
-const { teyaRoutes } = require('./teya');
+const { teyaRoutes, teyaAuthRoutes } = require('./teya');
 const { stripeRoutes } = require('./stripe');
 const { barclaycardRoutes } = require('./barclaycard');
 const { terminalRoutes, timesheetRoutes } = require('./terminals');
@@ -65,6 +72,9 @@ const { importRoutes } = require('./imports');
 const { customerImportRoutes } = require('./customer_import');
 const { reportRoutes, toPdf } = require('./reports');
 const receiptStatus = require('./receipt_status');
+// The open till routes: a terminal token is taken when sent (src/till_guard.js).
+const tillGuard = require('./till_guard');
+const customerVisits = require('./customer_visits');
 const { stockRoutes } = require('./stock');
 const {
   reportScheduleRoutes,
@@ -144,6 +154,11 @@ const app = express();
 // the whole platform after a handful of requests.
 app.set('trust proxy', 1);
 app.use(cors());
+// The back office's session lives in an HttpOnly cookie, not in the page
+// (src/bo_cookie.js, owner 2026-12-11). First, so every route and the
+// permission gate below see the usual Authorization header.
+const boCookie = require('./bo_cookie');
+app.use(boCookie.cookieSession({ secret: JWT_SECRET }));
 /*
  * loyalty.vesopa.com is served by this same process. The gate goes first so
  * that on that name only the loyalty app, its API and its callbacks answer,
@@ -185,6 +200,19 @@ const activityLog = createActivityLog({
 const activity = activityRoutes({ pool, secret: JWT_SECRET, log: activityLog });
 app.use(activityLog.middleware({ identify: activity.identify, skip: skipActivity }));
 app.use(activity.router);
+
+// Every back-office permission key checked on the server, in front of every
+// /api route (2026-12-09; the policy is the table in src/permission_gate.js).
+app.use('/api', permissionGate({ pool, secret: JWT_SECRET }));
+
+// Paid online is permanent at a Bangladesh venue (src/bd_lock.js, owner
+// 2026-12-10): no refund, cancel or merge of a QR-paid sale; only Vesopa can.
+app.use(require('./bd_lock').lockLimit(), require('./bd_lock').paidOnlineLock({ pool, secret: JWT_SECRET }));
+
+// A Bangladesh venue's QR starter set (src/venue_features.js, owner
+// 2026-12-10): the rest is requested from the back office, under Features.
+app.use('/api', require('./venue_features').featureGate({ pool, secret: JWT_SECRET }));
+app.use(require('./venue_features').venueFeatureRoutes({ pool, secret: JWT_SECRET }));
 activityLog.startMaintenance();
 
 const clients = new Set();
@@ -204,13 +232,40 @@ const clients = new Set();
  * at all — the default is silence, not everybody, because the failure mode of
  * the other default is one venue's orders appearing on another's wall.
  */
+// Told of each push as it goes, for the Echo and TV screens (play_alexa.js).
+let onPush = null;
+
 function broadcast(message, options = {}) {
+  if (onPush && options.office) onPush(message, options.office);
   const payload = JSON.stringify(message);
+  // `secret`: fields only a socket that proved it belongs to this venue gets
+  // (2026-12-11: a sale's amount, table and payment). A bare subscribe is not
+  // a credential, so it keeps getting the nudge alone.
+  const full = options.secret ? JSON.stringify({ ...message, ...options.secret }) : payload;
   const office = options.office || null;
   for (const ws of clients) {
     if (ws.readyState !== ws.OPEN) continue;
     if (office && ws.office !== office) continue;
-    ws.send(payload);
+    ws.send(ws.trustedOffice && ws.trustedOffice === ws.office ? full : payload);
+  }
+}
+
+/**
+ * Which venue a socket's token belongs to, or null: a back-office session
+ * (its office, as the API scopes it) or a commissioned till (scope terminal).
+ */
+async function socketOffice(token) {
+  try {
+    const claims = jwt.verify(String(token || ''), JWT_SECRET);
+    if (claims.scope === 'terminal') return claims.office || null;
+    if (claims.scope) return null;
+    if (claims.officeId) {
+      const [[o]] = await pool.query('SELECT contact_email FROM offices WHERE id = ?', [claims.officeId]);
+      if (o) return o.contact_email;
+    }
+    return claims.email || null;
+  } catch {
+    return null;
   }
 }
 
@@ -221,7 +276,24 @@ app.get('/health', (_req, res) => res.json({ ok: true }));
 // offers Apple Pay only on a verified domain, and this is Dojo's own file
 // (cdn.dojo.tech), fetched and kept for a day.
 let applePayFile = null;
-app.get('/.well-known/apple-developer-merchantid-domain-association', async (_req, res) => {
+// Except the Bangladesh pay page's host (BD_WALLET_HOSTS, e.g. go.vesopaepos.com):
+// there Apple Pay runs through Stripe's Express Checkout, so the file is Stripe's.
+let stripeApplePayFile = null;
+app.get('/.well-known/apple-developer-merchantid-domain-association', async (req, res, next) => {
+  const stripeHosts = String(process.env.BD_WALLET_HOSTS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+  if (stripeHosts.includes(String(req.hostname || '').toLowerCase())) {
+    try {
+      if (!stripeApplePayFile || stripeApplePayFile.until < Date.now()) {
+        const r = await fetch('https://stripe.com/files/apple-pay/apple-developer-merchantid-domain-association', { signal: AbortSignal.timeout(15000) });
+        if (!r.ok) throw new Error(`Stripe answered ${r.status}`);
+        stripeApplePayFile = { body: Buffer.from(await r.arrayBuffer()), until: Date.now() + 24 * 3600 * 1000 };
+      }
+      return res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(stripeApplePayFile.body);
+    } catch (e) {
+      if (stripeApplePayFile) return res.type('text/plain').send(stripeApplePayFile.body);
+      return res.status(503).type('text/plain').send('Apple Pay verification file not available just now.');
+    }
+  }
   try {
     if (!applePayFile || applePayFile.until < Date.now()) {
       const r = await fetch('https://cdn.dojo.tech/payments/assets/ApplePay/apple-developer-merchantid-domain-association', { signal: AbortSignal.timeout(15000) });
@@ -350,7 +422,7 @@ const tapPhones = require('./tap').tapRoutes({
 // (dinein.js settleIntent), as well as from the tracker and the sweep.
 const dojoEventHooks = [];
 dojoEventHooks.push((e) => tapPhones.onDojoEvent(e));
-const qrPay = require('./qr_pay').qrPayRoutes({ pool, broadcast, secret: JWT_SECRET });
+const qrPay = require('./qr_pay').qrPayRoutes({ pool, broadcast, secret: JWT_SECRET, regions: tapPhones.regions });
 dojoEventHooks.push((e) => qrPay.onDojoEvent(e));
 tapPhones.qrSettings = qrPay.phoneSettings;
 // Vesopa's own subscriptions (vesopaepos.com, the "Vesopa" Dojo account) share
@@ -398,6 +470,7 @@ const goOnboarding = require('./go_onboarding').goOnboardingRoutes({
   secret: JWT_SECRET,
   stripeSettings: stripeVenues.settings,
   createVenue: (v) => tapPhones.createVenue(v),
+  regions: tapPhones.regions,
   verifyIdToken: require('./terminal_vesopa').verifyTillToken,
   goClient: () => ({
     issuer: (process.env.VESOPA_AUTH_ISSUER || 'https://auth.vesopa.com').replace(/\/+$/, ''),
@@ -407,6 +480,9 @@ const goOnboarding = require('./go_onboarding').goOnboardingRoutes({
 stripeVenues.capCheck = goOnboarding.capCheck;
 stripeVenues.onStripeEvent = goOnboarding.onStripeEvent;
 app.use('/api', goOnboarding);
+// Bangladesh merchants (src/bd_merchants.js, 2026-12-09): Vesopa's admin
+// approves each venue; the ledger of QR takings Vesopa owes them, and payouts.
+app.use('/api', require('./bd_merchants').bdMerchantRoutes({ pool, secret: JWT_SECRET, onboarding: goOnboarding, regions: tapPhones.regions, qrPay }));
 
 // Teya, the second card acquirer (src/teya.js): off for every venue until a
 // manager turns it on. Its payment webhook settles menu orders through
@@ -415,9 +491,36 @@ const teyaPaymentHooks = [];
 app.use('/api', teyaRoutes({ pool, broadcast, secret: JWT_SECRET, onOnlinePayment: async (orderId, data) => {
   for (const hook of teyaPaymentHooks) await hook(orderId, data);
 } }));
+// "Sign in with Teya": Teya's return address /auth/teya and its back-channel
+// logout, outside /api because that is where Teya's web app sends them.
+app.use(teyaAuthRoutes({ pool }));
 // Barclaycard Smartpay Fuse for the menu's online payments (src/barclaycard.js):
 // off for every venue until a manager saves keys and turns it on.
 app.use('/api', barclaycardRoutes({ pool, broadcast, secret: JWT_SECRET }));
+// Xero (src/xero.js, 2026-12-15): each day's takings to the venue's Xero
+// organisation, nightly; off until an admin connects Xero. The callback and the
+// till's status/send are root routes.
+const xero = require('./xero').xeroRoutes({ pool, secret: JWT_SECRET });
+app.use('/api', xero.router);
+app.use(require('./xero').xeroPublicRoutes({ svc: xero.service, secret: JWT_SECRET }));
+// Vesopa Play (src/play.js, 2026-12-19): Spotify + Apple Music for the venue,
+// steered from the tills, Vesopa Go and play.vesopa.com.
+const play = require('./play').playRoutes({ pool, secret: JWT_SECRET, broadcast });
+app.use('/api', play.router);
+app.use(require('./play').playPublicRoutes({ svc: play.service, secret: JWT_SECRET, pool }));
+// Vesopa Play for Alexa (src/play_alexa.js, 2026-12-20): the skill's endpoint
+// (POST /alexa/vesopa-play) and the linked Echo Shows for Go and the back office.
+const playAlexa = require('./play_alexa').createAlexa({ pool, play: play.service, broadcast, cacheMs: 3000 });
+// Live notifications (src/go_live.js, 2026-12-24): a TV cast to on the phone that
+// did it, and the iPhone's live box of orders. After playAlexa, whose board it reads.
+const goLive = require('./go_live').createGoLive({ pool, secret: JWT_SECRET, broadcast, tv: playAlexa });
+playAlexa.useLive(goLive);
+onPush = (message, office) => {
+  if (/^kitchen\.|^play:changed/.test(message.type || '') && !['screens', 'bill'].includes(message.what)) playAlexa.touched(office);
+  if (message.type === 'kitchen.ticket') goLive.touched(office);
+};
+app.use(goLive.router);
+app.use(require('./play_alexa').alexaRoutes({ svc: playAlexa, secret: JWT_SECRET, pool }));
 // More than one site under one login: the list and the switch. See src/sites.js.
 app.use('/api', siteRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // Sites within a venue: tills grouped into sites, and the live takings board.
@@ -487,6 +590,17 @@ app.use('/api', kitchenAppRoutes({ pool, broadcast, secret: JWT_SECRET }));
 app.use('/api', screenScheduleRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // Each person's dashboard: the cards in their own order (public/dashboard.js).
 app.use('/api', dashboardLayoutRoutes({ pool, secret: JWT_SECRET }));
+app.use('/api', feedbackRoutes({ pool, secret: JWT_SECRET }));
+// The new back office's Home: set-up steps and what needs attention (public/v2.js).
+app.use('/api', homeSummaryRoutes({ pool, secret: JWT_SECRET }));
+// Notifications for the venue's people: refunds, offline tills, orders, the day's total (src/bo_push.js).
+app.use('/api', boPush.boPushRoutes({ pool, secret: JWT_SECRET }));
+// Moving a session into the cookie, and ending it (src/bo_cookie.js).
+app.use('/api', boCookie.cookieRoutes({ secret: JWT_SECRET, express }));
+// Find anything, with AI: pages for a search that was mistyped or worded differently (src/find_ai.js).
+app.use('/api', require('./find_ai').findAiRoutes({ secret: JWT_SECRET }));
+// The customer's own receipt, from the QR on it: /r/<signed id> (src/public_receipt.js).
+app.use(require('./public_receipt').publicReceiptRoutes({ pool, secret: JWT_SECRET }));
 app.use('/api', screensRoutes({ pool, broadcast, secret: JWT_SECRET }));
 app.use('/api', tillScreenRoutes({ pool }));
 // Beside the screens, and split the same way: the authed half for the back
@@ -525,16 +639,52 @@ app.use(deviceRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // What each Vesopa Go device runs as: EPOS, Kitchen or Customer display (src/go_modes.js).
 app.use(require('./go_modes').goModeRoutes({ pool, secret: JWT_SECRET, auth: requireAuth(JWT_SECRET) }));
 // Vesopa Go as a card terminal for the venue's tills (src/go_terminal.js).
-app.use(require('./go_terminal').goTerminalRoutes({ secret: JWT_SECRET }));
+let goTerminal = null;
+{
+  // 2026-12-15: pairings set in the back office, requests saved, pushed on the socket.
+  const perms = require('./permissions');
+  app.use(goTerminal = require('./go_terminal').goTerminalRoutes({
+    secret: JWT_SECRET,
+    pool,
+    broadcast,
+    auth: requireAuth(JWT_SECRET),
+    manager: [perms.attachAccess({ pool }), perms.requirePermission('programming.devices')],
+  }));
+}
 // Vesopa Go as the remote for the venue's TVs (src/go_remote.js).
 app.use(require('./go_remote').goRemoteRoutes({ secret: JWT_SECRET, broadcast }));
 // Vesopa Reader (ESP32 + PN532) paired to a Go device: test payments only (src/vesopa_reader.js).
 const vesopaReader = require('./vesopa_reader').vesopaReaderRoutes({ secret: JWT_SECRET, pool });
 app.use(vesopaReader);
+// The Windows till's third card option, Vesopa Reader: a Go phone (Tap to Pay)
+// or the reader hardware (tests), The Vesopa Kitchen only for now (src/till_reader.js).
+{
+  const licences = require('./terminal_licences');
+  app.use(require('./till_reader').tillReaderRoutes({
+    secret: JWT_SECRET,
+    pool,
+    goTerminal,
+    readers: vesopaReader,
+    broadcast,
+    auth: requireAuth(JWT_SECRET),
+    officeOf: async (req) => {
+      if (req.user.officeId) {
+        const [[o]] = await pool.query('SELECT contact_email FROM offices WHERE id = ?', [req.user.officeId]);
+        if (o) return o.contact_email;
+      }
+      return req.user.email;
+    },
+    setProvider: (req, provider, by) => licences.setDeviceProvider(pool, req.office, req.seatId, provider, by),
+    setTillProvider: (office, till, provider, by) => licences.setProviderForDevice(pool, office, till, provider, by),
+    getProvider: (req) => licences.deviceProvider(pool, req.office, req.seatId),
+  }));
+}
 // Pictures and films for customer displays, uploaded here (src/display_adverts.js).
 app.use(require('./display_adverts').displayAdvertRoutes({ pool, secret: JWT_SECRET, auth: requireAuth(JWT_SECRET) }));
 // DeepSeek's suggested layout for a till screen, for the back office and Go (src/layout_ai.js).
 app.use(require('./layout_ai').layoutAiRoutes({ pool, secret: JWT_SECRET, auth: requireAuth(JWT_SECRET) }));
+// Vesopa AI Business Advisor: answers from the venue's own figures, for the back office and Go (src/ai_advisor.js).
+app.use(require('./ai_advisor').aiRoutes({ pool, secret: JWT_SECRET }));
 // Each printer's place online: what goes in prints there (src/print_drive.js).
 app.use(require('./print_drive').printDriveRoutes({
   pool,
@@ -597,6 +747,15 @@ app.use(expressKiosk);
 // Vesopa Tap: phones that are tills. Its phone routes take a terminal token,
 // its back-office routes a session, and /api/tap/register a Vesopa ID token.
 app.use(tapPhones);
+
+// A venue that registers itself gets its Vesopa apps (src/venue_provision.js):
+// vesopaepos.com calls this as a trial starts; once at start, any live
+// subscription still with no venue is provisioned (not a periodic job).
+const venueProvision = require('./venue_provision').venueProvision({ pool });
+app.use(venueProvision);
+if (process.env.NODE_ENV !== 'test') {
+  setTimeout(() => { venueProvision.catchUp().catch((e) => console.warn('[venue-provision] catch-up:', e.message)); }, 10000).unref();
+}
 // QR Pay: the customer pays the bill on their own phone, on the venue's
 // menu address (src/qr_pay.js). Built with the webhook hooks above.
 app.use(qrPay);
@@ -618,11 +777,40 @@ app.use('/api', customerImportRoutes({ pool, broadcast, secret: JWT_SECRET }));
 const dineinRouter = dineinRoutes({ pool, broadcast, secret: JWT_SECRET });
 if (typeof dineinRouter.settleIntent === 'function') dojoEventHooks.push((e) => dineinRouter.settleIntent(e.paymentIntentId));
 if (typeof dineinRouter.settleTeya === 'function') teyaPaymentHooks.push((orderId, data) => dineinRouter.settleTeya(orderId, data));
+// Rate limits on the public sign-in, sign-up and ordering routes
+// (src/public_limits.js), ahead of every router they guard.
+app.use(require('./public_limits').publicLimits());
+// Group baskets (src/dinein_groups.js). AHEAD of the dine-in and delivery
+// routers on purpose: its checkout step sits in front of their order routes
+// and only acts on a body that names a group.
+app.use(require('./dinein_groups').groupRoutes({
+  pool,
+  emailOf: dineinRouter.internals.emailOf,
+  cleanSlug: dineinRouter.internals.cleanSlug,
+}));
 app.use(dineinRouter);
 // Signing in to a menu with a code. Mounted at the root like the rest of
 // dine-in, and beside it rather than inside it because it is a self-contained
 // piece with its own outside dependency.
 app.use(dineinOtpRoutes({ pool, secret: JWT_SECRET }));
+// Vesopa Drop: one customer account across every restaurant (src/drop_accounts.js,
+// schema/schema_drop_accounts.sql). It links orders, never places or changes them.
+app.use(require('./drop_accounts').dropAccountRoutes({ pool, secret: JWT_SECRET }));
+// Delivery, and Restaurant mode of the Scrum V Express app (src/delivery.js):
+// built on dine-in's own order, payment and status code.
+{
+  const tv = require('./terminal_vesopa');
+  app.use(require('./delivery').deliveryRoutes({
+    pool,
+    broadcast,
+    secret: JWT_SECRET,
+    dinein: dineinRouter.internals,
+    verifyIdToken: (t) => tv.verifyTillToken(t, 'delivery'),
+    vesopa: { enabled: tv.ENABLED && !!tv.CLIENT_IDS.delivery, issuer: tv.ISSUER, clientId: tv.CLIENT_IDS.delivery },
+    issueToken,
+    sendFcm: require('./loyalty_push').sendFcm,
+  }));
+}
 
 /*
  * Signing in to a menu with a Vesopa account — the first product migration.
@@ -681,17 +869,25 @@ app.use(stockRoutes({ pool, broadcast, secret: JWT_SECRET, toPdf, till: true }))
 app.use('/api', stockRoutes({ pool, broadcast, secret: JWT_SECRET, toPdf, kitchen: true }));
 
 /**
+ * The terminal token on the open till routes below: taken when sent, and then
+ * the venue is the token's; refused when it does not verify; and without one
+ * the route answers as before (src/till_guard.js).
+ */
+const tillToken = tillGuard.optionalTerminal(JWT_SECRET, { pool });
+
+/**
  * What the till does that is not a sale: a refund, a no-sale, an expense paid
  * out of the drawer, cashback given. The till has kept these for its own Z
  * report since 1.6 and never sent them; since 1.8.0.0 the outbox posts each
  * one here so the back office can report on them. Idempotent on the id, and
  * a trainee's are dropped, exactly like a void.
  */
-app.post('/till/events', async (req, res, next) => {
+app.post('/till/events', tillToken, async (req, res, next) => {
   const ev = req.body;
   if (!ev || !ev.id || !ev.kind) {
     return res.status(400).json({ error: 'id and kind are required' });
   }
+  if (req.terminal) ev.office = req.office;
   // A void is the till's own Z-report copy of one it has already sent to
   // /till/voids. Tills before 1.14 queued that copy here too, and refusing it
   // with a 400 left it in the outbox for ever: the till showed "Syncing" with a
@@ -707,6 +903,12 @@ app.post('/till/events', async (req, res, next) => {
   try {
     if (await training.isTrainingSale(pool, ev.office, ev)) {
       return res.status(200).json(training.IGNORED);
+    }
+    // A refund must be against a receipt of this venue and no more than is
+    // left on it, or anybody could mark a venue's bills refunded.
+    const refused = await tillGuard.refundEventProblem(pool, ev.office || 'default', ev);
+    if (refused) {
+      return res.status(refused.status).json({ error: refused.error, refused: true });
     }
     const row = [
       ev.id,
@@ -724,8 +926,9 @@ app.post('/till/events', async (req, res, next) => {
     // The receipt lines a refund gave back (EPOS 1.17), so the refund screen
     // greys them out next time and the bill shows as refunded.
     const lines = receiptStatus.lineNos(ev.line_nos);
+    let inserted = null;
     try {
-      await pool.execute(
+      [inserted] = await pool.execute(
         `INSERT IGNORE INTO epos_till_events
            (id, office, kind, amount_minor, note, reason, staff_name, terminal,
             session_id, order_id, at, line_nos)
@@ -735,13 +938,21 @@ app.post('/till/events', async (req, res, next) => {
     } catch (e) {
       // Before schema_refund_lines.sql has run: keep the refund, lose the lines.
       if (!e || e.code !== 'ER_BAD_FIELD_ERROR') throw e;
-      await pool.execute(
+      [inserted] = await pool.execute(
         `INSERT IGNORE INTO epos_till_events
            (id, office, kind, amount_minor, note, reason, staff_name, terminal,
             session_id, order_id, at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         row
       );
+    }
+    // A refund the venue's people asked to hear about; once, not on a till's retry.
+    if (ev.kind === 'refund' && inserted && inserted.affectedRows === 1) {
+      boPush.refundTaken(pool, { ...ev, office: ev.office || 'default' });
+      // An open dashboard's live till board marks the till red (2026-12-11).
+      // A nudge only, like order.created: the figures are re-read over its session.
+      broadcast({ type: 'till.refund', terminal: ev.terminal ? String(ev.terminal).slice(0, 128) : null },
+        { office: ev.office || 'default', secret: { id: ev.id || null, amount_minor: Math.abs(Number(ev.amount_minor) || 0) } });
     }
     res.status(201).json({ ok: true });
   } catch (e) {
@@ -750,9 +961,10 @@ app.post('/till/events', async (req, res, next) => {
 });
 
 /** Wastage rung on the till: a completed one-line wastage document. */
-app.post('/till/wastage', async (req, res, next) => {
+app.post('/till/wastage', tillToken, async (req, res, next) => {
   const w = req.body;
   if (!w || !w.id) return res.status(400).json({ error: 'id is required' });
+  if (req.terminal) w.office = req.office;
   try {
     if (await training.isTrainingSale(pool, w.office, w)) {
       return res.status(200).json(training.IGNORED);
@@ -820,9 +1032,14 @@ app.use(
  * Receipt history for the till, scoped to the venue and filterable by date.
  * Returns the header rows only; the full receipt (lines + tenders) is fetched
  * one at a time when the clerk opens or reprints it, to keep the list light.
+ *
+ * A signed terminal (Vesopa Go) also gets who served it, the customer's name,
+ * the till, how many items and whether it was paid online, and may ask for up to
+ * 1000 rows (?limit=). An unsigned call gets what it always has: names are not
+ * for whoever knows a venue's email.
  */
-app.get('/till/receipts', async (req, res, next) => {
-  const office = req.query.office;
+app.get('/till/receipts', tillToken, async (req, res, next) => {
+  const office = tillGuard.tillOffice(req, req.query.office);
   if (!office) return res.status(400).json({ error: 'An office is required.' });
 
   const { from, to } = req.query;
@@ -832,34 +1049,41 @@ app.get('/till/receipts', async (req, res, next) => {
     if (from) { where.push('DATE(closed_at) >= ?'); params.push(from); }
     if (to) { where.push('DATE(closed_at) <= ?'); params.push(to); }
 
+    const signed = !!req.terminal;
     const [rows] = await pool.query(
       `SELECT id, table_number, total_minor, tax_minor, discount_minor,
-              closed_at
+              closed_at${signed ? ', clerk_name, customer_name, terminal' : ''}
        FROM epos_orders
        WHERE ${where.join(' AND ')}
        ORDER BY closed_at DESC
-       LIMIT 200`,
+       LIMIT ${receiptStatus.listLimit(signed ? req.query.limit : null)}`,
       params
     );
     // How each was paid and whether any of it has gone back, for the status
     // on the right of every receipt (EPOS 1.17). Older tills ignore it.
     const status = await receiptStatus.statusFor(pool, office, rows);
-    res.json(rows.map((r) => ({ ...r, ...receiptStatus.brief(status.get(r.id)) })));
+    const extras = signed ? await receiptStatus.rowExtras(pool, rows.map((r) => r.id)) : null;
+    res.json(rows.map((r) => ({
+      ...r,
+      ...receiptStatus.brief(status.get(r.id)),
+      ...(extras ? extras.get(r.id) : {}),
+    })));
   } catch (e) {
     next(e);
   }
 });
 
 /** One full receipt, for viewing / PDF / reprint. */
-app.get('/till/receipts/:id', async (req, res, next) => {
-  const office = req.query.office;
+app.get('/till/receipts/:id', tillToken, async (req, res, next) => {
+  const office = tillGuard.tillOffice(req, req.query.office);
   if (!office) return res.status(400).json({ error: 'An office is required.' });
 
   try {
     // Scoped by office as well as id, so one venue cannot pull another's
-    // receipt by guessing an id.
+    // receipt by guessing an id. The columns are named, not *: the row holds
+    // the PIN of the clerk who rang the sale (till_guard.js).
     const [[order]] = await pool.query(
-      'SELECT * FROM epos_orders WHERE id = ? AND email = ?',
+      `SELECT ${tillGuard.RECEIPT_ORDER_SELECT} FROM epos_orders WHERE id = ? AND email = ?`,
       [req.params.id, office]
     );
     if (!order) return res.status(404).json({ error: 'No such receipt' });
@@ -887,8 +1111,8 @@ app.get('/till/receipts/:id', async (req, res, next) => {
 });
 
 /** Customer search from the till (attach to a sale). Scoped to the venue. */
-app.get('/till/customers', async (req, res, next) => {
-  const office = req.query.office;
+app.get('/till/customers', tillToken, async (req, res, next) => {
+  const office = tillGuard.tillOffice(req, req.query.office);
   if (!office) return res.status(400).json({ error: 'An office is required.' });
 
   const q = req.query.q ? `%${req.query.q}%` : null;
@@ -935,10 +1159,12 @@ app.get('/till/customers', async (req, res, next) => {
     // so a typed run of digits is also matched against the end of the card.
     const digits = String(req.query.q || '').replace(/\s+/g, '');
     const tail = /^\d+$/.test(digits) ? `%${digits}` : null;
-    const where = `
+    // `show` is Vesopa Go's filter (members, no_card, ended); a till sends none.
+    const where = (memberNo) => `
        FROM epos_customers
        WHERE email_key = ?
        ${q ? `AND (name LIKE ? OR phone LIKE ? OR email LIKE ? OR card_number LIKE ?${tail ? ' OR card_number LIKE ?' : ''})` : ''}
+       ${customerVisits.showOnly(req.query.show, { memberNo })}
        ORDER BY name LIMIT 50`;
     const params = q ? [office, q, q, q, q, ...(tail ? [tail] : [])] : [office];
 
@@ -946,6 +1172,7 @@ app.get('/till/customers', async (req, res, next) => {
     // The scheme and the member number arrive with schema_loyalty_schemes.sql
     // and schema_swipe_cards.sql; narrowed one step at a time when missing.
     const selects = [
+      `${base}, photo_url, member_no, scheme_id, marketing_opt_in`,
       `${base}, photo_url, member_no, scheme_id`,
       `${base}, photo_url, member_no`,
       `${base}, photo_url`,
@@ -953,7 +1180,7 @@ app.get('/till/customers', async (req, res, next) => {
     ];
     for (const select of selects) {
       try {
-        [rows] = await pool.query(`SELECT ${select} ${where}`, params);
+        [rows] = await pool.query(`SELECT ${select} ${where(select.includes('member_no'))}`, params);
         break;
       } catch (e) {
         if (e.code !== 'ER_BAD_FIELD_ERROR' || select === base) throw e;
@@ -967,20 +1194,37 @@ app.get('/till/customers', async (req, res, next) => {
   }
 });
 
+/**
+ * One customer's last visits, for their page on Vesopa Go: the sales they were
+ * on, newest first, and what they usually have (src/customer_visits.js).
+ */
+app.get('/till/customers/:id/visits', tillToken, customerVisits.visitsRoute(pool));
+
 /** Add a customer from the till. Idempotent on the id the till mints. */
-app.post('/till/customers', async (req, res, next) => {
-  const c = req.body || {};
+app.post('/till/customers', tillToken, async (req, res, next) => {
+  const c = { ...(req.body || {}) };
+  if (req.terminal) c.office = req.office;
   if (!c.office || !c.name) {
     return res.status(400).json({ error: 'office and name are required' });
   }
+  // Without a terminal token the card number is not taken: no till sends one
+  // here, and a card chosen by the caller is how a forged discounted customer
+  // would be swiped at the counter. The discount stays, for a NEW customer
+  // only, because the till's Add customer form sets it (customer_picker.dart).
+  if (!req.terminal) c.card_number = null;
   try {
+    // An id that is another venue's customer is refused, never renamed.
+    const taken = await tillGuard.customerIdProblem(pool, c.office, c.id);
+    if (taken) return res.status(taken.status).json({ error: taken.error });
     const { randomUUID } = require('crypto');
     const id = c.id || randomUUID();
+    // An existing customer keeps its discount and card: only the name moves,
+    // and only for a row of this same office.
     await pool.execute(
       `INSERT INTO epos_customers
          (id, email_key, name, phone, email, card_number, discount_type, discount_value)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE name = VALUES(name)`,
+       ON DUPLICATE KEY UPDATE name = IF(email_key = VALUES(email_key), VALUES(name), name)`,
       [
         id,
         c.office,
@@ -1162,18 +1406,19 @@ app.get('/till/void-reasons', async (req, res, next) => {
  * Record a void. Idempotent on the void id, so a retry from the outbox cannot
  * log the same void twice.
  */
-app.post('/till/voids', async (req, res, next) => {
+app.post('/till/voids', tillToken, async (req, res, next) => {
   const v = req.body;
   if (!v || !v.id || !v.reason) {
     return res.status(400).json({ error: 'id and reason are required' });
   }
+  if (req.terminal) v.office = req.office;
   try {
     // A trainee's voids are practice, like their sales -- a manager reading the
     // void log for the till that loses money must not find the training desk.
     if (await training.isTrainingSale(pool, v.office, v)) {
       return res.status(200).json(training.IGNORED);
     }
-    await pool.execute(
+    const [voided] = await pool.execute(
       `INSERT IGNORE INTO epos_void_log
          (id, email, order_id, clerk_pin, reason, items, scope, amount_minor,
           voided_at, terminal)
@@ -1196,6 +1441,13 @@ app.post('/till/voids', async (req, res, next) => {
       ]
     );
     broadcast({ type: 'voids.updated' });
+    if (voided && voided.affectedRows === 1) {
+      boPush.voidTaken(pool, { ...v, office: v.office || 'default' });
+      // The venue's other tills (Windows notifications) and back offices; the
+      // amount and reason only to sockets that proved they are this venue's.
+      broadcast({ type: 'till.void', terminal: v.terminal ? String(v.terminal).slice(0, 128) : null },
+        { office: v.office || 'default', secret: { id: v.id || null, amount_minor: Math.abs(Number(v.amount_minor) || 0), reason: v.reason ? String(v.reason).slice(0, 120) : null } });
+    }
     res.status(201).json({ ok: true });
   } catch (e) {
     next(e);
@@ -1452,11 +1704,8 @@ app.get('/till/permission-groups', requireTerminal(JWT_SECRET), async (req, res,
  * The rules are the back office's rules, enforced identically, because a
  * member of staff created here has to be able to sign on there:
  *
- *   * a PIN is exactly four digits — the pad submits on the fourth key, so a
- *     five-digit PIN creates somebody who can never sign on at all;
- *   * a PIN already in use is refused, naming its holder, because two people
- *     on one PIN means every sale either of them rings up is recorded against
- *     whichever row was found first.
+ *   * a PIN is 1 to 8 digits (staff_pin.js);
+ *   * a PIN already in use at this venue is refused, naming its holder.
  *
  * A PIN is optional here and is not in the back office, and that is the one
  * difference. It is the "or swipe a new staff card" half of the ask: the till
@@ -1470,22 +1719,13 @@ app.post('/till/staff', requireTerminal(JWT_SECRET), async (req, res, next) => {
     if (!name) return res.status(400).json({ error: 'A name is required.' });
 
     const pin = req.body?.pin == null ? '' : String(req.body.pin).trim();
-    if (pin && !/^\d{4}$/.test(pin)) {
-      return res.status(400).json({
-        error: 'A PIN must be exactly 4 digits, numbers only.',
-      });
+    if (pin && !staffPin.validPin(pin)) {
+      return res.status(400).json({ error: staffPin.PIN_RULE });
     }
 
     if (pin) {
-      const [[clash]] = await pool.query(
-        'SELECT clark_name FROM bo_clarks WHERE email = ? AND pin_code = ?',
-        [office, pin]
-      );
-      if (clash) {
-        return res.status(409).json({
-          error: `That PIN is already in use by ${clash.clark_name}.`,
-        });
-      }
+      const clash = await staffPin.pinClash(pool, office, pin);
+      if (clash) return res.status(409).json({ error: clash });
     }
 
     // The role, checked against this venue's own groups. An id from another
@@ -2180,13 +2420,49 @@ const assets = assetVersions(PUBLIC_DIR);
 const ADMIN_CONSOLE_URL = /^https:\/\/[a-z0-9.-]+$/i.test(process.env.ADMIN_CONSOLE_URL || '')
   ? process.env.ADMIN_CONSOLE_URL
   : '';
+// The classic back office opens with the same V as the new one, day or night
+// (owner, 2026-12-11: "only in the new back office and if possible old ones too").
 const shell = assets.rewrite(
-  fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8')
+  fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8').replace('<meta charset="utf-8" />', `<meta charset="utf-8" />${SPLASH}`)
 ).replace('</head>', ADMIN_CONSOLE_URL
   ? `  <meta name="vesopa-admin-console" content="${ADMIN_CONSOLE_URL}">\n</head>`
   : '</head>');
 
-function sendShell(_req, res) {
+/*
+ * The new back office (owner, 2026-12-09: "an option now to try the new back
+ * office", at /v2/). The SAME page, pages and scripts as the classic one, so
+ * nothing can go missing; v2.css and v2.js give it the new menu and layout,
+ * and `data-shell="v2"` tells app.js its addresses start /v2/.
+ */
+const shellV2 = assets.rewrite(
+  toV2(fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8'))
+).replace('</head>', ADMIN_CONSOLE_URL
+  ? `  <meta name="vesopa-admin-console" content="${ADMIN_CONSOLE_URL}">\n</head>`
+  : '</head>');
+
+function sendShellV2(_req, res) {
+  res.setHeader('Cache-Control', 'no-store, must-revalidate');
+  res.type('html').send(shellV2);
+}
+
+/*
+ * The classic back office is retired (owner, 2026-12-17: "if anyone tries to
+ * go back to the old office they should shortly be redirected to the exact
+ * links of new back office"). Every classic page address answers with the same
+ * page in the new one: /stock/orders?x=1 -> /v2/stock/orders?x=1. Kept on the
+ * classic page, because only it handles them: password and sign-in links, a
+ * Vesopa AI invitation, and the screen editor's own window (?popup=1).
+ */
+const CLASSIC_ONLY = /^\/(reset|auth|vesopa-ai\/invite)(\/|$)/;
+
+function sendShell(req, res) {
+  const p = req.path || '/';
+  if (!CLASSIC_ONLY.test(p) && req.query?.popup !== '1') {
+    const q = req.originalUrl.indexOf('?');
+    const search = q >= 0 ? req.originalUrl.slice(q) : '';
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
+    return res.redirect(302, `/v2${p === '/' || p === '/index.html' ? '/' : p}${search}`);
+  }
   // `no-store`, not `no-cache`. This document is a few kilobytes and it is the
   // thing that names every other URL — a stale copy of it points at the old
   // stylesheet by name, and versioning the stylesheet achieves nothing.
@@ -2272,6 +2548,9 @@ app.use(async (req, res, next) => {
 });
 
 app.get(['/', '/index.html'], sendShell);
+// /v2 and every page under it (/v2/products, /v2/stock/orders): before the
+// catch-all at the end, which would hand them the classic shell.
+app.get(/^\/v2(?:\/[a-z0-9-]+)*\/?$/, sendShellV2);
 
 app.use(express.static(PUBLIC_DIR, { setHeaders: staticCache }));
 
@@ -2401,10 +2680,15 @@ app.get(['/till/products', '/products.json'], async (req, res, next) => {
  * the same UUID, and the INSERT IGNORE below collapses the duplicate rather
  * than booking the sale twice. That is what lets the client retry freely.
  */
-app.post(['/till/orders', '/orders'], async (req, res, next) => {
+app.post(['/till/orders', '/orders'], tillToken, async (req, res, next) => {
   const order = req.body;
   if (!order || !order.id) {
     return res.status(400).json({ error: 'order id is required' });
+  }
+  // A signed till's sale is its own venue's, whatever the body says.
+  if (req.terminal) {
+    order.email = req.office;
+    order.office = req.office;
   }
 
   // A paused office's tills are refused. Pausing that only locked the browser
@@ -2454,13 +2738,27 @@ app.post(['/till/orders', '/orders'], async (req, res, next) => {
     // Scoped to the sale's own venue (2026-10-19): it went to every
     // connected screen of every venue, total and lines included. A nudge
     // only: each dashboard re-reads its figures over its own session.
+    // The amount, table and how it was paid ride along (2026-12-11), for the
+    // back office's live "£4.05 in" and the till's Windows notifications;
+    // this venue's own screens only, never another venue's.
     broadcast({
       type: 'order.created',
       id: order.id,
       terminal: order.terminal ? String(order.terminal).slice(0, 128) : null,
-    }, { office: order.email });
+    }, {
+      office: order.email,
+      secret: {
+        total_minor: Number(order.total_minor) || 0,
+        table_number: order.table_number ?? null,
+        methods: [...new Set((order.payments || []).map((p) => String(p.method || '')).filter(Boolean))].slice(0, 6),
+      },
+    });
 
     res.status(201).json({ status: 'accepted', id: order.id });
+    // Money in, to the venue's people who asked for it (src/bo_push.js).
+    boPush.saleTaken(pool, order).catch(() => {});
+    // ... and Paid in the iPhone's live box, when it was the bill of an order (src/go_live.js).
+    goLive.paid(order);
   } catch (err) {
     await conn.rollback();
     next(err);
@@ -2477,8 +2775,8 @@ app.post(['/till/orders', '/orders'], async (req, res, next) => {
  * the day's takings of every venue on the platform added together — a figure
  * that was wrong for whoever asked and private to everybody else.
  */
-app.get('/reports/end-of-day', async (req, res, next) => {
-  const office = req.query.office;
+app.get('/reports/end-of-day', tillToken, async (req, res, next) => {
+  const office = tillGuard.tillOffice(req, req.query.office);
   if (!office) return res.status(400).json({ error: 'An office is required.' });
 
   const date = req.query.date || new Date().toISOString().slice(0, 10);
@@ -2562,6 +2860,10 @@ verifyMail();
  */
 startScheduler({ pool });
 
+// Bangladesh merchants' payouts, every day at 23:00 UK time (owner,
+// 2026-12-10; BD_PAYOUT_AT / BD_PAYOUT_TZ). Claims the day once, unref'd.
+require('./bd_merchants').startPayoutClock({ pool });
+
 // Loyalty-app notifications that are due, and the sweep that forgets old
 // locations and spent sign-in codes. Unref'd, like the report clock.
 startLoyaltyScheduler({ pool });
@@ -2575,6 +2877,15 @@ require('./venue_backup').startBackupScheduler({ pool });
 setInterval(() => {
   sendReminders(pool).catch((e) => console.error('membership reminders', e.message));
 }, 60 * 60 * 1000).unref();
+
+// Notifications (src/bo_push.js): a till gone quiet while in use, and the
+// day's takings late each evening (UK). Both minute ticks, unref'd.
+boPush.startOfflineSweep({ pool });
+boPush.startDailySummary({ pool });
+// The live notifications' clock: a TV gone quiet, a box going out of date.
+goLive.start();
+// Xero: yesterday's takings after 05:00 UK, catching up a week (src/xero.js).
+xero.service.start();
 
 /*
  * Say at boot which Dojo webhook environments can actually verify a delivery.
@@ -2619,9 +2930,15 @@ server.on('upgrade', (req, socket, head) => {
   socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
   socket.destroy();
 });
-attachDisplayRelay(wss, { pool, secret: JWT_SECRET });
+playAlexa.useRelay(attachDisplayRelay(wss, {
+  pool, secret: JWT_SECRET, wanted: (office) => playAlexa.wantsBills(office), onBill: (office) => playAlexa.touched(office, 'bill'),
+}));
+playAlexa.attachCast(wss, JWT_SECRET);
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  // A back office's session cookie, sent by the browser with the upgrade: the
+  // socket's proof of its venue when its subscribe says only "cookie".
+  ws.cookieToken = boCookie.sameSite(req) ? boCookie.readCookie(req) : null;
   clients.add(ws);
   // Liveness, refreshed by the client's pong below.
   ws.isAlive = true;
@@ -2638,6 +2955,9 @@ wss.on('connection', (ws) => {
    * reads the board over HTTP with a kitchen token that says which office it
    * may read. So the worst a forged subscribe can do is learn that somebody,
    * somewhere, placed an order — and then be refused the order itself.
+   * Anything more (an online order's public id, table, total) goes in
+   * broadcast()'s `secret`, to sockets that proved the office with a token
+   * (2026-12-17: the public id alone is enough to cancel an unaccepted order).
    *
    * Anything else on this socket is ignored rather than erroring: a client from
    * a future release saying something we do not understand yet must not have
@@ -2648,6 +2968,14 @@ wss.on('connection', (ws) => {
       const msg = JSON.parse(raw.toString());
       if (msg && msg.type === 'subscribe' && typeof msg.office === 'string') {
         ws.office = msg.office.trim() || null;
+        ws.trustedOffice = null;
+        // With a token that belongs to the same venue, this socket is trusted
+        // with the details of what happened there (amounts, tables).
+        const proof = msg.token === boCookie.PLACEHOLDER ? ws.cookieToken : msg.token;
+        if (proof && ws.office) {
+          const want = ws.office;
+          socketOffice(proof).then((o) => { if (o && o === want && ws.office === want) ws.trustedOffice = o; });
+        }
       }
     } catch {
       // Not JSON. Nothing here reads anything else, so there is nothing to do.

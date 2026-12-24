@@ -14,10 +14,17 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
-/// Every PIN the back office issues is four digits, and a pad submits on the
-/// fourth. Nobody reaches for Enter on a four-digit PIN.
-const pinLength = 4;
+/// A staff PIN is 1 to 8 digits, unique per venue (owner, 2026-12-16). A pad
+/// signs on the moment the digits are exactly somebody's PIN
+/// (StaffRepository.isWholePin, which pauses briefly when another PIN starts
+/// with them), and at eight digits it checks what was typed, so a wrong PIN is
+/// told, cleared and typed again.
+const maxPinLength = 8;
+
+/// No empty slots: one dot per digit typed (owner, 2026-12-17).
+const pinDots = 0;
 
 /// Ask for a PIN. Resolves to the digits typed, or null if it was dismissed.
 ///
@@ -25,10 +32,17 @@ const pinLength = 4;
 /// job to decide what happens next. Where the answer is "ask again" — the sign
 /// on pad, the idle screen — build on [PinPad] instead, so a mistyped digit
 /// does not cost a dialog dismissal and a reopen.
-Future<String?> askForPin(BuildContext context, String title) =>
+///
+/// [isWholePin] answers early on an exact PIN; without it the dialog answers
+/// at [maxPinLength] digits.
+Future<String?> askForPin(
+  BuildContext context,
+  String title, {
+  Future<bool> Function(String typed)? isWholePin,
+}) =>
     showDialog<String>(
       context: context,
-      builder: (_) => _PinDialog(title: title),
+      builder: (_) => _PinDialog(title: title, isWholePin: isWholePin),
     );
 
 /// The dots and the keypad, without any opinion about what checks the answer.
@@ -42,7 +56,7 @@ class PinPad extends StatelessWidget {
     super.key,
     required this.pin,
     required this.onKey,
-    this.length = pinLength,
+    this.length = pinDots,
     this.enabled = true,
   });
 
@@ -67,10 +81,18 @@ class PinPad extends StatelessWidget {
       children: [
         // Dots, not the digits. Somebody types this at a counter with a queue
         // behind them.
+        if (pin.isEmpty)
+          SizedBox(
+            height: 14,
+            child: Text(
+              tr('1 to 8 digits'),
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
+          ),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            for (var i = 0; i < length; i++)
+            for (var i = 0; i < (pin.length > length ? pin.length : length); i++)
               Container(
                 width: 14,
                 height: 14,
@@ -127,9 +149,10 @@ class PinPad extends StatelessWidget {
 }
 
 class _PinDialog extends StatefulWidget {
-  const _PinDialog({required this.title});
+  const _PinDialog({required this.title, this.isWholePin});
 
   final String title;
+  final Future<bool> Function(String typed)? isWholePin;
 
   @override
   State<_PinDialog> createState() => _PinDialogState();
@@ -142,11 +165,21 @@ class _PinDialogState extends State<_PinDialog> {
     setState(() {
       if (key == '<') {
         if (_pin.isNotEmpty) _pin = _pin.substring(0, _pin.length - 1);
-      } else if (_pin.length < pinLength) {
+      } else if (_pin.length < maxPinLength) {
         _pin += key;
       }
     });
-    if (_pin.length == pinLength) Navigator.of(context).pop(_pin);
+    if (key != '<') _answerIfWhole();
+  }
+
+  Future<void> _answerIfWhole() async {
+    final typed = _pin;
+    if (typed.isEmpty) return;
+    final whole = typed.length >= maxPinLength ||
+        (widget.isWholePin != null && await widget.isWholePin!(typed));
+    // Only if nothing more was typed while that was looked up.
+    if (!whole || !mounted || _pin != typed) return;
+    Navigator.of(context).pop(typed);
   }
 
   @override
@@ -159,7 +192,7 @@ class _PinDialogState extends State<_PinDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+        child: Text(tr('Cancel')),
       ),
     ],
   );

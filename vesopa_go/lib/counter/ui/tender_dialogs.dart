@@ -14,8 +14,11 @@ import '../../data/api.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
 import '../../nfc/card_read_sheet.dart';
+import '../../reader/vesopa_reader.dart';
 import '../../ui/pages/customers_page.dart' show GoCustomer;
 import '../../ui/theme.dart';
+import '../../ui/tv.dart' show GoDevice;
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// A money tender found by a code (a gift card or a deposit): look it up,
 /// show what it holds, take up to what is due. Answers what was taken.
@@ -100,7 +103,7 @@ class _CodeTenderState extends ConsumerState<_CodeTender> {
     final name = f == null ? null : '${f['recipient_name'] ?? f['customer_name'] ?? f['label'] ?? ''}'.trim();
     return AlertDialog(
       scrollable: true,
-      title: Text(_gift ? 'Gift card' : 'Redeem deposit'),
+      title: Text(_gift ? tr('Gift card') : tr('Redeem deposit')),
       content: SizedBox(
         width: 420,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -110,26 +113,30 @@ class _CodeTenderState extends ConsumerState<_CodeTender> {
             textCapitalization: TextCapitalization.characters,
             onSubmitted: (_) => _look(),
             decoration: InputDecoration(
-              labelText: _gift ? 'Gift card number' : 'Deposit reference',
-              hintText: _gift ? null : 'DEP-123456',
+              labelText: _gift ? tr('Gift card number') : tr('Deposit reference'),
+              hintText: _gift ? null : tr('DEP-123456'),
               // Tap the card, scan its code, or type it (2026-11-16).
               suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
                 IconButton(
-                  tooltip: _gift ? 'Tap or scan the card' : 'Scan the reference',
+                  tooltip: _gift ? (GoDevice.hasNfc ? tr('Tap or scan the card') : tr('Scan the gift card')) : tr('Scan the reference'),
                   onPressed: _busy
                       ? null
                       : () async {
                           final code = await readCard(
                             context,
-                            title: _gift ? 'Tap or scan the gift card' : 'Scan the deposit reference',
+                            title: _gift ? tr('Tap or scan the gift card') : tr('Scan the deposit reference'),
+                            scanTitle: _gift ? tr('Scan the gift card') : tr('Scan the deposit reference'),
+                            numberLabel: _gift ? tr('Gift card number') : tr('Deposit reference'),
+                            join: false,
                           );
                           if (code == null || !mounted) return;
                           _code.text = code;
                           _look();
                         },
-                  icon: const Icon(Icons.contactless_rounded),
+                  // Nothing about tapping on a device that cannot (an iPad).
+                  icon: Icon(GoDevice.hasNfc ? Icons.contactless_rounded : Icons.qr_code_scanner_rounded),
                 ),
-                IconButton(tooltip: 'Look up', onPressed: _busy ? null : _look, icon: const Icon(Icons.search_rounded)),
+                IconButton(tooltip: tr('Look up'), onPressed: _busy ? null : _look, icon: const Icon(Icons.search_rounded)),
               ]),
             ),
           ),
@@ -143,7 +150,7 @@ class _CodeTenderState extends ConsumerState<_CodeTender> {
               child: Row(children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(_gift ? 'On the card' : 'Held', style: t.bodySmall),
+                    Text(_gift ? tr('On the card') : tr('Held'), style: t.bodySmall),
                     if (name != null && name.isNotEmpty) Text(name, style: t.bodyMedium),
                   ]),
                 ),
@@ -154,10 +161,10 @@ class _CodeTenderState extends ConsumerState<_CodeTender> {
         ]),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
         FilledButton(
           onPressed: _busy || _available <= 0 ? null : _take,
-          child: Text('Take ${money(_available < widget.dueMinor ? _available : widget.dueMinor)}'),
+          child: Text(tr('Take {0}', [money(_available < widget.dueMinor ? _available : widget.dueMinor)])),
         ),
       ],
     );
@@ -189,11 +196,11 @@ class _GratuityState extends State<_Gratuity> {
     int of(double p) => (widget.onMinor * p / 100).round();
     return AlertDialog(
       scrollable: true,
-      title: const Text('Gratuity'),
+      title: Text(tr('Gratuity')),
       content: SizedBox(
         width: 420,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('On ${money(widget.onMinor)}', style: t.bodySmall),
+          Text(tr('On {0}', [money(widget.onMinor)]), style: t.bodySmall),
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final p in widget.percents)
@@ -206,7 +213,7 @@ class _GratuityState extends State<_Gratuity> {
                 }),
               ),
             ChoiceChip(
-              label: const Text('None'),
+              label: Text(tr('None')),
               selected: _tip == 0,
               onSelected: (_) => setState(() {
                 _tip = 0;
@@ -219,22 +226,22 @@ class _GratuityState extends State<_Gratuity> {
             controller: _amount,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             onChanged: (v) => setState(() => _tip = ((double.tryParse(v.trim()) ?? 0) * 100).round().clamp(0, 1000000)),
-            decoration: const InputDecoration(labelText: 'Or a set amount', prefixText: '£ '),
+            decoration: InputDecoration(labelText: tr('Or a set amount'), prefixText: '£ '),
           ),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(color: context.goRaised, borderRadius: BorderRadius.circular(12)),
             child: Row(children: [
-              Expanded(child: Text('Gratuity', style: t.bodyMedium)),
+              Expanded(child: Text(tr('Gratuity'), style: t.bodyMedium)),
               Text(money(_tip), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800, fontFeatures: Tp.tabular)),
             ]),
           ),
         ]),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(context, _tip), child: const Text('Apply')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(context, _tip), child: Text(tr('Apply'))),
       ],
     );
   }
@@ -298,7 +305,7 @@ class _AttachCustomerState extends ConsumerState<_AttachCustomer> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return AlertDialog(
-      title: const Text('Attach customer'),
+      title: Text(tr('Attach customer')),
       content: SizedBox(
         width: 460,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -307,14 +314,14 @@ class _AttachCustomerState extends ConsumerState<_AttachCustomer> {
             autofocus: true,
             onChanged: _typed,
             onSubmitted: (_) => _search(),
-            decoration: const InputDecoration(labelText: 'Phone, name or card number', suffixIcon: Icon(Icons.search_rounded)),
+            decoration: InputDecoration(labelText: tr('Phone, name or card number'), suffixIcon: Icon(Icons.search_rounded)),
           ),
           if (_busy) const LinearProgressIndicator(minHeight: 2),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: t.bodySmall?.copyWith(color: Tp.danger))),
           if (_q.text.trim().length >= 2 && !_busy && _error == null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(_found.isEmpty ? 'Nobody matches' : '${_found.length} ${_found.length == 1 ? 'member matches' : 'members match'}', style: t.bodySmall),
+              child: Text(_found.isEmpty ? tr('Nobody matches') : '${_found.length} ${_found.length == 1 ? 'member matches' : 'members match'}', style: t.bodySmall),
             ),
           Flexible(
             child: ListView(shrinkWrap: true, children: [
@@ -337,8 +344,8 @@ class _AttachCustomerState extends ConsumerState<_AttachCustomer> {
         ]),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: _picked == null ? null : () => Navigator.pop(context, _picked), child: const Text('Attach')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: _picked == null ? null : () => Navigator.pop(context, _picked), child: Text(tr('Attach'))),
       ],
     );
   }
@@ -351,18 +358,18 @@ Future<void> attachCustomer(BuildContext context, WidgetRef ref, String billId) 
   if (c == null || !context.mounted) return;
   final messenger = ScaffoldMessenger.of(context);
   if (c.expired) {
-    messenger.showSnackBar(SnackBar(content: Text("${c.name}'s membership has run out. Renew it before they use it.")));
+    messenger.showSnackBar(SnackBar(content: Text(tr('{0}\'s membership has run out. Renew it before they use it.', [c.name]))));
     return;
   }
-  final number = c.memberNumber;
+  final number = c.hasCard ? c.lookup : null; // the short member number finds nobody
   if (number == null) {
-    messenger.showSnackBar(SnackBar(content: Text('${c.name} has no loyalty card yet.')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('{0} has no loyalty card yet.', [c.name]))));
     return;
   }
   try {
     final member = await ref.read(apiProvider).member(number);
     ref.read(tapProvider.notifier).setMember(billId, member);
-    messenger.showSnackBar(SnackBar(content: Text('${c.name} is on the bill · ${c.points} points')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('{0} is on the bill · {1} points', [c.name, c.points]))));
   } on TapApiError catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(e.message)));
   }
@@ -385,6 +392,50 @@ class _Points extends ConsumerStatefulWidget {
 class _PointsState extends ConsumerState<_Points> {
   bool _busy = false;
   String? _error;
+
+  // Vesopa Reader (owner, 2026-12-08: "Redeem: Use points > tap the card"): a member with a
+  // card linked taps it before their points are spent. No reader, or no card linked: as before.
+  bool _needTap = false;
+  bool _tapped = false;
+  bool _tapping = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (VesopaReaders.current != null && !ref.read(tapProvider).demo) unawaited(_checkCards());
+  }
+
+  Future<void> _checkCards() async {
+    try {
+      final cards = await ref.read(apiProvider).holderCards(widget.member.id);
+      if (mounted && cards.any((c) => c['status'] == 'active')) setState(() => _needTap = true);
+    } on TapApiError {
+      // Can't tell: spend as before.
+    }
+  }
+
+  Future<void> _tap() async {
+    final reader = VesopaReaders.current;
+    if (reader == null || _tapping) return;
+    setState(() {
+      _tapping = true;
+      _error = null;
+    });
+    final res = await VesopaReaders.identify(ref.read(apiProvider), reader, purpose: 'loyalty', prompt: tr('Tap card to use points'));
+    if (!mounted) return;
+    setState(() {
+      _tapping = false;
+      if (res.status != 'read') {
+        _error = res.message ?? 'No card was tapped.';
+      } else if (res.outcome == 'ok' && res.holderKind == 'member' && res.holderId == widget.member.id) {
+        _tapped = true;
+      } else if (res.outcome == 'refused') {
+        _error = 'That card is ${res.reason ?? 'blocked'}.';
+      } else {
+        _error = "That is not ${widget.member.name}'s card.";
+      }
+    });
+  }
 
   int get _take => widget.member.balanceWorthMinor < widget.dueMinor ? widget.member.balanceWorthMinor : widget.dueMinor;
 
@@ -412,28 +463,38 @@ class _PointsState extends ConsumerState<_Points> {
     final pts = m.pointsBalance % 1 == 0 ? m.pointsBalance.toInt().toString() : m.pointsBalance.toStringAsFixed(2);
     return AlertDialog(
       scrollable: true,
-      title: const Text('Loyalty points'),
+      title: Text(tr('Loyalty points')),
       content: SizedBox(
         width: 420,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(m.name, style: t.titleMedium),
-          if (m.number.isNotEmpty) Text('Member ${m.number}', style: t.bodySmall),
+          if (m.number.isNotEmpty) Text(tr('Member {0}', [m.number]), style: t.bodySmall),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(color: context.goRaised, borderRadius: BorderRadius.circular(12)),
             child: Row(children: [
-              Expanded(child: Text('$pts points', style: t.bodyLarge)),
-              Text('worth ${money(m.balanceWorthMinor)}', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800, fontFeatures: Tp.tabular)),
+              Expanded(child: Text(tr('{0} points', [pts]), style: t.bodyLarge)),
+              Text(tr('worth {0}', [money(m.balanceWorthMinor)]), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800, fontFeatures: Tp.tabular)),
             ]),
           ),
+          if (_needTap) ...[
+            const SizedBox(height: 12),
+            _tapped
+                ? ListTile(leading: Icon(Icons.verified_rounded), title: Text(tr('Card checked')))
+                : OutlinedButton.icon(
+                    onPressed: _tapping ? null : _tap,
+                    icon: const Icon(Icons.nfc_rounded),
+                    label: Text(_tapping ? tr('Tap the card on the reader…') : tr('Tap their card to use points')),
+                  ),
+          ],
           if (_busy) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: t.bodyMedium?.copyWith(color: Tp.danger))),
         ]),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: _busy || _take <= 0 ? null : _spend, child: Text(_take <= 0 ? 'No points to spend' : 'Take ${money(_take)}')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: _busy || _take <= 0 || (_needTap && !_tapped) ? null : _spend, child: Text(_take <= 0 ? tr('No points to spend') : tr('Take {0}', [money(_take)]))),
       ],
     );
   }

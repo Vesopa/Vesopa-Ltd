@@ -56,10 +56,13 @@ const { cleanPhone, postcoderSend, postcoderVerify } = require('./dinein_otp');
 const firebasePhone = require('./firebase_phone');
 const { passkeyProvider } = require('./passkey_providers');
 const vesopaPasskeys = require('./vesopa_member_passkeys');
+const loyaltyGuard = require('./loyalty_guard');
 
 /** How long a texted code stands, matching the emailed one. */
 const SMS_MINUTES = 10;
 const SMS_PER_HOUR = 5;
+// Tries at a texted code, across every code still live for the number (as the emailed code).
+const SMS_TRIES = 5;
 
 /**
  * What a member calls the device a session is on: "iPad", "iPhone",
@@ -129,6 +132,18 @@ module.exports = function loyaltyAccountRoutes(deps) {
     callerIp, customerByEmail, ensureCard, joinScheme, brandFor, sendMail,
     cleanText, emailOk,
   } = deps;
+  // Code and password checks per caller address (src/loyalty_guard.js).
+  const verifyLimit = deps.verifyLimit || loyaltyGuard.verifyLimiter();
+
+  /** Whether wrong passwords have locked this address or caller; a failed lookup is not a lock. */
+  async function locked(office, email, ip) {
+    try {
+      return await loyaltyGuard.passwordLocked(pool, office, email, ip);
+    } catch (e) {
+      console.warn('[loyalty] could not read wrong-password counts:', e.message);
+      return false;
+    }
+  }
 
   const router = express.Router();
 
@@ -169,7 +184,7 @@ module.exports = function loyaltyAccountRoutes(deps) {
    * Telling them apart would turn this into a way of asking the venue who its
    * customers are, which is the leak the code flow was already careful about.
    */
-  router.post('/loyalty/v1/app/:slug/password', json, async (req, res, next) => {
+  router.post('/loyalty/v1/app/:slug/password', verifyLimit, json, async (req, res, next) => {
     try {
       const app = await venue(req, res, 'password');
       if (!app) return;
@@ -178,6 +193,13 @@ module.exports = function loyaltyAccountRoutes(deps) {
       if (!emailOk(email) || !password) {
         return res.status(400).json({ error: 'Enter your email address and password.' });
       }
+      // Too many wrong passwords for this address, or from this caller: wait.
+      // Counted whether or not the address is a member, and answered the same
+      // way, so it tells a stranger nothing (bug hunt 2026-12-10, id 51).
+      const ip = callerIp(req);
+      if (await locked(app.office, email, ip)) {
+        return res.status(429).json({ error: loyaltyGuard.TOO_MANY });
+      }
       const [[customer]] = await pool.query(
         `SELECT id, password_hash FROM epos_customers
           WHERE email_key = ? AND LOWER(TRIM(email)) = ? ORDER BY created_at LIMIT 1`,
@@ -185,8 +207,11 @@ module.exports = function loyaltyAccountRoutes(deps) {
       );
       // Always spends the bcrypt time, member or not.
       if (!(await auth.passwordMatches(customer, password))) {
+        await loyaltyGuard.recordPasswordFailure(pool, app.office, email, ip)
+          .catch((e) => console.warn('[loyalty] could not count a wrong password:', e.message));
         return res.status(401).json({ error: 'That email address and password do not match.' });
       }
+      await loyaltyGuard.clearPasswordFailures(pool, app.office, email).catch(() => {});
       await ensureCard(pool, app.office, customer.id);
       res.json({ token: await signIn(req, app.office, customer.id) });
     } catch (e) {
@@ -297,7 +322,7 @@ module.exports = function loyaltyAccountRoutes(deps) {
     }
   });
 
-  router.post('/loyalty/v1/app/:slug/sms/verify', json, async (req, res, next) => {
+  router.post('/loyalty/v1/app/:slug/sms/verify', verifyLimit, json, async (req, res, next) => {
     try {
       const app = await venue(req, res, 'code_sms');
       if (!app) return;
@@ -307,12 +332,16 @@ module.exports = function loyaltyAccountRoutes(deps) {
         return res.status(400).json({ error: 'Enter the code from the text message.' });
       }
       const [live] = await pool.query(
-        `SELECT id, reference FROM epos_loyalty_app_codes
+        `SELECT id, reference, attempts FROM epos_loyalty_app_codes
           WHERE office = ? AND channel = 'sms' AND phone = ?
             AND used_at IS NULL AND expires_at > NOW()
           ORDER BY created_at DESC LIMIT 3`,
         [app.office, phone]
       );
+      // One try taken before Postcoder is asked, as for the emailed code.
+      if (!(await loyaltyGuard.claimCodeTry(pool, live, SMS_TRIES))) {
+        return res.status(400).json({ error: 'That code has expired. Ask for a new one.' });
+      }
       let ok = false;
       for (const row of live) {
         // Postcoder generated and checks it; we never held the code itself.
@@ -710,18 +739,21 @@ module.exports = function loyaltyAccountRoutes(deps) {
     }
   });
 
-  router.post('/loyalty/v1/me/phone/verify', requireCustomer, json, async (req, res, next) => {
+  router.post('/loyalty/v1/me/phone/verify', verifyLimit, requireCustomer, json, async (req, res, next) => {
     try {
       const phone = cleanPhone(String((req.body || {}).phone || ''));
       const code = String((req.body || {}).code || '').trim();
       if (!phone || !code) return res.status(400).json({ error: 'Enter the code from the text message.' });
       const [live] = await pool.query(
-        `SELECT id, reference FROM epos_loyalty_app_codes
+        `SELECT id, reference, attempts FROM epos_loyalty_app_codes
           WHERE office = ? AND channel = 'sms' AND phone = ?
             AND used_at IS NULL AND expires_at > NOW()
           ORDER BY created_at DESC LIMIT 3`,
         [req.office, phone]
       );
+      if (!(await loyaltyGuard.claimCodeTry(pool, live, SMS_TRIES))) {
+        return res.status(400).json({ error: 'That code has expired. Ask for a new one.' });
+      }
       let ok = false;
       for (const row of live) {
         if (await postcoderVerify(row.reference, code)) { ok = true; break; }

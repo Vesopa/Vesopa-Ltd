@@ -115,14 +115,49 @@ test("a callback signed by Google for this issuer is read; anything else is refu
 
 // ---- Apple Wallet: hold near reader ---------------------------------------
 
-test('Apple membership and loyalty cards carry NFC only once the reader key is set', () => {
+test('Apple NFC: only the NFC edition carries nfc, as a storeCard under the NFC pass type', () => {
   const A = require('../src/wallet_apple');
-  const pass = (env, kind) => A.buildPassJson({ kind, config: { ...A.readConfig(env), teamId: 'T' }, brand: {}, subject: { id: 'm1', card_number: '999800001' }, serial: 's', authToken: 'a' });
-  assert.equal(pass({}, 'loyalty').nfc, undefined, 'off without an NFC certificate and key');
-  const on = { APPLE_WALLET_NFC_KEY: 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE' };
-  assert.deepEqual(pass(on, 'loyalty').nfc, { message: '999800001', encryptionPublicKey: on.APPLE_WALLET_NFC_KEY, requiresAuthentication: false });
-  assert.equal(pass(on, 'customer').nfc.message, '999800001');
-  assert.equal(pass(on, 'giftcard').nfc, undefined);
+  const fs = require('fs'); const os = require('os'); const path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nfc-'));
+  const on = {
+    APPLE_WALLET_NFC_KEY: 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYlOpshCZJPcMMXj6nItseGEK7YfuR6bGd+yLibo/qNu72gCAQudvXhweQVtY6Fb0RYWv9uKC0PvmLvUGpfGfow==',
+    APPLE_WALLET_NFC_TYPE: 'pass.com.vesopa.memberships',
+    APPLE_WALLET_CERT_DIR: dir,
+  };
+  const cfg = (env) => ({ ...A.readConfig(env), teamId: 'T' });
+  const pass = (env, kind, nfc) => A.buildPassJson({ kind, config: cfg(env), brand: { look_phase: 'night' }, subject: { id: 'm1', card_number: '999800001' }, serial: nfc ? 's.nfc' : 's', authToken: 'a', nfc });
+
+  // The card members already hold: unchanged, NFC or not.
+  const plain = pass(on, 'loyalty', false);
+  assert.equal(plain.nfc, undefined);
+  assert.equal(plain.passTypeIdentifier, 'pass.com.vesopa.loyalty');
+  assert.ok(plain.eventTicket && plain.groupingIdentifier);
+
+  // No certificate file yet: no NFC edition.
+  assert.equal(A.nfcEdition(cfg(on), 'loyalty'), false);
+  fs.writeFileSync(path.join(dir, 'memberships_pass.cer'), 'x');
+  assert.equal(A.nfcEdition(cfg(on), 'loyalty'), false, 'an ordinary certificate');
+  fs.writeFileSync(path.join(dir, 'memberships_pass.cer'), Buffer.from('060a2a864886f7636406011a', 'hex'));
+  assert.equal(A.nfcEdition(cfg(on), 'loyalty'), true);
+  assert.equal(A.nfcEdition(cfg(on), 'customer'), true);
+  assert.equal(A.nfcEdition(cfg(on), 'giftcard'), false);
+  assert.equal(A.nfcEdition(cfg({ ...on, APPLE_WALLET_NFC_KEY: '' }), 'loyalty'), false);
+
+  const nfc = pass(on, 'loyalty', true);
+  assert.equal(nfc.passTypeIdentifier, 'pass.com.vesopa.memberships');
+  assert.equal(nfc.serialNumber, 's.nfc');
+  assert.deepEqual(nfc.nfc, { message: '999800001', encryptionPublicKey: A.compactReaderKey(on.APPLE_WALLET_NFC_KEY), requiresAuthentication: false });
+  assert.ok(nfc.storeCard, 'Apple: nfc is for storeCard passes');
+  assert.equal(nfc.eventTicket, undefined);
+  assert.equal(nfc.groupingIdentifier, undefined, 'a storeCard does not group');
+  assert.equal(nfc.posterGeneric, undefined, 'poster only with APPLE_WALLET_NFC_POSTER=on');
+  assert.ok(pass({ ...on, APPLE_WALLET_NFC_POSTER: 'on' }, 'loyalty', true).posterGeneric);
+  assert.ok(pass({ ...on, APPLE_WALLET_NFC_STYLE: 'eventTicket' }, 'loyalty', true).eventTicket);
+
+  assert.equal(A.cerFor('loyalty', cfg(on), true), 'memberships_pass.cer');
+  assert.equal(A.cerFor('loyalty', cfg(on), false), 'loyalty_pass.cer');
+  assert.deepEqual(A.splitSerial('abc.nfc'), { base: 'abc', nfc: true });
+  assert.deepEqual(A.splitSerial('abc'), { base: 'abc', nfc: false });
 });
 
 test('only the extra Google refuses is dropped; the others stay on the class', async () => {
@@ -140,4 +175,83 @@ test('only the extra Google refuses is dropped; the others stay on the class', a
   const last = sent.filter((b) => !b.discoverableProgram).at(-1);
   assert.equal(last.enableSmartTap, true);
   assert.ok(last.callbackOptions.url);
+});
+
+test("Pontardawe RFC's card always has a programme logo, its art, Smart Tap and the club's links (2026-12-12)", () => {
+  // Google refused the class: "LoyaltyClass cannot be created without a program logo".
+  const pont = lookFor('pontardawe-rfc');
+  assert.ok(pont.google && pont.google.logo && pont.google.hero, 'the look carries a logo and a hero');
+  // As wallet.js applyLook fills an empty Wallet screen from the look.
+  const b = { issuer_name: 'Pontardawe RFC', program_name: 'Pontardawe RFC Members', homepage_url: pont.website, support_phone: pont.phone,
+    hex_background: pont.club, logo_url: pont.google.logo, hero_url: pont.google.hero, google: pont.google };
+  // The old loyalty card, still built for the cards members already hold.
+  const old = G.buildPass({ kind: 'loyalty', config, office: 'info@vesopa.com', brand: { ...b, google: { ...pont.google, poster: null } }, subject: { id: 'm2', card_number: '00002', name: 'Alex', points: 105 } });
+  assert.equal(old.classId, '3388000000023197382.com.pontardawerfc.loyalty');
+  assert.match(old.klass.programLogo.sourceUri.uri, /^https:\/\/backoffice\.vesopaepos\.com\/assets\/venues\/pontardawe-rfc\/wallet-logo\.png/);
+  assert.match(old.klass.heroImage.sourceUri.uri, /wallet-hero\.png/);
+  assert.equal(old.klass.enableSmartTap, true);
+  assert.deepEqual(old.klass.redemptionIssuers, ['3388000000023197382']);
+  assert.equal(old.object.smartTapRedemptionValue, '00002');
+  // Each link once, on the class only (owner, 2026-12-17: "call us showing twice").
+  assert.equal(old.object.linksModuleData, undefined);
+  const oldUris = old.klass.linksModuleData.uris.map((l) => l.uri);
+  assert.deepEqual(oldUris, ['mailto:info@pontardawerfc.com', 'https://vesopasoftware.com']);
+
+  // The new members' card: a Generic pass laid out like the Apple poster card.
+  const { klass, object, classId, resource, legacy } = G.buildPass({ kind: 'loyalty', config, office: 'info@vesopa.com',
+    brand: { ...b, poster_url: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-poster.png?v=1' },
+    subject: { rewards_url: 'https://backoffice.vesopaepos.com/wallet/rewards/t', id: 'm2', card_number: '999800002', member_no: '00002', name: 'Alex', scheme: 'Vice President', tier: 'Member', points: 105, member_since: '2026-06-19' } });
+  assert.equal(classId, '3388000000023197382.com.pontardawerfc.members');
+  assert.equal(resource, 'customer', 'built as a Generic pass');
+  assert.equal(legacy.objectId, '3388000000023197382.com.pontardawerfc.loyalty.m2');
+  assert.equal(object.header.defaultValue.value, 'Alex');
+  assert.equal(object.subheader.defaultValue.value, 'Vice President');
+  assert.match(object.heroImage.sourceUri.uri, /night\/wallet-poster\.png/);
+  assert.equal(klass.imageModulesData, undefined, 'one picture only');
+  assert.equal(object.linksModuleData, undefined);
+  assert.equal(klass.linksModuleData.uris.length, 2);
+  // The crest and name across the top, always sent: a PATCHed object kept
+  // an old white one on the day card (owner, 2026-12-18).
+  assert.match(object.wideLogo.sourceUri.uri, /wallet-wordmark\.png/);
+  // Wallet home tile: the club's name, then the points under it.
+  const list = klass.classTemplateInfo.listTemplateOverride;
+  assert.equal(list.firstRowOption.fieldOption.fields[0].fieldPath, "object.textModulesData['club']");
+  assert.equal(list.secondRowOption.fields[0].fieldPath, "object.textModulesData['summary']");
+  assert.equal(object.textModulesData.find((m) => m.id === 'club').body, 'Pontardawe RFC');
+  assert.equal(object.textModulesData.find((m) => m.id === 'summary').body, '105 points');
+  assert.deepEqual(klass.securityAnimation, { animationType: 'FOIL_SHIMMER' });
+  // The four option tiles; the rewards one is the member's own page.
+  assert.deepEqual(object.valueAddedModuleData.map((t) => t.header.defaultValue.value), ['Offers and rewards', 'Directions', 'Call the club', 'Club website']);
+  assert.equal(object.valueAddedModuleData[0].uri, 'https://backoffice.vesopaepos.com/wallet/rewards/t');
+  // Owner, 2026-12-17: the ground's location, the retired update address,
+  // points history, the latest change as a notification, the how-to banner.
+  assert.deepEqual(klass.merchantLocations, [{ latitude: 51.7163325, longitude: -3.8521699 }]);
+  assert.equal(klass.callbackOptions.updateRequestUrl, 'https://backoffice.vesopaepos.com/wallet/google/update');
+  const withHistory = G.buildPass({ kind: 'loyalty', config, office: 'info@vesopa.com',
+    brand: { ...b, howto_url: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-howto.png?v=1' },
+    subject: { id: 'm2', name: 'Alex', points: 117, card_number: '999800002',
+      points_message: { id: 'points-1', header: '+12 points', body: 'Thanks for coming in. You now have 117 points.' },
+      history: [{ kind: 'earn', points: 12, balance_after: 117, at: '2026-12-17T20:00:00Z' }, { kind: 'redeem', points: -50, balance_after: 105, at: '2026-12-10T20:00:00Z' }] } });
+  const recent = withHistory.object.textModulesData.find((m) => m.id === 'recent');
+  assert.equal(recent.header, 'Recent Points');
+  assert.deepEqual(recent.body.split('\n'), ['+12  →  117   17 Dec', '−50  →  105   10 Dec']);
+  assert.deepEqual(withHistory.object.messages, [{ id: 'points-1', header: '+12 points', body: 'Thanks for coming in. You now have 117 points.', messageType: 'TEXT_AND_NOTIFY' }]);
+  assert.match(withHistory.klass.imageModulesData[0].mainImage.sourceUri.uri, /wallet-howto\.png/);
+  assert.match(object.valueAddedModuleData[1].uri, /^https:\/\/maps\.google\.com\//);
+  assert.equal(klass.enableSmartTap, true);
+  assert.equal(object.smartTapRedemptionValue, '999800002');
+  const rows = klass.classTemplateInfo.cardTemplateOverride.cardRowTemplateInfos;
+  assert.match(JSON.stringify(rows[0].twoItems), /points.*tier/);
+  assert.match(JSON.stringify(rows[1].twoItems), /memberno.*since/);
+  const t = Object.fromEntries(object.textModulesData.map((m) => [m.id, m.body]));
+  assert.deepEqual([t.points, t.tier, t.memberno, t.summary, t.since], ['105', 'Member', '00002', '105 points', 'June 2026']);
+  // Everything the details name exists, so nothing is blank or shown twice.
+  const ids = new Set([...klass.textModulesData.map((m) => `class.textModulesData['${m.id}']`),
+    ...object.textModulesData.map((m) => `object.textModulesData['${m.id}']`),
+    ...klass.linksModuleData.uris.map((l) => `class.linksModuleData.uris['${l.id}']`)]);
+  for (const d of klass.classTemplateInfo.detailsTemplateOverride.detailsItemInfos) {
+    const path = d.item.firstValue.fields[0].fieldPath;
+    // Recent Points only exists once a member has points history; Google hides a missing item.
+    if (path !== "object.textModulesData['recent']") assert.ok(ids.has(path), path);
+  }
 });

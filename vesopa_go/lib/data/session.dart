@@ -26,15 +26,18 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
-import 'package:flutter/widgets.dart' show WidgetsBinding;
+import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../payments/payment_service.dart';
 import '../payments/teya_machine.dart';
+import '../payments/teya_sdk_mobile.dart';
+import '../ui/tv.dart' show GoDevice;
 import 'go_options.dart';
 import 'mix_match_types.dart';
 import 'lan/lan_link.dart' show LanMessage;
@@ -49,14 +52,46 @@ export 'go_options.dart';
 export 'screen_set.dart';
 import 'api.dart';
 import 'demo_venue.dart';
+import 'go_push.dart';
 import 'models.dart';
 import 'outbox.dart';
 import 'payloads.dart';
 import 'venue_data.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 enum Phase { booting, welcome, setup, locked, ready }
 
 /// QR Pay as the back office set it (server qr_pay.js).
+/// The card machines this venue can use, and this device's own choice
+/// (server tap.js cardMachines; Settings, Card payments, Card Machines tabs).
+@immutable
+class CardMachines {
+  const CardMachines({this.own = '', this.dojo = true, this.teya = false, this.stripe = false, this.known = false});
+
+  /// This device's own provider ('dojo', 'teya' or 'stripe'), '' to follow the venue.
+  final String own;
+  final bool dojo;
+  final bool teya;
+
+  /// Vesopa Pay (Stripe underneath): Vesopa Tap to Pay and the Vesopa Reader.
+  final bool stripe;
+
+  /// Whether the server said: an older one does not, and the tabs then show
+  /// what the device uses now without offering a change.
+  final bool known;
+
+  factory CardMachines.fromJson(Object? raw) {
+    if (raw is! Map) return const CardMachines();
+    return CardMachines(
+      own: '${raw['own'] ?? ''}',
+      dojo: raw['dojo'] != false,
+      teya: raw['teya'] == true,
+      stripe: raw['stripe'] == true,
+      known: true,
+    );
+  }
+}
+
 @immutable
 class QrPaySettings {
   const QrPaySettings({this.available = false, this.emailLink = true, this.onBill = false, this.environment, this.known = false});
@@ -117,8 +152,43 @@ class TapConfig {
     this.fontSlug = '',
     this.qrPay = const QrPaySettings(),
     this.testVenue = false,
+    this.joinUrl = '',
+    this.country = 'GB',
+    this.currency = 'GBP',
+    this.lockedPages,
+    this.features = const [],
+    this.plan,
+    this.lockedModes = const {},
+    this.cardMachines = const CardMachines(),
   });
+
+  /// The venue's plan (offices.plan): 'tap' for a venue registered through
+  /// Vesopa Go, null when the server does not say.
+  final String? plan;
+
+  /// Device modes this venue's plan does not allow (server go_plan.js): a
+  /// Go-registered venue's `kitchen` and `display`, shown but locked.
+  final Set<String> lockedModes;
+  bool get goRegistered => plan == 'tap';
+
+  /// A Bangladesh venue's QR starter set (server venue_features.js,
+  /// 2026-12-10): the Go pages it has not asked for yet, or null when every
+  /// page is open (every UK venue). [features] lists each one to request.
+  final Set<String>? lockedPages;
+  final List<Map<String, dynamic>> features;
+  bool featureOn(String page) => lockedPages == null || !lockedPages!.contains(page);
   final String environment;
+
+  /// The venue's country and currency (server region.js, 2026-12-09). A
+  /// Bangladesh venue takes payment by QR Pay through BosheBoshe, in taka:
+  /// no Tap to Pay, card machine or Google Pay.
+  final String country;
+  final String currency;
+  bool get bangladesh => country == 'BD';
+
+  /// Bangladesh with Tap to Pay switched on for the venue (Stripe on Vesopa's
+  /// account, charged in GBP; owner, 2026-12-13). Otherwise Bangladesh is QR only.
+  bool get bdQrOnly => bangladesh && tapProvider != 'stripe';
 
   /// QR Pay (back office, Card Payments > Online checkout): the customer pays
   /// the bill on their own phone.
@@ -128,6 +198,11 @@ class TapConfig {
   /// a practice copy): Go may take a pretend Tap to Pay where the device has
   /// none, such as an iPad (owner, 2026-11-02).
   final bool testVenue;
+
+  /// Where a customer joins the venue's loyalty scheme on their own phone (its
+  /// loyalty app), shown as a code beside the card reader. Empty when the back
+  /// office knows of nowhere to join: then no code is shown.
+  final String joinUrl;
   final bool tips;
   final List<double> tipPercents;
   final List<double> servicePercents;
@@ -176,6 +251,9 @@ class TapConfig {
   /// Who takes Tap to Pay here: 'dojo', or 'stripe' where the venue chose it.
   final String tapProvider;
 
+  /// The venue's card machines and this device's own choice of one.
+  final CardMachines cardMachines;
+
   /// The venue's Teya card machines, when it takes cards with Teya
   /// (teya_machine.dart); off, it takes them with Dojo.
   final TeyaSettings teya;
@@ -216,6 +294,10 @@ class TapConfig {
   bool get stacks => switch (go.stackLines) { 'on' => true, 'off' => false, _ => consolidateLines };
 
   factory TapConfig.fromJson(Map<String, dynamic> j) {
+    final region = j['region'] is Map ? Map<String, dynamic>.from(j['region'] as Map) : const <String, dynamic>{};
+    final currency = '${region['currency'] ?? 'GBP'}';
+    // Every price Go shows follows the venue's currency.
+    setMoneyCurrency(currency);
     final till = j['till'] is Map ? Map<String, dynamic>.from(j['till'] as Map) : const <String, dynamic>{};
     // This device's own screen saver (back office, Vesopa Go > Screens),
     // else the venue's idle picture.
@@ -235,7 +317,7 @@ class TapConfig {
       // The till's rule: absent is on (tap Carling three times, the bill says 3 Carling).
       consolidateLines: switch (till['consolidate_lines']) { null => true, final v => v == true || v == 1 || v == '1' || v == 'true' },
       idleImageUrl: idle.isEmpty ? null : idle,
-      idleMessage: till['idle_message'] as String? ?? 'Touch to begin',
+      idleMessage: till['idle_message'] as String? ?? tr('Touch to begin'),
       branding: j['branding'] is Map ? Map<String, dynamic>.from(j['branding'] as Map) : const {},
       staffPhotos: j['photos'] is Map ? {for (final e in (j['photos'] as Map).entries) '${e.key}': '${e.value}'} : const {},
       softwareHouseId: '${j['software_house_id'] ?? ''}',
@@ -248,11 +330,23 @@ class TapConfig {
       sectionPhotos: {for (final e in ((j['menu_photos'] as Map?)?['sections'] as Map? ?? const {}).entries) '${e.key}': '${e.value}'},
       teya: TeyaSettings.fromJson(j['teya']),
       tapProvider: '${j['tap_provider'] ?? 'dojo'}',
+      cardMachines: CardMachines.fromJson(j['card_machines']),
       modules: j['modules'] is List ? {for (final m in j['modules'] as List) '$m'} : null,
       cashNotes: j['notes'] is List ? j['notes'] as List : const [],
       fontSlug: '${till['font_family'] ?? ''}'.trim(),
       qrPay: QrPaySettings.fromJson(j['qr_pay']),
       testVenue: j['test_venue'] == true,
+      joinUrl: '${j['join_url'] ?? ''}'.trim(),
+      plan: j['plan'] is String ? j['plan'] as String : null,
+      lockedModes: j['locked_modes'] is List ? {for (final m in j['locked_modes'] as List) '$m'} : const {},
+      country: '${region['country'] ?? 'GB'}',
+      currency: currency,
+      lockedPages: region['features'] is Map && (region['features'] as Map)['locked_go'] is List
+          ? {for (final p in (region['features'] as Map)['locked_go'] as List) '$p'}
+          : null,
+      features: region['features'] is Map && (region['features'] as Map)['features'] is List
+          ? [for (final f in (region['features'] as Map)['features'] as List) if (f is Map) Map<String, dynamic>.from(f)]
+          : const [],
       goLayouts: {
         for (final form in const ['tablet', 'phone'])
           if (j['layouts'] is Map && (j['layouts'] as Map)[form] is Map) form: Map<String, dynamic>.from((j['layouts'] as Map)[form] as Map),
@@ -401,12 +495,23 @@ final apiProvider = Provider<TapApi>((ref) => TapApi());
 final paymentsProvider = Provider<PaymentService>((ref) {
   final demo = ref.watch(tapProvider.select((s) => s.demo));
   if (demo) return DemoPayments();
+  // Bangladesh: QR Pay through BosheBoshe only, no Stripe, Dojo or Teya.
+  if (ref.watch(tapProvider.select((s) => s.config.bdQrOnly))) return QrOnlyPayments();
   // Stripe where the venue or this device chose it (Who takes the cards, Terminals).
   if (ref.watch(tapProvider.select((s) => s.config.tapProvider)) == 'stripe') {
     return StripeTapToPay(ref.watch(apiProvider));
   }
   // A Teya venue (back office, Card Payments) pays on its Teya machines.
   final teya = ref.watch(tapProvider.select((s) => s.config.teya));
+  // Teya's own SDK on this phone or tablet, paired with its machine by a code
+  // (teya_sdk_mobile.dart, 2026-12-17), where the venue may use it; the back
+  // office's machine otherwise.
+  if (teya.mobileSdk && !GoDevice.isTv) {
+    final session = ref.read(tapProvider.notifier);
+    // Started now, so a refund works before this device's first Teya sale.
+    unawaited(session.teyaStart().then((_) {}, onError: (Object _) {}));
+    return TeyaMobilePayments(teya.sdk!, instanceId: session.deviceId, currency: ref.read(tapProvider).config.currency);
+  }
   if (teya.enabled) return TeyaCardMachine(ref.watch(apiProvider), teya, tillName: ref.read(tapProvider.notifier).terminalName);
   return DojoCardMachine(ref.watch(apiProvider));
 });
@@ -463,6 +568,11 @@ class SiteChoice {
   final List<Map<String, dynamic>> sites;
 }
 
+/// Vesopa Play said something moved: 'player', 'screens', 'settings' or
+/// 'orders'. Heard on the live connection; the Play pages read again.
+final playNudge = ValueNotifier<({int n, String what})>((n: 0, what: ''));
+void playMoved(String what) => playNudge.value = (n: playNudge.value.n + 1, what: what);
+
 class TapSession extends Notifier<TapState> {
   static const _store = FlutterSecureStorage();
   static const _tokenKey = 'vesopa_go_token';
@@ -480,7 +590,7 @@ class TapSession extends Notifier<TapState> {
 
   /// The app this session runs in, as terminals and the back office name it.
   /// Set by main.dart.
-  static String product = 'Vesopa Go';
+  static String product = tr('Vesopa Go');
 
   /// Set while this device runs as a customer display, which joins the
   /// venue's local link as a display (lib/display): the till side stays off it.
@@ -488,7 +598,7 @@ class TapSession extends Notifier<TapState> {
 
   /// This phone as the other terminals see it: "iPhone (Vesopa Go) 3F2A".
   String get terminalName {
-    final kind = kIsWeb ? 'Phone' : (Platform.isIOS ? 'iPhone' : 'Android');
+    final kind = kIsWeb ? tr('Phone') : (Platform.isIOS ? 'iPhone' : tr('Android'));
     final tag = _deviceId.isEmpty ? '' : ' ${_deviceId.substring(0, 4).toUpperCase()}';
     return '$kind ($product)$tag';
   }
@@ -515,7 +625,10 @@ class TapSession extends Notifier<TapState> {
 
   @override
   TapState build() {
-    ref.onDispose(_stopTimers);
+    ref.onDispose(() {
+      _stopTimers();
+      _life?.dispose();
+    });
     unawaited(_boot());
     return const TapState(phase: Phase.booting);
   }
@@ -600,7 +713,7 @@ class TapSession extends Notifier<TapState> {
     final token = (answer['terminalToken'] ?? answer['token']) as String?;
     final user = Map<String, dynamic>.from(answer['user'] as Map? ?? const {});
     final office = (user['officeEmail'] ?? user['office_email'] ?? '') as String;
-    if (token == null || office.isEmpty) throw const TapApiError(0, 'Vesopa did not sign this phone in.');
+    if (token == null || office.isEmpty) throw TapApiError(0, tr('Vesopa did not sign this phone in.'));
     final api = ref.read(apiProvider)
       ..token = token
       ..office = office;
@@ -608,7 +721,7 @@ class TapSession extends Notifier<TapState> {
     await _store.write(key: _tokenKey, value: token);
     state = state.copyWith(
       phase: Phase.setup,
-      venue: Venue(name: (user['officeName'] ?? user['office_name'] ?? 'Your venue') as String, office: office, mode: VenueMode.connected),
+      venue: Venue(name: (user['officeName'] ?? user['office_name'] ?? tr('Your venue')) as String, office: office, mode: VenueMode.connected),
     );
     return null;
   }
@@ -630,6 +743,55 @@ class TapSession extends Notifier<TapState> {
   /// True while the venue's menu, staff and settings are being fetched: the
   /// PIN screen's sync mark (owner, 2026-10-31).
   final syncing = ValueNotifier<bool>(false);
+
+  // ---- Teya's SDK on this device (teya_sdk_mobile.dart, 2026-12-17) --------
+
+  /// Start Teya with the venue's credentials, and route Teya refunds through it.
+  Future<TeyaPairing?> teyaStart() async {
+    final teya = state.config.teya;
+    if (!teya.mobileSdk) {
+      TapApi.teyaSdkRefund = null;
+      return null;
+    }
+    final pairing = await TeyaMobileSdk.instance.start(teya.sdk!, instanceId: deviceId);
+    TapApi.teyaSdkRefund = (paymentId, amount) async {
+      final r = await TeyaMobileSdk.instance.refund(paymentId, amount, currency: state.config.currency);
+      if (!r.ok) throw TapApiError(409, r.message);
+      return {'ok': true, 'refund_id': r.refundId, 'message': r.message};
+    };
+    return pairing;
+  }
+
+  /// Teya's pairing screen (a code to type on the card machine), then tell
+  /// the back office which machine this device is now paired with.
+  Future<TeyaPairResult?> teyaPair() async {
+    if (await teyaStart() == null && !state.config.teya.mobileSdk) return null;
+    unawaited(_teyaReport('pairing'));
+    final r = await TeyaMobileSdk.instance.pair();
+    await _teyaReport(r.ok && (r.pairing?.paired ?? false) ? 'paired' : (r.reason == 'UserCanceled' ? 'unpaired' : 'error'),
+        pairing: r.pairing, note: r.ok ? null : (r.message ?? r.reason));
+    return r;
+  }
+
+  /// Forget the card machine; the next payment needs pairing again.
+  Future<void> teyaUnpair() async {
+    if (await teyaStart() == null && !state.config.teya.mobileSdk) return;
+    await TeyaMobileSdk.instance.unpair();
+    await _teyaReport('unpaired');
+  }
+
+  Future<void> _teyaReport(String linkState, {TeyaPairing? pairing, String? note}) async {
+    try {
+      await ref.read(apiProvider).teyaSdkLink(
+            state: linkState,
+            pairing: pairing?.toServer(),
+            note: note,
+            sdkVersion: 'teya-mobile 1.10.0 ${TeyaMobileSdk.platformName}',
+          );
+    } catch (_) {
+      // The back office catches up on the next pairing; the payment does not wait.
+    }
+  }
 
   Future<void> refresh() async {
     if (state.demo) return;
@@ -764,7 +926,7 @@ class TapSession extends Notifier<TapState> {
   /// till's rule: they hold the key, or they are a manager).
   Clerk? managerByPin(String pin, [TillPermission permission = TillPermission.isManager]) {
     for (final c in state.staff) {
-      if (c.pin == pin && pin.length >= 4 && c.canApprove(permission)) return c;
+      if (c.pin == pin && pin.isNotEmpty && c.canApprove(permission)) return c;
     }
     return null;
   }
@@ -777,6 +939,8 @@ class TapSession extends Notifier<TapState> {
     // Give the licence back first, while the token still works. Best effort:
     // offline, the seat frees itself after 30 days (till_seats.js).
     if (!state.demo && ref.read(apiProvider).token != null) {
+      // No more of this venue's notifications on this phone (go_push.dart).
+      await GoPush.signedOut(ref.read(apiProvider));
       try {
         await ref.read(apiProvider).releaseOwnSeat();
       } catch (_) {}
@@ -827,6 +991,11 @@ class TapSession extends Notifier<TapState> {
 
   // ---- The live connection ---------------------------------------------------------
   //
+  // A tablet that slept or changed Wi-Fi is left holding a socket that says
+  // nothing and never closes, and showed old things until it was restarted
+  // (owner, 2026-12-23: "why websockets in live not updating"). So the socket is
+  // pinged, and made again when the app comes back to the front.
+  //
   // The back office's /ws (vesopa_server/src/server.js): subscribed to this
   // venue, it nudges the moment a till changes a bill (open-bills.updated), a
   // kitchen ticket moves, or the menu, screens, staff or floor change. A nudge
@@ -842,6 +1011,39 @@ class TapSession extends Notifier<TapState> {
   /// Whether the live connection is up (for the status in the app bar).
   bool get live => _live != null;
 
+  AppLifecycleListener? _life;
+  DateTime? _awaySince;
+  DateTime? _liveLostAt;
+
+  void _backInFront() {
+    final since = _awaySince;
+    _awaySince = null;
+    if (since == null || _billTimer == null || DateTime.now().difference(since).inSeconds < 20) return;
+    _liveLostAt ??= since;
+    _dropLive();
+    _connectLive();
+    if (_connected) unawaited(pullBills());
+  }
+
+  void _dropLive() {
+    _liveRetry?.cancel();
+    _liveRetry = null;
+    unawaited(_liveSub?.cancel());
+    _liveSub = null;
+    _live?.sink.close();
+    _live = null;
+  }
+
+  /// Live again: whatever was said meanwhile was missed.
+  void _liveAgain() {
+    _liveFailures = 0;
+    final lost = _liveLostAt;
+    _liveLostAt = null;
+    if (lost == null) return;
+    playMoved('screens');
+    if (DateTime.now().difference(lost).inMinutes >= 2) unawaited(refresh());
+  }
+
   static const _menuNudges = {'catalogue.updated', 'staff.updated', 'screens', 'floor.updated', 'till-settings', 'dojo-settings'};
 
   void _connectLive() {
@@ -850,11 +1052,12 @@ class TapSession extends Notifier<TapState> {
     final base = Uri.parse(ref.read(apiProvider).base);
     final uri = base.replace(scheme: base.scheme == 'https' ? 'wss' : 'ws', path: '/ws');
     try {
-      final ch = WebSocketChannel.connect(uri);
+      _life ??= AppLifecycleListener(onHide: () => _awaySince ??= DateTime.now(), onResume: _backInFront);
+      final ch = kIsWeb ? WebSocketChannel.connect(uri) : IOWebSocketChannel.connect(uri, pingInterval: const Duration(seconds: 20), connectTimeout: const Duration(seconds: 10));
       _live = ch;
       ch.sink.add(jsonEncode({'type': 'subscribe', 'office': office}));
-      _liveSub = ch.stream.listen(_onLive, onDone: _liveLost, onError: (Object _) => _liveLost(), cancelOnError: true);
-      ch.ready.then((_) { _liveFailures = 0; }, onError: (Object _) { _liveLost(); });
+      _liveSub = ch.stream.listen(_onLive, onDone: () { if (_live == ch) _liveLost(); }, onError: (Object _) { if (_live == ch) _liveLost(); }, cancelOnError: true);
+      ch.ready.then((_) { if (_live == ch) _liveAgain(); }, onError: (Object _) { if (_live == ch) _liveLost(); });
     } catch (_) {
       _liveLost();
     }
@@ -864,6 +1067,10 @@ class TapSession extends Notifier<TapState> {
   /// Network and hardware page).
   int liveHeard = 0;
   DateTime? liveHeardAt;
+
+  /// Told of the card terminal's messages (go-terminal.*) while this device
+  /// is a card terminal: it says hello at once instead of at the next beat.
+  void Function(Map<String, dynamic> msg)? terminalNudge;
 
   void _onLive(dynamic raw) {
     liveHeard++;
@@ -875,6 +1082,12 @@ class TapSession extends Notifier<TapState> {
       return;
     }
     final type = '${msg['type'] ?? ''}';
+    if (type == 'go-terminal.pairing' || type == 'go-terminal.request' || type == 'go-terminal.links') {
+      // The card terminal page (lib/modes/terminal_mode_page.dart): a till
+      // pairing with it, or sending it an amount. It checks the device id.
+      terminalNudge?.call(msg);
+      return;
+    }
     if (type == 'go.remote') {
       // A key pressed on this screen from Vesopa Go on a phone or tablet.
       // The same key may come over the venue's own network first (go_remote.dart).
@@ -887,7 +1100,18 @@ class TapSession extends Notifier<TapState> {
       if (msg['status'] == 'paid' && id.startsWith('bill-')) unawaited(_qrBillPaid(id));
     } else if (type == 'open-bills.updated') {
       unawaited(pullBills());
+    } else if (type == 'teya-pair' || type == 'teya-unpair') {
+      // The back office's Pair / Unpair for this device (Card Payments, Teya).
+      final mine = state.config.teya.deviceId;
+      if (mine != null && '${msg['device_id'] ?? ''}' == mine) {
+        unawaited(type == 'teya-pair' ? teyaPair() : teyaUnpair());
+      }
+    } else if (type == 'teya-settings') {
+      unawaited(refresh());
+    } else if (type == 'play:changed') {
+      playMoved('${msg['what'] ?? ''}');
     } else if (type.startsWith('kitchen')) {
+      playMoved('orders');
       unawaited(_checkKitchen());
     } else if (_menuNudges.contains(type)) {
       // A back-office edit sends several at once: one refresh for all of them.
@@ -907,7 +1131,7 @@ class TapSession extends Notifier<TapState> {
             intentId: '${p['intent_id'] ?? id}',
             amountMinor: (p['amount_minor'] as num?)?.toInt() ?? 0,
           ));
-      state = state.copyWith(message: 'A bill was paid by QR: ${money((p['amount_minor'] as num?)?.toInt() ?? 0)}. Open it to close it.');
+      state = state.copyWith(message: tr('A bill was paid by QR: {0}. Open it to close it.', [money((p['amount_minor'] as num?)?.toInt() ?? 0)]));
     } catch (_) {}
   }
 
@@ -916,6 +1140,7 @@ class TapSession extends Notifier<TapState> {
     _liveSub = null;
     _live = null;
     if (_billTimer == null) return; // signed off: no reconnecting
+    _liveLostAt ??= DateTime.now();
     _liveFailures++;
     final wait = Duration(seconds: (2 << _liveFailures.clamp(0, 5)).clamp(4, 60));
     _liveRetry?.cancel();
@@ -1213,6 +1438,7 @@ class TapSession extends Notifier<TapState> {
 
   void changeQuantity(String billId, String lineId, int delta) {
     final bill = state.bills[billId]!;
+    if (delta < 0 && lockedOnline(bill)) return;
     final lines = <BillLine>[];
     for (final l in bill.lines) {
       if (l.id != lineId) {
@@ -1246,8 +1472,12 @@ class TapSession extends Notifier<TapState> {
   }
 
   /// Take [quantity] of a SENT line off, with a reason and a manager's approval.
+  /// A Bangladesh bill part paid by QR Pay: only Vesopa can take from it.
+  bool lockedOnline(Bill bill) => state.config.bangladesh && bill.paidOnline;
+
   void voidLine(String billId, String lineId, {required int quantity, required String reason, required Clerk approvedBy}) {
     final bill = state.bills[billId]!;
+    if (lockedOnline(bill)) return;
     final line = bill.lines.firstWhere((l) => l.id == lineId);
     final q = quantity.clamp(1, line.unpaidQuantity);
     final record = VoidRecord(
@@ -1263,7 +1493,7 @@ class TapSession extends Notifier<TapState> {
         if (l.id != lineId) l else if (l.quantity - q > 0) l.copyWith(quantity: l.quantity - q),
     ];
     _put(bill.copyWith(lines: lines, voids: [...bill.voids, record]));
-    final ticket = kitchenTicket(bill, [line.copyWith(quantity: q, note: 'VOID: $reason')],
+    final ticket = kitchenTicket(bill, [line.copyWith(quantity: q, note: tr('VOID: {0}', [reason]))],
         id: _uuid.v4(), office: state.venue?.office ?? '', kind: 'void', terminal: terminalName);
     if (ticket != null && !state.demo) unawaited(_outbox.add('/till/kitchen/tickets', ticket).then((_) => _flushOutbox()));
   }
@@ -1345,6 +1575,17 @@ class TapSession extends Notifier<TapState> {
       if (!state.demo) {
         final sale = salePayload(next, office: state.venue?.office ?? '', terminal: terminalName, clerkPin: null);
         unawaited(_outbox.add('/till/orders', sale).then((_) => _flushOutbox()));
+        // The member's points, credited now the bill is paid (Go filed them on the sale and
+        // never credited them; owner 2026-12-08, Vesopa Reader loyalty). One earn per sale:
+        // the server refuses a second (409, dropped by the outbox).
+        final member = next.member;
+        final earned = member?.pointsFor(next.totalMinor - next.serviceMinor) ?? 0;
+        if (member != null && earned > 0) {
+          unawaited(_outbox.add('/api/loyalty/points', {
+            'office': state.venue?.office, 'customer_id': member.id, 'kind': 'earn', 'points': earned,
+            'spend_minor': next.totalMinor - next.serviceMinor, 'order_id': next.id,
+          }));
+        }
         // The voucher is used up only now that the bill is paid, as on the till.
         if (next.voucherCode != null) {
           unawaited(_outbox.add('/api/vouchers/redeem', {'id': next.voucherCode, 'office': state.venue?.office, 'code': next.voucherCode}));

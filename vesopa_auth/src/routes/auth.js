@@ -28,6 +28,7 @@ const config = require('../config');
 const db = require('../db');
 const identity = require('../identity');
 const challenges = require('../challenges');
+const mailDomain = require('../mail_domain');
 const sessions = require('../sessions');
 const events = require('../events');
 const rateLimit = require('../ratelimit');
@@ -41,7 +42,7 @@ const authmethods = require('../authmethods');
 const captcha = require('../captcha');
 const accounts = require('../accounts');
 const recent = require('../recent');
-const { hashPassword, verifyPassword } = require('../crypto');
+const { hashPassword, verifyPassword, encrypt, decrypt } = require('../crypto');
 const { normaliseEmail, normalisePhone, guessIdentifierType } = require('../normalise');
 const { safeReturnTo } = require('./pages');
 
@@ -55,11 +56,20 @@ const router = express.Router();
  * and survives in whatever logs the URL passes through. None of that is fatal
  * on its own — the challenge id is not the code — but it is a free thing to
  * avoid.
+ *
+ * SEALED (AES-256-GCM with the encryption key), not plain JSON. The flow
+ * carries the account id (`u`) and the identifier (`n`) the code was sent to;
+ * a browser that could edit those could finish a code it received for its own
+ * address against somebody else's account, or rotate `n` to dodge the
+ * per-account password limit. GCM authenticates, so an edited cookie fails to
+ * open and reads as "no flow". A plain cookie left over from before this change
+ * reads the same way: that person starts the sign-in again, nobody is signed out.
  */
 const FLOW_COOKIE = config.isProduction ? '__Host-vesopa_flow' : 'vesopa_flow';
 
 function setFlow(res, value) {
-  res.cookie(FLOW_COOKIE, value, {
+  const sealed = Buffer.from(encrypt(String(value), config.secrets.encryptionKey)).toString('base64url');
+  res.cookie(FLOW_COOKIE, sealed, {
     httpOnly: true,
     secure: config.isProduction,
     sameSite: 'lax',
@@ -179,6 +189,11 @@ router.post('/login', csrf.verify, async (req, res, next) => {
           returnTo,
         });
       }
+    }
+
+    // No code to an address whose domain takes no mail (onzap.uk for onzep.uk).
+    if (channel === 'email' && (await mailDomain.canReceiveMail(normalised)) === false) {
+      return await backToLogin(res, { error: mailDomain.noMailMessage(normalised), mode, channel, identifier: typed, returnTo });
     }
 
     let existing = await identity.findIdentity(channel === 'email' ? 'email' : 'phone', normalised);
@@ -398,7 +413,7 @@ function readFlow(req) {
   const raw = req.cookies ? req.cookies[FLOW_COOKIE] : null;
   if (!raw) return null;
   try {
-    const flow = JSON.parse(raw);
+    const flow = JSON.parse(decrypt(Buffer.from(String(raw), 'base64url'), config.secrets.encryptionKey));
     return flow && flow.n ? flow : null;
   } catch {
     return null;

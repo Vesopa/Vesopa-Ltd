@@ -295,6 +295,20 @@ function tillSitesRoutes({ pool, broadcast, secret }) {
           GROUP BY terminal, p.method`,
         [office]
       );
+      // Refunds per till in the same window, for the live till board's red
+      // mark (2026-12-11). A server without the table carries on without them.
+      const refunds = new Map();
+      try {
+        const [rf] = await pool.query(
+          `SELECT COALESCE(NULLIF(terminal, ''), '(unknown)') AS terminal, COUNT(*) AS n,
+                  COALESCE(SUM(ABS(amount_minor)), 0) AS minor
+             FROM epos_till_events
+            WHERE office = ? AND kind = 'refund' AND at >= ${from.replace(/closed_at/g, 'at')}${to ? ` AND at < ${to.replace(/closed_at/g, 'at')}` : ''}
+            GROUP BY terminal`,
+          [office]
+        );
+        for (const r of rf) refunds.set(r.terminal, { n: Number(r.n) || 0, minor: Number(r.minor) || 0 });
+      } catch { /* no till events table here */ }
       const tillInfo = new Map(s.tills.map((t) => [t.terminal, t]));
       const tillRows = rows.map((r) => {
         const t = tillInfo.get(r.terminal) || {};
@@ -304,6 +318,7 @@ function tillSitesRoutes({ pool, broadcast, secret }) {
           terminal: r.terminal, label: t.label || null, site_id: t.site_id || null,
           sales: Number(r.sales), gross_minor: Number(r.gross_minor), tax_minor: Number(r.tax_minor),
           covers: Number(r.covers), last_sale: r.last_sale, tenders: methods,
+          refunds: (refunds.get(r.terminal) || {}).n || 0, refunds_minor: (refunds.get(r.terminal) || {}).minor || 0,
         };
       });
       // Tills set up but with no sales in the window still show, at nought.

@@ -18,6 +18,7 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 const _key = 'terminal_name';
 const _keyDeviceId = 'terminal_device_id';
@@ -59,7 +60,7 @@ class TerminalIdentity extends AsyncNotifier<String> {
     } catch (_) {
       // Fall through.
     }
-    return 'Till';
+    return tr('Till');
   }
 }
 
@@ -99,5 +100,5 @@ final terminalIdentityProvider =
 /// of a second before the real name arrives, and it is a great deal better
 /// than either waiting or a null.
 final terminalNameProvider = Provider<String>(
-  (ref) => ref.watch(terminalIdentityProvider).value ?? 'Till',
+  (ref) => ref.watch(terminalIdentityProvider).value ?? tr('Till'),
 );

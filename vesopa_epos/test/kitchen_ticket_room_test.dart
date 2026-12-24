@@ -30,6 +30,7 @@ void main() {
     discountMinor: 0,
     taxMinor: 0,
     totalMinor: 1000,
+    gratuityBp: 0,
     customerDiscountType: 'none',
     customerDiscountValue: 0,
     training: false,

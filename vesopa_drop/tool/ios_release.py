@@ -1,0 +1,365 @@
+#!/usr/bin/env python3
+"""Signing and TestFlight for the Vesopa Drop iPhone app (copied from
+scrumv_express/tool/ios_release.py; Scrum V Express keeps its own).
+
+Reuses Vesopa's App Store Connect tool (vesopa_loyalty/tool/app_store_connect.py):
+the same API key, and the same long-lived CI distribution certificate
+(ASC_DIST_KEY_PEM), so nothing is revoked and Apple sends no email.
+
+  prepare            make sure the App ID com.vesopa.drop is
+                     registered (no capabilities: the app uses none)
+  signing OUT        an App Store profile for this run, the certificate and its
+                     key in OUT, and ExportOptions.plist that EXPORTS the .ipa
+                     (destination "export"): nothing is uploaded to Apple
+  sign-project PBX   manual signing with that profile in the Xcode project
+  status             whether App Store Connect has an app record yet
+  upload-options OUT UploadOptions.plist (destination "upload") for a TestFlight
+                     run the owner asked for; refuses without an app record
+
+It never changes a store listing and never submits for review. A build goes to
+App Store Connect (TestFlight) only on a run with "testflight" ticked.
+"""
+import importlib.util
+import json
+import os
+import plistlib
+import re
+import sys
+from pathlib import Path
+
+BUNDLE = "com.vesopa.drop"
+SKU = "VesopaDrop"  # owner, 2026-12-24
+NAME = "Vesopa Drop"
+TEAM = "G238FR2ZC9"  # Vesopa's Apple team, as in every venue.json
+
+repo = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("asc", repo / "vesopa_loyalty" / "tool" / "app_store_connect.py")
+asc = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(asc)
+
+
+def prepare():
+    c = asc.Client()
+    asc.ensure_bundle_id(c, BUNDLE, NAME)
+
+
+def status():
+    c = asc.Client()
+    app = asc.find_app(c, BUNDLE)
+    if app:
+        asc.note(f"  App Store Connect app record: {app['attributes']['name']} (Apple ID {app['id']})")
+    else:
+        asc.note(f"  No App Store Connect app record for {BUNDLE} yet. Make it once by hand before the first upload: "
+                 f"Apps > + > New App, iOS, name \"{NAME}\", English (U.K.), bundle ID {BUNDLE}, SKU {SKU}.")
+    return app
+
+
+def upload_options(out_dir):
+    """For a TestFlight run only (the owner ticks "testflight"): a copy of
+    ExportOptions.plist that UPLOADS the signed build to App Store Connect,
+    keeping this run's version and build number. Refuses when there is no app
+    record, so nothing is sent anywhere Apple cannot file it."""
+    if not status():
+        sys.exit("No App Store Connect app record: nothing uploaded.")
+    out = Path(out_dir)
+    with open(out / "ExportOptions.plist", "rb") as f:
+        opts = plistlib.load(f)
+    opts.update({"destination": "upload", "uploadSymbols": True, "manageAppVersionAndBuildNumber": False})
+    with open(out / "UploadOptions.plist", "wb") as f:
+        plistlib.dump(opts, f)
+
+
+def signing(out_dir):
+    import base64
+
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    c = asc.Client()
+    cert_id = asc.ci_certificate(c, out)
+    bundles = [b for b in c.all("/v1/bundleIds", **{"filter[identifier]": BUNDLE}) if b["attributes"]["identifier"] == BUNDLE]
+    if not bundles:
+        raise SystemExit(f"No App ID {BUNDLE}: run `prepare` first.")
+    name = f"{asc.CI_PREFIX} {BUNDLE} cert {cert_id}"
+    prof = c.post("/v1/profiles", {"data": {
+        "type": "profiles",
+        "attributes": {"name": name, "profileType": "IOS_APP_STORE"},
+        "relationships": {
+            "bundleId": {"data": {"type": "bundleIds", "id": bundles[0]["id"]}},
+            "certificates": {"data": [{"type": "certificates", "id": cert_id}]},
+        },
+    }})["data"]
+    (out / f"{prof['attributes']['uuid']}.mobileprovision").write_bytes(base64.b64decode(prof["attributes"]["profileContent"]))
+    asc.note(f"  App Store profile for {BUNDLE}")
+    with open(out / "ExportOptions.plist", "wb") as f:
+        plistlib.dump({
+            "method": "app-store-connect",
+            "destination": "export",
+            "teamID": TEAM,
+            "signingStyle": "manual",
+            "signingCertificate": "Apple Distribution",
+            "provisioningProfiles": {BUNDLE: name},
+            "uploadSymbols": True,
+            "manageAppVersionAndBuildNumber": False,
+        }, f)
+    (out / "profile_name.txt").write_text(name)
+
+
+def sign_project(pbx_path, profile_name):
+    pbx = Path(pbx_path)
+    text = pbx.read_text(encoding="utf-8")
+    out, changed = [], 0
+    for block in re.split(r"(buildSettings = \{.*?\n\t\t\t\};)", text, flags=re.S):
+        m = re.search(r"PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);", block) if block.startswith("buildSettings") else None
+        if m and m.group(1).strip('"') == BUNDLE:
+            block = re.sub(r"\n\t\t\t\tCODE_SIGN_STYLE = [^;]+;", "", block)
+            block = re.sub(r"\n\t\t\t\t\"?CODE_SIGN_IDENTITY(\[[^\]]*\])?\"? = [^;]+;", "", block)
+            block = re.sub(r"\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = [^;]+;", "", block)
+            block = re.sub(r"\n\t\t\t\tDEVELOPMENT_TEAM = [^;]+;", "", block)
+            block = block.replace("buildSettings = {", (
+                "buildSettings = {\n"
+                "\t\t\t\tCODE_SIGN_STYLE = Manual;\n"
+                "\t\t\t\tCODE_SIGN_IDENTITY = \"Apple Distribution\";\n"
+                f"\t\t\t\tDEVELOPMENT_TEAM = {TEAM};\n"
+                f"\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = \"{profile_name}\";"
+            ), 1)
+            changed += 1
+        out.append(block)
+    if not changed:
+        raise SystemExit(f"{pbx}: no build settings for {BUNDLE}")
+    pbx.write_text("".join(out), encoding="utf-8")
+    asc.note(f"  manual signing on {changed} build configurations")
+
+
+
+# TestFlight for people outside the team (owner, 2026-12-19: "Create a
+# shareable link for my client, use info@vesopasoftware.com"). The same steps
+# as vesopa_go/tool/testflight.py: test information, the review contact, the
+# build in an external group with a public link, then Beta App Review, which
+# Apple needs before anyone outside the team can install it. Never submits to
+# the App Store, never changes the store listing.
+LOCALE = "en-GB"
+PUBLIC_GROUP = "Client testing"
+FEEDBACK = "info@vesopasoftware.com"
+PRIVACY = "https://vesopasoftware.com/apps/vesopa-drop"
+MARKETING = "https://vesopasoftware.com/apps/vesopa-drop"
+DESCRIPTION = ("Vesopa Drop: order food for delivery or collection from local restaurants that use Vesopa EPOS. "
+               "Browse menus, check that a restaurant delivers to your postcode, pay by card on the restaurant's "
+               "secure page or in cash, and follow your order live. An account is optional.")
+WHAT_TO_TEST = ("Browse a restaurant, add dishes, and check out for collection or delivery (try your postcode). "
+                "Follow the order until it is ready. Try the Account tab: sign in with an emailed code, save an "
+                "address, sign out, and delete the account. Tell us anything that looks wrong.")
+STORE = {"review": {
+    "contact_first_name": "Vesopa",
+    "contact_last_name": "Support",
+    "contact_email": FEEDBACK,
+    # The owner's number for Apple's reviewers (as in vesopa_go/tool/testflight.py).
+    "contact_phone": "+447848494341",
+    "notes": ("No sign-in is needed to order: browse a restaurant, add to the basket and order for collection "
+              "(choose Collection and pay at collection where offered; please name the order \"App Review\"). "
+              "Orders go to a real restaurant, which makes them. Card payment opens the restaurant's own payment "
+              "provider's secure page. The account is optional: on the Account tab enter any email address you "
+              "can read and type the 6-digit code we email. Delete my account is on the same tab."),
+}}
+
+
+def app_version():
+    m = re.search(r"^version:\s*([0-9.]+)", (repo / "vesopa_drop" / "pubspec.yaml").read_text(), re.M)
+    return m.group(1)
+
+
+def public_group(c, app_id):
+    for g in c.all(f"/v1/apps/{app_id}/betaGroups"):
+        if not g["attributes"].get("isInternalGroup") and g["attributes"].get("name") == PUBLIC_GROUP:
+            if not g["attributes"].get("publicLinkEnabled"):
+                asc.patch_attributes(c, "betaGroups", g["id"], {"publicLinkEnabled": True}, "public link")
+                g = c.get(f"/v1/betaGroups/{g['id']}")["data"]
+            return g
+    made = c.post("/v1/betaGroups", {"data": {
+        "type": "betaGroups",
+        "attributes": {"name": PUBLIC_GROUP, "isInternalGroup": False, "publicLinkEnabled": True,
+                       "publicLinkLimitEnabled": False, "feedbackEnabled": True},
+        "relationships": {"app": {"data": {"type": "apps", "id": app_id}}},
+    }})["data"]
+    asc.note(f"  TestFlight group \"{PUBLIC_GROUP}\": made, with a public link")
+    return made
+
+
+
+def add_team(c, group):
+    """Each App Store Connect user who can see this app, into the internal
+    group. Never prints an email address (the Actions logs are public)."""
+    try:
+        users = c.all("/v1/users", limit="200")
+        present = {t["attributes"].get("email", "").lower() for t in c.all(f"/v1/betaGroups/{group['id']}/betaTesters")}
+    except asc.AppleError as e:
+        asc.todo(f"Internal testers: could not list the team ({e.detail()})")
+        return
+    added = skipped = 0
+    for u in users:
+        a = u["attributes"]
+        email = (a.get("username") or a.get("email") or "").lower()
+        if not email or email in present:
+            continue
+        try:
+            c.post("/v1/betaTesters", {"data": {
+                "type": "betaTesters",
+                "attributes": {"email": email, "firstName": a.get("firstName", ""), "lastName": a.get("lastName", "")},
+                "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": group["id"]}]}},
+            }})
+            added += 1
+        except asc.AppleError:
+            skipped += 1  # e.g. a user who cannot see this app
+    asc.note(f"  internal testers: {added} added, {len(present)} already there, {skipped} could not be added")
+
+def testflight(number):
+    c = asc.Client()
+    app = asc.find_app(c, BUNDLE)
+    if not app:
+        sys.exit(f"No App Store Connect app record for {BUNDLE}.")
+    build = asc.wait_for_build(c, app["id"], app_version(), number)
+    if build["attributes"].get("usesNonExemptEncryption") is None:
+        asc.patch_attributes(c, "builds", build["id"], {"usesNonExemptEncryption": False}, "export compliance")
+    try:
+        locs = c.all(f"/v1/builds/{build['id']}/betaBuildLocalizations")
+        if locs:
+            asc.patch_attributes(c, "betaBuildLocalizations", locs[0]["id"], {"whatsNew": WHAT_TO_TEST}, "What to Test")
+        else:
+            c.post("/v1/betaBuildLocalizations", {"data": {
+                "type": "betaBuildLocalizations", "attributes": {"locale": LOCALE, "whatsNew": WHAT_TO_TEST},
+                "relationships": {"build": {"data": {"type": "builds", "id": build["id"]}}}}})
+    except asc.AppleError as e:
+        asc.todo(f"What to Test: {e.detail()}")
+    attrs = {"description": DESCRIPTION, "feedbackEmail": FEEDBACK, "marketingUrl": MARKETING, "privacyPolicyUrl": PRIVACY}
+    try:
+        locs = c.all(f"/v1/apps/{app['id']}/betaAppLocalizations")
+        mine = next((x for x in locs if x["attributes"]["locale"] == LOCALE), locs[0] if locs else None)
+        if mine:
+            asc.patch_attributes(c, "betaAppLocalizations", mine["id"], attrs, "TestFlight test information")
+        else:
+            c.post("/v1/betaAppLocalizations", {"data": {
+                "type": "betaAppLocalizations", "attributes": {"locale": LOCALE, **attrs},
+                "relationships": {"app": {"data": {"type": "apps", "id": app["id"]}}}}})
+            asc.note("  TestFlight test information: done")
+    except asc.AppleError as e:
+        asc.todo(f"TestFlight test information: {e.detail()}")
+    asc.set_beta_review_details(c, app, STORE)
+
+    # Everyone on the App Store Connect team (owner, 2026-12-19: the client,
+    # invited by the owner by hand in Users and Access with access to this app
+    # only) as internal testers: no Beta App Review, so they can install today.
+    # Their emails stay in App Store Connect; this prints only counts.
+    team = asc.internal_group(c, app["id"], "Vesopa team")
+    if team:
+        add_team(c, team)
+
+    link = None
+    try:
+        group = public_group(c, app["id"])
+        c.post(f"/v1/betaGroups/{group['id']}/relationships/builds", {"data": [{"type": "builds", "id": build["id"]}]})
+        asc.note(f"  build added to \"{PUBLIC_GROUP}\"")
+        link = group["attributes"].get("publicLink")
+    except asc.AppleError as e:
+        asc.todo(f"The \"{PUBLIC_GROUP}\" group: {e.detail()}")
+    try:
+        c.post("/v1/betaAppReviewSubmissions", {"data": {
+            "type": "betaAppReviewSubmissions",
+            "relationships": {"build": {"data": {"type": "builds", "id": build["id"]}}}}})
+        asc.note("  build sent to Beta App Review (Apple, usually within a day)")
+    except asc.AppleError as e:
+        if e.status == 409:
+            asc.note(f"  Beta App Review: {e.detail()}")
+        else:
+            asc.todo(f"Send the build to Beta App Review: {e.detail()}")
+    if link:
+        print(f"\nPublic TestFlight link: {link}")
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a") as f:
+                f.write(f"### Public TestFlight link\n\n{link}\n\nIt works for people outside the team once Apple's Beta App Review approves the build.\n\n")
+    asc.summary()
+
+
+# Only Vesopa's own addresses may be invited from the public Actions logs
+# (owner, 2026-12-19: info@vesopasoftware.com for the client's testing).
+INVITABLE = {"info@vesopasoftware.com"}
+
+
+def invite(email):
+    """An App Store Connect invitation (Developer role, this app only, no
+    certificates) so the person can be an internal tester without Beta App
+    Review. Already on the team: nothing to do; the testflight step adds them."""
+    email = email.strip().lower()
+    if email not in INVITABLE:
+        sys.exit("Only Vesopa's own addresses are invited from here; invite others by hand in Users and Access.")
+    c = asc.Client()
+    app = asc.find_app(c, BUNDLE)
+    if not app:
+        sys.exit(f"No App Store Connect app record for {BUNDLE}.")
+    for u in c.all("/v1/users", limit="200"):
+        if (u["attributes"].get("username") or "").lower() == email:
+            asc.note(f"  {email} is already on the App Store Connect team")
+            return
+    for i in c.all("/v1/userInvitations", limit="200"):
+        if (i["attributes"].get("email") or "").lower() == email:
+            asc.note(f"  {email} already has an invitation waiting: accept it from Apple's email")
+            return
+    c.post("/v1/userInvitations", {"data": {
+        "type": "userInvitations",
+        "attributes": {"email": email, "firstName": "Vesopa", "lastName": "Testing", "roles": ["DEVELOPER"],
+                       "allAppsVisible": False, "provisioningAllowed": False},
+        "relationships": {"visibleApps": {"data": [{"type": "apps", "id": app["id"]}]}},
+    }})
+    asc.note(f"  invitation sent to {email} (App Store Connect, Developer, Vesopa Drop only)")
+
+
+def beta_status():
+    """Read only: each recent build's processing and TestFlight state (internal,
+    external / Beta App Review) and the public link. Changes nothing."""
+    c = asc.Client()
+    app = asc.find_app(c, BUNDLE)
+    if not app:
+        sys.exit(f"No App Store Connect app record for {BUNDLE}.")
+    lines = []
+    for b in c.get("/v1/builds", **{"filter[app]": app["id"], "sort": "-uploadedDate", "limit": "5",
+                                     "include": "buildBetaDetail,betaAppReviewSubmission"}).get("data", []):
+        a = b["attributes"]
+        detail = c.get(f"/v1/builds/{b['id']}/buildBetaDetail").get("data") or {}
+        da = detail.get("attributes", {})
+        try:
+            sub = (c.get(f"/v1/builds/{b['id']}/betaAppReviewSubmission").get("data") or {}).get("attributes", {})
+        except asc.AppleError:
+            sub = {}
+        lines.append(f"build {a.get('version')}: processing {a.get('processingState')}, "
+                     f"internal {da.get('internalBuildState')}, external {da.get('externalBuildState')}, "
+                     f"Beta App Review {sub.get('betaReviewState', 'not sent')}")
+    for g in c.all(f"/v1/apps/{app['id']}/betaGroups"):
+        ga = g["attributes"]
+        if not ga.get("isInternalGroup"):
+            lines.append(f"group {ga.get('name')}: public link {'on' if ga.get('publicLinkEnabled') else 'off'} {ga.get('publicLink') or ''}")
+    out = "\n".join(lines)
+    print(out)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a") as f:
+            f.write("### TestFlight status\n\n```\n" + out + "\n```\n")
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "prepare":
+        prepare()
+    elif cmd == "status":
+        status()
+    elif cmd == "beta-status":
+        beta_status()
+    elif cmd == "invite" and len(sys.argv) == 3:
+        invite(sys.argv[2])
+    elif cmd == "testflight" and len(sys.argv) == 3:
+        testflight(sys.argv[2])
+    elif cmd == "upload-options" and len(sys.argv) == 3:
+        upload_options(sys.argv[2])
+    elif cmd == "signing" and len(sys.argv) == 3:
+        signing(sys.argv[2])
+    elif cmd == "sign-project" and len(sys.argv) == 4:
+        sign_project(sys.argv[2], sys.argv[3])
+    else:
+        raise SystemExit(__doc__)

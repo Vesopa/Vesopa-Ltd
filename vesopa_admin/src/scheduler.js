@@ -105,16 +105,31 @@ async function syncSubscriptionHolds() {
   return changed;
 }
 
+/**
+ * Every venue's own email let in to the venue apps on auth.vesopa.com
+ * (src/venue_access.js), so a venue added here works with nothing done there.
+ */
+async function syncVenueAccess() {
+  const { connected } = require('./upstream');
+  if (!connected('epos')) return 0;
+  const epos = require('./apps/epos');
+  const venueAccess = require('./venue_access');
+  const o = await epos.overview(venueAccess.SYNC_ACTOR);
+  return venueAccess.sync(o.venues || []);
+}
+
 function start() {
   let n = 0;
   const tick = async () => {
     try { await runDue(); } catch (e) { console.warn('[scheduler] due:', e.message); }
     try { await dailySummary(); } catch (e) { console.warn('[scheduler] summary:', e.message); }
-    if (n++ % 10 === 0) { try { await syncSubscriptionHolds(); } catch (e) { console.warn('[scheduler] subscriptions:', e.message); } }
+    if (n % 10 === 0) { try { await syncSubscriptionHolds(); } catch (e) { console.warn('[scheduler] subscriptions:', e.message); } }
+    if (n % 10 === 0) { try { await syncVenueAccess(); } catch (e) { console.warn('[scheduler] venue access:', e.message); } }
+    n += 1;
   };
   const t = setInterval(tick, 60 * 1000);
   t.unref();
   setTimeout(tick, 5000).unref();
 }
 
-module.exports = { start, runDue, dailySummary, summaryMail, syncSubscriptionHolds };
+module.exports = { start, runDue, dailySummary, summaryMail, syncSubscriptionHolds, syncVenueAccess };

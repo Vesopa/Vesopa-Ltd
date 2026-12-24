@@ -60,6 +60,49 @@ function terminalRoutes({ pool, broadcast, secret }) {
   }
 
   /**
+   * Who holds a bill, ordered by this server's own counter (1.16.66).
+   *
+   * `claim_rev` on a bill is the change number at which its present holder
+   * took it: set when the bill is first shared, when a claim moves it, and
+   * when a push from another till is taken as a hand-over. A till sends the
+   * claim rev its own hold rests on (`base_claim_rev`); a push from a till
+   * whose hold is older than the present holder's is refused as stale. This
+   * replaces comparing `client_changed_at` stamps from different machines'
+   * clocks -- a claim stamped with this server's clock against a bill stamped
+   * with the main till's -- which let a till that had been taken over put
+   * the bill back on itself (bug hunt 2026-12-10, ids 52, 53). A till too old
+   * to send `base_claim_rev` is judged by the stamps exactly as before.
+   *
+   * `pruned_rev` on the counter row is the highest tombstone already pruned,
+   * so a till asking from before it is sent the whole list (`reset: true`)
+   * rather than a feed that has silently lost retirements (id 75).
+   *
+   * Both added on first use, like `client_changed_at`; a database that will
+   * not take them keeps the old behaviour.
+   */
+  let claimColumn = null;
+  function ensureClaimColumn() {
+    if (!claimColumn) {
+      claimColumn = pool
+        .query('ALTER TABLE epos_open_bills ADD COLUMN claim_rev BIGINT NULL')
+        .then(() => true)
+        .catch((e) => e && (e.code === 'ER_DUP_FIELDNAME' || e.errno === 1060));
+    }
+    return claimColumn;
+  }
+
+  let prunedColumn = null;
+  function ensurePrunedColumn() {
+    if (!prunedColumn) {
+      prunedColumn = pool
+        .query('ALTER TABLE epos_open_bill_revs ADD COLUMN pruned_rev BIGINT NOT NULL DEFAULT 0')
+        .then(() => true)
+        .catch((e) => e && (e.code === 'ER_DUP_FIELDNAME' || e.errno === 1060));
+    }
+    return prunedColumn;
+  }
+
+  /**
    * The next change number for an office.
    *
    * `INSERT ... ON DUPLICATE KEY UPDATE rev = rev + 1` then reading it back is
@@ -102,51 +145,91 @@ function terminalRoutes({ pool, broadcast, secret }) {
     const since = Number(req.query.since) || 0;
 
     try {
+      const [changed, claims, watermark] = await Promise.all([
+        ensureChangedColumn(), ensureClaimColumn(), ensurePrunedColumn(),
+      ]);
+
       // Housekeeping on the read path rather than a cron: this endpoint is
       // polled by every terminal in every venue, so it runs often enough, and a
       // scheduled job is one more thing to notice has stopped.
-      await pool.execute(
-        `DELETE FROM epos_open_bill_tombstones
-          WHERE created_at < DATE_SUB(NOW(), INTERVAL ? DAY)`,
-        [TOMBSTONE_DAYS]
+      if (watermark) {
+        // This venue's own, with the highest rev pruned written down first,
+        // so a till asking from before it is told to read everything again.
+        const [[old]] = await pool.query(
+          `SELECT MAX(rev) AS rev FROM epos_open_bill_tombstones
+            WHERE office = ? AND created_at < DATE_SUB(NOW(), INTERVAL ? DAY)`,
+          [office, TOMBSTONE_DAYS]
+        );
+        const upTo = old && old.rev != null ? Number(old.rev) : 0;
+        if (upTo > 0) {
+          await pool.execute(
+            `UPDATE epos_open_bill_revs SET pruned_rev = GREATEST(pruned_rev, ?)
+              WHERE office = ?`,
+            [upTo, office]
+          );
+          await pool.execute(
+            `DELETE FROM epos_open_bill_tombstones
+              WHERE office = ? AND rev <= ? AND created_at < DATE_SUB(NOW(), INTERVAL ? DAY)`,
+            [office, upTo, TOMBSTONE_DAYS]
+          );
+        }
+      } else {
+        await pool.execute(
+          `DELETE FROM epos_open_bill_tombstones
+            WHERE created_at < DATE_SUB(NOW(), INTERVAL ? DAY)`,
+          [TOMBSTONE_DAYS]
+        );
+      }
+
+      // The head FIRST, and every read below bounded by it (1.16.66). It was
+      // read last: a change committed between the bills query and the head
+      // moved the cursor past a bill this answer never carried, and other
+      // tills missed it until it changed again (bug hunt 2026-12-10, id 18).
+      const [[headRow]] = await pool.query(
+        `SELECT rev${watermark ? ', pruned_rev' : ''} FROM epos_open_bill_revs WHERE office = ?`,
+        [office]
       );
+      const head = headRow ? Number(headRow.rev) || 0 : 0;
+      const pruned = headRow ? Number(headRow.pruned_rev) || 0 : 0;
+      // Asked from before retirements that have since been pruned: the whole
+      // list, flagged, so the till drops the mirrors that are not in it.
+      const reset = since > 0 && since < pruned;
+      const from = reset ? 0 : since;
 
       // When each bill last changed on the till that holds it, so a till that
       // already has a newer copy over the local link does not take an older
       // one back from here (Pontardawe RFC, 2026-11-24: the two tills' tables
       // "weren't matching ... a while later they were back in sync").
-      const changed = await ensureChangedColumn();
       const [bills] = await pool.query(
         `SELECT id, terminal, table_number, room_id, covers, staff_id,
                 clerk_name, status, payload, total_minor, line_count, rev,
-                claimed_at, updated_at${changed ? ', client_changed_at' : ''}
+                claimed_at, updated_at${changed ? ', client_changed_at' : ''}${claims ? ', claim_rev' : ''}
            FROM epos_open_bills
-          WHERE office = ? AND rev > ?
+          WHERE office = ? AND rev > ? AND rev <= ?
           ORDER BY rev`,
-        [office, since]
+        [office, from, head]
       );
 
-      const [gone] = await pool.query(
-        `SELECT id, rev, reason FROM epos_open_bill_tombstones
-          WHERE office = ? AND rev > ?
-          ORDER BY rev`,
-        [office, since]
-      );
-
-      const [[head]] = await pool.query(
-        'SELECT rev FROM epos_open_bill_revs WHERE office = ?',
-        [office]
-      );
+      const [gone] = reset
+        ? [[]]
+        : await pool.query(
+          `SELECT id, rev, reason FROM epos_open_bill_tombstones
+            WHERE office = ? AND rev > ? AND rev <= ?
+            ORDER BY rev`,
+          [office, since, head]
+        );
 
       res.json({
         // The cursor to send back next time. Taken from the counter rather than
         // from the rows, so a poll that happened to see nothing still moves
         // forward and a terminal does not re-read the same page for ever.
-        rev: head ? Number(head.rev) : 0,
-        bills: bills.map(({ client_changed_at: changedAt, ...b }) => ({
+        rev: head,
+        ...(reset ? { reset: true } : {}),
+        bills: bills.map(({ client_changed_at: changedAt, claim_rev: claimRev, ...b }) => ({
           ...b,
           rev: Number(b.rev),
           changed_at: changedAt == null ? null : Number(changedAt),
+          claim_rev: claimRev == null ? null : Number(claimRev),
           // Parsed here rather than by every caller. A payload that will not
           // parse is not allowed to take the whole feed down with it -- the
           // bill is served with a null basket and the terminal shows it as a
@@ -192,36 +275,58 @@ function terminalRoutes({ pool, broadcast, secret }) {
 
     const changedAt = Number(bill.changed_at) || null;
     const tracked = changedAt ? await ensureChangedColumn() : false;
+    const claims = await ensureClaimColumn();
+    const baseClaim = bill.base_claim_rev == null || bill.base_claim_rev === ''
+      ? null
+      : Number(bill.base_claim_rev);
+    const hasBase = Number.isFinite(baseClaim);
 
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
 
-      if (tracked) {
-        const [[held]] = await conn.execute(
-          `SELECT terminal, client_changed_at, total_minor FROM epos_open_bills
+      let held = null;
+      if (tracked || claims) {
+        [[held]] = await conn.execute(
+          `SELECT terminal, total_minor${tracked ? ', client_changed_at' : ''}${claims ? ', claim_rev' : ''}
+             FROM epos_open_bills
             WHERE id = ? AND office = ? FOR UPDATE`,
           [bill.id, office]
         );
-        if (held && held.client_changed_at && Number(held.client_changed_at) > changedAt &&
-            (held.terminal || null) !== (bill.terminal ?? null)) {
-          // Another till changed it more recently: theirs stands, and this one
-          // is written down for the back office rather than lost silently.
-          await conn.commit();
-          try {
-            await ensureLanTables(pool);
-            await pool.execute(
-              'INSERT INTO epos_lan_conflicts (office, device, kind, ref, detail) VALUES (?, ?, ?, ?, ?)',
-              [office, String(bill.terminal || '').slice(0, 64), 'bill', String(bill.id).slice(0, 64),
-                JSON.stringify({
-                  kept: { terminal: held.terminal, changed_at: Number(held.client_changed_at), total_minor: held.total_minor },
-                  lost: { terminal: bill.terminal, changed_at: changedAt, total_minor: Number(bill.total_minor) || 0,
-                    table_number: bill.table_number ?? null },
-                }).slice(0, 4000)]
-            );
-          } catch { /* the log is a courtesy */ }
-          return res.json({ ok: true, stale: true });
+      }
+      const otherHolder = !!held && (held.terminal || null) !== (bill.terminal ?? null);
+      const heldClaim = held && held.claim_rev != null ? Number(held.claim_rev) : null;
+      let stale = false;
+      if (otherHolder) {
+        if (claims && hasBase && heldClaim != null) {
+          // A till whose hold began before the present holder's: it has been
+          // taken over and has not heard yet. A till that took the bill over
+          // the local link sends the claim the old holder held it on, so its
+          // push is a hand-over and stands.
+          stale = baseClaim < heldClaim;
+        } else if (tracked) {
+          // Older tills, and bills from before claim_rev: the stamps, as before.
+          stale = !!held.client_changed_at && Number(held.client_changed_at) > changedAt;
         }
+      }
+      if (held && stale) {
+        // Another till took it more recently: theirs stands, and this one is
+        // written down for the back office rather than lost silently.
+        await conn.commit();
+        try {
+          await ensureLanTables(pool);
+          await pool.execute(
+            'INSERT INTO epos_lan_conflicts (office, device, kind, ref, detail) VALUES (?, ?, ?, ?, ?)',
+            [office, String(bill.terminal || '').slice(0, 64), 'bill', String(bill.id).slice(0, 64),
+              JSON.stringify({
+                kept: { terminal: held.terminal, changed_at: held.client_changed_at == null ? null : Number(held.client_changed_at),
+                  claim_rev: heldClaim, total_minor: held.total_minor },
+                lost: { terminal: bill.terminal, changed_at: changedAt, claim_rev: hasBase ? baseClaim : null,
+                  total_minor: Number(bill.total_minor) || 0, table_number: bill.table_number ?? null },
+              }).slice(0, 4000)]
+          );
+        } catch { /* the log is a courtesy */ }
+        return res.json({ ok: true, stale: true, claim_rev: heldClaim });
       }
 
       const rev = await nextRev(conn, office);
@@ -269,6 +374,18 @@ function terminalRoutes({ pool, broadcast, secret }) {
         );
       }
 
+      // The claim the holder's hold rests on: unchanged while the same till
+      // keeps pushing it, this rev when the bill is new here or has changed
+      // hands (1.16.66).
+      let claimRev = null;
+      if (claims) {
+        claimRev = !held || otherHolder || heldClaim == null ? rev : heldClaim;
+        await conn.execute(
+          'UPDATE epos_open_bills SET claim_rev = ? WHERE id = ? AND office = ?',
+          [claimRev, bill.id, office]
+        );
+      }
+
       // A bill that comes back to life -- recalled from a table after being
       // settled and refunded, say -- must not stay retired, or every terminal
       // would delete it again on its next poll.
@@ -279,7 +396,7 @@ function terminalRoutes({ pool, broadcast, secret }) {
 
       await conn.commit();
       broadcast({ type: 'open-bills.updated', rev }, { office });
-      res.json({ ok: true, rev });
+      res.json({ ok: true, rev, ...(claims ? { claim_rev: claimRev } : {}) });
     } catch (err) {
       await conn.rollback().catch(() => {});
       next(err);
@@ -340,6 +457,7 @@ function terminalRoutes({ pool, broadcast, secret }) {
    */
   router.post('/till/open-bills/:id/claim', terminal, async (req, res, next) => {
     const office = req.office;
+    const claims = await ensureClaimColumn();
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
@@ -350,11 +468,16 @@ function terminalRoutes({ pool, broadcast, secret }) {
       // check in POST /till/open-bills, rather than putting the table back on
       // that till and wiping what the new holder added (Vesopa Go, 2026-11-07).
       const [result] = await conn.execute(
+        // And its claim_rev is this change (1.16.66): the order of holders by
+        // this server's counter, which a till's clock cannot upset. The stamp
+        // above stays for tills too old to send base_claim_rev.
         `UPDATE epos_open_bills
             SET terminal = ?, claimed_at = NOW(), rev = ?,
-                client_changed_at = GREATEST(COALESCE(client_changed_at, 0), ?)
+                client_changed_at = GREATEST(COALESCE(client_changed_at, 0), ?)${claims ? ', claim_rev = ?' : ''}
           WHERE id = ? AND office = ?`,
-        [req.body?.terminal ?? null, rev, Date.now(), req.params.id, office]
+        claims
+          ? [req.body?.terminal ?? null, rev, Date.now(), rev, req.params.id, office]
+          : [req.body?.terminal ?? null, rev, Date.now(), req.params.id, office]
       );
       if (result.affectedRows === 0) {
         await conn.rollback();
@@ -363,14 +486,19 @@ function terminalRoutes({ pool, broadcast, secret }) {
 
       const [[bill]] = await conn.execute(
         `SELECT id, terminal, table_number, room_id, covers, staff_id,
-                clerk_name, status, payload, total_minor, line_count, rev
+                clerk_name, status, payload, total_minor, line_count, rev${claims ? ', claim_rev' : ''}
            FROM epos_open_bills WHERE id = ? AND office = ?`,
         [req.params.id, office]
       );
 
       await conn.commit();
       broadcast({ type: 'open-bills.updated', rev }, { office });
-      res.json({ ...bill, rev: Number(bill.rev), payload: safeParse(bill.payload) });
+      res.json({
+        ...bill,
+        rev: Number(bill.rev),
+        ...(claims ? { claim_rev: bill.claim_rev == null ? rev : Number(bill.claim_rev) } : {}),
+        payload: safeParse(bill.payload),
+      });
     } catch (err) {
       await conn.rollback().catch(() => {});
       next(err);

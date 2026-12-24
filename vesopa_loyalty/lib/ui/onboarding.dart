@@ -180,7 +180,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
       (
         key: 'welcome',
         title: 'Welcome to $name',
-        body: 'Your membership card, club news and offers, all in one place.',
+        body: 'Your card, club news and offers in one place.',
         picture: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -198,21 +198,21 @@ class _OnboardingPageState extends State<OnboardingPage> {
       (
         key: 'card',
         title: 'Your card at the bar',
-        body: 'Show the QR code on your Card tab at the bar. One scan and the till knows your membership and your points.',
+        body: 'Show the code on your Card tab. One scan does it.',
         picture: const _CardPicture(),
       ),
       if (widget.canNotify)
         (
           key: 'news',
           title: 'Club news as it happens',
-          body: 'Match days, fixtures, events and offers. Turn on notifications and we\'ll let you know. It\'s all in the News too.',
+          body: 'Match days, events and offers, the moment they happen.',
           picture: _Badge(icon: _notifications == true ? Icons.notifications_active : Icons.notifications_none),
         ),
       if (widget.wallet)
         (
           key: 'wallet',
           title: 'In your Wallet and on your wrist',
-          body: 'Add your card to Apple Wallet from the Card tab, and it\'s on your Apple Watch too. Just show it at the bar.',
+          body: 'Add your card from the Card tab. It shows on your watch too.',
           picture: const Row(
             mainAxisSize: MainAxisSize.min,
             children: [_Badge(icon: Icons.wallet), SizedBox(width: 16), _Badge(icon: Icons.watch)],
@@ -326,7 +326,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                               child: Center(
                                 child: page.key == 'news' && _notifications != null
                                     ? Text(
-                                        _notifications! ? 'Notifications are on.' : 'You can turn them on any time under Venue.',
+                                        _notifications! ? 'Notifications are on.' : 'Turn them on any time in Settings.',
                                         style: text.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.85)),
                                       )
                                     : null,

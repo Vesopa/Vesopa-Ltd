@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Getting a till that will not start, started.
 ///
@@ -190,10 +191,10 @@ Future<String?> _setAsideDatabaseIfUnreadable() async {
       // quick_check rather than a bare open: SQLite will happily open a file
       // whose header survived and whose pages did not, and the failure then
       // arrives later, on the first real query, from inside the till.
-      final rows = db.select('PRAGMA quick_check');
+      final rows = db.select(tr('PRAGMA quick_check'));
       final answer = rows.isEmpty ? '' : '${rows.first.values.first}';
       if (answer.toLowerCase() != 'ok') {
-        throw StateError('quick_check said $answer');
+        throw StateError(tr('quick_check said {0}', [answer]));
       }
     } finally {
       db.close();

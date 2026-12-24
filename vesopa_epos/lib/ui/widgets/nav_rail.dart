@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 class NavDestination {
   const NavDestination(this.icon, this.label);
@@ -131,7 +132,7 @@ class PosNavRail extends StatelessWidget {
           // wants a password. Whichever of the three an operator learned, the
           // other two were a trap.
           _NavItem(
-            destination: const NavDestination(Icons.logout, 'Logout'),
+            destination: NavDestination(Icons.logout, tr('Logout')),
             active: false,
             onTap: onLogout,
           ),
@@ -211,7 +212,7 @@ class _NavItem extends StatelessWidget {
             ),
             const SizedBox(width: 16),
             Text(
-              destination.label,
+              tr(destination.label),
               style: TextStyle(
                 fontSize: 15,
                 color: active

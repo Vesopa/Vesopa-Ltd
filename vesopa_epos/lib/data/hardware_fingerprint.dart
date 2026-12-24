@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// What machine this is, as a hash — the "hardware information" a licence is
 /// bound to.
@@ -112,9 +113,7 @@ class HardwareFingerprint {
           '-NoProfile',
           '-NonInteractive',
           '-Command',
-          r"$p = Get-CimInstance -ClassName Win32_ComputerSystemProduct; "
-              r"$b = Get-CimInstance -ClassName Win32_BaseBoard; "
-              r"Write-Output ($p.UUID + '~' + $b.SerialNumber)",
+          tr('\$p = Get-CimInstance -ClassName Win32_ComputerSystemProduct; \$b = Get-CimInstance -ClassName Win32_BaseBoard; Write-Output (\$p.UUID + \'~\' + \$b.SerialNumber)'),
         ],
         stdoutEncoding: const SystemEncoding(),
       ).timeout(const Duration(seconds: 10));

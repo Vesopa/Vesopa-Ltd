@@ -19,6 +19,7 @@ import '../../data/models.dart';
 import '../../ui/fit_text.dart';
 import '../../ui/tap_to_pay_mark.dart';
 import '../../ui/theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// A banknote key from the back office (Settings, Cash denominations).
 class CashNote {
@@ -54,8 +55,13 @@ class PayActions {
     this.otherCardLabel,
     this.qrPay,
     this.googlePay,
+    this.training,
     this.preset,
   });
+
+  /// Vesopa Reader Training: a test payment on the venue's Vesopa Reader. No
+  /// money is taken and the bill stays open (spec, phase 6: the last key).
+  final void Function(int amountMinor)? training;
 
   /// The page puts an amount on the pad (the next share of a split, 2026-11-07).
   final ValueNotifier<int>? preset;
@@ -176,7 +182,7 @@ class _TillPayBoardState extends State<TillPayBoard> {
       child: Row(children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(bill.paidMinor > 0 ? 'LEFT TO PAY' : 'TO PAY', style: t.labelSmall?.copyWith(letterSpacing: 0.8, color: PayPalette.of(context).inkMuted)),
+            Text(bill.paidMinor > 0 ? tr('LEFT TO PAY') : tr('TO PAY'), style: t.labelSmall?.copyWith(letterSpacing: 0.8, color: PayPalette.of(context).inkMuted)),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -187,10 +193,10 @@ class _TillPayBoardState extends State<TillPayBoard> {
         Container(width: 1, height: 64, color: PayPalette.of(context).panelLine, margin: const EdgeInsets.symmetric(horizontal: 16)),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('TAKEN', style: t.labelSmall?.copyWith(letterSpacing: 0.8, color: PayPalette.of(context).inkMuted)),
+            Text(tr('TAKEN'), style: t.labelSmall?.copyWith(letterSpacing: 0.8, color: PayPalette.of(context).inkMuted)),
             const SizedBox(height: 4),
-            if (taken.isEmpty) Text('Nothing taken yet', style: t.bodyMedium?.copyWith(color: PayPalette.of(context).inkMuted)) else for (final x in taken) Text(x, style: t.bodyMedium),
-            if (widget.tipMinor > 0) Text('Gratuity ${money(widget.tipMinor)} on the card', style: t.bodySmall?.copyWith(color: context.goLimeInk)),
+            if (taken.isEmpty) Text(tr('Nothing taken yet'), style: t.bodyMedium?.copyWith(color: PayPalette.of(context).inkMuted)) else for (final x in taken) Text(x, style: t.bodyMedium),
+            if (widget.tipMinor > 0) Text(tr('Gratuity {0} on the card', [money(widget.tipMinor)]), style: t.bodySmall?.copyWith(color: context.goLimeInk)),
           ]),
         ),
       ]),
@@ -198,7 +204,7 @@ class _TillPayBoardState extends State<TillPayBoard> {
 
     final tenders = Row(children: [
       if (widget.allowCash) ...[
-        Expanded(child: _TenderKey(key: const ValueKey('pay-cash'), label: 'Cash', colour: PayPalette.of(context).cash, ink: Colors.white, onTap: () => _then(() => a.cash(_amount)))),
+        Expanded(child: _TenderKey(key: const ValueKey('pay-cash'), label: tr('Cash'), colour: PayPalette.of(context).cash, ink: Colors.white, onTap: () => _then(() => a.cash(_amount)))),
         const SizedBox(width: 12),
       ],
       Expanded(child: _TenderKey(key: const ValueKey('pay-card'), label: a.cardLabel, colour: Tp.lime, ink: Tp.onLime,
@@ -208,23 +214,24 @@ class _TillPayBoardState extends State<TillPayBoard> {
     ]);
 
     // A row of its own: Google's name is not to be cut short on a phone.
-    final google = a.googlePay == null ? null : _ToolKey(key: const ValueKey('pay-google'), label: 'Google Pay', mark: SvgPicture.asset('assets/marks/google_pay_mark.svg', height: 28), onTap: () => _then(() => a.googlePay!(_amount.clamp(1, _due))));
+    final google = a.googlePay == null ? null : _ToolKey(key: const ValueKey('pay-google'), label: tr('Google Pay'), mark: SvgPicture.asset('assets/marks/google_pay_mark.svg', height: 28), onTap: () => _then(() => a.googlePay!(_amount.clamp(1, _due))));
+    final training = a.training == null ? null : _ToolKey(key: const ValueKey('pay-training'), label: tr('Vesopa Reader Training'), icon: Icons.nfc_rounded, onTap: () => _then(() => a.training!(_amount.clamp(1, _due))));
     final row2 = Row(children: [
-      Expanded(child: _ToolKey(label: 'Manual card', icon: Icons.keyboard_alt_rounded, onTap: () => _then(() => a.manualCard(_amount.clamp(1, _due))))),
+      Expanded(child: _ToolKey(label: tr('Manual card'), icon: Icons.keyboard_alt_rounded, onTap: () => _then(() => a.manualCard(_amount.clamp(1, _due))))),
       const SizedBox(width: 10),
       if (a.otherCard != null) ...[
-        Expanded(child: _ToolKey(label: a.otherCardLabel ?? 'Other card', icon: a.otherCardLabel == 'Card machine' ? Icons.point_of_sale_rounded : null, mark: a.otherCardLabel == 'Card machine' ? null : const TapToPayMark(size: 22), onTap: () => _then(() => a.otherCard!(_amount.clamp(1, _due))))),
+        Expanded(child: _ToolKey(label: a.otherCardLabel ?? tr('Other card'), icon: a.otherCardLabel == 'Card machine' ? Icons.point_of_sale_rounded : null, mark: a.otherCardLabel == 'Card machine' ? null : const TapToPayMark(size: 22), onTap: () => _then(() => a.otherCard!(_amount.clamp(1, _due))))),
         const SizedBox(width: 10),
       ],
       if (a.qrPay != null)
-        Expanded(child: _ToolKey(key: const ValueKey('pay-qr'), label: 'QR Pay', icon: Icons.qr_code_2_rounded, onTap: () => _then(() => a.qrPay!(_amount.clamp(1, _due)))))
+        Expanded(child: _ToolKey(key: const ValueKey('pay-qr'), label: tr('QR Pay'), icon: Icons.qr_code_2_rounded, onTap: () => _then(() => a.qrPay!(_amount.clamp(1, _due)))))
       else
-        Expanded(child: _ToolKey(label: 'Split bill', icon: Icons.call_split_rounded, onTap: _split)),
+        Expanded(child: _ToolKey(label: tr('Split bill'), icon: Icons.call_split_rounded, onTap: _split)),
     ]);
 
     final notes = widget.allowCash && widget.notes.isNotEmpty
         ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('CASH — TAP A NOTE TO TAKE IT', style: t.labelMedium?.copyWith(letterSpacing: 1.2, color: PayPalette.of(context).inkMuted, fontWeight: FontWeight.w700)),
+            Text(tr('CASH — TAP A NOTE TO TAKE IT'), style: t.labelMedium?.copyWith(letterSpacing: 1.2, color: PayPalette.of(context).inkMuted, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             Row(children: [
               for (final n in widget.notes)
@@ -242,15 +249,15 @@ class _TillPayBoardState extends State<TillPayBoard> {
     // the till's order: Gift Card, Voucher, Deposit, Points, then Discount,
     // Customer, Gratuity, Print bill.
     final grid = <(String, VoidCallback)>[
-      if (a.qrPay != null) ('Split bill', _split),
-      if (a.giftCard != null) ('Gift Card', a.giftCard!),
-      ('Voucher', a.voucher),
-      if (a.deposit != null) ('Deposit', a.deposit!),
-      if (a.points != null) ('Points', a.points!),
-      ('Discount', a.discount),
-      ('Customer', a.customer),
-      ('Gratuity', a.gratuity),
-      ('Print bill', a.printBill),
+      if (a.qrPay != null) (tr('Split bill'), _split),
+      if (a.giftCard != null) (tr('Gift Card'), a.giftCard!),
+      (tr('Voucher'), a.voucher),
+      if (a.deposit != null) (tr('Deposit'), a.deposit!),
+      if (a.points != null) (tr('Points'), a.points!),
+      (tr('Discount'), a.discount),
+      (tr('Customer'), a.customer),
+      (tr('Gratuity'), a.gratuity),
+      (tr('Print bill'), a.printBill),
     ];
     final tools = LayoutBuilder(builder: (context, box) {
       // One row on an iPad when they fit, else rows of four (five for nine),
@@ -290,6 +297,7 @@ class _TillPayBoardState extends State<TillPayBoard> {
         const SizedBox(height: 10),
         if (google != null) ...[SizedBox(height: 56, child: google), const SizedBox(height: 10)],
         SizedBox(height: 56, child: row2),
+        if (training != null) ...[const SizedBox(height: 10), SizedBox(height: 56, child: training)],
         const SizedBox(height: 14),
         notes,
         const SizedBox(height: 14),
@@ -311,6 +319,7 @@ class _TillPayBoardState extends State<TillPayBoard> {
             const SizedBox(height: 12),
             if (google != null) ...[SizedBox(height: 60, child: google), const SizedBox(height: 10)],
         SizedBox(height: 60, child: row2),
+            if (training != null) ...[const SizedBox(height: 10), SizedBox(height: 60, child: training)],
             const SizedBox(height: 16),
             notes,
             const Spacer(),
@@ -342,7 +351,7 @@ class _TenderKey extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('TENDER', style: TextStyle(fontSize: 12, letterSpacing: 1.6, color: ink.withValues(alpha: 0.7), fontWeight: FontWeight.w600)),
+              Text(tr('TENDER'), style: TextStyle(fontSize: 12, letterSpacing: 1.6, color: ink.withValues(alpha: 0.7), fontWeight: FontWeight.w600)),
               Expanded(
                 child: Align(
                   alignment: Alignment.bottomLeft,
@@ -487,7 +496,7 @@ class _Pad extends StatelessWidget {
       SizedBox(
         height: 56,
         child: Row(children: [
-          key('Exact', onTap: onExact, colour: PayPalette.of(context).accentFill, ink: context.goLimeInk),
+          key(tr('Exact'), onTap: onExact, colour: PayPalette.of(context).accentFill, ink: context.goLimeInk),
           if (nextNote != null) key(money(nextNote!), onTap: () => onNote(nextNote!), colour: PayPalette.of(context).accentFill, ink: context.goLimeInk),
         ]),
       ),
@@ -505,7 +514,7 @@ class _Pad extends StatelessWidget {
             onDigit('0');
           }),
           key('0'),
-          key('CL', onTap: onClear, colour: PayPalette.of(context).dangerFill, ink: PayPalette.of(context).dangerInk),
+          key(tr('CL'), onTap: onClear, colour: PayPalette.of(context).dangerFill, ink: PayPalette.of(context).dangerInk),
         ]),
       ),
     ]);

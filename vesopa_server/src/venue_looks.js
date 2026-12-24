@@ -64,6 +64,145 @@ const LOOKS = {
     // 2026-10-12: "only the crest, without the background, everywhere").
     // Drawn by vesopa_loyalty/tool/make_venue_art.py into public/.
     art: '/assets/venues/pontardawe-rfc/',
+    // The club's Google Wallet passes (owner, 2026-12-12: "Error adding
+    // Membership card"; Google would not create the class without a logo).
+    // Art from the club's crest (PontardaweRFC/brand/make_wallet_art.py).
+    // Read by wallet.js applyLook and wallet_google.js buildPass.
+    google: {
+      classIds: { loyalty: 'com.pontardawerfc.loyalty', customer: 'com.pontardawerfc.customers' },
+      // The members' card as a Generic pass laid out like the Apple poster
+      // card (owner, 2026-12-17: the member's name large, Points, Tier and
+      // Member No in a row, the tall match picture, each link once). Its own
+      // class: members add it once and the loyalty card above is told so,
+      // then expired when the new one is saved (wallet.js).
+      poster: { loyalty: 'com.pontardawerfc.members' },
+      logo: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/wallet-logo.png?v=1',
+      hero: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/wallet-hero.png?v=1',
+      wordmark: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/wallet-wordmark.png?v=1',
+      // Each once (owner, 2026-12-17). Calling and the club's site are tiles
+      // below, so the links are what the tiles are not.
+      links: [
+        { uri: 'mailto:info@pontardawerfc.com', description: 'Email the club', id: 'email' },
+        { uri: 'https://vesopasoftware.com', description: 'Powered by Vesopa', id: 'vesopa' },
+      ],
+      // Option tiles under the card, as on Apple's Boutique card (owner,
+      // 2026-12-17: all four). Google shows each (valueAddedModuleData);
+      // Apple's poster card takes the ones with an `apple` action
+      // (featuredActions). '@rewards' is the member's own rewards page.
+      // Apple: membershipBenefits only. With viewOffersRewards and place
+      // (a maps link) every iPhone logged "Received invalid pass data" on
+      // each update, from the first card with them (2026-12-18); the
+      // membershipBenefits link before it was taken without a warning.
+      tiles: [
+        { id: 'rewards', header: 'Offers and rewards', body: 'Your points and what they buy', uri: '@rewards', apple: 'membershipBenefits',
+          image: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/tiles/rewards.png?v=1' },
+        { id: 'directions', header: 'Directions', body: 'Ynysderw Road, Pontardawe',
+          uri: 'https://maps.google.com/?q=Pontardawe+RFC,+Ynysderw+Road,+Pontardawe+SA8+4EG',
+          image: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/tiles/directions.png?v=1' },
+        { id: 'call', header: 'Call the club', body: '01792 864811', uri: 'tel:01792864811',
+          image: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/tiles/call.png?v=1' },
+        { id: 'web', header: 'Club website', body: 'Fixtures and news', uri: 'https://pontardawerfc.com',
+          image: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/tiles/web.png?v=1' },
+      ],
+      // Google's moving shine round the QR (owner, 2026-12-17).
+      shimmer: true,
+      homepage: { uri: 'https://pontardawerfc.com', description: 'Pontardawe RFC' },
+      // Short, so they read at a glance (owner, 2026-12-17).
+      texts: [
+        ['Using Your Card', 'Show the QR code at the bar, or hold your phone to the reader.'],
+        ['Points', 'Earn points every visit. Your balance updates here.'],
+        ['The Club', 'Ynysderw Road, Pontardawe, SA8 4EG'],
+      ],
+      terms: 'Issued by Pontardawe RFC. Not a payment card and has no cash value. Points follow the club\'s terms.',
+      messages: [
+        { id: 'welcome', header: 'Welcome to the club', body: 'Show this card at the bar to earn points.' },
+      ],
+      // What an old loyalty card says once the new card exists.
+      newCard: {
+        header: 'Your new card is ready',
+        body: 'Tap Get the new card below. This card stops updating.',
+        link: 'Get the new card',
+      },
+      loyalty: { accountNameLabel: 'Member', accountIdLabel: 'Card number', rewardsTierLabel: 'Tier', rewardsTier: 'Member' },
+      callbackUrl: 'https://backoffice.vesopaepos.com/wallet/google/callback',
+      // Google has retired this one and no longer calls it; set at the
+      // owner's word (2026-12-17), answered by wallet.js.
+      updateUrl: 'https://backoffice.vesopaepos.com/wallet/google/update',
+      smartTap: true,
+      // The ground, for the lock-screen card nearby (owner, 2026-12-17).
+      merchantLocations: [{ latitude: 51.7163325, longitude: -3.8521699 }],
+      // The Christmas offer (owner, 2026-12-18: 10% off drinks for members
+      // to Christmas Eve, banner C). `live` false keeps only the slot on the
+      // cards ("No offers right now"); true shows it, `notify` sends one
+      // notification per card (Google addMessage, Apple changeMessage). The
+      // till's discount is the Vice President scheme's, set in the back office.
+      offer: {
+        id: 'xmas-2026',
+        // On from 2026-12-18 with its notification (owner: "then go ahead").
+        live: true,
+        until: '2026-12-24',
+        notify: true,
+        title: 'Christmas offer',
+        headline: 'Merry Christmas from Pontardawe RFC \u{1F384}',
+        body: 'Members get 10% off drinks at the bar until Christmas Eve. Just show your card.',
+        appleMessage: 'Merry Christmas \u{1F384} %@',
+      },
+    },
+    // The ground (owner, 2026-12-17): Apple's lock-screen card nearby.
+    location: { lat: 51.7163325, lon: -3.8521699 },
+    // The Hold Near Reader card on an iPhone (owner, 2026-12-22: "The
+    // Lounge", option 3 with its matching fallback; the QR and Hold Near
+    // Reader on one card, no contactless mark drawn on it, no button under
+    // it, a message at the ground). One look day and night, for that card
+    // only: the cards members already hold, and Google's, keep `card` below.
+    // Art: assets/wallet/looks/pontardawe-rfc/<art>/ (artwork for iOS 27,
+    // strip 375x144 pt for older iPhones). `qr` false leaves the QR out;
+    // `faceId` true (owner, 2026-12-22: "encrypted card feature needed", as on
+    // the PassKit card in his video) asks for Face ID to add and to tap, stops
+    // sharing, and keeps the card to the holder's own Apple Account. The QR is
+    // still shown without Face ID.
+    nfcCard: {
+      art: 'lounge',
+      background: '#240609', foreground: '#FFFFFF', label: '#F0CD96',
+      nearby: 'Welcome to the club. Have your card ready to earn points.',
+      qr: true,
+      faceId: true,
+    },
+    // The members' card by day and by night (owner, 2026-12-17: "choose A3
+    // for night and A4 for day"): the Floodlights match drawn by
+    // vesopa_loyalty/tool/card_art, black from sunset to sunrise at the
+    // ground, white in daylight (src/wallet_daynight.js). Each phase's Apple
+    // art is in assets/wallet/looks/pontardawe-rfc/<phase>/ (strip for older
+    // iPhones, poster artwork for iOS 27), its Google art in
+    // public/assets/venues/pontardawe-rfc/<phase>/. The colours are the
+    // picture's own edges, so card and picture run together.
+    card: {
+      lat: 51.7163325, lon: -3.8521699,
+      night: {
+        background: '#0E0D0F', foreground: '#FFFFFF', label: '#E8A3A3',
+        google: {
+          logo: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-logo.png?v=1',
+          hero: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-hero.png?v=1',
+          banner: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-banner.png?v=1',
+          poster: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-poster.png?v=3',
+          howto: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-howto.png?v=2',
+          offer: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-offer.png?v=1',
+          wordmark: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-wordmark.png?v=1',
+        },
+      },
+      day: {
+        background: '#F5F2ED', foreground: '#3F0000', label: '#8F0000',
+        google: {
+          logo: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-logo.png?v=1',
+          hero: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-hero.png?v=1',
+          banner: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-banner.png?v=1',
+          poster: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-poster.png?v=3',
+          howto: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-howto.png?v=2',
+          offer: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-offer.png?v=1',
+          wordmark: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-wordmark.png?v=2',
+        },
+      },
+    },
   },
   'loughor-rfc': {
     // Loughor RFC, the Blues (owner, 2026-11-18/19): royal blue and gold from

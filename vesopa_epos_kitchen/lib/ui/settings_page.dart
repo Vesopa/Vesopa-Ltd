@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import '../l10n/tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'licence_panel.dart';
@@ -48,7 +49,7 @@ class _SettingsSheet extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           AppBar(
-            title: const Text('This screen'),
+            title: Text(tr('This screen')),
             automaticallyImplyLeading: false,
             actions: [
               IconButton(
@@ -61,11 +62,14 @@ class _SettingsSheet extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
               children: [
-                const _SectionTitle('Which board is this?'),
+                // First in Settings, as in Vesopa Go (owner, 2026-12-22).
+                _SectionTitle(languageHeading),
+                const SizedBox(height: 6),
+                const LanguageChoice(),
+                const Divider(height: 30),
+                _SectionTitle(tr('Which board is this?')),
                 Text(
-                  'Set once, when the screen is put on the wall. It decides '
-                  'which stations’ orders appear here — and nothing else on '
-                  'this panel changes it.',
+                  tr('Set once, when the screen is put on the wall. It decides which stations’ orders appear here — and nothing else on this panel changes it.'),
                   style: Theme.of(
                     context,
                   ).textTheme.bodySmall?.copyWith(color: skin.inkMuted),
@@ -84,7 +88,7 @@ class _SettingsSheet extends ConsumerWidget {
                       for (final profile in session.choices)
                         RadioListTile<int>(
                           value: profile.id,
-                          title: Text(profile.name),
+                          title: Text(tr(profile.name)),
                           subtitle: Text(_describe(profile, session.labelFor)),
                         ),
                     ],
@@ -95,16 +99,13 @@ class _SettingsSheet extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
-                      'This venue has not set up any named screens yet. Add '
-                      'them in the back office under Kitchen screens — until '
-                      'then this panel shows every station, which is right for '
-                      'a kitchen with one screen.',
+                      tr('This venue has not set up any named screens yet. Add them in the back office under Kitchen screens — until then this panel shows every station, which is right for a kitchen with one screen.'),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
 
                 const Divider(height: 30),
-                const _SectionTitle('Licence'),
+                _SectionTitle(tr('Licence')),
                 // The same panel as the till, the display and the kiosk, so the
                 // wording is identical whichever machine somebody is at.
                 LicencePanel(
@@ -112,16 +113,15 @@ class _SettingsSheet extends ConsumerWidget {
                   onRefresh: () => ref.invalidate(kitchenLicenceProvider),
                 ),
                 const SizedBox(height: 18),
-                const _SectionTitle('On this machine'),
+                _SectionTitle(tr('On this machine')),
                 SwitchListTile(
                   value: session.sound,
                   onChanged: (on) => notifier.setSound(on),
-                  title: const Text('Sound a chime for new orders'),
+                  title: Text(tr('Sound a chime for new orders')),
                   subtitle: Text(
                     session.soundOverride == null
-                        ? 'Following the “${current.name}” setting from the '
-                              'back office.'
-                        : 'Set on this machine, overriding the back office.',
+                        ? tr('Following the “{0}” setting from the back office.', [tr(current.name)])
+                        : tr('Set on this machine, overriding the back office.'),
                   ),
                   contentPadding: EdgeInsets.zero,
                 ),
@@ -130,7 +130,7 @@ class _SettingsSheet extends ConsumerWidget {
                     alignment: Alignment.centerLeft,
                     child: TextButton(
                       onPressed: () => notifier.setSound(null),
-                      child: const Text('Follow the back office again'),
+                      child: Text(tr('Follow the back office again')),
                     ),
                   ),
 
@@ -147,12 +147,9 @@ class _SettingsSheet extends ConsumerWidget {
                         .local
                         .copyWith(enabled: on);
                   },
-                  title: const Text('Show Windows notifications'),
-                  subtitle: const Text(
-                    'A pop-up from Windows when an order arrives, so it is '
-                    'seen even when this board is behind another window. '
-                    'Which kinds are allowed is set in the back office, under '
-                    'Settings — this machine can only turn them off.',
+                  title: Text(tr('Show Windows notifications')),
+                  subtitle: Text(
+                    tr('A pop-up from Windows when an order arrives, so it is seen even when this board is behind another window. Which kinds are allowed is set in the back office, under Settings — this machine can only turn them off.'),
                   ),
                   contentPadding: EdgeInsets.zero,
                 ),
@@ -163,63 +160,60 @@ class _SettingsSheet extends ConsumerWidget {
                 // one in the dim service corridor wants a different answer from
                 // the one over the bright pass.
                 Text(
-                  'Board colours',
+                  tr('Board colours'),
                   style: Theme.of(context).textTheme.labelLarge,
                 ),
                 const SizedBox(height: 6),
                 const _ThemeChoice(),
                 const SizedBox(height: 4),
                 Text(
-                  'Day is right for a bright kitchen. Night is for a dim pass '
-                  'or a late shift — a wall panel at full white in a dark room '
-                  'is a light fitting. The status colours do not change.',
+                  tr('Day is right for a bright kitchen. Night is for a dim pass or a late shift — a wall panel at full white in a dark room is a light fitting. The status colours do not change.'),
                   style: Theme.of(
                     context,
                   ).textTheme.bodySmall?.copyWith(color: skin.inkMuted),
                 ),
 
                 const Divider(height: 30),
-                const _SectionTitle('Set in the back office'),
+                _SectionTitle(tr('Set in the back office')),
                 Text(
-                  'These belong to the venue, so every screen agrees. Change '
-                  'them under Kitchen screens.',
+                  tr('These belong to the venue, so every screen agrees. Change them under Kitchen screens.'),
                   style: Theme.of(
                     context,
                   ).textTheme.bodySmall?.copyWith(color: skin.inkMuted),
                 ),
                 const SizedBox(height: 8),
-                _Fact('Stations', _describe(current, session.labelFor)),
-                _Fact('Turns amber after', _minutes(current.warn)),
-                _Fact('Turns red after', _minutes(current.late)),
+                _Fact(tr('Stations'), _describe(current, session.labelFor)),
+                _Fact(tr('Turns amber after'), _minutes(current.warn)),
+                _Fact(tr('Turns red after'), _minutes(current.late)),
                 _Fact(
-                  'Orders stay recallable for',
+                  tr('Orders stay recallable for'),
                   _minutes(current.recallWindow),
                 ),
                 _Fact(
-                  'Columns',
+                  tr('Columns'),
                   current.columns == 0
-                      ? 'As many as fit'
+                      ? tr('As many as fit')
                       : '${current.columns}',
                 ),
 
                 const Divider(height: 30),
-                const _SectionTitle('Connection'),
+                _SectionTitle(tr('Connection')),
                 _Fact(
-                  'Back office',
-                  board.online ? 'Connected' : 'Not reachable',
+                  tr('Back office'),
+                  board.online ? tr('Connected') : tr('Not reachable'),
                 ),
                 _Fact(
-                  'Board last updated',
+                  tr('Board last updated'),
                   board.lastUpdated == null
-                      ? 'Never'
+                      ? tr('Never')
                       : _ago(DateTime.now().difference(board.lastUpdated!)),
                 ),
                 if (board.queuedActions > 0)
                   _Fact(
-                    'Waiting to send',
+                    tr('Waiting to send'),
                     board.queuedActions == 1
-                        ? '1 change made while offline'
-                        : '${board.queuedActions} changes made while offline',
+                        ? tr('1 change made while offline')
+                        : tr('{0} changes made while offline', [board.queuedActions]),
                   ),
                 const SizedBox(height: 8),
                 Align(
@@ -228,22 +222,22 @@ class _SettingsSheet extends ConsumerWidget {
                     onPressed: () =>
                         ref.read(ticketBoardProvider.notifier).refresh(),
                     icon: const Icon(Icons.refresh),
-                    label: const Text('Refresh now'),
+                    label: Text(tr('Refresh now')),
                   ),
                 ),
                 const SizedBox(height: 8),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.router_outlined),
-                      title: const Text('Network and hardware'),
-                      subtitle: const Text(
-                        "This PC's network, Wi-Fi hotspot, sharing, Bluetooth, USB devices and restarts.",
+                      title: Text(tr('Network and hardware')),
+                      subtitle: Text(
+                        tr('This PC\'s network, Wi-Fi hotspot, sharing, Bluetooth, USB devices and restarts.'),
                         style: TextStyle(fontSize: 12.5),
                       ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                         builder: (_) => Scaffold(
-                          appBar: AppBar(title: const Text('Network and hardware')),
+                          appBar: AppBar(title: Text(tr('Network and hardware'))),
                           body: const HardwarePage(),
                         ),
                       )),
@@ -256,12 +250,11 @@ class _SettingsSheet extends ConsumerWidget {
                 // full of people should not be able to restyle every screen on
                 // the site on a stray tap.
                 const Divider(height: 30),
-                const _SectionTitle('Branding'),
+                _SectionTitle(tr('Branding')),
                 Text(
                   session.branding.isCustomised
-                      ? 'These screens carry this venue’s own branding.'
-                      : 'These screens carry the standard Vesopa Kitchen '
-                            'branding.',
+                      ? tr('These screens carry this venue’s own branding.')
+                      : tr('These screens carry the standard Vesopa Kitchen branding.'),
                   style: Theme.of(
                     context,
                   ).textTheme.bodySmall?.copyWith(color: skin.inkMuted),
@@ -270,10 +263,9 @@ class _SettingsSheet extends ConsumerWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.palette_outlined),
-                  title: const Text('Start screen & branding'),
-                  subtitle: const Text(
-                    'The name, the colours and the start screen, for every '
-                    'kitchen screen in this venue. Needs the kitchen password.',
+                  title: Text(tr('Start screen & branding')),
+                  subtitle: Text(
+                    tr('The name, the colours and the start screen, for every kitchen screen in this venue. Needs the kitchen password.'),
                     style: TextStyle(fontSize: 12.5),
                   ),
                   trailing: const Icon(Icons.chevron_right),
@@ -292,7 +284,7 @@ class _SettingsSheet extends ConsumerWidget {
                 // to be here and it has to be findable.
                 if (_canQuit) ...[
                   const Divider(height: 30),
-                  const _SectionTitle('Close this screen'),
+                  _SectionTitle(tr('Close this screen')),
                   Card(
                     margin: EdgeInsets.zero,
                     child: ListTile(
@@ -300,11 +292,9 @@ class _SettingsSheet extends ConsumerWidget {
                         Icons.power_settings_new,
                         color: Kds.late,
                       ),
-                      title: const Text('Exit application'),
-                      subtitle: const Text(
-                        'Shuts the kitchen screen down completely. Orders will '
-                        'carry on reaching the other screens and the printers, '
-                        'and will be here when it is started again.',
+                      title: Text(tr('Exit application')),
+                      subtitle: Text(
+                        tr('Shuts the kitchen screen down completely. Orders will carry on reaching the other screens and the printers, and will be here when it is started again.'),
                         style: TextStyle(fontSize: 12.5),
                       ),
                       trailing: const Icon(Icons.chevron_right),
@@ -340,21 +330,19 @@ class _SettingsSheet extends ConsumerWidget {
       context: context,
       builder: (dialogContext) => AlertDialog(
         icon: const Icon(Icons.power_settings_new, size: 30, color: Kds.late),
-        title: const Text('Exit Vesopa Kitchen?'),
-        content: const Text(
-          'This screen will close and stop showing orders. Nothing is lost — '
-          'the orders are on the server, and they will be here when somebody '
-          'starts it again.',
+        title: Text(tr('Exit Vesopa Kitchen?')),
+        content: Text(
+          tr('This screen will close and stop showing orders. Nothing is lost — the orders are on the server, and they will be here when somebody starts it again.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Stay open'),
+            child: Text(tr('Stay open')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: FilledButton.styleFrom(backgroundColor: Kds.late),
-            child: const Text('Exit'),
+            child: Text(tr('Exit')),
           ),
         ],
       ),
@@ -369,21 +357,21 @@ class _SettingsSheet extends ConsumerWidget {
     ScreenProfile profile,
     String Function(String) labelFor,
   ) => profile.stations.isEmpty
-      ? 'Every station'
+      ? tr('Every station')
       : profile.stations.map(labelFor).join(', ');
 
   static String _minutes(Duration d) {
-    if (d.inMinutes < 60) return '${d.inMinutes} minutes';
-    if (d.inMinutes == 60) return 'an hour';
-    if (d.inMinutes % 60 == 0) return '${d.inHours} hours';
+    if (d.inMinutes < 60) return tr('{0} minutes', [d.inMinutes]);
+    if (d.inMinutes == 60) return tr('an hour');
+    if (d.inMinutes % 60 == 0) return tr('{0} hours', [d.inHours]);
     return '${d.inHours}h ${d.inMinutes.remainder(60)}m';
   }
 
   static String _ago(Duration d) {
-    if (d.inSeconds < 10) return 'just now';
-    if (d.inSeconds < 60) return '${d.inSeconds} seconds ago';
-    if (d.inMinutes < 60) return '${d.inMinutes} minutes ago';
-    return '${d.inHours} hours ago';
+    if (d.inSeconds < 10) return tr('just now');
+    if (d.inSeconds < 60) return tr('{0} seconds ago', [d.inSeconds]);
+    if (d.inMinutes < 60) return tr('{0} minutes ago', [d.inMinutes]);
+    return tr('{0} hours ago', [d.inHours]);
   }
 }
 
@@ -395,21 +383,21 @@ class _ThemeChoice extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final mode = ref.watch(kdsThemeProvider).value ?? ThemeMode.light;
     return SegmentedButton<ThemeMode>(
-      segments: const [
+      segments: [
         ButtonSegment(
           value: ThemeMode.light,
           icon: Icon(Icons.light_mode),
-          label: Text('Day'),
+          label: Text(tr('Day')),
         ),
         ButtonSegment(
           value: ThemeMode.dark,
           icon: Icon(Icons.dark_mode),
-          label: Text('Night'),
+          label: Text(tr('Night')),
         ),
         ButtonSegment(
           value: ThemeMode.system,
           icon: Icon(Icons.brightness_auto),
-          label: Text('Auto'),
+          label: Text(tr('Auto')),
         ),
       ],
       selected: {mode},

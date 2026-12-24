@@ -16,6 +16,7 @@ import '../../data/session.dart';
 import '../../reader/reader_ble.dart';
 import '../../reader/vesopa_reader.dart';
 import '../theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class VesopaReaderPage extends ConsumerStatefulWidget {
   const VesopaReaderPage({super.key});
@@ -27,6 +28,7 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
   Map<String, dynamic>? _ping;
   Map<String, dynamic>? _cloud;
   bool _checking = false;
+  bool _asking = false;
   Timer? _timer;
 
   @override
@@ -67,17 +69,17 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
   }
 
   String _status() {
-    if (_ping != null && _ping!['keyed'] == true) return 'Ready on this Wi-Fi';
-    if (_cloud?['online'] == true) return 'Ready through Vesopa';
-    if (_ping != null) return 'On this Wi-Fi, but paired to another device';
-    return 'Not reachable: is it plugged in and on the Wi-Fi?';
+    if (_ping != null && _ping!['keyed'] == true) return tr('Ready on this Wi-Fi');
+    if (_cloud?['online'] == true) return tr('Ready through Vesopa');
+    if (_ping != null) return tr('On this Wi-Fi, but paired to another device');
+    return tr('Not reachable: is it plugged in and on the Wi-Fi?');
   }
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Vesopa Reader Connect')),
+      appBar: AppBar(title: Text(tr('Vesopa Reader Connect'))),
       body: ValueListenableBuilder<List<PairedReader>>(
         valueListenable: VesopaReaders.paired,
         builder: (context, paired, _) {
@@ -85,18 +87,16 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
           return ListView(padding: const EdgeInsets.all(16), children: [
             Card(
               color: Theme.of(context).colorScheme.tertiaryContainer,
-              child: const Padding(
+              child: Padding(
                 padding: EdgeInsets.all(14),
-                child: Text('Test mode. Payments on a Vesopa Reader are tests: the reader reads the card or phone '
-                    'and shows its type and last four digits, and no money is taken.'),
+                child: Text(tr('Test mode. Payments on a Vesopa Reader are tests: the reader reads the card or phone and shows its type and last four digits, and no money is taken.')),
               ),
             ),
             const SizedBox(height: 12),
             if (r == null) ...[
-              Text('No reader yet', style: t.titleMedium),
+              Text(tr('No reader yet'), style: t.titleMedium),
               const SizedBox(height: 6),
-              Text('Plug the Vesopa Reader in, keep it near this device and add it. '
-                  'You need the venue\'s Wi-Fi name and password.', style: t.bodyMedium?.copyWith(color: context.goMuted)),
+              Text(tr('Plug the Vesopa Reader in, keep it near this device and add it. You need the venue\'s Wi-Fi name and password.'), style: t.bodyMedium?.copyWith(color: context.goMuted)),
             ] else
               Card(
                 child: Column(children: [
@@ -106,23 +106,22 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
                     subtitle: Text('${_status()}\n${r.id}${r.host == null ? '' : ' at ${r.host}'}'
                         '${_ping?['fw'] != null ? ', firmware ${_ping!['fw']}' : ''}'),
                     isThreeLine: true,
-                    trailing: IconButton(tooltip: 'Check again', icon: const Icon(Icons.refresh_rounded), onPressed: () {
+                    trailing: IconButton(tooltip: tr('Check again'), icon: const Icon(Icons.refresh_rounded), onPressed: () {
                       unawaited(VesopaReaders.rediscover());
                       unawaited(_check());
                     }),
                   ),
                   if (_ping != null && _ping!['pn532'] == false)
-                    const ListTile(
+                    ListTile(
                       leading: Icon(Icons.warning_amber_rounded),
-                      title: Text('The reader\'s NFC board is not answering'),
-                      subtitle: Text('Check its wiring: DIP switch 1 ON 2 OFF, SDA to D22, SCL to D21, then unplug and plug it in again.'),
+                      title: Text(tr('The reader\'s NFC board is not answering')),
+                      subtitle: Text(tr('Check its wiring: DIP switch 1 ON 2 OFF, SDA to D22, SCL to D21, then unplug and plug it in again.')),
                     ),
                   if (_ping == null && _cloud?['online'] != true)
                     ListTile(
                       leading: const Icon(Icons.bluetooth_searching_rounded),
-                      title: const Text('Reconnect over Bluetooth'),
-                      subtitle: const Text('Off its Wi-Fi for a minute and a half, the reader turns Bluetooth on: '
-                          'give it the Wi-Fi again, no reset needed.'),
+                      title: Text(tr('Reconnect over Bluetooth')),
+                      subtitle: Text(tr('Off its Wi-Fi for a minute and a half, the reader turns Bluetooth on: give it the Wi-Fi again, no reset needed.')),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () async {
                         await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AddReaderPage(rejoin: r)));
@@ -130,24 +129,40 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
                         unawaited(_check());
                       },
                     ),
+                  if (_update case final u?) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: Icon(u.busy ? Icons.downloading_rounded : u.available ? Icons.system_update_rounded : Icons.verified_rounded),
+                      title: Text(u.busy ? tr('Updating the reader') : u.available ? tr('Reader update') : tr('Reader up to date')),
+                      subtitle: Text(u.text),
+                      trailing: u.canStart ? FilledButton(onPressed: _cloud?['online'] == true && !_asking ? () => _startUpdate(r) : null, child: Text(tr('Update'))) : null,
+                    ),
+                    SwitchListTile(
+                      secondary: const Icon(Icons.autorenew_rounded),
+                      title: Text(tr('Update automatically')),
+                      subtitle: Text(tr('By itself, when the reader has not been used for ten minutes')),
+                      value: u.auto,
+                      onChanged: _asking ? null : (on) => _ask(() => ref.read(apiProvider).readerAutoUpdate(r.id, on)),
+                    ),
+                  ],
                   const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.payments_rounded),
-                    title: const Text('Take a test payment'),
+                    title: Text(tr('Take a test payment')),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => _testPayment(r),
                   ),
                   ListTile(
                     leading: const Icon(Icons.badge_rounded),
-                    title: const Text('Read a card or tag'),
-                    subtitle: const Text('Member cards, staff fobs and gift cards'),
+                    title: Text(tr('Read a card or tag')),
+                    subtitle: Text(tr('Member cards, staff fobs and gift cards')),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => _read(r),
                   ),
                   ListTile(
                     leading: const Icon(Icons.link_off_rounded),
-                    title: const Text('Forget this reader'),
-                    subtitle: const Text('To use it with another device, also hold its BOOT button for 5 seconds.'),
+                    title: Text(tr('Forget this reader')),
+                    subtitle: Text(tr('To use it with another device, also hold its BOOT button for 5 seconds.')),
                     onTap: () async {
                       await VesopaReaders.forget(r.id);
                       if (mounted) setState(() => _ping = _cloud = null);
@@ -158,7 +173,7 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
             const SizedBox(height: 16),
             FilledButton.icon(
               icon: const Icon(Icons.add_rounded),
-              label: Text(r == null ? 'Add new reader' : 'Add a different reader'),
+              label: Text(r == null ? tr('Add new reader') : tr('Add a different reader')),
               onPressed: () async {
                 await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AddReaderPage()));
                 unawaited(_check());
@@ -168,6 +183,23 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
         },
       ),
     );
+  }
+
+  ReaderUpdate? get _update => ReaderUpdate.fromJson(_cloud?['update']);
+
+  Future<void> _startUpdate(PairedReader r) => _ask(() => ref.read(apiProvider).updateReader(r.id));
+
+  /// Asks the server for a change to the reader's update and shows what it says now.
+  Future<void> _ask(Future<Object?> Function() call) async {
+    setState(() => _asking = true);
+    try {
+      final update = await call();
+      if (mounted) setState(() => _cloud = {...?_cloud, 'update': update});
+    } on TapApiError catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _asking = false);
+    }
   }
 
   Future<void> _testPayment(PairedReader r) async {
@@ -191,18 +223,18 @@ Future<int?> askAmount(BuildContext context) async {
       }
 
       return AlertDialog(
-        title: const Text('Test payment'),
+        title: Text(tr('Training payment')),
         content: TextField(
           controller: ctl,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-          decoration: const InputDecoration(prefixText: '£ ', labelText: 'Amount', helperText: 'A test: no money is taken'),
+          decoration: InputDecoration(prefixText: '£ ', labelText: tr('Amount'), helperText: tr('A test: no money is taken')),
           onSubmitted: (_) => Navigator.pop(c, pence()),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, pence()), child: const Text('Start')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, pence()), child: Text(tr('Start'))),
         ],
       );
     },
@@ -232,7 +264,7 @@ class _RunSheet extends StatefulWidget {
 
 class _RunSheetState extends State<_RunSheet> {
   final _cancel = Completer<void>();
-  String _prompt = 'Starting the reader…';
+  String _prompt = tr('Starting the reader…');
   String _via = '';
   ReaderResult? _result;
 
@@ -299,8 +331,8 @@ class _RunSheetState extends State<_RunSheet> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (pay) Text('Test payment ${money(widget.amountMinor)}', style: t.titleLarge, textAlign: TextAlign.center),
-          if (!pay) Text('Read a card', style: t.titleLarge, textAlign: TextAlign.center),
+          if (pay) Text(tr('Training payment {0}', [money(widget.amountMinor)]), style: t.titleLarge, textAlign: TextAlign.center),
+          if (!pay) Text(tr('Read a card'), style: t.titleLarge, textAlign: TextAlign.center),
           const SizedBox(height: 20),
           Icon(
             r == null ? Icons.contactless_rounded : (ok ? Icons.check_circle_rounded : Icons.error_rounded),
@@ -311,7 +343,7 @@ class _RunSheetState extends State<_RunSheet> {
           if (r == null) ...[
             Text(_prompt, style: t.titleMedium, textAlign: TextAlign.center),
             const SizedBox(height: 6),
-            Text('on ${widget.reader.name}${_via == 'wifi' ? ' (Wi-Fi)' : _via == 'vesopa' ? ' (through Vesopa)' : ''}',
+            Text(tr('on {0}{1}', [widget.reader.name, _via == 'wifi' ? tr(' (Wi-Fi)') : _via == 'vesopa' ? tr(' (through Vesopa)') : '']),
                 style: t.bodySmall?.copyWith(color: context.goMuted), textAlign: TextAlign.center),
             const SizedBox(height: 20),
             OutlinedButton(
@@ -319,33 +351,33 @@ class _RunSheetState extends State<_RunSheet> {
                 if (!_cancel.isCompleted) _cancel.complete();
                 setState(() => _prompt = 'Cancelling…');
               },
-              child: const Text('Cancel'),
+              child: Text(tr('Cancel')),
             ),
           ] else ...[
             Text(
               r.approved
-                  ? 'Approved (test)'
+                  ? tr('Approved (test)')
                   : r.status == 'read'
-                      ? 'Card read'
+                      ? tr('Card read')
                       : r.status == 'cancelled'
-                          ? 'Cancelled'
+                          ? tr('Cancelled')
                           : r.status == 'timeout'
-                              ? 'No card was tapped'
-                              : 'Not done',
+                              ? tr('No card was tapped')
+                              : tr('Not done'),
               style: t.titleMedium,
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 6),
             if (r.approved) Text(r.cardText, textAlign: TextAlign.center),
             if (r.status == 'read' && r.phone)
-              const Text('A phone or watch: its ID changes every tap, so it is not a card number. Use Take a test payment for Apple Pay or Google Pay.',
+              Text(tr('A phone or watch: its ID changes every tap, so it is not a card number. Use Take a test payment for Apple Pay or Google Pay.'),
                   textAlign: TextAlign.center),
-            if (r.status == 'read' && r.uid != null && !r.phone) SelectableText('Card ${r.uid}', textAlign: TextAlign.center),
+            if (r.status == 'read' && r.uid != null && !r.phone) SelectableText(tr('Card {0}', [r.uid]), textAlign: TextAlign.center),
             if (!ok && r.message != null) Text(r.message!, textAlign: TextAlign.center),
             if (pay && r.approved)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text('No money was taken: this was a test.', style: t.bodySmall?.copyWith(color: context.goMuted), textAlign: TextAlign.center),
+                child: Text(tr('No money was taken: this was a test.'), style: t.bodySmall?.copyWith(color: context.goMuted), textAlign: TextAlign.center),
               ),
             if (pay && r.approved && _stripe != null) ...[
               const SizedBox(height: 12),
@@ -355,27 +387,27 @@ class _RunSheetState extends State<_RunSheet> {
                   child: Column(children: [
                     Text(
                       switch (_stripe!.state) {
-                        'pending' => 'Stripe test mode: sending…',
-                        'succeeded' => 'Stripe test mode: payment succeeded',
-                        'refunded' => 'Stripe test mode: refunded',
-                        'error' => 'Stripe test mode: ${_stripe!.message ?? 'failed'}',
-                        'none' => 'Stripe test mode: not run',
-                        _ => 'Stripe test mode: ${_stripe!.state}',
+                        'pending' => tr('Stripe test mode: sending…'),
+                        'succeeded' => tr('Stripe test mode: payment succeeded'),
+                        'refunded' => tr('Stripe test mode: refunded'),
+                        'error' => tr('Stripe test mode: {0}', [_stripe!.message ?? 'failed']),
+                        'none' => tr('Stripe test mode: not run'),
+                        _ => tr('Stripe test mode: {0}', [_stripe!.state]),
                       },
                       style: t.titleSmall,
                       textAlign: TextAlign.center,
                     ),
                     if (_stripe!.id != null) SelectableText(_stripe!.id!, style: t.bodySmall, textAlign: TextAlign.center),
-                    Text('In the Stripe Dashboard with Test mode on (Stripe\'s test card, not the card tapped).',
+                    Text(tr('In the Stripe Dashboard with Test mode on (Stripe\'s test card, not the card tapped).'),
                         style: t.bodySmall?.copyWith(color: context.goMuted), textAlign: TextAlign.center),
                     if (_stripe!.state == 'succeeded')
-                      TextButton(onPressed: _refunding ? null : _refund, child: Text(_refunding ? 'Refunding…' : 'Refund in Stripe test mode')),
+                      TextButton(onPressed: _refunding ? null : _refund, child: Text(_refunding ? tr('Refunding…') : tr('Refund in Stripe test mode'))),
                   ]),
                 ),
               ),
             ],
             const SizedBox(height: 20),
-            FilledButton(onPressed: () => Navigator.pop(context, r), child: const Text('Done')),
+            FilledButton(onPressed: () => Navigator.pop(context, r), child: Text(tr('Done'))),
           ],
         ]),
       ),
@@ -460,7 +492,7 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
           unawaited(_pick(r));
         }
       },
-      onError: (Object e) => _fail('Could not look for readers: $e'),
+      onError: (Object e) => _fail(tr('Could not look for readers: {0}', [e])),
     );
   }
 
@@ -481,13 +513,13 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
       }
       if (!info.nfcBoard) {
         // Carry on: the Wi-Fi and pairing can still be done, and the page says what to check.
-        debugPrint('go.reader: ${info.id} has no NFC board answering');
+        debugPrint(tr('go.reader: {0} has no NFC board answering', [info.id]));
       }
       try {
         // Firmware 0.5.0+: the Wi-Fi password and the pairing key go encrypted.
         await ble.secure();
       } catch (e) {
-        _fail('Could not set up encryption with the reader. Move closer and try again. ($e)');
+        _fail(tr('Could not set up encryption with the reader. Move closer and try again. ({0})', [e]));
         return;
       }
       List<WifiNetwork> nets = const [];
@@ -502,7 +534,7 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
         _step = _Step.wifi;
       });
     } catch (e) {
-      _fail('Could not connect to the reader over Bluetooth. Keep it close and try again. ($e)');
+      _fail(tr('Could not connect to the reader over Bluetooth. Keep it close and try again. ({0})', [e]));
     }
   }
 
@@ -516,7 +548,7 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
       await ble.sendSecret({'op': 'wifi', 'ssid': ssid, 'pass': _pass.text}, pairingKey: info0Paired ? _own?.key : null);
       final info = await ble.waitFor((i) => i.wifi == 'online' || i.wifi == 'failed', limit: const Duration(seconds: 45));
       if (info.wifi != 'online') {
-        if (mounted) setState(() => _wifiError('The reader could not join $ssid. Check the password.'));
+        if (mounted) setState(() => _wifiError(tr('The reader could not join {0}. Check the password.', [ssid])));
         return;
       }
       final own = _own;
@@ -542,9 +574,9 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
       }
       await _pair(ble, info);
     } on TimeoutException {
-      if (mounted) setState(() => _wifiError('The reader did not get on $ssid in time. Check the name and password.'));
+      if (mounted) setState(() => _wifiError(tr('The reader did not get on {0} in time. Check the name and password.', [ssid])));
     } catch (e) {
-      _fail('Lost the reader while setting it up. ($e)');
+      _fail(tr('Lost the reader while setting it up. ({0})', [e]));
     }
   }
 
@@ -556,7 +588,7 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
     try {
       token = await api.pairReader(readerId: info.id, name: name, deviceId: 'go-${session.deviceId}');
     } on TapApiError catch (e) {
-      _fail('Vesopa could not pair the reader: ${e.message}');
+      _fail(tr('Vesopa could not pair the reader: {0}', [e.message]));
       return;
     }
     final key = VesopaReaders.newKey();
@@ -583,13 +615,12 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
         body = ListView(padding: const EdgeInsets.all(16), children: [
           const LinearProgressIndicator(),
           const SizedBox(height: 16),
-          Text('Looking for Vesopa Readers nearby', style: t.titleMedium),
+          Text(tr('Looking for Vesopa Readers nearby'), style: t.titleMedium),
           const SizedBox(height: 6),
           Text(
               widget.rejoin != null
-                  ? 'Looking for ${widget.rejoin!.name}. Off its Wi-Fi for a minute and a half, it turns Bluetooth on by itself.'
-                  : 'Plug the reader in and keep it next to this device. A reader paired to another device shows only after '
-                      'its BOOT button is held for 5 seconds.',
+                  ? tr('Looking for {0}. Off its Wi-Fi for a minute and a half, it turns Bluetooth on by itself.', [widget.rejoin!.name])
+                  : tr('Plug the reader in and keep it next to this device. A reader paired to another device shows only after its BOOT button is held for 5 seconds.'),
               style: t.bodyMedium?.copyWith(color: context.goMuted)),
           const SizedBox(height: 12),
           for (final r in _found.values)
@@ -597,7 +628,7 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
               child: ListTile(
                 leading: const Icon(Icons.contactless_rounded),
                 title: Text(r.name),
-                subtitle: Text(r.rssi == null ? 'Nearby' : (r.rssi! > -60 ? 'Very close' : 'Nearby')),
+                subtitle: Text(r.rssi == null ? tr('Nearby') : (r.rssi! > -60 ? tr('Very close') : tr('Nearby'))),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => _pick(r),
               ),
@@ -610,18 +641,18 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
             const SizedBox(height: 16),
             Text(
                 _step == _Step.connecting
-                    ? 'Connecting to the reader…'
+                    ? tr('Connecting to the reader…')
                     : _step == _Step.joining
-                        ? 'The reader is joining ${_ssid.text.trim()}…'
-                        : 'Pairing it to this device…',
+                        ? tr('The reader is joining {0}…', [_ssid.text.trim()])
+                        : tr('Pairing it to this device…'),
                 style: t.titleMedium),
           ]),
         );
       case _Step.wifi:
         body = ListView(padding: const EdgeInsets.all(16), children: [
-          Text('Which Wi-Fi should ${_info?.name ?? 'the reader'} use?', style: t.titleMedium),
+          Text(tr('Which Wi-Fi should {0} use?', [_info?.name ?? 'the reader']), style: t.titleMedium),
           const SizedBox(height: 6),
-          Text('The same Wi-Fi as this device is best: then they talk directly, and through Vesopa when they cannot.',
+          Text(tr('The same Wi-Fi as this device is best: then they talk directly, and through Vesopa when they cannot.'),
               style: t.bodyMedium?.copyWith(color: context.goMuted)),
           if (_error != null) ...[
             const SizedBox(height: 10),
@@ -631,7 +662,7 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
           if (_networks.isNotEmpty)
             DropdownButtonFormField<String>(
               initialValue: _networks.any((n) => n.ssid == _ssid.text) ? _ssid.text : null,
-              decoration: const InputDecoration(labelText: 'Wi-Fi the reader can see'),
+              decoration: InputDecoration(labelText: tr('Wi-Fi the reader can see')),
               items: [
                 for (final n in _networks)
                   DropdownMenuItem(value: n.ssid, child: Text('${n.ssid}${n.open ? ' (open)' : ''}', overflow: TextOverflow.ellipsis)),
@@ -639,15 +670,15 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
               onChanged: (v) => setState(() => _ssid.text = v ?? ''),
             ),
           const SizedBox(height: 8),
-          TextField(controller: _ssid, decoration: const InputDecoration(labelText: 'Wi-Fi name')),
+          TextField(controller: _ssid, decoration: InputDecoration(labelText: tr('Wi-Fi name'))),
           const SizedBox(height: 8),
           TextField(
             controller: _pass,
             obscureText: !_showPass,
             decoration: InputDecoration(
-              labelText: 'Wi-Fi password',
+              labelText: tr('Wi-Fi password'),
               suffixIcon: IconButton(
-                tooltip: _showPass ? 'Hide' : 'Show',
+                tooltip: _showPass ? tr('Hide') : tr('Show'),
                 icon: Icon(_showPass ? Icons.visibility_off_rounded : Icons.visibility_rounded),
                 onPressed: () => setState(() => _showPass = !_showPass),
               ),
@@ -655,24 +686,24 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
             onSubmitted: (_) => _join(),
           ),
           const SizedBox(height: 16),
-          FilledButton(onPressed: _join, child: const Text('Connect the reader')),
+          FilledButton(onPressed: _join, child: Text(tr('Connect the reader'))),
         ]);
       case _Step.done:
         body = ListView(padding: const EdgeInsets.all(24), children: [
           const Icon(Icons.check_circle_rounded, size: 72, color: Colors.green),
           const SizedBox(height: 12),
-          Text('${_info?.name ?? 'The reader'} is ready', style: t.titleLarge, textAlign: TextAlign.center),
+          Text(tr('{0} is ready', [_info?.name ?? 'The reader']), style: t.titleLarge, textAlign: TextAlign.center),
           const SizedBox(height: 6),
-          Text('On ${_info?.ssid ?? 'the Wi-Fi'}${_info?.ip == null ? '' : ' at ${_info!.ip}'}. Try a test payment from Vesopa Reader Connect.',
+          Text(tr('On {0}{1}. Try a test payment from Vesopa Reader Connect.', [_info?.ssid ?? 'the Wi-Fi', _info?.ip == null ? '' : ' at ${_info!.ip}']),
               textAlign: TextAlign.center),
           const SizedBox(height: 20),
-          FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
+          FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Done'))),
         ]);
       case _Step.failed:
         body = ListView(padding: const EdgeInsets.all(24), children: [
           Icon(Icons.error_rounded, size: 64, color: Theme.of(context).colorScheme.error),
           const SizedBox(height: 12),
-          Text(_error ?? 'Something went wrong.', textAlign: TextAlign.center),
+          Text(_error ?? tr('Something went wrong.'), textAlign: TextAlign.center),
           const SizedBox(height: 20),
           FilledButton(
             onPressed: () async {
@@ -680,10 +711,10 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
               _ble = null;
               await _look();
             },
-            child: const Text('Try again'),
+            child: Text(tr('Try again')),
           ),
         ]);
     }
-    return Scaffold(appBar: AppBar(title: Text(widget.rejoin != null ? 'Reconnect reader' : 'Add new reader')), body: body);
+    return Scaffold(appBar: AppBar(title: Text(widget.rejoin != null ? tr('Reconnect reader') : tr('Add new reader'))), body: body);
   }
 }

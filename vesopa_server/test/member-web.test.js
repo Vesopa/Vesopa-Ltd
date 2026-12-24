@@ -176,13 +176,16 @@ test('the sign-in page offers every way in the venue has switched on', async () 
   methods = ['code_email', 'password', 'passkey', 'code_sms', 'vesopa'].map((method) => ({ method, enabled: 1 }));
   let res = await call('GET', MEMBER, '/');
   const page = res.body;
-  assert.match(page, /action="\/signin\/code"/);
-  assert.match(page, /Email me a code/);
+  // The club's own members' site opens on the email and password whenever the
+  // venue offers one, as the club's app does (owner, 2026-10-25, f3226bca:
+  // "follow the app convention and rules in the web as well"). This used to
+  // expect the emailed-code form first, from before that change.
+  assert.match(page, /action="\/signin\/password"/);
+  assert.match(page, /href="\/\?with=code_email">Email me a code/);
   assert.match(page, /href="\/vesopa\?idp=google"[^>]*>.*Continue with Google/);
   assert.match(page, /href="\/vesopa\?idp=apple"[^>]*>.*Continue with Apple/);
   // The venue's own passkey: a button the browser's script switches on.
   assert.match(page, /data-passkey hidden>.*Use a passkey/);
-  assert.match(page, /href="\/\?with=password">Use a password/);
   assert.match(page, /href="\/\?with=code_sms">Text me a code/);
   // With texting offered by the venue, there is no separate phone button.
   assert.doesNotMatch(page, /Continue with your phone/);
@@ -194,6 +197,7 @@ test('the sign-in page offers every way in the venue has switched on', async () 
   // Each form way in.
   assert.match((await call('GET', MEMBER, '/?with=password')).body, /name="password"[^>]*autocomplete="current-password"/);
   assert.match((await call('GET', MEMBER, '/?with=code_sms')).body, /action="\/signin\/sms"/);
+  assert.match((await call('GET', MEMBER, '/?with=code_email')).body, /action="\/signin\/code"/);
 
   // Through Vesopa only: its passkey and the phone are Vesopa's pages.
   methods = [{ method: 'code_email', enabled: 1 }, { method: 'vesopa', enabled: 1 }];
@@ -234,20 +238,28 @@ test('signed in, the card is in the first response', async () => {
   for (const url of ['/activity', '/news', '/account', '/venue']) {
     const page = await call('GET', MEMBER, url, { cookie });
     assert.equal(page.status, 200, url);
-    // The club's phone app at the bottom of every page: Android sees Google Play.
+    // The club's phone app at the bottom of every page, both stores.
     assert.match(page.body, /alt="Get it on Google Play"/, url);
-    assert.doesNotMatch(page.body, /Download on the App Store/, url);
+    assert.match(page.body, /Download on the App Store/, url);
   }
 });
 
-test('the store badges: each phone sees its own store, a computer both, the app itself none', async () => {
+// This used to be "each phone sees its own store, a computer both". The owner
+// changed it on 2026-10-25 (695d0bff): both badges on every device, Google Play
+// first, because iPadOS Safari says it is a Mac anyway (storeBadges in
+// src/member_web_views.js).
+test('the store badges: both stores on every device, Google Play first, the app itself none', async () => {
   const badges = async (ua) => (await call('GET', MEMBER, '/', { ua })).body;
-  const iphone = await badges('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)');
-  assert.match(iphone, /href="https:\/\/testflight\.apple\.com\/join\/cWqDESsD"/);
-  assert.doesNotMatch(iphone, /Google Play/);
-  const pc = await badges('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
-  assert.match(pc, /Download on the App Store/);
-  assert.match(pc, /href="https:\/\/play\.google\.com\/store\/apps\/details\?id=com\.vesopaepos\.pontardawerfc"/);
+  for (const ua of [
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',
+    'Mozilla/5.0 (Linux; Android 14) Chrome/130',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+  ]) {
+    const page = await badges(ua);
+    assert.match(page, /href="https:\/\/testflight\.apple\.com\/join\/cWqDESsD"/, ua);
+    assert.match(page, /href="https:\/\/play\.google\.com\/store\/apps\/details\?id=com\.vesopaepos\.pontardawerfc"/, ua);
+    assert.ok(page.indexOf('Get it on Google Play') < page.indexOf('Download on the App Store'), ua);
+  }
   assert.doesNotMatch(await badges('VesopaLoyalty (iPad; iOS 18.0)'), /class="get-app"/);
 });
 

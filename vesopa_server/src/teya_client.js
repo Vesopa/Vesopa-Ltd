@@ -61,6 +61,9 @@ function partner(env, own) {
       webId: '',
       webSecret: '',
       pluginType: own.pluginType || pick('PLUGIN_TYPE') || (live ? '' : 'TESTING'),
+      // Pairing is always Vesopa's own app: one for every venue.
+      pairingId: pick('PAIRING_CLIENT_ID'),
+      pairingSecret: pick('PAIRING_CLIENT_SECRET'),
       source: 'venue',
     };
   }
@@ -72,6 +75,10 @@ function partner(env, own) {
     webSecret: pick('WEB_CLIENT_SECRET'),
     // TESTING in development; Teya assigns Vesopa its own value for production.
     pluginType: pick('PLUGIN_TYPE') || (live ? '' : 'TESTING'),
+    // Teya's pairing application (2026-12-11): the till's Teya SDK shows a
+    // code and the merchant types it on the card machine. No Teya sign-in.
+    pairingId: pick('PAIRING_CLIENT_ID'),
+    pairingSecret: pick('PAIRING_CLIENT_SECRET'),
   };
 }
 
@@ -209,10 +216,66 @@ async function pollDevice(env, deviceCode, own) {
   }
 }
 
-/** A fresh user token. Refresh tokens are single use: store the new one. */
-function refreshUser(env, refreshToken, own) {
+/**
+ * A fresh user token. Refresh tokens are single use: store the new one. A
+ * token from "Sign in with Teya" (the web app) is refreshed with the web app's
+ * own credentials, which issued it.
+ */
+function refreshUser(env, refreshToken, own, { web = false } = {}) {
   const p = partner(env, own);
-  return form(env, '/oauth/v2/oauth-token', { grant_type: 'refresh_token', refresh_token: refreshToken }, { basic: [p.deviceId, p.deviceSecret] });
+  const basic = web ? [p.webId, p.webSecret] : [p.deviceId, p.deviceSecret];
+  return form(env, '/oauth/v2/oauth-token', { grant_type: 'refresh_token', refresh_token: refreshToken }, { basic });
+}
+
+// ---- Signing a venue in (web app, code flow with PKCE) -----------------------
+//
+// "Sign in with Teya" (owner, 2026-12-17): the manager logs in on Teya's own
+// page and comes back to the back office, instead of approving a QR code on a
+// phone. Vesopa's web app "VesopaBackoffice" (docs.teya.com/poslink/authenticate).
+
+/** Whether Vesopa's web app is set up for an environment. */
+function webAvailable(env) {
+  const p = partner(env);
+  return !!(p.webId && p.webSecret);
+}
+
+/** The address to send the manager to; `challenge` is the PKCE S256 hash. */
+function webAuthorizeUrl(env, { redirectUri, state, challenge, nonce }) {
+  const p = partner(env);
+  if (!p.webId) throw new TeyaError(0, 'NOT_CONFIGURED', 'Sign in with Teya is not set up on this server.');
+  const q = new URLSearchParams({
+    response_type: 'code',
+    client_id: p.webId,
+    redirect_uri: redirectUri,
+    state,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    ui_locales: 'en',
+    ...(nonce ? { nonce } : {}),
+  });
+  return `${hosts(env).id}/oauth/v2/oauth-authorize?${q.toString()}`;
+}
+
+/** The code from Teya's return, with the kept verifier, for the manager's tokens. */
+function exchangeWebCode(env, { code, verifier, redirectUri }) {
+  const p = partner(env);
+  return form(env, '/oauth/v2/oauth-token', {
+    grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier,
+  }, { basic: [p.webId, p.webSecret] });
+}
+
+/** Revoke a user token at Teya (signing a venue out). Never throws. */
+async function revokeUserToken(env, token, hint, { web = false } = {}) {
+  if (!token) return false;
+  const p = partner(env);
+  const id = web ? p.webId : p.deviceId;
+  const secret = web ? p.webSecret : p.deviceSecret;
+  try {
+    await form(env, '/oauth/v2/oauth-revoke', { client_id: id, client_secret: secret, token, token_type_hint: hint });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // ---- Machine tokens (the store's own credentials) --------------------------
@@ -371,7 +434,10 @@ function registrationUrl(env, { registrationWebhook, paymentsWebhook, state, ver
   const q = new URLSearchParams({
     registrationWebhook,
     paymentsWebhook,
-    pluginType: p.pluginType || 'TESTING',
+    // Teya's own value in production; the sandbox's is TESTING. Live online
+    // payments wait for Teya's production plugin type (not part of the
+    // POSLink SDK certification, 2026-12-16): see liveOnlineReady().
+    pluginType: p.pluginType || (cleanEnv(env) === 'live' ? '' : 'TESTING'),
     pluginVersion: version || '1.0.0',
     state,
   });
@@ -449,6 +515,10 @@ module.exports = {
   startDevice,
   pollDevice,
   refreshUser,
+  webAvailable,
+  webAuthorizeUrl,
+  exchangeWebCode,
+  revokeUserToken,
   clientToken,
   forgetToken,
   listStores,

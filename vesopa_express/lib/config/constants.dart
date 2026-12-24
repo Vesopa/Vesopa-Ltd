@@ -6,8 +6,8 @@ class ExpressConfig {
 
   /// Keep in step with `version:` in pubspec.yaml. Sent with every request so
   /// the back office can say which kiosks are on which build.
-  static const version = '1.0.16';
-  static const build = 9;
+  static const version = '1.0.17';
+  static const build = 10;
 
   /// The back office. `--dart-define=EXPRESS_API=http://127.0.0.1:4000` points
   /// a development build at a local server.

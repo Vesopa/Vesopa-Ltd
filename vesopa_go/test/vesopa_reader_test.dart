@@ -9,6 +9,23 @@ import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/reader/vesopa_reader.dart';
 
 void main() {
+  test('an identify tap: who it is comes from the server, never the card value', () {
+    final r = ReaderResult.fromJson({
+      'status': 'read',
+      'credential': {'type': 'uid', 'tech': 'ntag215'},
+      'outcome': 'ok',
+      'holder': {'kind': 'member', 'id': '11111111-2222-3333-4444-555555555555', 'status': 'active'},
+    }, via: 'vesopa', jobId: 'j1');
+    expect(r.outcome, 'ok');
+    expect(r.holderKind, 'member');
+    expect(r.holderId, '11111111-2222-3333-4444-555555555555');
+    expect(r.tech, 'ntag215');
+    expect(r.isPhoneTap, isFalse);
+    final phone = ReaderResult.fromJson({'status': 'read', 'credential': {'type': 'phone', 'tech': 'phone'}, 'outcome': 'unknown', 'reason': 'phone'});
+    expect(phone.isPhoneTap, isTrue);
+    expect(phone.holderId, isNull);
+  });
+
   test('an approved test payment says the card, never more than the last four', () {
     final r = ReaderResult.fromJson({
       'status': 'approved',
@@ -63,5 +80,21 @@ void main() {
     final stopped = await VesopaReaders.run(api, r, kind: 'read', cancel: stop.future);
     expect(stopped.status, 'cancelled');
     expect(calls, 0);
+  });
+
+  test('a reader update: when it can start, and what it says', () {
+    expect(ReaderUpdate.fromJson(null), isNull);
+    expect(ReaderUpdate.fromJson({'latest': null}), isNull, reason: 'no release on the server');
+    final ready = ReaderUpdate.fromJson({'latest': '0.10.1', 'available': true, 'over_wifi': true})!;
+    expect(ready.canStart, isTrue);
+    expect(ready.text, contains('0.10.1'));
+    final cable = ReaderUpdate.fromJson({'latest': '0.10.1', 'available': true, 'over_wifi': false})!;
+    expect(cable.canStart, isFalse);
+    expect(cable.text, contains('USB'));
+    for (final s in ['wanted', 'sent']) {
+      expect(ReaderUpdate.fromJson({'latest': '0.10.1', 'available': true, 'over_wifi': true, 'state': s})!.canStart, isFalse);
+    }
+    expect(ReaderUpdate.fromJson({'latest': '0.10.1', 'available': true, 'over_wifi': true, 'state': 'failed'})!.canStart, isTrue, reason: 'may be tried again');
+    expect(ReaderUpdate.fromJson({'latest': '0.10.1', 'state': 'done'})!.text, contains('newest'));
   });
 }

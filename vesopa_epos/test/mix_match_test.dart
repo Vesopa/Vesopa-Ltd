@@ -105,8 +105,11 @@ void main() {
     ]);
 
     expect(result.deals, hasLength(1));
-    // 400 - 300 = 100. If both fired, the saving would be wrong.
-    expect(result.totalSavingMinor, 100);
+    // The deal that saves the customer more wins: 400 - 250 = 150. If both
+    // fired, the saving would be 250. (It used to pick Deal A, the dearer
+    // deal price, and give only 100.)
+    expect(result.deals.single.name, 'Deal B');
+    expect(result.totalSavingMinor, 150);
   });
 
   test('an inactive deal never fires', () {

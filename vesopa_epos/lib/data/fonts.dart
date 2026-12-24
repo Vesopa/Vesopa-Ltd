@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config/constants.dart';
 import '../main.dart';
 import 'screens.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The lettering a venue's tills wear.
 ///
@@ -348,7 +349,7 @@ class FontsRepository {
     final res = await http.Response.fromStream(streamed);
     if (res.statusCode >= 200 && res.statusCode < 300) return;
 
-    String message = 'That font would not upload.';
+    String message = tr('That font would not upload.');
     try {
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       if (body['error'] is String) message = body['error'] as String;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/startup_repair.dart';
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Shown when the till cannot get itself started.
 ///
@@ -60,7 +61,7 @@ class _RecoveryPageState extends State<RecoveryPage> {
       await widget.onRetry();
       if (mounted) setState(() => _note = done);
     } catch (e) {
-      if (mounted) setState(() => _note = 'That did not work: $e');
+      if (mounted) setState(() => _note = tr('That did not work: {0}', [e]));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -70,28 +71,25 @@ class _RecoveryPageState extends State<RecoveryPage> {
     final agreed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Reset everything on this terminal?'),
-        content: const Text(
-          'This removes the sales database as well as the settings.\n\n'
-          'Any sale rung up on this till that has not yet reached the back '
-          'office will be lost, and there is no other copy of it. Only do this '
-          'if the till still will not start after a repair.',
+        title: Text(tr('Reset everything on this terminal?')),
+        content: Text(
+          tr('This removes the sales database as well as the settings.\n\nAny sale rung up on this till that has not yet reached the back office will be lost, and there is no other copy of it. Only do this if the till still will not start after a repair.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Pos.red),
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Reset everything'),
+            child: Text(tr('Reset everything')),
           ),
         ],
       ),
     );
     if (agreed != true) return;
-    await _run(resetEverything, 'Reset. The till will ask to be signed in.');
+    await _run(resetEverything, tr('Reset. The till will ask to be signed in.'));
   }
 
   @override
@@ -110,7 +108,7 @@ class _RecoveryPageState extends State<RecoveryPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'This till could not finish starting',
+                  tr('This till could not finish starting'),
                   style: TextStyle(
                     color: pal.ink,
                     fontSize: 26,
@@ -121,10 +119,8 @@ class _RecoveryPageState extends State<RecoveryPage> {
                 const SizedBox(height: 12),
                 Text(
                   widget.stuck
-                      ? 'It has been waiting on its own stored settings for longer than it '
-                            'ever should. Repairing clears them and starts again.'
-                      : 'Its stored settings could not be read. Repairing clears them and '
-                            'starts again.',
+                      ? tr('It has been waiting on its own stored settings for longer than it ever should. Repairing clears them and starts again.')
+                      : tr('Its stored settings could not be read. Repairing clears them and starts again.'),
                   style: TextStyle(color: pal.inkMuted, fontSize: 15, height: 1.45),
                 ),
                 const SizedBox(height: 20),
@@ -145,9 +141,7 @@ class _RecoveryPageState extends State<RecoveryPage> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Repairing keeps every sale on this till. It clears the sign-in '
-                          'and the settings the back office sends, so you will be asked to '
-                          'sign in again — nothing else is removed.',
+                          tr('Repairing keeps every sale on this till. It clears the sign-in and the settings the back office sends, so you will be asked to sign in again — nothing else is removed.'),
                           style: TextStyle(
                             color: pal.ink,
                             fontSize: 13.5,
@@ -169,20 +163,20 @@ class _RecoveryPageState extends State<RecoveryPage> {
                               () async {
                                 await repairStorageIfNeeded();
                               },
-                              'Repaired. Signing in will finish setting the till up.',
+                              tr('Repaired. Signing in will finish setting the till up.'),
                             ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 6,
                         ),
-                        child: Text(_busy ? 'Working…' : 'Repair and continue'),
+                        child: Text(_busy ? tr('Working…') : tr('Repair and continue')),
                       ),
                     ),
                     const SizedBox(width: 12),
                     TextButton(
-                      onPressed: _busy ? null : () => _run(() async {}, 'Trying again…'),
-                      child: const Text('Try again'),
+                      onPressed: _busy ? null : () => _run(() async {}, tr('Trying again…')),
+                      child: Text(tr('Try again')),
                     ),
                   ],
                 ),
@@ -200,7 +194,7 @@ class _RecoveryPageState extends State<RecoveryPage> {
                 const SizedBox(height: 12),
 
                 Text(
-                  'Still not starting?',
+                  tr('Still not starting?'),
                   style: TextStyle(
                     color: pal.ink,
                     fontSize: 15,
@@ -209,15 +203,14 @@ class _RecoveryPageState extends State<RecoveryPage> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'A full reset also removes the sales database. Any sale not yet sent to '
-                  'the back office would be lost with it, so try a repair first.',
+                  tr('A full reset also removes the sales database. Any sale not yet sent to the back office would be lost with it, so try a repair first.'),
                   style: TextStyle(color: pal.inkMuted, fontSize: 13, height: 1.45),
                 ),
                 const SizedBox(height: 10),
                 TextButton(
                   onPressed: _busy ? null : _confirmFullReset,
                   style: TextButton.styleFrom(foregroundColor: Pos.red),
-                  child: const Text('Reset everything on this terminal'),
+                  child: Text(tr('Reset everything on this terminal')),
                 ),
 
                 // For whoever picks up the phone about it. Small, last, and

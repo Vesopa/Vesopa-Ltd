@@ -190,7 +190,7 @@ async function recordSale(conn, order) {
     try {
       targets = await stockTargets(conn, stockOwner, line.plu_id, qty);
     } catch (e) {
-      console.warn(`[sales] stock resolution fell back for PLU ${line.plu_id}:`, e.code || e.message);
+      console.warn('[sales] stock resolution fell back for PLU %s:', line.plu_id, e.code || e.message);
       targets = [{ pluid: Number(line.plu_id), qty, via: null }];
     }
     for (const target of targets) {

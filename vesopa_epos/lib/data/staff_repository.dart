@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'local/database.dart';
 import 'till_permissions.dart';
 import 'lan/lan_catalogue.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Why a staff list could not be pulled, in words a manager standing at the
 /// till can act on.
@@ -67,8 +68,7 @@ class StaffRepository {
     final token = terminalToken;
     if (token == null) {
       throw StaffSyncFailed(
-        'This terminal was set up before staff sign-on existed. Sign the till '
-        'in again from Settings to enable it.',
+        tr('This terminal was set up before staff sign-on existed. Sign the till in again from Settings to enable it.'),
       );
     }
 
@@ -89,18 +89,18 @@ class StaffRepository {
       );
     } catch (e) {
       throw StaffSyncFailed(
-        'Could not reach the back office to update the staff list.\n\n$e',
+        tr('Could not reach the back office to update the staff list.\n\n{0}', [e]),
       );
     }
 
     if (res.statusCode == 401) {
       throw StaffSyncFailed(
         (jsonDecode(res.body) as Map<String, dynamic>)['error'] as String? ??
-            'This terminal needs to be signed in again.',
+            tr('This terminal needs to be signed in again.'),
       );
     }
     if (res.statusCode != 200) {
-      throw StaffSyncFailed('The back office refused the staff list.');
+      throw StaffSyncFailed(tr('The back office refused the staff list.'));
     }
 
     final rows = (jsonDecode(res.body) as List)
@@ -214,8 +214,7 @@ class StaffRepository {
     final token = terminalToken;
     if (token == null) {
       throw StaffSyncFailed(
-        'This terminal was set up before staff sign-on existed. Sign the till '
-        'in again from Settings to add staff here.',
+        tr('This terminal was set up before staff sign-on existed. Sign the till in again from Settings to add staff here.'),
       );
     }
 
@@ -237,9 +236,7 @@ class StaffRepository {
           .timeout(timeout);
     } catch (e) {
       throw StaffSyncFailed(
-        'Could not reach the back office, so nobody was added. Staff have to '
-        'be created where the whole venue can see them — otherwise they could '
-        'sign on at this till and nowhere else.\n\n$e',
+        tr('Could not reach the back office, so nobody was added. Staff have to be created where the whole venue can see them — otherwise they could sign on at this till and nowhere else.\n\n{0}', [e]),
       );
     }
 
@@ -248,7 +245,7 @@ class StaffRepository {
       // The server's own words. It is the one that knows whose PIN this
       // already is, and naming them is the whole use of the message.
       throw StaffSyncFailed(
-        body['error'] as String? ?? 'The back office refused that.',
+        body['error'] as String? ?? tr('The back office refused that.'),
       );
     }
 
@@ -301,6 +298,54 @@ class StaffRepository {
     }
     return _cachedByPin(trimmed);
   }
+
+  /// Whether [typed] is exactly somebody's PIN, so a pad can sign on without
+  /// an Enter key (owner, 2026-12-16: PINs are 1 to 8 digits, like Newbridge).
+  ///
+  /// PINs are unique per venue, so an exact match is one person. Where
+  /// somebody else's longer PIN starts with these digits (1 and 12), this
+  /// waits [pinPause] before saying yes; a pad that sees another digit typed
+  /// meanwhile ignores the answer, so both people can sign on. Local first and
+  /// offline-safe. Only when no PIN on this till could still become a match is
+  /// the list pulled, at most every 20 s, for somebody added in the back office
+  /// moments ago.
+  Future<bool> isWholePin(String typed) async {
+    final pin = typed.trim();
+    if (pin.isEmpty || !RegExp(r'^\d+$').hasMatch(pin)) return false;
+    final exact = await _cachedByPin(pin) != null;
+    final longer = await (db.select(db.staff)
+          ..where((s) => s.pin.like('$pin%') & s.pin.equals(pin).not())
+          ..limit(1))
+        .get();
+    if (exact) {
+      if (longer.isNotEmpty) await Future<void>.delayed(pinPause);
+      return true;
+    }
+    if (longer.isNotEmpty) return false;
+    if (terminalToken == null) return false;
+    final last = _lastPinRefresh;
+    final now = DateTime.now();
+    if (last != null && now.difference(last) < const Duration(seconds: 20)) {
+      return false;
+    }
+    _lastPinRefresh = now;
+    try {
+      await sync(timeout: const Duration(seconds: 3));
+    } on StaffSyncFailed {
+      return false;
+    } catch (_) {
+      return false;
+    }
+    return await _cachedByPin(pin) != null;
+  }
+
+  /// When [isWholePin] last pulled the list. Static: the repository can be
+  /// rebuilt by its provider, and the throttle is per till, not per object.
+  static DateTime? _lastPinRefresh;
+
+  /// How long a pad waits for another digit when a PIN is also the start of
+  /// a longer one.
+  static const pinPause = Duration(milliseconds: 1200);
 
   /// The local half of [byPin]. The back office refuses to issue two people the
   /// same PIN, which is what makes a single match the right answer here rather

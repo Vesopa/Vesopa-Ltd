@@ -26,6 +26,7 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The lowest and highest level a venue can have.
 const int minPriceLevel = 1;
@@ -64,9 +65,9 @@ class PriceLevelNames {
 
   String nameFor(int level) {
     final clamped = clampPriceLevel(level);
-    if (clamped == 1) return 'Price 1';
+    if (clamped == 1) return tr('Price 1');
     final named = _names[clamped];
-    return named == null || named.isEmpty ? 'Price $clamped' : named;
+    return named == null || named.isEmpty ? tr('Price {0}', [clamped]) : named;
   }
 
   /// Read what the back office stored: `{"2":"Happy Hour","3":"Staff"}`.

@@ -238,7 +238,7 @@ async function checkMentions(log) {
     if (!r.ok) throw new Error(`${r.status}`);
     const xml = await r.text();
     const tag = (s, t) => ((s.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)) || [])[1] || '')
-      .replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+      .replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim(); // &amp; last, so it is undone only once
     const cutoff = Date.now() - MENTION_DAYS * 864e5;
     let added = 0;
     for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {

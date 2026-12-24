@@ -142,7 +142,9 @@
 
   const VIEWS = {};
   function show(tab, arg) {
-    const name = VIEWS[tab] ? tab : 'overview';
+    // Own keys only: a hash like #constructor or #toString must not reach an
+    // inherited Object method.
+    const name = Object.prototype.hasOwnProperty.call(VIEWS, tab) && typeof VIEWS[tab] === 'function' ? tab : 'overview';
     for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === name);
     const label = document.querySelector(`#tabs button[data-tab="${name}"] span`);
     if (label) $('#page-title').textContent = label.textContent;

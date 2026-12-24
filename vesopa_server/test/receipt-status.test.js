@@ -6,7 +6,7 @@
  */
 
 const assert = require('assert');
-const { statusFor, brief, lineNos } = require('../src/receipt_status');
+const { statusFor, brief, lineNos, listLimit, rowExtras } = require('../src/receipt_status');
 const { receiptPdf } = require('../src/receipt_pdf');
 
 const tests = [];
@@ -16,7 +16,7 @@ const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const C = '33333333-3333-4333-8333-333333333333';
 
-function fakePool({ payments = [], events = [], cards = [], noLineNos = false }) {
+function fakePool({ payments = [], events = [], cards = [], gift = null, noLineNos = false }) {
   const seen = [];
   return {
     seen,
@@ -30,6 +30,7 @@ function fakePool({ payments = [], events = [], cards = [], noLineNos = false })
         return [events];
       }
       if (sql.includes('FROM epos_card_transactions')) return [cards];
+      if (sql.includes('FROM epos_gift_card_txns') && gift) return [gift];
       throw new Error(`unexpected ${sql}`);
     },
   };
@@ -51,6 +52,17 @@ test('a bill refunded in full reads refunded, with its lines', async () => {
   assert.strictEqual(s.refunded_minor, 1000);
   assert.deepStrictEqual(s.refunded_line_nos, [0, 1]);
   assert.deepStrictEqual(s.methods, ['cash']);
+});
+
+test('what went back on gift cards is reported, so a second refund asks only for the rest', async () => {
+  const pool = fakePool({
+    payments: [{ order_id: B, method: 'giftcard' }],
+    gift: [{ order_id: B, amount_minor: 1000 }],
+  });
+  const s = (await statusFor(pool, 'v@x', orders)).get(B);
+  assert.strictEqual(s.gift_card_refunded_minor, 1000);
+  assert.strictEqual((await statusFor(fakePool({}), 'v@x', orders)).get(B).gift_card_refunded_minor, 0,
+    'a ledger that cannot be read reads 0, and the rest of the status still answers');
 });
 
 test('a refund recorded before 1.17 is found by its note', async () => {
@@ -107,6 +119,37 @@ test('line numbers are cleaned', () => {
   assert.deepStrictEqual(lineNos('0,2, 5,x,-1'), [0, 2, 5]);
   assert.deepStrictEqual(lineNos([1, 'a', 3]), [1, 3]);
   assert.deepStrictEqual(lineNos(null), []);
+});
+
+test('a list holds 200 unless more is asked for, and never over 1000', () => {
+  assert.deepStrictEqual([undefined, null, '', 'x', '0', '-5'].map(listLimit), [200, 200, 200, 200, 200, 200]);
+  assert.deepStrictEqual(['1000', '50', '999999', '12.9'].map(listLimit), [1000, 50, 1000, 12]);
+});
+
+test('a row for Vesopa Go: the items sold, without their choices, and paid by QR', async () => {
+  const pool = {
+    async query(sql, params) {
+      assert.deepStrictEqual(params, [[A, B]]);
+      if (sql.includes('FROM epos_order_lines')) {
+        assert.match(sql, /COALESCE\(is_modifier, 0\) = 0/);
+        return [[{ order_id: A, items: '4.00' }]];
+      }
+      return [[{ order_id: B }]];
+    },
+  };
+  const x = await rowExtras(pool, [A, B]);
+  assert.deepStrictEqual(x.get(A), { items: 4, paid_online: false });
+  assert.deepStrictEqual(x.get(B), { items: 0, paid_online: true });
+  assert.strictEqual((await rowExtras({ query() { throw new Error('asked for nothing'); } }, [])).size, 0);
+});
+
+test('names on the list are for a signed terminal only', () => {
+  const server = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'server.js'), 'utf8');
+  const at = server.indexOf("app.get('/till/receipts', tillToken");
+  const body = server.slice(at, server.indexOf('\n});', at));
+  assert.match(body, /signed \? ', clerk_name, customer_name, terminal' : ''/);
+  assert.match(body, /const signed = !!req\.terminal/);
+  assert.match(body, /listLimit\(signed \? req\.query\.limit : null\)/);
 });
 
 test('the receipt PDF is a real PDF, roll width, with its refund', async () => {

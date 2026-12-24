@@ -197,11 +197,25 @@ function safeStyle(value) {
 /** One section's HTML with everything that could act taken out. */
 function sanitise(html) {
   let s = String(html || '').slice(0, 80000);
-  s = s.replace(/<!--[\s\S]*?-->/g, '');
   let before;
+  // Repeated until nothing changes: one pass over "<!<!---->--" or
+  // "<scr<script>ipt>" leaves the very thing it removed.
+  do { before = s; s = s.replace(/<!--[\s\S]*?-->/g, ''); } while (s !== before);
   do { before = s; s = s.replace(DROP_WHOLE, ''); } while (s !== before);
-  s = s.replace(DROP_OPEN, '');
-  return s.replace(/<(\/?)([a-zA-Z][a-zA-Z0-9-]*)\b([^>]*)>/g, (all, close, rawName, rawAttrs) => {
+  do { before = s; s = s.replace(DROP_OPEN, ''); } while (s !== before);
+  // An unfinished tag at the very end (the tail of a streamed draft, or
+  // "<script src=..." with no ">") is dropped rather than left to swallow
+  // the page's own markup after the section.
+  for (;;) {
+    const open = s.lastIndexOf('<');
+    if (open === -1 || s.indexOf('>', open) !== -1 || !/^<[\/!a-zA-Z]/.test(s.slice(open, open + 2))) break;
+    s = s.slice(0, open);
+  }
+  // Every "<" either opens a tag the callback rebuilds from the allow-list, or
+  // becomes "&lt;" text: a leftover "<!--", or a name the tag pattern does not
+  // read (e.g. "<a_b onmouseover=...>"), never reaches the page as markup.
+  return s.replace(/<(\/?)([a-zA-Z][a-zA-Z0-9-]*)\b([^>]*)>|</g, (all, close, rawName, rawAttrs) => {
+    if (rawName === undefined) return '&lt;';
     let name = rawName.toLowerCase();
     if (!TAGS.has(name)) return '';
     if (name === 'button') name = 'span'; // nothing on a static page for a button to do

@@ -57,6 +57,9 @@ const SECRET_KEY = new RegExp(
     'credential', 'hash', 'salt', 'totp', 'recovery', 'mfa',
     // OAuth authorisation codes, voucher and gift codes: all spendable.
     'code',
+    // A group basket's join key (dinein_groups.js) lets anybody holding it
+    // into somebody's order.
+    'key',
   ].map((k) => `(^|_)${k}($|_)`).join('|'),
   'i'
 );
@@ -351,9 +354,16 @@ function createActivityLog(options = {}) {
           if (skip && skip(req)) return;
           const ms = Number(process.hrtime.bigint() - started) / 1e6;
           const route = (req.originalUrl || req.url || '').split('?')[0];
-          const body = req.body && typeof req.body === 'object' && Object.keys(req.body).length
+          // A customer's own request on the public ordering routes carries
+          // their name, phone, email and home address. The back office needs to
+          // know the request happened, not to keep a second copy of who and
+          // where: only the field names are kept for those.
+          const raw = req.body && typeof req.body === 'object' && Object.keys(req.body).length
             ? req.body
             : undefined;
+          const body = raw && route.startsWith('/api/public/')
+            ? { fields: Object.keys(raw).slice(0, 40) }
+            : raw;
           const base = {
             action: res.statusCode >= 500 ? 'error' : mutating ? 'change' : 'request',
             target: route,

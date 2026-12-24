@@ -25,6 +25,7 @@ import '../data/lan/lan_service.dart';
 import '../ui/go_frame.dart';
 import 'nsd.dart';
 import '../ui/tv.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class GoRemote {
   GoRemote._();
@@ -67,7 +68,7 @@ class GoRemote {
     lastVia = via;
     lastKey = '${msg['key'] ?? ''}';
     _count++;
-    debugPrint('go.remote: key "$lastKey" via $via');
+    debugPrint(tr('go.remote: key "{0}" via {1}', [lastKey, via]));
     final index = msg['index'] is num ? (msg['index'] as num).toInt() : null;
     final text = msg['text'] is String ? msg['text'] as String : null;
     press('${msg['key'] ?? ''}', index: index, text: text);
@@ -317,9 +318,9 @@ class ScreenMirror {
   String _pageTitle() {
     final c = FocusManager.instance.primaryFocus?.context;
     final route = c == null ? null : ModalRoute.of(c);
-    if (route == null || route.isFirst) return mode == 'kitchen' ? 'Kitchen' : 'Customer display';
-    if (route is PopupRoute) return 'Menu';
-    return route.settings.name ?? 'Page';
+    if (route == null || route.isFirst) return mode == 'kitchen' ? tr('Kitchen') : tr('Customer display');
+    if (route is PopupRoute) return tr('Menu');
+    return route.settings.name ?? tr('Page');
   }
 
   /// Press item [i]: the focus moves there, and it is pressed, as OK would.
@@ -382,7 +383,7 @@ class ScreenMirror {
       final dec = c.findAncestorWidgetOfExactType<InputDecorator>()?.decoration;
       final w = editor.widget;
       final shown = w.obscureText ? '•' * w.controller.text.length : w.controller.text;
-      return (label: dec?.labelText ?? dec?.hintText ?? 'Text', kind: 'text', value: shown);
+      return (label: dec?.labelText ?? dec?.hintText ?? tr('Text'), kind: 'text', value: shown);
     }
     final words = <String>[];
     String kind = 'button';
@@ -403,10 +404,10 @@ class ScreenMirror {
         add(w.message);
       } else if (w is Switch) {
         kind = 'toggle';
-        value = w.value ? 'On' : 'Off';
+        value = w.value ? 'On' : tr('Off');
       } else if (w is Checkbox) {
         kind = 'toggle';
-        value = w.value == true ? 'On' : 'Off';
+        value = w.value == true ? 'On' : tr('Off');
       } else if (w is Semantics && w.properties.label != null) {
         add(w.properties.label);
       }
@@ -473,7 +474,7 @@ class ScreenBeacon {
     } catch (e) {
       // Offline for a moment: the next beat says it again.
       helloError = '$e';
-      debugPrint('go.remote: hello failed: $e');
+      debugPrint(tr('go.remote: hello failed: {0}', [e]));
     }
   }
 
@@ -500,7 +501,7 @@ class ScreenBeacon {
       pollError = '';
     } catch (e) {
       // Offline for a moment: the next poll asks again.
-      if (pollError != '$e') debugPrint('go.remote: key poll failed: $e');
+      if (pollError != '$e') debugPrint(tr('go.remote: key poll failed: {0}', [e]));
       pollError = '$e';
     } finally {
       _polling = false;
@@ -564,7 +565,7 @@ class LocalScreenServer {
     } catch (e) {
       // No local network (or not allowed): the back office carries the keys.
       error = '$e';
-      debugPrint('go.remote: local server not started: $e');
+      debugPrint(tr('go.remote: local server not started: {0}', [e]));
     } finally {
       _starting = false;
     }

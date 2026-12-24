@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/activity_log.dart';
 import 'payment_provider.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// One card event: a sale, a refund, a status check or a cancel, whatever its
 /// result.
@@ -235,7 +236,7 @@ class CardLog {
     _changes.add(null);
 
     ActivityLog.instance.record(
-      'card.${e.kind}',
+      tr('card.{0}', [e.kind]),
       target: e.intentId,
       detail: {
         'outcome': e.outcome,

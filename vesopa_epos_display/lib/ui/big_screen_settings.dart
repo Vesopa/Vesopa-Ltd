@@ -7,6 +7,7 @@ import '../data/control.dart' show supportedTiles;
 import '../data/settings.dart';
 import 'board_scale.dart';
 import 'theme.dart';
+import 'package:vesopa_epos_display/l10n/tr.dart';
 
 /// What each tile is called on a settings page.
 const tileNames = <String, String>{
@@ -65,15 +66,15 @@ class _BigScreenSettingsState extends ConsumerState<BigScreenSettings> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.tillToo)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(bottom: 12),
             child: Text(
-              'The till can change these too (Customer display); the last change wins.',
+              tr('The till can change these too (Customer display); the last change wins.'),
               style: TextStyle(color: Brand.inkSoft, fontSize: 13),
             ),
           ),
-        const Text(
-          'Screen size',
+        Text(
+          tr('Screen size'),
           style: TextStyle(fontWeight: FontWeight.w700, color: Brand.ink),
         ),
         const SizedBox(height: 8),
@@ -83,7 +84,7 @@ class _BigScreenSettingsState extends ConsumerState<BigScreenSettings> {
           children: [
             for (final e in BoardScale.presets.entries)
               ChoiceChip(
-                label: Text(e.value),
+                label: Text(tr(e.value)),
                 selected: s.screenSize == e.key,
                 onSelected: (_) => _save(s.copyWith(screenSize: e.key)),
               ),
@@ -92,8 +93,8 @@ class _BigScreenSettingsState extends ConsumerState<BigScreenSettings> {
         const SizedBox(height: 14),
         Row(
           children: [
-            const Text(
-              'Zoom',
+            Text(
+              tr('Zoom'),
               style: TextStyle(fontWeight: FontWeight.w700, color: Brand.ink),
             ),
             const SizedBox(width: 12),
@@ -125,22 +126,22 @@ class _BigScreenSettingsState extends ConsumerState<BigScreenSettings> {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Touch screen', style: TextStyle(color: Brand.ink)),
-          subtitle: const Text(
-            'Off for a screen nobody should touch: fingers do nothing, a mouse and keyboard still work, and the till runs it.',
+          title: Text(tr('Touch screen'), style: TextStyle(color: Brand.ink)),
+          subtitle: Text(
+            tr('Off for a screen nobody should touch: fingers do nothing, a mouse and keyboard still work, and the till runs it.'),
             style: TextStyle(color: Brand.inkSoft),
           ),
           value: s.touch,
           onChanged: (on) => _save(s.copyWith(touch: on)),
         ),
         const SizedBox(height: 8),
-        const Text(
-          'Tiles',
+        Text(
+          tr('Tiles'),
           style: TextStyle(fontWeight: FontWeight.w700, color: Brand.ink),
         ),
         const SizedBox(height: 4),
-        const Text(
-          'Extra panels for a big screen. All off unless you turn them on.',
+        Text(
+          tr('Extra panels for a big screen. All off unless you turn them on.'),
           style: TextStyle(color: Brand.inkSoft, fontSize: 13),
         ),
         for (final id in supportedTiles)
@@ -148,7 +149,7 @@ class _BigScreenSettingsState extends ConsumerState<BigScreenSettings> {
             contentPadding: EdgeInsets.zero,
             dense: true,
             title: Text(
-              tileNames[id] ?? id,
+              tr(tileNames[id] ?? id),
               style: const TextStyle(color: Brand.ink),
             ),
             value: s.tiles.contains(id),
@@ -162,16 +163,16 @@ class _BigScreenSettingsState extends ConsumerState<BigScreenSettings> {
           ),
         Row(
           children: [
-            const Text('Tiles go', style: TextStyle(color: Brand.ink)),
+            Text(tr('Tiles go'), style: TextStyle(color: Brand.ink)),
             const SizedBox(width: 12),
             ChoiceChip(
-              label: const Text('Along the bottom'),
+              label: Text(tr('Along the bottom')),
               selected: s.tilePlace != 'side',
               onSelected: (_) => _save(s.copyWith(tilePlace: 'bottom')),
             ),
             const SizedBox(width: 8),
             ChoiceChip(
-              label: const Text('Down the side'),
+              label: Text(tr('Down the side')),
               selected: s.tilePlace == 'side',
               onSelected: (_) => _save(s.copyWith(tilePlace: 'side')),
             ),
@@ -180,18 +181,18 @@ class _BigScreenSettingsState extends ConsumerState<BigScreenSettings> {
         const SizedBox(height: 12),
         TextField(
           controller: _welcome,
-          decoration: const InputDecoration(
-            labelText: 'Welcome message',
-            hintText: 'Welcome to the club',
+          decoration: InputDecoration(
+            labelText: tr('Welcome message'),
+            hintText: tr('Welcome to the club'),
           ),
           onChanged: (v) => _save(s.copyWith(welcomeText: v)),
         ),
         const SizedBox(height: 10),
         TextField(
           controller: _specialTitle,
-          decoration: const InputDecoration(
-            labelText: "Today's special: heading",
-            hintText: 'Sunday roast',
+          decoration: InputDecoration(
+            labelText: tr('Today\'s special: heading'),
+            hintText: tr('Sunday roast'),
           ),
           onChanged: (v) => _save(s.copyWith(specialTitle: v)),
         ),
@@ -199,9 +200,9 @@ class _BigScreenSettingsState extends ConsumerState<BigScreenSettings> {
         TextField(
           controller: _specialText,
           maxLines: 2,
-          decoration: const InputDecoration(
-            labelText: "Today's special: details",
-            hintText: 'Beef or chicken, £14.95',
+          decoration: InputDecoration(
+            labelText: tr('Today\'s special: details'),
+            hintText: tr('Beef or chicken, £14.95'),
           ),
           onChanged: (v) => _save(s.copyWith(specialText: v)),
         ),

@@ -1,0 +1,8 @@
+{
+  "design": "poster",
+  "style": "black",
+  "name": "Matchday poster · Blackout",
+  "backgroundColor": "#0e0d0f",
+  "foregroundColor": "#ffffff",
+  "labelColor": "#e8a3a3"
+}

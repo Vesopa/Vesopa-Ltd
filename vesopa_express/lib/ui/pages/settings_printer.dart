@@ -15,6 +15,7 @@ import '../../data/receipts.dart';
 import '../../data/session.dart';
 import '../../printing/ticket_printer.dart';
 import '../theme.dart';
+import 'package:vesopa_express/l10n/tr.dart';
 
 class TicketPrinterCard extends ConsumerStatefulWidget {
   const TicketPrinterCard({super.key});
@@ -36,10 +37,10 @@ class _TicketPrinterCardState extends ConsumerState<TicketPrinterCard> {
     try {
       await printTestTicket(printer: printer, config: ref.read(kioskSessionProvider).config);
       _ok = true;
-      _said = 'Sent to ${printer.summary}. Check the ticket: the pound sign should read £12.50.';
+      _said = tr('Sent to {0}. Check the ticket: the pound sign should read £12.50.', [printer.summary]);
     } catch (e) {
       _ok = false;
-      _said = 'It did not print: $e';
+      _said = tr('It did not print: {0}', [e]);
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -60,9 +61,9 @@ class _TicketPrinterCardState extends ConsumerState<TicketPrinterCard> {
     final printer = ref.watch(ticketPrinterProvider).value;
     final face = ref.watch(kioskSessionProvider.select((s) => s.config?.receipt));
     final venue = switch (face?.mode) {
-      'always' => 'The venue prints a ticket for every order.',
-      'never' => 'The venue has tickets turned off: nothing prints, printer or not.',
-      _ => 'The venue offers a ticket: "Print a receipt" on the number screen.',
+      'always' => tr('The venue prints a ticket for every order.'),
+      'never' => tr('The venue has tickets turned off: nothing prints, printer or not.'),
+      _ => tr('The venue offers a ticket: "Print a receipt" on the number screen.'),
     };
 
     return Container(
@@ -71,14 +72,14 @@ class _TicketPrinterCardState extends ConsumerState<TicketPrinterCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Receipt printer', style: text.headlineSmall),
+          Text(tr('Receipt printer'), style: text.headlineSmall),
           const SizedBox(height: 6),
           Text(venue, style: text.bodyLarge?.copyWith(color: Xp.muted)),
           const SizedBox(height: 14),
           Text(
             printer == null
-                ? 'No printer chosen: this kiosk prints nothing.'
-                : '${printer.kind.label}: ${printer.summary}  (${printer.paperWidthMm} mm roll)',
+                ? tr('No printer chosen: this kiosk prints nothing.')
+                : tr('{0}: {1}  ({2} mm roll)', [tr(printer.kind.label), printer.summary, printer.paperWidthMm]),
             style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           if (_said != null) ...[
@@ -89,7 +90,7 @@ class _TicketPrinterCardState extends ConsumerState<TicketPrinterCard> {
           Wrap(spacing: 12, runSpacing: 12, children: [
             FilledButton.icon(
               icon: const Icon(Icons.print_rounded),
-              label: Text(printer == null ? 'Choose a printer' : 'Change printer'),
+              label: Text(printer == null ? tr('Choose a printer') : tr('Change printer')),
               onPressed: _busy ? null : () => _choose(printer),
             ),
             if (printer != null) ...[
@@ -97,7 +98,7 @@ class _TicketPrinterCardState extends ConsumerState<TicketPrinterCard> {
                 icon: _busy
                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.receipt_long_rounded),
-                label: const Text('Print a test ticket'),
+                label: Text(tr('Print a test ticket')),
                 onPressed: _busy ? null : () => _test(printer),
               ),
               OutlinedButton(
@@ -106,11 +107,11 @@ class _TicketPrinterCardState extends ConsumerState<TicketPrinterCard> {
                     : () => ref
                         .read(ticketPrinterProvider.notifier)
                         .choose(printer.copyWith(paperWidthMm: printer.paperWidthMm == 80 ? 58 : 80)),
-                child: Text('Roll: ${printer.paperWidthMm} mm (change)'),
+                child: Text(tr('Roll: {0} mm (change)', [printer.paperWidthMm])),
               ),
               OutlinedButton(
                 onPressed: _busy ? null : () => ref.read(ticketPrinterProvider.notifier).forget(),
-                child: const Text('No printer'),
+                child: Text(tr('No printer')),
               ),
             ],
           ]),
@@ -205,21 +206,21 @@ class _PrinterPickerState extends State<_PrinterPicker> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(children: [
-                Expanded(child: Text('Choose the receipt printer', style: text.headlineSmall)),
-                IconButton(onPressed: _look, tooltip: 'Look again', icon: const Icon(Icons.refresh)),
+                Expanded(child: Text(tr('Choose the receipt printer'), style: text.headlineSmall)),
+                IconButton(onPressed: _look, tooltip: tr('Look again'), icon: const Icon(Icons.refresh)),
               ]),
-              Text('A USB printer written to directly is the most reliable on a kiosk.',
+              Text(tr('A USB printer written to directly is the most reliable on a kiosk.'),
                   style: text.bodyMedium?.copyWith(color: Xp.muted)),
               Expanded(
                 child: queues == null || usb == null
                     ? const Center(child: CircularProgressIndicator())
                     : ListView(children: [
-                        heading('USB printers (direct)'),
-                        if (usb.isEmpty) const Text('None plugged in and switched on.'),
+                        heading(tr('USB printers (direct)')),
+                        if (usb.isEmpty) Text(tr('None plugged in and switched on.')),
                         for (final d in usb)
                           tile(
                             d.label,
-                            'Straight to the printer, no Windows spooler',
+                            tr('Straight to the printer, no Windows spooler'),
                             TicketPrinter(
                               kind: TicketPrinterKind.usb,
                               usbPath: d.devicePath,
@@ -227,21 +228,21 @@ class _PrinterPickerState extends State<_PrinterPicker> {
                               paperWidthMm: _width,
                             ),
                           ),
-                        heading('Windows printers'),
-                        if (queues.isEmpty) const Text('Windows has no printers set up.'),
+                        heading(tr('Windows printers')),
+                        if (queues.isEmpty) Text(tr('Windows has no printers set up.')),
                         for (final q in queues)
                           tile(
                             q.name,
-                            q.isShared ? 'Shared from ${q.server}' : 'Sent as a RAW job',
+                            q.isShared ? tr('Shared from {0}', [q.server]) : tr('Sent as a RAW job'),
                             TicketPrinter(kind: TicketPrinterKind.windowsQueue, queue: q.name, paperWidthMm: _width),
                           ),
-                        heading('Network printer'),
+                        heading(tr('Network printer')),
                         Row(children: [
                           Expanded(
                             flex: 3,
                             child: TextField(
                               controller: _host,
-                              decoration: const InputDecoration(labelText: 'Address, e.g. 192.168.1.50'),
+                              decoration: InputDecoration(labelText: tr('Address, e.g. 192.168.1.50')),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -249,7 +250,7 @@ class _PrinterPickerState extends State<_PrinterPicker> {
                             child: TextField(
                               controller: _port,
                               keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(labelText: 'Port'),
+                              decoration: InputDecoration(labelText: tr('Port')),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -267,7 +268,7 @@ class _PrinterPickerState extends State<_PrinterPicker> {
                                 ),
                               );
                             },
-                            child: const Text('Use it'),
+                            child: Text(tr('Use it')),
                           ),
                         ]),
                       ]),
@@ -275,7 +276,7 @@ class _PrinterPickerState extends State<_PrinterPicker> {
               const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerRight,
-                child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                child: TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
               ),
             ],
           ),

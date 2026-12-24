@@ -62,7 +62,7 @@ const SK_DOC = {
   },
 };
 
-const skMoney = (minor) => `£${(Math.round(Number(minor) || 0) / 100).toFixed(2)}`;
+const skMoney = (minor) => `${typeof curSym === 'function' ? curSym() : '£'}${(Math.round(Number(minor) || 0) / 100).toFixed(2)}`;
 const skQty = (n) => {
   const v = Number(n) || 0;
   return Number.isInteger(v) ? String(v) : v.toFixed(2);
@@ -257,7 +257,32 @@ function skPick({ title = 'Choose products', stockOnly = false, exclude = [], si
 
 const skProduct = (pluid) => skProducts.find((p) => p.pluid === Number(pluid));
 
+/*
+ * Out of stock in red, and a warning for what is selling down fast (owner,
+ * 2026-12-11): the server sends the last 7 days' sales and the days left at
+ * that rate; three days or fewer is "selling fast".
+ */
+const skFast = (p) => Boolean(p.selling_fast) && p.level !== 'out';
+const skDays = (d) => (d < 1 ? 'under a day' : `${Math.floor(d)} day${Math.floor(d) === 1 ? '' : 's'}`);
+const skSoldLine = (p) => {
+  if (p.level === 'untracked' || p.sold_7d === undefined) return '—';
+  const sold = `${skQty(p.sold_7d)} sold`;
+  return p.days_left === null || p.days_left === undefined || p.level === 'out' ? sold : `${sold} · ${skDays(p.days_left)} left`;
+};
+/* Desktop: what follows a figure goes on a second line (the phone card still reads one string). */
+const skTwoLines = (text) => {
+  const m = String(text).match(/^(\S+)\s*(\(.+\))$/);
+  return m ? `${esc(m[1])} <span class="sk-line2">${esc(m[2])}</span>` : esc(text);
+};
+const skSoldCell = (p) => {
+  const t = skSoldLine(p);
+  const i = t.indexOf(' · ');
+  return i < 0 ? esc(t) : `${esc(t.slice(0, i))}<span class="sk-line2">${esc(t.slice(i + 3))}</span>`;
+};
+const skRowClass = (p) => (p.level === 'out' ? 'sk-out' : skFast(p) ? 'sk-fast' : p.level === 'low' ? 'sk-low' : '');
+
 const skLevelBadge = (p) => {
+  if (skFast(p)) return `<span class="badge due sk-fast-badge">Selling fast · ${esc(skDays(p.days_left))}</span>`;
   switch (p.level) {
     case 'out':
       return '<span class="badge paused">Out of stock</span>';
@@ -277,6 +302,18 @@ const skLevelBadge = (p) => {
 let skSuppliers = [];
 let skPacks = [];
 
+/* The filters and sort are kept on this device between visits (owner, 2026-12-11: "saved preferences"). */
+const SK_PREFS = 'vesopa_stock_levels_prefs';
+function skPrefs() {
+  try { return JSON.parse(localStorage.getItem(SK_PREFS) || '{}') || {}; } catch { return {}; }
+}
+function skSavePrefs() {
+  try {
+    localStorage.setItem(SK_PREFS, JSON.stringify({ dept: $('sk-dept').value, level: $('sk-level').value, sort: $('sk-sort').value }));
+  } catch { /* private mode: not kept */ }
+}
+let skPrefsApplied = false;
+
 async function loadStockLevels() {
   const [products, suppliers, packs] = await Promise.all([
     skLoadProducts(),
@@ -292,6 +329,17 @@ async function loadStockLevels() {
     '<option value="">Every department</option>' +
     skDepartments().map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
   dept.value = keep;
+  if (!skPrefsApplied) {
+    // Once per visit: a saved choice that no longer exists falls back to the first.
+    skPrefsApplied = true;
+    const saved = skPrefs();
+    const put = (id, v) => { const s = $(id); if (s && v && [...s.options].some((o) => o.value === v)) s.value = v; };
+    put('sk-dept', saved.dept);
+    put('sk-level', saved.level);
+    put('sk-sort', saved.sort);
+    // The phone's Filter button counts what is on.
+    $('sk-level').dispatchEvent(new Event('change', { bubbles: true }));
+  }
 
   const tracked = products.filter((p) => p.level !== 'untracked');
   const value = tracked.reduce((a, p) => a + (p.stock_value_minor || 0), 0);
@@ -317,10 +365,24 @@ function skRenderLevels() {
   const dept = $('sk-dept').value;
   const level = $('sk-level').value;
   const needle = ($('sk-search').value || '').trim().toLowerCase();
-  const rank = { out: 0, low: 1, ok: 2, untracked: 3 };
+  const sort = ($('sk-sort') || {}).value || 'need';
+  // Out first, then selling fast, then low, then the rest.
+  const need = (p) => (p.level === 'out' ? 0 : skFast(p) ? 1 : p.level === 'low' ? 2 : p.level === 'ok' ? 3 : 4);
+  const byName = (a, b) => String(a.product_name).localeCompare(String(b.product_name));
+  const n = (v, dflt) => (v === null || v === undefined || Number.isNaN(Number(v)) ? dflt : Number(v));
+  const tracked = (p) => (p.level === 'untracked' ? 1 : 0);
+  const sorts = {
+    need: (a, b) => need(a) - need(b) || n(a.days_left, 1e9) - n(b.days_left, 1e9) || byName(a, b),
+    name: byName,
+    days: (a, b) => tracked(a) - tracked(b) || n(a.level === 'out' ? 0 : a.days_left, 1e9) - n(b.level === 'out' ? 0 : b.days_left, 1e9) || byName(a, b),
+    sold: (a, b) => n(b.sold_7d, 0) - n(a.sold_7d, 0) || byName(a, b),
+    low: (a, b) => tracked(a) - tracked(b) || n(a.stock_quantity, 0) - n(b.stock_quantity, 0) || byName(a, b),
+    high: (a, b) => tracked(a) - tracked(b) || n(b.stock_quantity, 0) - n(a.stock_quantity, 0) || byName(a, b),
+    value: (a, b) => n(b.stock_value_minor, 0) - n(a.stock_value_minor, 0) || byName(a, b),
+  };
   const rows = skProducts
     .filter((p) => !dept || (p.department_name || 'Unassigned') === dept)
-    .filter((p) => !level || p.level === level)
+    .filter((p) => !level || (level === 'fast' ? skFast(p) : level === 'low' ? p.level === 'low' && !skFast(p) : p.level === level))
     .filter(
       (p) =>
         !needle ||
@@ -328,22 +390,25 @@ function skRenderLevels() {
         String(p.pluid).includes(needle) ||
         String(p.supplier_name || '').toLowerCase().includes(needle)
     )
-    .sort((a, b) => rank[a.level] - rank[b.level] || String(a.product_name).localeCompare(String(b.product_name)));
+    .sort(sorts[sort] || sorts.need);
 
   $('sk-levels').innerHTML =
     rows
       .map(
-        (p) => `<tr>
+        (p) => `<tr${skRowClass(p) ? ` class="${skRowClass(p)}"` : ''}${
+          p.level === 'out' ? ' data-v2-flag="Out of stock" data-v2-flag-tone="bad"' : skFast(p) ? ` data-v2-flag="${esc(`Selling fast · ${skDays(p.days_left)} left`)}"` : ''}>
         <td data-label="PLU">${p.pluid}</td>
-        <td data-label="Product"><strong>${esc(p.product_name)}</strong><div class="muted small">${esc(p.department_name || '—')}${p.group_name ? ` · ${esc(p.group_name)}` : ''}</div></td>
+        <td data-label="Product"><strong>${esc(p.product_name)}</strong>${p.level === 'ok' && !skFast(p) ? '' : `<span class="sk-name-badge">${skLevelBadge(p)}</span>`}<div class="muted small">${esc(p.department_name || '—')}${p.group_name ? ` · ${esc(p.group_name)}` : ''}</div></td>
         <td data-label="Supplier">${esc(p.supplier_name || '—')}${p.supplier_code ? `<div class="muted small">${esc(p.supplier_code)}</div>` : ''}</td>
-        <td data-label="Pack">${p.pack_name ? esc(`${p.pack_name} (${skQty(p.pack_units)})`) : '—'}</td>
-        <td data-label="In stock" class="right nowrap">${p.level === 'untracked' ? '<span class="muted small">Not tracked</span>' : esc(p.stock_display)}</td>
+        <td data-label="Pack">${p.pack_name ? esc(new RegExp(`\\b${skQty(p.pack_units)}\\b`).test(p.pack_name) ? p.pack_name : `${p.pack_name} (${skQty(p.pack_units)})`) : '—'}</td>
+        <td data-label="In stock" class="right nowrap">${p.level === 'untracked' ? '<span class="muted small">Not tracked</span>' : skTwoLines(p.stock_display)}</td>
         <td data-label="Min / Max" class="right nowrap">${p.min_stock !== null ? skQty(p.min_stock) : '—'} / ${p.max_stock !== null ? skQty(p.max_stock) : '—'}</td>
         <td data-label="Unit cost" class="right nowrap">${skMoney(p.unit_cost_minor)}</td>
         <td data-label="Value" class="right nowrap">${p.level === 'untracked' ? '—' : skMoney(p.stock_value_minor)}</td>
+        <td data-label="Sold this week" class="right nowrap">${skSoldCell(p)}</td>
         <td data-label="Status">${skLevelBadge(p)}</td>
         <td class="right nowrap row-actions-cell">
+          <button type="button" class="btn ghost small sk-row-menu" aria-haspopup="menu" aria-expanded="false" data-sk-menu="${p.pluid}">Edit<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
           ${iconBtn('topup', 'Book a delivery', `data-sk-in="${p.pluid}"`)}
           ${iconBtn('check', 'Set the count', `data-sk-count="${p.pluid}"`)}
           ${iconBtn('history', 'Movements', `data-sk-history="${p.pluid}"`)}
@@ -351,7 +416,7 @@ function skRenderLevels() {
         </td>
       </tr>`
       )
-      .join('') || '<tr><td colspan="10" class="empty">Nothing matches.</td></tr>';
+      .join('') || '<tr><td colspan="11" class="empty">Nothing matches.</td></tr>';
 }
 
 /** "GP 68.2% at £4.50. At your 70% target, charge £4.80." -- or why not. */
@@ -874,7 +939,7 @@ function skRenderDocEditor(kind, doc) {
     </div>
     <div class="card">
       <div class="rr-scroll">
-        <table class="table" data-no-cards>
+        <table class="table sk-doc-table" data-no-cards>
           <thead><tr>
             <th>Product</th>
             <th>Case size</th>
@@ -952,14 +1017,15 @@ function skDocRows(kind, doc) {
         <span class="sk-qty-total" data-sk-total="${i}">${pu > 1 && l.quantity !== '' && Number.isFinite(Number(l.quantity)) ? `= ${skQty(l.quantity)} units` : ''}</span>`;
     }
     out.push(`<tr data-sk-line="${i}">
-      <td><strong>${esc(l.product_name || p.product_name || `PLU ${l.pluid}`)}</strong><div class="muted small">PLU ${l.pluid}${!def.counting && p.group_name ? ` · ${esc(p.group_name)}` : ''}</div></td>
-      <td>${caseCell}</td>
-      ${def.counting ? `<td class="right nowrap">${untracked ? '<span class="muted small">Not tracked</span>' : `${skQty(expected)}${pu > 1 ? `<span class="sk-qty-total">${esc(skQtyWords(expected, p))}</span>` : ''}`}</td>` : ''}
-      <td class="right">${qtyCell}</td>
-      ${def.counting ? `<td class="${diff.cls}" data-sk-diff="${i}">${diff.text}</td>` : ''}
-      ${def.reason ? `<td>${done ? esc(l.reason || '') : `<input type="text" value="${esc(l.reason || '')}" data-sk-reason="${i}" placeholder="Why">`}</td>` : ''}
-      <td class="right nowrap">${skMoney(l.unit_cost_minor ?? p.unit_cost_minor)}</td>
-      ${done ? '' : `<td class="right row-actions-cell">${iconBtn('del', 'Remove', `data-sk-line-del="${i}"`, 'danger')}</td>`}
+      <td class="sk-l-name"><strong>${esc(l.product_name || p.product_name || `PLU ${l.pluid}`)}</strong><div class="muted small">PLU ${l.pluid}${!def.counting && p.group_name ? ` · ${esc(p.group_name)}` : ''}</div></td>
+      <td class="sk-l-case" data-label="Case size">${caseCell}</td>
+      ${def.counting ? `<td class="right nowrap sk-l-exp" data-label="${done ? 'Expected' : 'System count'}">${untracked ? '<span class="muted small">Not tracked</span>' : `${skQty(expected)}${pu > 1 ? `<span class="sk-qty-total">${esc(skQtyWords(expected, p))}</span>` : ''}`}</td>` : ''}
+      <td class="right sk-l-qty" data-label="${esc(def.qty)}">${qtyCell}</td>
+      ${def.counting ? `<td class="${diff.cls} sk-l-diff" data-label="Difference" data-sk-diff="${i}">${diff.text}</td>` : ''}
+      ${def.reason ? `<td class="sk-l-reason" data-label="Reason">${done ? esc(l.reason || '') : `<input type="text" value="${esc(l.reason || '')}" data-sk-reason="${i}" placeholder="Why">`}</td>` : ''}
+      <td class="right nowrap sk-l-cost" data-label="Unit cost">${skMoney(l.unit_cost_minor ?? p.unit_cost_minor)}</td>
+      ${done ? '' : `<td class="right row-actions-cell sk-l-del">${iconBtn('del', 'Remove', `data-sk-line-del="${i}"`, 'danger')}</td>`}
+      <td class="sk-l-tog"><button type="button" class="sk-tog" data-sk-line-tog="${i}" aria-expanded="false" aria-label="More about ${esc(l.product_name || p.product_name || '')}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
     </tr>`);
   });
   return out.join('') || `<tr><td colspan="${cols}" class="muted small">No products on it yet.</td></tr>`;
@@ -1404,12 +1470,67 @@ async function skOpenPdf(path, name) {
 // Wiring: one listener for every stock page
 // ---------------------------------------------------------------------------
 
+/*
+ * Desktop Stock Levels: one Edit button per row, its jobs in a small menu
+ * (owner, 2026-12-11: "Unit cost getting hidden ... Maybe an edit button only
+ * then all other functions showing in desktop"). The row's own buttons stay
+ * (the phone card shows them) and are pressed from the menu.
+ */
+function skCloseMenu() {
+  document.querySelectorAll('.sk-menu-pop').forEach((m) => m.remove());
+  document.querySelectorAll('.sk-row-menu[aria-expanded="true"]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+}
+function skOpenMenu(btn) {
+  const open = btn.getAttribute('aria-expanded') === 'true';
+  skCloseMenu();
+  if (open) return;
+  const cell = btn.closest('td');
+  const pop = document.createElement('div');
+  pop.className = 'sk-menu-pop';
+  pop.setAttribute('role', 'menu');
+  [...cell.querySelectorAll('.ibtn')].forEach((b) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'sk-menu-item';
+    item.setAttribute('role', 'menuitem');
+    item.innerHTML = `${b.innerHTML}<span>${esc(b.getAttribute('aria-label') || '')}</span>`;
+    item.addEventListener('click', (ev) => { ev.stopPropagation(); skCloseMenu(); b.click(); });
+    pop.append(item);
+  });
+  document.body.append(pop);
+  const r = btn.getBoundingClientRect();
+  const h = pop.offsetHeight;
+  const below = r.bottom + 6 + h < window.innerHeight;
+  pop.style.top = `${Math.round(below ? r.bottom + 6 : r.top - 6 - h)}px`;
+  pop.style.left = `${Math.round(Math.max(8, r.right - pop.offsetWidth))}px`;
+  btn.setAttribute('aria-expanded', 'true');
+  pop.querySelector('button')?.focus();
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') skCloseMenu(); });
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('scroll', skCloseMenu, true);
+  window.addEventListener('resize', skCloseMenu);
+}
+
+// A line on a phone folds: the count and the difference show; case size,
+// system count, cost and Remove open under the arrow (owner, 2026-12-11).
+document.addEventListener('click', (e) => {
+  const tog = e.target.closest && e.target.closest('[data-sk-line-tog]');
+  if (!tog) return;
+  const tr = tog.closest('tr');
+  const open = !tr.classList.contains('sk-open');
+  tr.classList.toggle('sk-open', open);
+  tog.setAttribute('aria-expanded', String(open));
+});
+
 document.addEventListener('click', async (e) => {
+  if (!e.target.closest('.sk-menu-pop, .sk-row-menu')) skCloseMenu();
   const t = e.target.closest('button, a');
   if (!t) return;
   const d = t.dataset;
 
   // Stock Levels
+  if (d.skMenu) return skOpenMenu(t);
   if (d.skSettings) return skSettings(d.skSettings);
   if (d.skIn) return skQuickDoc(d.skIn, 'delivery');
   if (d.skCount) return skQuickDoc(d.skCount, 'stocktake');
@@ -1583,7 +1704,8 @@ function skOrderAddSilently(o, p, packs) {
 // Live inputs: the levels filters, the stock take department picker, and a
 // count typed into a document (its difference column updates as you type).
 document.addEventListener('input', (e) => {
-  if (['sk-dept', 'sk-level', 'sk-search'].includes(e.target.id)) return skRenderLevels();
+  if (['sk-dept', 'sk-level', 'sk-sort'].includes(e.target.id)) skSavePrefs();
+  if (['sk-dept', 'sk-level', 'sk-search', 'sk-sort'].includes(e.target.id)) return skRenderLevels();
   if (e.target.id === 'sk-doc-product' || e.target.id === 'sk-order-product') {
     skSuggestState.on = -1;
     return skSuggestDraw();
@@ -1608,7 +1730,7 @@ document.addEventListener('input', (e) => {
     if (cell) {
       const d = skDiffCell(l.quantity, Number(p.stock_quantity ?? 0));
       cell.textContent = d.text;
-      cell.className = d.cls;
+      cell.className = `${d.cls} sk-l-diff`;
     }
   }
 });

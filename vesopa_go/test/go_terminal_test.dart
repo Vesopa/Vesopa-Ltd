@@ -1,10 +1,12 @@
 // Card terminal mode and scan-and-connect: the parts with no screen.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/modes/device_mode.dart';
 import 'package:vesopa_go/modes/terminal_mode_page.dart';
 import 'package:vesopa_go/payments/go_terminal.dart';
 import 'package:vesopa_go/payments/payment_service.dart';
+import 'package:vesopa_go/payments/stripe_tap.dart';
 import 'package:vesopa_go/ui/pages/link_screen_page.dart';
 
 void main() {
@@ -90,5 +92,80 @@ void main() {
     for (final (key, _, _, _) in linkModes) {
       expect(DeviceMode.parse(key), isNotNull, reason: key);
     }
+  });
+
+  group('a Windows till pairing with the terminal (2026-12-17)', () {
+    test('the code is shown in two groups, with the till\'s name and time left', () {
+      final p = TerminalPairing.fromJson({'code': '123456', 'till': 'Till 1', 'expires_in': 170})!;
+      expect(p.grouped, '123 456');
+      expect(p.till, 'Till 1');
+      expect(p.expiresIn, 170);
+    });
+
+    test('no pairing, an odd code or an ended one shows nothing', () {
+      expect(TerminalPairing.fromJson(null), isNull);
+      expect(TerminalPairing.fromJson({'code': 'abc', 'till': 'Till 1', 'expires_in': 100}), isNull);
+      expect(TerminalPairing.fromJson({'code': '123456', 'till': 'Till 1', 'expires_in': 0}), isNull);
+    });
+
+    test('a till with no name is still named', () {
+      expect(TerminalPairing.fromJson({'code': '654321', 'expires_in': 30})!.till, 'the till');
+    });
+  });
+
+  group('a Go till pairing with a Go terminal by code (2026-12-17)', () {
+    test('the server\'s pairing becomes this device\'s card terminal', () {
+      final c = pairedChoiceOf({'kind': 'go', 'device_id': 'go-2', 'name': 'Bar iPhone', 'online': true})!;
+      expect(c.deviceId, 'go-2');
+      expect(c.name, 'Bar iPhone');
+      expect(pairedChoiceOf({'kind': 'go', 'device_id': 'go-3'})!.name, 'Vesopa Go');
+    });
+
+    test('no pairing, or a hardware reader, is not a Go terminal', () {
+      expect(pairedChoiceOf(null), isNull);
+      expect(pairedChoiceOf({'kind': 'reader', 'device_id': 'r-1'}), isNull);
+      expect(pairedChoiceOf({'kind': 'go', 'device_id': ''}), isNull);
+    });
+
+    test('only other Go terminals are offered', () {
+      final list = goReadersOf([
+        {'kind': 'go', 'device_id': 'go-2', 'name': 'Bar'},
+        {'kind': 'reader', 'device_id': 'r-1', 'name': 'Box'},
+        {'kind': 'go', 'device_id': 'me', 'name': 'This one'},
+        'junk',
+      ], 'me');
+      expect(list.map((r) => r['device_id']), ['go-2']);
+      expect(goReadersOf(null, 'me'), isEmpty);
+    });
+  });
+
+  group('amounts from tills (2026-12-17)', () {
+    test('are taken by Vesopa Tap to Pay only, never the venue\'s card machine', () {
+      expect(tillPayments(TapApi()), isA<StripeTapToPay>());
+    });
+
+    test('the till is told why Tap to Pay is not ready', () {
+      expect(tillRefusal('Tap to Pay is not available on this phone.'), 'Tap to Pay is not available on this phone.');
+      expect(tillRefusal('Finish Account checks.'), contains('Vesopa Tap to Pay is not ready'));
+    });
+  });
+
+  group('the terminal\'s back-office settings (2026-12-15)', () {
+    test('integrated by default, and when the answer is missing or odd', () {
+      expect(TerminalConfig.fromJson(null).mode, 'integrated');
+      expect(TerminalConfig.fromJson({'mode': 'nonsense'}).mode, 'integrated');
+      expect(TerminalConfig.fromJson(null).takesTills, isTrue);
+      expect(TerminalConfig.fromJson(null).keypad, isFalse);
+    });
+
+    test('standalone has the keypad and refuses tills; both does either', () {
+      final alone = TerminalConfig.fromJson({'mode': 'standalone', 'tips': true});
+      expect(alone.keypad, isTrue);
+      expect(alone.takesTills, isFalse);
+      expect(alone.tips, isTrue);
+      final both = TerminalConfig.fromJson({'mode': 'both'});
+      expect(both.keypad, isTrue);
+      expect(both.takesTills, isTrue);
+    });
   });
 }

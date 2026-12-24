@@ -15,6 +15,7 @@ import 'more.dart';
 import 'order.dart';
 import 'quick_sale.dart';
 import 'tables.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -30,10 +31,10 @@ class _HomePageState extends ConsumerState<HomePage> {
     final s = ref.watch(tapProvider);
     final connected = s.venue?.mode != VenueMode.standalone;
     final tabs = <(IconData, String, Widget)>[
-      if (connected) (Icons.table_restaurant_rounded, 'Tables', const TablesPage()) else (Icons.point_of_sale_rounded, 'Sell', const SellPage()),
-      (Icons.receipt_long_rounded, 'Bills', const BillsPage()),
-      if (connected) (Icons.dialpad_rounded, 'Quick sale', const QuickSalePage()),
-      (Icons.more_horiz_rounded, 'More', const MorePage()),
+      if (connected) (Icons.table_restaurant_rounded, tr('Tables'), const TablesPage()) else (Icons.point_of_sale_rounded, tr('Sell'), const SellPage()),
+      (Icons.receipt_long_rounded, tr('Bills'), const BillsPage()),
+      if (connected) (Icons.dialpad_rounded, tr('Quick sale'), const QuickSalePage()),
+      (Icons.more_horiz_rounded, tr('More'), const MorePage()),
     ];
     final i = _tab.clamp(0, tabs.length - 1);
     return Scaffold(
@@ -47,7 +48,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               avatar: const Icon(Icons.person_rounded, size: 18),
               label: Text(s.clerk?.name ?? ''),
               onPressed: () => ref.read(tapProvider.notifier).lock(),
-              tooltip: 'Sign off',
+              tooltip: tr('Sign off'),
             ),
           ),
         ],
@@ -59,7 +60,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             backgroundColor: Tp.lime.withValues(alpha: 0.18),
             leading: Icon(Icons.room_service_rounded, color: context.goLimeInk),
             content: Text(s.alerts.join('\n'), style: const TextStyle(fontWeight: FontWeight.w700)),
-            actions: [TextButton(onPressed: () => ref.read(tapProvider.notifier).clearAlerts(), child: const Text('Got it'))],
+            actions: [TextButton(onPressed: () => ref.read(tapProvider.notifier).clearAlerts(), child: Text(tr('Got it')))],
           ),
         Expanded(child: tabs[i].$3),
       ]),
@@ -85,7 +86,7 @@ class SellPage extends ConsumerWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         FilledButton.icon(
           icon: const Icon(Icons.add_rounded),
-          label: const Text('New sale'),
+          label: Text(tr('New sale')),
           onPressed: () {
             final bill = ref.read(tapProvider.notifier).openTab('Sale ${s.bills.length + 1}');
             Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OrderPage(billId: bill.id)));
@@ -94,7 +95,7 @@ class SellPage extends ConsumerWidget {
         const SizedBox(height: 12),
         OutlinedButton.icon(
           icon: const Icon(Icons.dialpad_rounded),
-          label: const Text('Type an amount'),
+          label: Text(tr('Type an amount')),
           onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: SafeArea(child: QuickSalePage())))),
         ),
         const SizedBox(height: 24),

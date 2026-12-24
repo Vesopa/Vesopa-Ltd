@@ -33,7 +33,28 @@
   var rich = form.querySelector('[data-rich]');
   var html = form.querySelector('[data-html]');
   var bar = form.querySelector('.adm-toolbar');
-  rich.innerHTML = html.value;
+  // HTML from the box or the clipboard is read into a separate, inert document
+  // (nothing in it runs or loads), scripts and on* handlers and javascript:
+  // links are taken out, and only then are its nodes moved into the editor.
+  var inert = function (source) {
+    var body = new DOMParser().parseFromString(String(source || ''), 'text/html').body;
+    body.querySelectorAll('script,style,meta,link,base,iframe,frame,object,embed,form,input,button,textarea,select').forEach(function (n) { n.remove(); });
+    body.querySelectorAll('*').forEach(function (n) {
+      Array.prototype.slice.call(n.attributes).forEach(function (at) {
+        var name = at.name.toLowerCase();
+        if (name.indexOf('on') === 0 || name === 'srcdoc' || name === 'formaction'
+          || ((name === 'href' || name === 'src' || name === 'xlink:href' || name === 'action') && /^\s*(javascript|vbscript|data):/i.test(at.value) && !/^\s*data:image\//i.test(at.value))) {
+          n.removeAttribute(at.name);
+        }
+      });
+    });
+    return body;
+  };
+  var moveInto = function (target, body) {
+    while (target.firstChild) target.removeChild(target.firstChild);
+    while (body.firstChild) target.appendChild(body.firstChild);
+  };
+  moveInto(rich, inert(html.value));
   rich.hidden = false;
   bar.hidden = false;
   html.hidden = true;
@@ -50,8 +71,7 @@
     var t = data.getData('text/plain');
     e.preventDefault();
     if (h) {
-      var tmp = document.createElement('div');
-      tmp.innerHTML = h;
+      var tmp = inert(h);
       tmp.querySelectorAll('script,style,meta,link,img,svg,iframe,object').forEach(function (n) { n.remove(); });
       tmp.querySelectorAll('*').forEach(function (n) { n.removeAttribute('style'); n.removeAttribute('class'); n.removeAttribute('id'); });
       document.execCommand('insertHTML', false, tmp.innerHTML);

@@ -11,6 +11,7 @@ import 'vesopa_sso.dart';
 import '../ui/connect_page.dart' show displayApiBase;
 import 'app_update.dart';
 import 'licence.dart';
+import 'package:vesopa_epos_display/l10n/tr.dart';
 
 /// Signing this display in with Vesopa, before it is paired with a till.
 ///
@@ -162,13 +163,13 @@ Future<DisplayCommission> licenseWithKey({
         )
         .timeout(const Duration(seconds: 20));
   } catch (_) {
-    throw DisplaySetupFailed('This display could not reach the back office.');
+    throw DisplaySetupFailed(tr('This display could not reach the back office.'));
   }
   final body = jsonDecode(res.body) as Map<String, dynamic>;
   final token = body['token'] as String?;
   final office = body['office'] as String?;
   if (res.statusCode != 200 || token == null || office == null) {
-    throw DisplaySetupFailed((body['error'] as String?) ?? 'That access key was not accepted.');
+    throw DisplaySetupFailed((body['error'] as String?) ?? tr('That access key was not accepted.'));
   }
   final prefs = await SharedPreferences.getInstance();
   await prefs.setString(_keyToken, token);
@@ -184,7 +185,7 @@ Future<DisplayCommission> commission({
   void Function(Uri url)? onUrl,
 }) async {
   if (!option.enabled) {
-    throw DisplaySetupFailed('Vesopa sign-in is not switched on for this venue.');
+    throw DisplaySetupFailed(tr('Vesopa sign-in is not switched on for this venue.'));
   }
 
   final idToken = await VesopaSso(issuer: option.issuer, clientId: option.clientId)
@@ -213,23 +214,23 @@ Future<DisplayCommission> commission({
         )
         .timeout(const Duration(seconds: 20));
   } catch (_) {
-    throw DisplaySetupFailed('Could not reach the back office. Check the network and try again.');
+    throw DisplaySetupFailed(tr('Could not reach the back office. Check the network and try again.'));
   }
 
   final body = jsonDecode(res.body) as Map<String, dynamic>;
   if (res.statusCode == 409) {
     throw DisplayLicenceFull(
-      (body['error'] as String?) ?? 'Every display licence for this venue is in use.',
+      (body['error'] as String?) ?? tr('Every display licence for this venue is in use.'),
     );
   }
   if (res.statusCode != 200) {
-    throw DisplaySetupFailed((body['error'] as String?) ?? 'That sign-in could not be accepted.');
+    throw DisplaySetupFailed((body['error'] as String?) ?? tr('That sign-in could not be accepted.'));
   }
 
   final token = body['token'] as String?;
   final office = body['office'] as String?;
   if (token == null || office == null) {
-    throw DisplaySetupFailed('The back office did not finish setting this screen up.');
+    throw DisplaySetupFailed(tr('The back office did not finish setting this screen up.'));
   }
 
   try {
@@ -282,7 +283,7 @@ Future<DisplayCommission> signInWithPassword({
         )
         .timeout(const Duration(seconds: 20));
   } catch (_) {
-    throw DisplaySetupFailed('Could not reach the back office. Check the network and try again.');
+    throw DisplaySetupFailed(tr('Could not reach the back office. Check the network and try again.'));
   }
 
   Map<String, dynamic> body;
@@ -292,21 +293,21 @@ Future<DisplayCommission> signInWithPassword({
     body = const {};
   }
   if (res.statusCode == 404) {
-    throw DisplaySetupFailed('This back office does not offer email sign-in yet. Use Continue with Vesopa.');
+    throw DisplaySetupFailed(tr('This back office does not offer email sign-in yet. Use Continue with Vesopa.'));
   }
   if (res.statusCode == 409) {
     throw DisplayLicenceFull(
-      (body['error'] as String?) ?? 'Every display licence for this venue is in use.',
+      (body['error'] as String?) ?? tr('Every display licence for this venue is in use.'),
     );
   }
   if (res.statusCode != 200) {
-    throw DisplaySetupFailed((body['error'] as String?) ?? 'That email or password is not right.');
+    throw DisplaySetupFailed((body['error'] as String?) ?? tr('That email or password is not right.'));
   }
 
   final token = body['token'] as String?;
   final office = body['office'] as String?;
   if (token == null || office == null) {
-    throw DisplaySetupFailed('The back office did not finish setting this screen up.');
+    throw DisplaySetupFailed(tr('The back office did not finish setting this screen up.'));
   }
   try {
     final prefs = await SharedPreferences.getInstance();
@@ -350,4 +351,4 @@ final commissionProvider = FutureProvider<DisplayCommission?>((ref) => readCommi
 
 /// This build's version, for the activity log and the version check
 /// (data/app_update.dart). Keep in step with pubspec.yaml.
-const displayAppVersion = '1.7.13.0';
+const displayAppVersion = '1.7.14.0';

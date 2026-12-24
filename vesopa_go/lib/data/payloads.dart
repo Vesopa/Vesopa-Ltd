@@ -99,7 +99,7 @@ Map<String, Object?>? kitchenTicket(Bill bill, List<BillLine> lines, {required S
     'source': 'go',
     'placed_at': DateTime.now().toUtc().toIso8601String(),
     if (bill.tableNumber != null) 'table_number': bill.tableNumber,
-    if (roomName != null) 'room_name': roomName,
+    'room_name': ?roomName,
     'staff_name': bill.clerk,
     if (bill.covers > 0) 'covers': bill.covers,
     'note': bill.tableNumber == null ? bill.name : null,

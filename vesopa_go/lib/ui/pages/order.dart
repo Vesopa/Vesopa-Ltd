@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
 import '../../data/session.dart';
+import '../../reader/staff_tap.dart';
 import '../product_photo.dart';
 import '../sounds.dart';
 import '../theme.dart';
@@ -21,6 +22,7 @@ import 'note_sheet.dart';
 import 'reasons.dart';
 import '../../counter/ui/product_sheet.dart';
 import 'bill.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class OrderPage extends ConsumerStatefulWidget {
   const OrderPage({super.key, required this.billId});
@@ -38,6 +40,10 @@ class _OrderPageState extends ConsumerState<OrderPage> {
 
   Future<void> _void(Bill bill, BillLine line) async {
     final s = ref.read(tapProvider);
+    if (ref.read(tapProvider.notifier).lockedOnline(bill)) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Paid online: only Vesopa can change this bill. Ask from the back office.'))));
+      return;
+    }
     // The venue's own reasons (back office), as the till offers them.
     final reasons = await reasonsFor(ref, 'void');
     if (!mounted) return;
@@ -54,13 +60,13 @@ class _OrderPageState extends ConsumerState<OrderPage> {
         builder: (c, setSheet) => Padding(
           padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(c).viewInsets.bottom),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Void ${line.product.name}', style: Theme.of(c).textTheme.titleLarge),
+            Text(tr('Void {0}', [line.product.name]), style: Theme.of(c).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('It has gone to the kitchen, so it comes off with a reason and a manager\'s approval.', style: Theme.of(c).textTheme.bodySmall),
+            Text(tr('It has gone to the kitchen, so it comes off with a reason and a manager\'s approval.'), style: Theme.of(c).textTheme.bodySmall),
             const SizedBox(height: 12),
             if (line.unpaidQuantity > 1)
               Row(children: [
-                const Text('How many'),
+                Text(tr('How many')),
                 const Spacer(),
                 IconButton(onPressed: qty > 1 ? () => setSheet(() => qty--) : null, icon: const Icon(Icons.remove_circle_outline)),
                 Text('$qty', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
@@ -75,21 +81,34 @@ class _OrderPageState extends ConsumerState<OrderPage> {
                 controller: pin,
                 obscureText: true,
                 keyboardType: TextInputType.number,
-                maxLength: 6,
-                decoration: const InputDecoration(labelText: 'Manager\'s PIN', counterText: ''),
+                maxLength: 8,
+                decoration: InputDecoration(
+                  labelText: tr('Manager\'s PIN'),
+                  helperText: canTapStaff(ref) ? tr('Or leave it empty and tap a manager card on the reader') : null,
+                  counterText: '',
+                ),
               ),
             ],
             const SizedBox(height: 12),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text('Void ${money(line.unitMinor * qty)}')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Void {0}', [money(line.unitMinor * qty)]))),
           ]),
         ),
       ),
     );
     if (ok != true || !mounted) return;
     final notifier = ref.read(tapProvider.notifier);
-    final approver = isManager ? s.clerk! : notifier.managerByPin(pin.text.trim(), TillPermission.voidLine);
+    // No PIN typed and a Vesopa Reader here: "Manager approval: tap card" (the server checks and logs it).
+    final byCard = !isManager && pin.text.trim().isEmpty && canTapStaff(ref);
+    final approver = isManager
+        ? s.clerk!
+        : byCard
+            ? await approveByTap(context, ref, TillPermission.voidLine, detail: tr('Void {0} x{1}', [line.product.name, qty]))
+            : notifier.managerByPin(pin.text.trim(), TillPermission.voidLine);
+    if (!mounted) return;
+    if (approver != null && !isManager && !byCard) logPinApproval(ref, TillPermission.voidLine, approver, detail: tr('Void {0} x{1}', [line.product.name, qty]));
+    if (byCard && approver == null) return;
     if (approver == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That is not a manager\'s PIN. Nothing was voided.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('That is not a manager\'s PIN. Nothing was voided.'))));
       return;
     }
     notifier.voidLine(bill.id, line.id, quantity: qty, reason: reason, approvedBy: approver);
@@ -98,7 +117,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
 
   Future<void> _add(Product p, {String note = ''}) async {
     if (p.outOfStock) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${p.name} is out of stock')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} is out of stock', [p.name]))));
       return;
     }
     // The counter's sheet: every choice at once (portion, cooking, optional
@@ -123,7 +142,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
         ..showSnackBar(SnackBar(
           backgroundColor: Tp.amber,
           duration: const Duration(seconds: 3),
-          content: Text('${p.name} contains ${p.allergens.join(', ')}. Check with the customer.',
+          content: Text(tr('{0} contains {1}. Check with the customer.', [p.name, p.allergens.join(', ')]),
               style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w700)),
         ));
     }
@@ -147,7 +166,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
     final s = ref.watch(tapProvider);
     final bill = s.bills[widget.billId];
     if (bill == null) {
-      return Scaffold(appBar: AppBar(), body: const Center(child: Text('This bill is closed.')));
+      return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('This bill is closed.'))));
     }
     final cat = _category ?? (s.categories.isEmpty ? null : s.categories.first.id);
     final products = s.products.where((p) => p.category == cat).toList();
@@ -162,24 +181,24 @@ class _OrderPageState extends ConsumerState<OrderPage> {
             Padding(
               padding: const EdgeInsets.only(right: 4),
               child: FilterChip(
-                label: const Text('Hold mains'),
+                label: Text(tr('Hold mains')),
                 selected: _holdMains,
                 onSelected: (v) => setState(() => _holdMains = v),
-                tooltip: 'Mains go on held, and are fired when the table is ready',
+                tooltip: tr('Mains go on held, and are fired when the table is ready'),
               ),
             ),
           if (bill.covers > 0)
             PopupMenuButton<int>(
-              tooltip: 'Seat',
+              tooltip: tr('Seat'),
               initialValue: _seat,
               onSelected: (v) => setState(() => _seat = v),
               itemBuilder: (_) => [
-                const PopupMenuItem(value: 0, child: Text('Whole table')),
-                for (var i = 1; i <= bill.covers; i++) PopupMenuItem(value: i, child: Text('Seat $i')),
+                PopupMenuItem(value: 0, child: Text(tr('Whole table'))),
+                for (var i = 1; i <= bill.covers; i++) PopupMenuItem(value: i, child: Text(tr('Seat {0}', [i]))),
               ],
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Chip(avatar: const Icon(Icons.event_seat_rounded, size: 18), label: Text(_seat == 0 ? 'Table' : 'Seat $_seat')),
+                child: Chip(avatar: const Icon(Icons.event_seat_rounded, size: 18), label: Text(_seat == 0 ? tr('Table') : tr('Seat {0}', [_seat]))),
               ),
             ),
         ],
@@ -234,7 +253,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
                         Row(children: [
                           Expanded(child: Money(p.priceMinor, style: t.bodyMedium)),
                           if (p.allergens.isNotEmpty) const Icon(Icons.warning_amber_rounded, size: 16, color: Tp.amber),
-                          if (p.outOfStock) Padding(padding: const EdgeInsets.only(left: 4), child: Text('Out', style: t.bodySmall?.copyWith(color: Tp.danger))),
+                          if (p.outOfStock) Padding(padding: const EdgeInsets.only(left: 4), child: Text(tr('Out'), style: t.bodySmall?.copyWith(color: Tp.danger))),
                         ]),
                       ]),
                     ),
@@ -261,7 +280,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
         Expanded(
           flex: 2,
           child: bill.lines.isEmpty
-              ? Center(child: Text('Tap a dish to add it', style: t.bodyMedium))
+              ? Center(child: Text(tr('Tap a dish to add it'), style: t.bodyMedium))
               : ListView(children: [
                   for (final l in bill.lines.reversed)
                     // The till's gestures: right adds one more, left takes it
@@ -315,7 +334,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
             child: FilledButton.tonalIcon(
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
               icon: const Icon(Icons.local_fire_department_rounded),
-              label: Text('Fire mains (${bill.lines.where((l) => l.held && !l.sent).length})'),
+              label: Text(tr('Fire mains ({0})', [bill.lines.where((l) => l.held && !l.sent).length])),
               onPressed: () {
                 ref.read(tapProvider.notifier).fire(bill.id);
                 HapticFeedback.mediumImpact();
@@ -332,7 +351,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
                   key: const ValueKey('open-bill'),
                   style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
                   onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BillPage(billId: bill.id))),
-                  child: FittedBox(child: Text('Bill ${money(bill.dueMinor)}', style: const TextStyle(fontFeatures: Tp.tabular))),
+                  child: FittedBox(child: Text(tr('Bill {0}', [money(bill.dueMinor)]), style: const TextStyle(fontFeatures: Tp.tabular))),
                 ),
               ),
               const SizedBox(width: 12),
@@ -346,7 +365,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
                           ref.read(tapProvider.notifier).send(bill.id);
                           HapticFeedback.mediumImpact();
                         },
-                  child: Text(unsent == 0 ? 'All sent' : 'Send $unsent'),
+                  child: Text(unsent == 0 ? tr('All sent') : tr('Send {0}', [unsent])),
                 ),
               ),
             ]),

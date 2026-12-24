@@ -1,0 +1,36 @@
+<%- include('_top') %>
+<% if (error) { %><div class="flash bad">The back office did not answer: <%= error %></div><% } %>
+<div class="bar">
+  <span class="muted">The back office batches every Bangladesh venue's verified takings at 23:00 UK time. Send each one by bKash, Nagad, Rocket or bank, then mark it paid with the transfer reference.</span>
+  <nav class="chips">
+    <a class="chip" href="/bd">← Merchants</a>
+    <a class="chip <%= status === 'pending' ? 'on' : '' %>" href="/bd/payouts?status=pending">To send</a>
+    <a class="chip <%= status === 'paid' ? 'on' : '' %>" href="/bd/payouts?status=paid">Sent</a>
+  </nav>
+</div>
+<section class="card flush">
+  <table class="list">
+    <thead><tr><th>#</th><th>Made</th><th>Venue</th><th>Amount</th><th>Payments</th><th>Send to</th><th><%= status === 'paid' ? 'Reference' : '' %></th></tr></thead>
+    <tbody>
+    <% for (const p of payouts) { const d = details[p.id]; %>
+      <tr>
+        <td><%= p.id %></td>
+        <td><%= when(p.created_at) %><% if (p.run_date) { %><br><span class="muted small">daily run <%= String(p.run_date).slice(0, 10) %></span><% } %></td>
+        <td><a href="/bd/merchant?office=<%= encodeURIComponent(p.office) %>"><%= p.venue || p.office %></a></td>
+        <td><b><%= taka(p.amount_minor) %></b></td>
+        <td><%= p.payments %></td>
+        <td><% if (d) { %><%= ({ bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket', bank: 'Bank' })[d.method] || d.method %> · <%= d.account_name %> · <%= d.wallet_number || ((d.bank_name || '') + ' ' + (d.branch || '') + ' · ' + (d.routing_number || '') + ' · ' + (d.account_number || '')) %><% } else { %><%= p.payout_hint || '' %><% } %></td>
+        <td><% if (p.status === 'pending' && canPay) { %>
+          <form method="post" action="/bd/payouts/<%= p.id %>/paid" class="inline">
+            <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="office" value="<%= p.office %>"><input type="hidden" name="from" value="payouts">
+            <input name="reference" placeholder="Transfer reference" required minlength="3" size="16">
+            <button class="btn primary">Mark paid</button>
+          </form>
+        <% } else { %><%= p.reference || '' %><% } %></td>
+      </tr>
+    <% } %>
+    <% if (!payouts.length) { %><tr><td colspan="7" class="muted"><%= status === 'pending' ? 'Nothing to send.' : 'Nothing sent yet.' %></td></tr><% } %>
+    </tbody>
+  </table>
+</section>
+<%- include('_bottom') %>

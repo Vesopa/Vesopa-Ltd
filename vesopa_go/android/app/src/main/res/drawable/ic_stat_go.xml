@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A notification's small icon: Vesopa Go's mark, the V breaking out of its
+     orbit, white on clear, as Android wants a small icon (it colours the circle
+     behind it itself). The shapes are tool/make_icons.py's, on a 100 x 100
+     grid, the V's two arms as one outline so no seam shows, and the orbit's
+     line a little heavier than the app icon's to stay clear at 24 pixels. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- The orbit, open at the upper right where the V breaks out. -->
+    <path
+        android:pathData="M89.8,39.5A41,41 0,1 1,69.3 13.8"
+        android:strokeWidth="7"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+    <!-- The dot where the orbit ends. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M62.3,13.8a7,7 0,1 0,14 0a7,7 0,1 0,-14 0z" />
+    <!-- The V. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M9.5,22H27.21L50.75,65.25L74.29,22H92L59.94,80.9H41.56z" />
+</vector>

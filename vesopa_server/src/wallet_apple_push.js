@@ -3,6 +3,7 @@ const http2 = require('http2');
 const A = require('./wallet_apple');
 const G = require('./wallet_google');
 const walletLog = require('./wallet_log');
+const PassKit = require('./wallet_passkit');
 
 /**
  * Telling a phone that a pass has changed.
@@ -93,11 +94,14 @@ const GONE = new Set(['Unregistered', 'BadDeviceToken', 'DeviceTokenNotForTopic'
  */
 const sessions = new Map();
 
-function sessionFor(kind, config, host) {
-  const open = sessions.get(kind);
+function sessionFor(kind, config, host, nfc = false) {
+  // One connection per certificate: the NFC edition pushes under its own pass
+  // type, authenticated with its own certificate.
+  const id = nfc ? `${kind}.nfc` : kind;
+  const open = sessions.get(id);
   if (open && !open.closed && !open.destroyed) return open;
 
-  const { cert, key } = A.pemForKind(kind, config);
+  const { cert, key } = A.pemForKind(kind, config, nfc);
   const session = http2.connect(`https://${host}`, { cert, key });
 
   // Both are required, and not for tidiness. An unhandled 'error' on an http2
@@ -105,13 +109,13 @@ function sessionFor(kind, config, host) {
   // left in the map after it closes is one every later push tries to write to
   // and every later push fails on.
   session.on('error', () => {
-    if (sessions.get(kind) === session) sessions.delete(kind);
+    if (sessions.get(id) === session) sessions.delete(id);
   });
   session.on('close', () => {
-    if (sessions.get(kind) === session) sessions.delete(kind);
+    if (sessions.get(id) === session) sessions.delete(id);
   });
 
-  sessions.set(kind, session);
+  sessions.set(id, session);
   return session;
 }
 
@@ -133,7 +137,7 @@ function closeSessions() {
  * Resolves to `{ ok, status, reason }` and never rejects — see the note at the
  * top of this file about why.
  */
-function sendOne({ kind, pushToken, config, host = APNS_HOST }) {
+function sendOne({ kind, pushToken, config, host = APNS_HOST, nfc = false }) {
   return new Promise((resolve) => {
     const type = G.PASS_TYPES[kind];
     if (!type) {
@@ -142,7 +146,7 @@ function sendOne({ kind, pushToken, config, host = APNS_HOST }) {
 
     let session;
     try {
-      session = sessionFor(kind, config, host);
+      session = sessionFor(kind, config, host, nfc);
     } catch (e) {
       // Could not read the certificate at all. Worth naming plainly: this is a
       // deployment problem, not a device problem, and it will affect every push
@@ -166,7 +170,7 @@ function sendOne({ kind, pushToken, config, host = APNS_HOST }) {
         // the bundle identifier; for a pass it is the pass type identifier, and
         // a mismatch between this and the certificate on the connection is
         // answered `TopicDisallowed`.
-        'apns-topic': type.appleType,
+        'apns-topic': nfc ? config.nfcType : type.appleType,
         // Deliberately no `apns-push-type`. Apple defines that header's values
         // for app notifications — alert, background, voip and the rest — and
         // none of them describe a pass update. Apple's own pass documentation
@@ -246,21 +250,21 @@ async function notifySerial({ pool, serial, config, host = APNS_HOST }) {
     [pass.id]
   );
 
+  // Both editions of the card: the one under its own pass type and the NFC
+  // one (serial + NFC_SERIAL_SUFFIX), each pushed under its own topic.
   const [devices] = await pool.query(
-    `SELECT device_id, push_token FROM epos_wallet_devices
-      WHERE serial_number = ?`,
-    [result.serial]
+    `SELECT device_id, push_token, serial_number FROM epos_wallet_devices
+      WHERE serial_number IN (?, ?)`,
+    [result.serial, result.serial + A.NFC_SERIAL_SUFFIX]
   );
   if (!devices.length) return result;
 
   const outcomes = await Promise.all(
     devices.map(async (device) => {
-      const sent = await sendOne({
-        kind: pass.kind,
-        pushToken: device.push_token,
-        config,
-        host,
-      });
+      const nfc = A.splitSerial(device.serial_number).nfc;
+      const sent = nfc && !A.nfcEdition(config, pass.kind)
+        ? { ok: false, status: 0, reason: 'NFC edition not configured on this server' }
+        : await sendOne({ kind: pass.kind, pushToken: device.push_token, config, host, nfc });
       return { device, sent };
     })
   );
@@ -272,7 +276,7 @@ async function notifySerial({ pool, serial, config, host = APNS_HOST }) {
         .execute(
           `UPDATE epos_wallet_devices SET last_push_at = NOW(), last_error = NULL
             WHERE device_id = ? AND serial_number = ?`,
-          [device.device_id, result.serial]
+          [device.device_id, device.serial_number || result.serial]
         )
         .catch(() => {});
       walletLog.record(pool, {
@@ -280,7 +284,7 @@ async function notifySerial({ pool, serial, config, host = APNS_HOST }) {
         event: 'pushed',
         kind: pass.kind,
         subjectId: pass.subject_id,
-        serial: result.serial,
+        serial: device.serial_number || result.serial,
         deviceId: device.device_id,
         detail: 'Apple accepted the notification',
       });
@@ -296,7 +300,7 @@ async function notifySerial({ pool, serial, config, host = APNS_HOST }) {
       await pool
         .execute(
           'DELETE FROM epos_wallet_devices WHERE device_id = ? AND serial_number = ?',
-          [device.device_id, result.serial]
+          [device.device_id, device.serial_number || result.serial]
         )
         .catch(() => {});
       /*
@@ -311,7 +315,7 @@ async function notifySerial({ pool, serial, config, host = APNS_HOST }) {
         event: 'unregistered',
         kind: pass.kind,
         subjectId: pass.subject_id,
-        serial: result.serial,
+        serial: device.serial_number || result.serial,
         deviceId: device.device_id,
         detail: `Apple says the pass is gone from this device (${sent.reason})`,
       });
@@ -323,7 +327,7 @@ async function notifySerial({ pool, serial, config, host = APNS_HOST }) {
       .execute(
         `UPDATE epos_wallet_devices SET last_push_at = NOW(), last_error = ?
           WHERE device_id = ? AND serial_number = ?`,
-        [String(sent.reason).slice(0, 500), device.device_id, result.serial]
+        [String(sent.reason).slice(0, 500), device.device_id, device.serial_number || result.serial]
       )
       .catch(() => {});
     /*
@@ -340,7 +344,7 @@ async function notifySerial({ pool, serial, config, host = APNS_HOST }) {
       event: 'push_failed',
       kind: pass.kind,
       subjectId: pass.subject_id,
-      serial: result.serial,
+      serial: device.serial_number || result.serial,
       deviceId: device.device_id,
       detail: String(sent.reason),
       ok: false,
@@ -358,6 +362,9 @@ async function notifySerial({ pool, serial, config, host = APNS_HOST }) {
  * never installed one, and a till must not care.
  */
 async function notifyPassChanged({ pool, office, kind, subjectId, config, host }) {
+  // Their card from PassKit, for the few who have one. Not waited for.
+  PassKit.memberChanged({ office, kind, subjectId }).catch(() => {});
+
   const use = config || cachedPushConfig();
   if (!use.pushEnabled) return { pushed: 0, failed: 0, forgotten: 0, skipped: true };
 

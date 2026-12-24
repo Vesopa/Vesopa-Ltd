@@ -3,7 +3,9 @@ const crypto = require('crypto');
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const multer = require('multer');
+const { RECEIPT_ORDER_SELECT } = require('./till_guard');
 const { requireAuth } = require('./auth');
+const staffPin = require('./staff_pin');
 const {
   ensureMemberNumber,
   backfill: backfillMemberNumbers,
@@ -11,7 +13,7 @@ const {
 const { accessGuard } = require('./permissions');
 const loyaltySchemes = require('./loyalty_schemes');
 const receiptStatus = require('./receipt_status');
-const { receiptPdf } = require('./receipt_pdf');
+const { receiptPdf, loadBranding } = require('./receipt_pdf');
 const { ALLERGENS, cleanAllergens } = require('./allergens');
 const { DIETARY, saveProductExtras } = require('./product_info');
 const { inviteToVesopa, LIVE: VESOPA_SIGN_IN, ONLY: VESOPA_ONLY } = require('./backoffice_auth');
@@ -915,6 +917,50 @@ function backofficeRoutes({ pool, broadcast, secret }) {
     return Math.min(300, Math.max(5, Math.round(n)));
   }
 
+  /**
+   * The currency the back office shows money in: Pound, Euro or Dollar
+   * (owner, 2026-12-11: "Only add three currencies for now"). Its own small
+   * table, apart from the venue's country (bo_venue_region), which also sets
+   * VAT and how cards are paid: this changes only how amounts are written.
+   */
+  const CURRENCIES = { GBP: '£', EUR: '€', USD: '$' };
+  let currencyTable = false;
+  async function currencyReady() {
+    if (currencyTable) return;
+    await pool.query(`CREATE TABLE IF NOT EXISTS bo_venue_currency (
+      office VARCHAR(255) NOT NULL PRIMARY KEY,
+      currency CHAR(3) NOT NULL DEFAULT 'GBP',
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    currencyTable = true;
+  }
+  router.get('/venue-currency', auth, async (req, res, next) => {
+    try {
+      await currencyReady();
+      const office = await tenantEmail(req);
+      const [[row]] = await pool.query('SELECT currency FROM bo_venue_currency WHERE office = ?', [office]);
+      const currency = row && CURRENCIES[row.currency] ? row.currency : 'GBP';
+      res.json({ currency, symbol: CURRENCIES[currency], choices: Object.entries(CURRENCIES).map(([code, symbol]) => ({ code, symbol })) });
+    } catch (e) {
+      next(e);
+    }
+  });
+  router.put('/venue-currency', auth, async (req, res, next) => {
+    try {
+      const currency = String((req.body && req.body.currency) || '').toUpperCase();
+      if (!CURRENCIES[currency]) return res.status(400).json({ error: 'Choose Pound (GBP), Euro (EUR) or Dollar (USD).' });
+      await currencyReady();
+      const office = await tenantEmail(req);
+      await pool.query(
+        'INSERT INTO bo_venue_currency (office, currency) VALUES (?, ?) ON DUPLICATE KEY UPDATE currency = VALUES(currency)',
+        [office, currency]
+      );
+      res.json({ currency, symbol: CURRENCIES[currency] });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   router.get('/till-settings', auth, async (req, res, next) => {
     try {
       const email = await tenantEmail(req);
@@ -1119,16 +1165,9 @@ function backofficeRoutes({ pool, broadcast, secret }) {
   const STAFF_PATHS = ['/staff', '/clerks'];
 
   /**
-   * Exactly four digits.
-   *
-   * Not "four or more": the till's PIN pad submits as soon as the fourth digit
-   * lands, which is what makes signing on a one-second act. A five-digit PIN
-   * would be checked after four and fail, so allowing one only lets a manager
-   * create a staff member who can never sign in.
+   * 1 to 8 digits, unique within the venue (staff_pin.js).
    */
-  function validPin(pin) {
-    return /^\d{4}$/.test(String(pin || ''));
-  }
+  const validPin = staffPin.validPin;
 
   /**
    * The staff list, PIN included.
@@ -1286,23 +1325,15 @@ function backofficeRoutes({ pool, broadcast, secret }) {
     if (!validPin(pin_code)) {
       return res
         .status(400)
-        .json({ error: 'A PIN must be exactly 4 digits, numbers only.' });
+        .json({ error: staffPin.PIN_RULE });
     }
     try {
       const email = await tenantEmail(req);
 
-      // Two people on one PIN means the till cannot tell them apart, and every
-      // sale either of them rings up is attributed to whichever row was found
-      // first. Refused rather than silently mis-attributed.
-      const [[clash]] = await pool.query(
-        'SELECT clark_name FROM bo_clarks WHERE email = ? AND pin_code = ?',
-        [email, String(pin_code)]
-      );
-      if (clash) {
-        return res.status(409).json({
-          error: `That PIN is already in use by ${clash.clark_name}.`,
-        });
-      }
+      // Two people on one PIN means the till cannot tell them apart: refused,
+      // naming who holds it. Per venue: other venues may use the same PIN.
+      const clash = await staffPin.pinClash(pool, email, String(pin_code).trim());
+      if (clash) return res.status(409).json({ error: clash });
 
       const values = [email, pluid ?? 0, clark_name, pin_code, active === 0 ? 0 : 1];
 
@@ -1370,22 +1401,14 @@ function backofficeRoutes({ pool, broadcast, secret }) {
     if (pin_code && !validPin(pin_code)) {
       return res
         .status(400)
-        .json({ error: 'A PIN must be exactly 4 digits, numbers only.' });
+        .json({ error: staffPin.PIN_RULE });
     }
     try {
       const email = await tenantEmail(req);
 
       if (pin_code) {
-        const [[clash]] = await pool.query(
-          `SELECT clark_name FROM bo_clarks
-           WHERE email = ? AND pin_code = ? AND id <> ?`,
-          [email, String(pin_code), req.params.id]
-        );
-        if (clash) {
-          return res.status(409).json({
-            error: `That PIN is already in use by ${clash.clark_name}.`,
-          });
-        }
+        const clash = await staffPin.pinClash(pool, email, String(pin_code).trim(), req.params.id);
+        if (clash) return res.status(409).json({ error: clash });
       }
 
       const sets = ['clark_name = ?', 'pluid = ?'];
@@ -1799,10 +1822,14 @@ function backofficeRoutes({ pool, broadcast, secret }) {
         [office]
       );
       const [recent] = await pool.query(
-        `SELECT id, table_number, total_minor, closed_at
-         FROM epos_orders
-         WHERE email = ? AND closed_at IS NOT NULL
-         ORDER BY closed_at DESC LIMIT 12`,
+        // How each was paid, so the dashboard's live list reads like the
+        // Bill Report (owner, 2026-12-11).
+        `SELECT o.id, o.table_number, o.total_minor, o.closed_at,
+                (SELECT GROUP_CONCAT(DISTINCT p.method ORDER BY p.method SEPARATOR ', ')
+                   FROM epos_payments p WHERE p.order_id = o.id) AS methods
+         FROM epos_orders o
+         WHERE o.email = ? AND o.closed_at IS NOT NULL
+         ORDER BY o.closed_at DESC, o.id DESC LIMIT 12`,
         [office]
       );
       const [byTender] = await pool.query(
@@ -1901,6 +1928,9 @@ function backofficeRoutes({ pool, broadcast, secret }) {
       const where = `
          FROM epos_customers
          WHERE email_key = ?
+         -- A member erased at their own request is kept only as an anonymous
+         -- row for the tax records; it is never listed (owner, 2026-12-11).
+         AND name <> 'Deleted member'
          ${q ? `AND (name LIKE ? OR phone LIKE ? OR email LIKE ? OR card_number LIKE ?${tail ? ' OR card_number LIKE ?' : ''})` : ''}
          ORDER BY name
          LIMIT ${limit}`;
@@ -1935,9 +1965,112 @@ function backofficeRoutes({ pool, broadcast, secret }) {
           if (e.code !== 'ER_BAD_FIELD_ERROR' || select === columns) throw e;
         }
       }
+      // Anyone whose deletion has been carried out is gone from the list, even
+      // a row the erase did not rename (owner, 2026-12-11: "Deleted customers
+      // shouldn't be shown ... auto clean").
+      try {
+        const [gone] = await pool.query(
+          "SELECT customer_id FROM epos_privacy_requests WHERE office = ? AND status = 'completed'",
+          [email]
+        );
+        if (gone.length) {
+          const out = new Set(gone.map((g) => String(g.customer_id)));
+          rows = rows.filter((r) => !out.has(String(r.id)));
+        }
+      } catch (e) {
+        if (e.code !== 'ER_NO_SUCH_TABLE') console.warn('[customers] completed deletions:', e.code || e.message);
+      }
+      // Who has asked for their account to be deleted, and when it happens.
+      try {
+        const [asks] = await pool.query(
+          `SELECT customer_id, status, mode, due_at, created_at FROM epos_privacy_requests
+            WHERE office = ? AND status IN ('scheduled','awaiting_review','needs_attention','processing')`,
+          [email]
+        );
+        const byId = new Map(asks.map((a) => [String(a.customer_id), a]));
+        for (const r of rows) {
+          const a = byId.get(String(r.id));
+          if (a) r.deletion = { status: a.status, mode: a.mode, due_at: a.due_at, requested_at: a.created_at };
+        }
+      } catch (e) {
+        if (e.code !== 'ER_NO_SUCH_TABLE') console.warn('[customers] deletion requests:', e.code || e.message);
+      }
       // The membership number people read, and the scheme's name and colour.
       res.json(await loyaltySchemes.decorateCustomers(pool, email, rows));
     } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * One customer at a glance (owner, 2026-12-11: "frequency of buying,
+   * average order value ..."): from the bills the till linked to them.
+   */
+  router.get('/customers/:id/insights', auth, async (req, res, next) => {
+    try {
+      const office = scope(req, await tenantEmail(req));
+      const id = String(req.params.id);
+      const [[t]] = await pool.query(
+        `SELECT COUNT(*) AS bills, COALESCE(SUM(total_minor), 0) AS spend_minor,
+                MIN(closed_at) AS first_at, MAX(closed_at) AS last_at,
+                SUM(closed_at >= NOW() - INTERVAL 30 DAY) AS bills_30d
+           FROM epos_orders
+          WHERE email = ? AND customer_id = ? AND closed_at IS NOT NULL`,
+        [office, id]
+      );
+      const bills = Number(t.bills) || 0;
+      const spend = Number(t.spend_minor) || 0;
+      const first = t.first_at ? new Date(t.first_at) : null;
+      const last = t.last_at ? new Date(t.last_at) : null;
+      const every = bills > 1 && first && last ? Math.max(1, Math.round((last - first) / 86400000 / (bills - 1))) : null;
+      let favourites = [];
+      try {
+        const [fav] = await pool.query(
+          `SELECT l.name, SUM(l.quantity) AS qty
+             FROM epos_order_lines l JOIN epos_orders o ON o.id = l.order_id
+            WHERE o.email = ? AND o.customer_id = ? AND o.closed_at IS NOT NULL
+            GROUP BY l.name ORDER BY qty DESC LIMIT 3`,
+          [office, id]
+        );
+        favourites = fav.map((f) => ({ name: f.name, qty: Number(f.qty) || 0 }));
+      } catch { favourites = []; }
+      // Their last bill and what was on it, and when they joined.
+      let lastOrder = null;
+      try {
+        const [[o]] = await pool.query(
+          `SELECT id, closed_at, total_minor FROM epos_orders
+            WHERE email = ? AND customer_id = ? AND closed_at IS NOT NULL
+            ORDER BY closed_at DESC LIMIT 1`,
+          [office, id]
+        );
+        if (o) {
+          const [lines] = await pool.query(
+            'SELECT name, SUM(quantity) AS qty FROM epos_order_lines WHERE order_id = ? GROUP BY name ORDER BY MIN(id) LIMIT 12',
+            [o.id]
+          );
+          lastOrder = { id: o.id, at: o.closed_at, total_minor: Number(o.total_minor) || 0, items: lines.map((l) => ({ name: l.name, qty: Number(l.qty) || 0 })) };
+        }
+      } catch { lastOrder = null; }
+      let joined = null;
+      try {
+        const [[c]] = await pool.query('SELECT created_at FROM epos_customers WHERE id = ? AND email_key = ?', [id, office]);
+        joined = c ? c.created_at : null;
+      } catch { joined = null; }
+      res.json({
+        last_order: lastOrder,
+        joined_at: joined,
+        bills,
+        spend_minor: spend,
+        average_minor: bills ? Math.round(spend / bills) : 0,
+        every_days: every,
+        bills_30d: Number(t.bills_30d) || 0,
+        first_at: first,
+        last_at: last,
+        days_since: last ? Math.floor((Date.now() - last) / 86400000) : null,
+        favourites,
+      });
+    } catch (e) {
+      if (e.code === 'ER_BAD_FIELD_ERROR') return res.json({ bills: 0, spend_minor: 0, average_minor: 0, every_days: null, bills_30d: 0, favourites: [] });
       next(e);
     }
   });
@@ -2181,7 +2314,7 @@ function backofficeRoutes({ pool, broadcast, secret }) {
       const [rows] = await pool.query(
         `SELECT v.id, v.order_id, v.reason, v.items, v.scope, v.amount_minor,
                 v.voided_at,
-                COALESCE(c.clark_name, v.clerk_pin, '—') AS clerk
+                c.clark_name AS clerk
          FROM epos_void_log v
          LEFT JOIN bo_clarks c
            ON c.pin_code = v.clerk_pin AND c.email = v.email
@@ -2204,8 +2337,10 @@ function backofficeRoutes({ pool, broadcast, secret }) {
    */
   async function receipt(req) {
     const email = await tenantEmail(req);
+    // Named columns, not *: the row holds the PIN of the clerk who rang the
+    // sale, and a receipt is no place for it (src/till_guard.js).
     const [[order]] = await pool.query(
-      `SELECT * FROM epos_orders
+      `SELECT ${RECEIPT_ORDER_SELECT} FROM epos_orders
        WHERE id = ? AND (email = ? OR ? = 'admin')`,
       [req.params.id, email, req.user.role]
     );
@@ -2213,12 +2348,15 @@ function backofficeRoutes({ pool, broadcast, secret }) {
 
     const [lines] = await pool.query(
       `SELECT name, quantity, unit_price_minor, tax_percentage, note,
-              is_modifier
+              is_modifier, discount_minor, promotion_name
        FROM epos_order_lines WHERE order_id = ? ORDER BY line_no`,
       [req.params.id]
     );
+    // The columns the till's own reprint reads (/till/receipts/:id), so the
+    // PDF below shows what was counted in, as the till's receipt does.
     const [payments] = await pool.query(
-      `SELECT method, amount_minor, taken_at, reference, entry_mode
+      `SELECT method, amount_minor, taken_at, reference, entry_mode,
+              gratuity_minor, cash_breakdown
        FROM epos_payments WHERE order_id = ?`,
       [req.params.id]
     );
@@ -2246,7 +2384,10 @@ function backofficeRoutes({ pool, broadcast, secret }) {
     try {
       const r = await receipt(req);
       if (!r) return res.status(404).json({ error: 'No such receipt' });
-      const pdf = await receiptPdf(r, req.user.officeName);
+      // The till's own receipt, in the venue's receipt design (Receipt
+      // Designer, epos_branding), marked as a reprint.
+      const branding = await loadBranding(pool, r.order.email);
+      const pdf = await receiptPdf(r, req.user.officeName, { branding, reprint: true, receiptUrl: require('./public_receipt').receiptUrl(req, r.order.id, secret) });
       const name = `receipt-${String(r.order.id).slice(0, 8)}.pdf`;
       res.set({
         'Content-Type': 'application/pdf',

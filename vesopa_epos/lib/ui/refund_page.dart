@@ -54,6 +54,7 @@ import 'widgets/receipt_status_badge.dart';
 import 'dojo_refund.dart';
 import '../payments/teya_provider.dart';
 import 'void_dialog.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Start a refund. Opens on the receipt list, or straight on [receipt].
 Future<void> showRefund(
@@ -123,7 +124,7 @@ class _RefundPageState extends ConsumerState<RefundPage> {
       if (mounted) setState(() => _detail = detail);
     } catch (e) {
       if (mounted) {
-        PosMessenger.error(context, 'Could not open that receipt: $e');
+        PosMessenger.error(context, tr('Could not open that receipt: {0}', [e]));
         setState(() => _chosen = null);
       }
     } finally {
@@ -179,12 +180,12 @@ class _RefundPageState extends ConsumerState<RefundPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Refund'),
+        title: Text(tr('Refund')),
         actions: [
           TextButton.icon(
             onPressed: _refundWithoutReceipt,
             icon: const Icon(Icons.receipt_long_outlined),
-            label: const Text('No receipt'),
+            label: Text(tr('No receipt')),
           ),
           const SizedBox(width: 8),
         ],
@@ -206,14 +207,13 @@ class _RefundPageState extends ConsumerState<RefundPage> {
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Text(
-            'Could not read the receipts: $e\n\n'
-            'A refund can still be given without one.',
+            tr('Could not read the receipts: {0}\n\nA refund can still be given without one.', [e]),
             textAlign: TextAlign.center,
           ),
         ),
       ),
       data: (list) => list.isEmpty
-          ? const Center(child: Text('No sales to refund yet.'))
+          ? Center(child: Text(tr('No sales to refund yet.')))
           : ListView.separated(
               itemCount: list.length,
               separatorBuilder: (_, _) => const Divider(height: 1),
@@ -271,7 +271,7 @@ class _RefundPageState extends ConsumerState<RefundPage> {
                     _picked.clear();
                   }),
                   icon: const Icon(Icons.arrow_back),
-                  tooltip: 'Another receipt',
+                  tooltip: tr('Another receipt'),
                 ),
                 Expanded(
                   child: Column(
@@ -283,7 +283,7 @@ class _RefundPageState extends ConsumerState<RefundPage> {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       Text(
-                        'Paid by $_tenderSummary',
+                        tr('Paid by {0}', [_tenderSummary]),
                         style: TextStyle(
                           fontSize: 12,
                           color: scheme.onSurfaceVariant,
@@ -315,8 +315,8 @@ class _RefundPageState extends ConsumerState<RefundPage> {
                     _picked.isNotEmpty &&
                             _picked.length ==
                                 detail.lines.length - _refundedLines.length
-                        ? 'Clear'
-                        : 'Everything',
+                        ? tr('Clear')
+                        : tr('Everything'),
                   ),
                 ),
               ],
@@ -360,7 +360,7 @@ class _RefundPageState extends ConsumerState<RefundPage> {
                 ),
                 subtitle: Text(
                   done
-                      ? '${_lineValue(detail, i)}  ·  Already refunded'
+                      ? tr('{0}  ·  Already refunded', [_lineValue(detail, i)])
                       : _lineValue(detail, i),
                   style: done
                       ? const TextStyle(
@@ -401,10 +401,10 @@ class _RefundPageState extends ConsumerState<RefundPage> {
                   children: [
                     Text(
                       _fullyRefunded
-                          ? 'Nothing left to refund'
+                          ? tr('Nothing left to refund')
                           : _remainingMinor < (_detail?.summary.totalMinor ?? 0)
-                          ? 'Refunding  ·  ${money(_remainingMinor)} left'
-                          : 'Refunding',
+                          ? tr('Refunding  ·  {0} left', [money(_remainingMinor)])
+                          : tr('Refunding'),
                       style: TextStyle(color: scheme.onSurfaceVariant),
                     ),
                     Text(
@@ -422,7 +422,7 @@ class _RefundPageState extends ConsumerState<RefundPage> {
                     ? _confirmFromReceipt
                     : null,
                 icon: const Icon(Icons.undo),
-                label: const Text('Give it back'),
+                label: Text(tr('Give it back')),
               ),
             ],
           ),
@@ -434,12 +434,11 @@ class _RefundPageState extends ConsumerState<RefundPage> {
   // ---------------------------------------------------------------------
 
   /// What of this refund goes back onto the gift card(s) the sale was paid
-  /// with: as much as they paid, never more than is being refunded.
+  /// with: as much as they paid and has not gone back already, never more
+  /// than is being refunded (bug hunt 2026-12-10, id 39).
   int get _toGiftCardMinor {
-    final paid = (_detail?.tenders ?? const <ReceiptTender>[])
-        .where((t) => t.method == 'giftcard')
-        .fold<int>(0, (s, t) => s + t.amountMinor);
-    return paid < _refundMinor ? paid : _refundMinor;
+    final left = _detail?.giftCardLeftMinor ?? 0;
+    return left < _refundMinor ? left : _refundMinor;
   }
 
   Future<void> _confirmFromReceipt() async {
@@ -453,10 +452,8 @@ class _RefundPageState extends ConsumerState<RefundPage> {
       PosMessenger.error(
         context,
         _remainingMinor <= 0
-            ? 'This receipt has already been refunded in full.'
-            : 'Only ${money(_remainingMinor)} is left to refund on this '
-                  'receipt. ${money(detail.summary.refundedMinor)} has already '
-                  'gone back.',
+            ? tr('This receipt has already been refunded in full.')
+            : tr('Only {0} is left to refund on this receipt. {1} has already gone back.', [money(_remainingMinor), money(detail.summary.refundedMinor)]),
       );
       return;
     }
@@ -470,29 +467,36 @@ class _RefundPageState extends ConsumerState<RefundPage> {
     // money goes back on the card. "Hand it back the same way" asked the clerk
     // to do something they had no means of doing.
     final toCard = _toGiftCardMinor;
-    final rest = _refundMinor - toCard;
+    var rest = _refundMinor - toCard;
 
     // The bank-card share, when the sale was paid on Dojo: that part can go
     // back to the card from here (full or part), rather than the clerk being
-    // sent to the card machine.
+    // sent to the card machine. Only what is left on each payment: a second
+    // partial refund used to ask for the whole card payment again, get
+    // nothing back, and record the cash handed over as £0.00 (id 39).
     final dojoTenders = detail.tenders.where((t) => t.isDojo || t.isTeya).toList();
-    final dojoPaid = dojoTenders.fold<int>(0, (s, t) => s + t.amountMinor);
-    final toDojo = tillDojo(ref) == null && ref.read(teyaProvider) == null ? 0 : (dojoPaid < rest ? dojoPaid : rest);
+    final canRefundCard = tillDojo(ref) != null || ref.read(teyaProvider) != null;
+    int dojoShare(int of) {
+      if (!canRefundCard) return 0;
+      final left = dojoTenders.fold<int>(0, (s, t) => s + detail.cardLeftMinor(t));
+      return left < of ? left : of;
+    }
+    var toDojo = dojoShare(rest);
+    // Named for where the card was actually paid: a Teya payment said "on
+    // Dojo" here (Teya certification recording, 2026-12-14).
+    final cardBrand = dojoTenders.isNotEmpty && dojoTenders.every((t) => t.isTeya)
+        ? tr('Teya')
+        : dojoTenders.any((t) => t.isTeya)
+        ? tr('Dojo and Teya')
+        : tr('Dojo');
 
     final ok = await _confirm(
-      title: 'Give back ${money(_refundMinor)}?',
+      title: tr('Give back {0}?', [money(_refundMinor)]),
       body: toCard > 0
-          ? '${money(toCard)} goes back on the gift card it was paid with.'
-              '${rest > 0 ? '\nThe other ${money(rest)}: it was paid by $_tenderSummary, so hand it back the same way.' : ''}'
-              '\n\n${names.join(', ')}'
+          ? tr('{0} goes back on the gift card it was paid with.{1}\n\n{2}', [money(toCard), rest > 0 ? tr('\nThe other {0}: it was paid by {1}, so hand it back the same way.', [money(rest), _tenderSummary]) : '', names.join(', ')])
           : toDojo > 0
-          ? '${money(toDojo)} was paid by card on Dojo. Next you choose how '
-              'it goes back: to the card with no card needed, or on the card '
-              'machine.\n\n${names.join(', ')}'
-          : 'It was paid by $_tenderSummary, so hand it back the same way.\n\n'
-              '${names.join(', ')}\n\n'
-              'A card refund is raised on the card machine itself — this records '
-              'that it happened.',
+          ? tr('{0} was paid by card on {1}. Next you choose how it goes back: to the card with no card needed, or on the card machine.\n\n{2}', [money(toDojo), cardBrand, names.join(', ')])
+          : tr('It was paid by {0}, so hand it back the same way.\n\n{1}\n\nA card refund is raised on the card machine itself — this records that it happened.', [_tenderSummary, names.join(', ')]),
     );
     if (ok != true || !mounted) return;
 
@@ -510,8 +514,8 @@ class _RefundPageState extends ConsumerState<RefundPage> {
       context,
       ref,
       ReasonFor.refund,
-      title: 'Why is this going back?',
-      subtitle: 'Recorded on the Z report against your name.',
+      title: tr('Why is this going back?'),
+      subtitle: tr('Recorded on the Z report against your name.'),
     );
     if (!mounted) return;
 
@@ -519,6 +523,7 @@ class _RefundPageState extends ConsumerState<RefundPage> {
     // the Z while the money never reached the card would be a refund nobody
     // received. Never in training -- a trainee's refund moves no real money.
     String? onCard;
+    var giftBack = 0;
     if (toCard > 0 && !ref.read(trainingModeProvider)) {
       try {
         final back = await ref.read(commerceRepositoryProvider).reverseGiftCards(
@@ -527,25 +532,32 @@ class _RefundPageState extends ConsumerState<RefundPage> {
               clerkName: ref.read(servedByProvider),
               note: ['Refund off receipt', ?why].join(' · '),
             );
-        onCard = '${money(back.reversedMinor)} back on gift card'
-            '${back.codes.length == 1 ? ' ${back.codes.first}' : 's ${back.codes.join(', ')}'}';
+        giftBack = back.reversedMinor;
+        if (back.reversedMinor > 0) {
+          onCard = tr('{0} back on gift card{1}', [money(back.reversedMinor), back.codes.length == 1 ? ' ${back.codes.first}' : 's ${back.codes.join(', ')}']);
+        }
       } on CommerceException catch (e) {
         if (mounted) {
           PosMessenger.error(context,
-              'Could not put ${money(toCard)} back on the gift card: ${e.message} '
-              'Nothing has been refunded.');
+              tr('Could not put {0} back on the gift card: {1} Nothing has been refunded.', [money(toCard), e.message]));
         }
         return;
       } catch (_) {
         if (mounted) {
           PosMessenger.error(context,
-              'The server could not be reached to put ${money(toCard)} back on '
-              'the gift card. Nothing has been refunded; try again.');
+              tr('The server could not be reached to put {0} back on the gift card. Nothing has been refunded; try again.', [money(toCard)]));
         }
         return;
       }
     }
     if (!mounted) return;
+    // Less went back on the gift card than was asked (it had already been
+    // given back on an earlier refund): the rest goes back the other ways the
+    // sale was paid, worked out from what actually went on the card.
+    if (giftBack < toCard && !ref.read(trainingModeProvider)) {
+      rest = _refundMinor - giftBack;
+      toDojo = dojoShare(rest);
+    }
 
     // The Dojo card share, against the original payment(s). Never in training.
     String? onDojo;
@@ -554,30 +566,31 @@ class _RefundPageState extends ConsumerState<RefundPage> {
       var back = 0;
       for (final t in dojoTenders) {
         if (left <= 0 || !mounted) break;
+        final tLeft = detail.cardLeftMinor(t);
+        if (tLeft <= 0) continue;
         final got = await refundDojoPayment(
           context,
           ref,
           intentId: t.reference!,
-          capMinor: t.amountMinor < left ? t.amountMinor : left,
+          capMinor: tLeft < left ? tLeft : left,
           paidMinor: t.amountMinor,
           alreadyRefundedMinor: detail.cardRefundedMinor[t.reference] ?? 0,
           orderId: detail.summary.id,
           reason: why,
+          itemNames: names,
         );
         back += got;
         left -= got;
       }
       if (!mounted) return;
       if (back > 0) {
-        onDojo = '${money(back)} back to the card via Dojo';
+        onDojo = tr('{0} back to the card via {1}', [money(back), cardBrand]);
       } else {
         // Nothing went back on the card. Recording the refund anyway is only
         // right when it was given some other way, so the clerk says so.
         final anyway = await _confirm(
-          title: 'No card refund was made',
-          body: 'Nothing went back on the card through Dojo. Record this '
-              'refund anyway? Only do this if the money was given back some '
-              'other way, for example on the card machine by hand.',
+          title: tr('No card refund was made'),
+          body: tr('Nothing went back on the card through {0}. Record this refund anyway? Only do this if the money was given back some other way, for example on the card machine by hand.', [cardBrand]),
         );
         if (anyway != true || !mounted) return;
       }
@@ -595,16 +608,15 @@ class _RefundPageState extends ConsumerState<RefundPage> {
       reason: why,
       orderId: detail.summary.id,
       lineNos: (_picked.toList()..sort()),
-      // What goes back in cash: what is left after the gift card and Dojo
-      // parts, as far as cash paid for this receipt -- a card paid on the
-      // separate machine goes back on that machine, not out of the drawer.
-      cashMinor: (() {
-        final cashPaid = detail.tenders
-            .where((t) => t.method == 'cash')
-            .fold<int>(0, (s, t) => s + t.amountMinor);
-        final left = rest - toDojo;
-        return left <= 0 ? 0 : (left < cashPaid ? left : cashPaid);
-      })(),
+      // What goes back in cash: what is left after what actually went on the
+      // gift card and the card share still left on Dojo, as far as cash paid
+      // for this receipt -- a card paid on the separate machine goes back on
+      // that machine, not out of the drawer.
+      cashMinor: detail.refundCashMinor(
+        refundMinor: _refundMinor,
+        giftCardMinor: ref.read(trainingModeProvider) ? toCard : giftBack,
+        cardMinor: toDojo,
+      ),
       done: [?onCard, ?onDojo].isEmpty ? null : [?onCard, ?onDojo].join(', '),
     );
   }
@@ -625,15 +637,14 @@ class _RefundPageState extends ConsumerState<RefundPage> {
     if (result == null || !mounted) return;
 
     final ok = await _confirm(
-      title: 'Give back ${money(result.minor)}?',
-      body: 'No receipt. ${result.reason}\n\n'
-          'This is recorded on the Z report against your name.',
+      title: tr('Give back {0}?', [money(result.minor)]),
+      body: tr('No receipt. {0}\n\nThis is recorded on the Z report against your name.', [result.reason]),
     );
     if (ok != true) return;
 
     await _record(
       amountMinor: result.minor,
-      note: 'No receipt · ${result.reason}',
+      note: tr('No receipt · {0}', [result.reason]),
       // With no receipt the money comes out of the drawer.
       cashMinor: result.minor,
     );
@@ -648,11 +659,11 @@ class _RefundPageState extends ConsumerState<RefundPage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+              child: Text(tr('Cancel')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Give it back'),
+              child: Text(tr('Give it back')),
             ),
           ],
         ),
@@ -698,8 +709,7 @@ class _RefundPageState extends ConsumerState<RefundPage> {
     if (!mounted) return;
     PosMessenger.success(
       context,
-      '${money(amountMinor)} refunded${done == null ? '' : ' — $done'}. '
-      'It is on the Z report.',
+      tr('{0} refunded{1}. It is on the Z report.', [money(amountMinor), done == null ? '' : ' — $done']),
     );
     Navigator.of(context).pop();
   }
@@ -730,9 +740,8 @@ class _AlreadyRefunded extends StatelessWidget {
               Expanded(
                 child: Text(
                   s.status == ReceiptStatus.refunded
-                      ? 'Refunded in full. This receipt cannot be refunded again.'
-                      : '${money(s.refundedMinor)} already refunded. '
-                            '${money(s.refundableMinor)} can still go back.',
+                      ? tr('Refunded in full. This receipt cannot be refunded again.')
+                      : tr('{0} already refunded. {1} can still go back.', [money(s.refundedMinor), money(s.refundableMinor)]),
                   style: TextStyle(color: look.fg, fontWeight: FontWeight.w700),
                 ),
               ),
@@ -803,7 +812,7 @@ class _NoReceiptDialogState extends State<_NoReceiptDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Refund without a receipt'),
+      title: Text(tr('Refund without a receipt')),
       content: SizedBox(
         width: KeyboardSize.dialogWidth(context, 420),
         child: SingleChildScrollView(
@@ -831,9 +840,9 @@ class _NoReceiptDialogState extends State<_NoReceiptDialog> {
                 controller: _reason,
                 keyboardType: TextInputType.none,
                 onTap: () => setState(() => _focused = _reason),
-                decoration: const InputDecoration(
-                  labelText: 'Reason',
-                  hintText: 'What is being refunded, and why',
+                decoration: InputDecoration(
+                  labelText: tr('Reason'),
+                  hintText: tr('What is being refunded, and why'),
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -842,7 +851,7 @@ class _NoReceiptDialogState extends State<_NoReceiptDialog> {
                 mode: _focused == _amount
                     ? PosKeyboardMode.decimal
                     : PosKeyboardMode.text,
-                submitLabel: 'Continue',
+                submitLabel: tr('Continue'),
                 onSubmit: _canGive ? _submit : null,
               ),
             ],
@@ -852,11 +861,11 @@ class _NoReceiptDialogState extends State<_NoReceiptDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: _canGive ? _submit : null,
-          child: const Text('Continue'),
+          child: Text(tr('Continue')),
         ),
       ],
     );

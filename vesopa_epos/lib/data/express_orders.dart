@@ -39,6 +39,7 @@ import 'printer_settings.dart';
 import 'sync_service.dart';
 import 'terminal_identity.dart';
 import 'till_settings.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// One line of a kiosk order.
 @immutable
@@ -110,7 +111,7 @@ class ExpressOrder {
   bool get isReady => status == 'ready';
   bool get eatIn => orderType == 'eat_in';
 
-  String get orderTypeLabel => eatIn ? 'Eat in' : 'Take away';
+  String get orderTypeLabel => eatIn ? tr('Eat in') : tr('Take away');
 
   Iterable<ExpressLine> get dishes => lines.where((l) => !l.isModifier);
 
@@ -127,7 +128,7 @@ class ExpressOrder {
       status: _str(map['status'], 'paid'),
       orderType: _str(map['order_type'], 'take_away'),
       totalMinor: _int(map['total_minor']),
-      kiosk: _nullableStr(map['kiosk']) ?? 'Vesopa Express',
+      kiosk: _nullableStr(map['kiosk']) ?? tr('Vesopa Express'),
       // Now rather than 1970, for the same reason as a dine-in order: this
       // drives "how long has it been waiting".
       paidAt:
@@ -212,7 +213,7 @@ class ExpressPrintClaim {
       claimId: claim,
       orderId: _int(t['order_id']),
       number: _int(t['number']),
-      orderTypeLabel: _nullableStr(t['order_type_label']) ?? 'Take away',
+      orderTypeLabel: _nullableStr(t['order_type_label']) ?? tr('Take away'),
       stations: [for (final s in (raw['stations'] as List?) ?? const []) '$s'],
       lines: [
         for (final line in (t['lines'] as List?) ?? const [])
@@ -265,18 +266,19 @@ class ExpressPrintClaim {
         discountMinor: 0,
         taxMinor: 0,
         totalMinor: 0,
+        gratuityBp: 0,
         customerDiscountType: 'none',
         customerDiscountValue: 0,
         training: false,
         createdAt: placed,
-        notes: customerName == null ? null : 'Name: $customerName',
+        notes: customerName == null ? null : tr('Name: {0}', [customerName]),
       ),
       lines: out,
     );
   }
 
   /// What prints under the station name: the number, and how it is eaten.
-  String get headline => 'Kiosk no. $number - $orderTypeLabel';
+  String get headline => tr('Kiosk no. {0} - {1}', [number, orderTypeLabel]);
 }
 
 String _str(Object? value, [String fallback = '']) =>
@@ -308,7 +310,7 @@ class ExpressService {
 
   Map<String, String> get _headers => {
     'Content-Type': 'application/json',
-    'Authorization': 'Bearer $terminalToken',
+    'Authorization': tr('Bearer {0}', [terminalToken]),
   };
 
   /// Null when the till could not ask; [ExpressFeed.none] from a server that
@@ -524,7 +526,7 @@ class ExpressKitchenPrinter {
         await _once();
       } while (_again);
     } catch (e) {
-      debugPrint('Kiosk tickets: $e');
+      debugPrint(tr('Kiosk tickets: {0}', [e]));
     } finally {
       _running = false;
     }

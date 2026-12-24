@@ -182,7 +182,31 @@ async function sendWns(channel, payload, creds) {
 const FCM_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 let fcmToken = null;
 
-function fcmCreds() {
+// Or a service-account file beside the app (FCM_SA_FILE), as the "fcm"
+// setting of the Back office - patch workflow writes it from the GitHub
+// secret (2026-12-11): the key never sits in .env, escaped onto one line.
+let fcmFile = { path: null, creds: null };
+function fcmFromFile() {
+  const path = process.env.FCM_SA_FILE || '';
+  if (!path) return null;
+  if (fcmFile.path === path) return fcmFile.creds;
+  let creds = null;
+  try {
+    const j = JSON.parse(require('fs').readFileSync(path, 'utf8'));
+    if (j.project_id && j.client_email && j.private_key) creds = { projectId: j.project_id, clientEmail: j.client_email, privateKey: j.private_key };
+  } catch (e) {
+    console.warn('[loyalty push] FCM_SA_FILE unreadable:', e.code || e.message);
+  }
+  fcmFile = { path, creds };
+  return creds;
+}
+// `which`: 'go' for Vesopa Go, whose tokens belong to the "vesopa" Firebase
+// project, so only the file's account will do; anything else (the club apps)
+// keeps the FCM_* settings it always had, with the file as a fallback.
+function fcmCreds(which = '') {
+  const fromFile = fcmFromFile();
+  if (which === 'go') return fromFile;
+  if (fromFile && !process.env.FCM_PRIVATE_KEY) return fromFile;
   const projectId = process.env.FCM_PROJECT_ID || '';
   const clientEmail = process.env.FCM_CLIENT_EMAIL || '';
   // Kept in .env on one line with escaped newlines, which is how Google hands
@@ -192,9 +216,12 @@ function fcmCreds() {
   return { projectId, clientEmail, privateKey };
 }
 
-const fcmReady = () => fcmCreds() !== null;
+const fcmReady = (which = '') => fcmCreds(which) !== null;
 
+const fcmTokens = new Map();
 async function fcmAccessToken(creds, { fresh = false } = {}) {
+  // One access token per service account: Go's and a club's may differ.
+  fcmToken = fcmTokens.get(creds.clientEmail) || null;
   if (!fresh && fcmToken && fcmToken.until > Date.now()) return fcmToken.token;
   const now = Math.floor(Date.now() / 1000);
   const assertion = jwt.sign(
@@ -221,37 +248,60 @@ async function fcmAccessToken(creds, { fresh = false } = {}) {
   const body = await res.json();
   const lifetime = Math.max(60, Number(body.expires_in) || 3600) * 1000;
   fcmToken = { token: body.access_token, until: Date.now() + lifetime - 60_000 };
+  fcmTokens.set(creds.clientEmail, fcmToken);
   return fcmToken.token;
 }
 
+// Vesopa Go on Android has a channel for each kind of notification, each with
+// its own colour behind the V (owner, 2026-12-24; packages/go_notice
+// GoChannels.kt has the same names). A Go from before that has no such channel:
+// Firebase then uses the app's default one, so it shows its notifications as it
+// always did (Firebase, AndroidNotification.channel_id).
+const GO_COLOURS = { orders: '#536D08', sales: '#1E7F4B', refunds: '#BE3136', offline: '#A85F00', daily: '#2463BE' };
+const goLook = (payload) => (GO_COLOURS[payload.kind] ? {
+  channel_id: `vesopa_${payload.kind}`,
+  color: GO_COLOURS[payload.kind],
+  // The same thing told twice is one notification, not two.
+  tag: payload.id ? String(payload.id) : undefined,
+} : {});
+
 /** Send one Android notification. Resolves to 'ok', 'gone' or 'failed'. */
-async function sendFcm(channel, payload) {
-  const creds = fcmCreds();
-  if (!creds) return 'failed';
-  const body = {
-    message: {
-      token: channel.endpoint,
-      notification: {
-        title: String(payload.title || ''),
-        body: String(payload.body || ''),
-      },
-      // Strings only: FCM refuses a data payload holding any other type, and a
-      // refusal looks exactly like a dead device unless you read the body.
-      data: {
-        id: String(payload.id || ''),
-        link: String(payload.link || ''),
-        url: String(payload.url || ''),
-        // "card" for a points or membership notification: where a tap goes.
-        open: String(payload.open || ''),
-      },
-      android: { notification: { image: payload.image || undefined } },
+async function sendFcm(channel, payload, { which = '' } = {}) {
+  return sendFcmMessage({
+    token: channel.endpoint,
+    notification: {
+      title: String(payload.title || ''),
+      body: String(payload.body || ''),
     },
-  };
+    // Strings only: FCM refuses a data payload holding any other type, and a
+    // refusal looks exactly like a dead device unless you read the body.
+    data: {
+      id: String(payload.id || ''),
+      link: String(payload.link || ''),
+      url: String(payload.url || ''),
+      // "card" for a points or membership notification: where a tap goes.
+      open: String(payload.open || ''),
+      // The back office's kinds (sales, refunds, offline, orders, daily), for Vesopa Go.
+      kind: String(payload.kind || ''),
+    },
+    android: { notification: { image: payload.image || undefined, ...(which === 'go' ? goLook(payload) : {}) } },
+  }, { which });
+}
+
+/**
+ * Send one message exactly as it is given (FCM HTTP v1's Message): a data
+ * message for Go on Android, a Live Activity for the iPhone (go_live.js).
+ * Resolves to 'ok', 'gone' or 'failed'; 'gone' is the token it was sent to, which
+ * for a Live Activity is that activity's own, not the phone's.
+ */
+async function sendFcmMessage(message, { which = '' } = {}) {
+  const creds = fcmCreds(which);
+  if (!creds) return 'failed';
   const post = async (token) =>
     fetch(`https://fcm.googleapis.com/v1/projects/${creds.projectId}/messages:send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ message }),
       signal: AbortSignal.timeout(10_000),
     });
   try {
@@ -506,7 +556,7 @@ async function notifyMember({ pool, office, customerId, title, body, walletCover
       try {
         const [[w]] = await pool.query(
           `SELECT 1 AS yes FROM epos_wallet_passes p
-             JOIN epos_wallet_devices d ON d.serial_number = p.apple_serial
+             JOIN epos_wallet_devices d ON d.serial_number IN (p.apple_serial, CONCAT(p.apple_serial, '.nfc'))
             WHERE p.office = ? AND p.kind = 'loyalty' AND p.subject_id = ? LIMIT 1`,
           [office, String(customerId)]
         );
@@ -604,6 +654,7 @@ module.exports = {
   sendWebPush,
   sendWns,
   sendFcm,
+  sendFcmMessage,
   sendApns,
   fcmReady,
   apnsReady,

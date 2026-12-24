@@ -40,6 +40,14 @@ test('the shared loyalty address opens no club app', () => {
   assert.equal(shared.applinks, undefined);
 });
 
+test('play.vesopa.com opens Vesopa Go for one address: connecting Alexa', () => {
+  const ios = get('play.vesopa.com', '/.well-known/apple-app-site-association');
+  assert.deepEqual(ios.applinks.details, [{ appIDs: ['G238FR2ZC9.com.vesopa.go'], components: [{ '/': '/alexa/app', comment: 'Connecting Alexa: Vesopa Go opens at Allow' }] }]);
+  const go = get('play.vesopa.com', '/.well-known/assetlinks.json').find((l) => l.target.package_name === 'com.vesopa.go');
+  assert.equal(go.target.sha256_cert_fingerprints.length, 2);
+  assert.ok(!get('member.loughorrfc.site', '/.well-known/assetlinks.json').some((l) => l.target.package_name === 'com.vesopa.go'));
+});
+
 test("Android: Pontardawe's four fingerprints built in, Loughor's from the server's settings, bad ones dropped", () => {
   const links = get('member.loughorrfc.site', '/.well-known/assetlinks.json');
   const by = Object.fromEntries(links.map((l) => [l.target.package_name, l]));

@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 // import 'package:webview_windows/webview_windows.dart' as win;
 
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The hosted card page, rendered **inside the till**.
 ///
@@ -104,8 +105,7 @@ class _CardCheckoutPageState extends State<CardCheckoutPage> {
   Future<void> _start() async {
     setState(
       () => _unavailable =
-          'In-app card checkout is switched off for now — opening in your '
-          'browser instead.',
+          tr('In-app card checkout is switched off for now — opening in your browser instead.'),
     );
   }
 
@@ -167,16 +167,16 @@ class _CardCheckoutPageState extends State<CardCheckoutPage> {
       appBar: AppBar(
         backgroundColor: Pos.chrome,
         foregroundColor: Colors.white,
-        title: Text('${widget.title} · ${widget.amountLabel}'),
+        title: Text('${tr(widget.title)} · ${widget.amountLabel}'),
         leading: IconButton(
           icon: const Icon(Icons.close),
-          tooltip: 'Close the card page',
+          tooltip: tr('Close the card page'),
           onPressed: () => Navigator.of(context).pop(),
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.open_in_new),
-            tooltip: 'Open in a browser instead',
+            tooltip: tr('Open in a browser instead'),
             onPressed: _openExternally,
           ),
         ],
@@ -203,8 +203,7 @@ class _CardCheckoutPageState extends State<CardCheckoutPage> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: Text(
-            'The till is watching this payment. Close this page once the '
-            'customer is finished — the sale settles on its own.',
+            tr('The till is watching this payment. Close this page once the customer is finished — the sale settles on its own.'),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -230,7 +229,7 @@ class _Fallback extends StatelessWidget {
           const Icon(Icons.public_off, size: 44),
           const SizedBox(height: 14),
           Text(
-            'The card page could not open inside the till.',
+            tr('The card page could not open inside the till.'),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleMedium,
           ),
@@ -244,7 +243,7 @@ class _Fallback extends StatelessWidget {
           FilledButton.icon(
             onPressed: onOpen,
             icon: const Icon(Icons.open_in_new),
-            label: const Text('Open in a browser'),
+            label: Text(tr('Open in a browser')),
           ),
         ],
       ),

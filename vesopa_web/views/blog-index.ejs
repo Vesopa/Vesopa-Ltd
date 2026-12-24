@@ -58,8 +58,8 @@
             <% if (lead.is_featured) { %><span class="bl-chip is-featured">Featured</span><% } %>
             <time datetime="<%= isoDateTime(lead.published_at) %>"><%= formatDate(lead.published_at) %></time>
           </p>
-          <h2 class="bl-lead-title"><%= lead.title %></h2>
-          <p class="bl-lead-excerpt"><%= lead.excerpt %></p>
+          <h2 class="bl-lead-title<%= own(lead.slug) %>"><%= lead.title %></h2>
+          <p class="bl-lead-excerpt<%= own(lead.slug) %>"><%= lead.excerpt %></p>
           <p class="bl-card-more">Read more →</p>
         </div>
       </a>
@@ -83,8 +83,8 @@
               <% if (p.version) { %><span class="bl-chip is-version">v<%= p.version %></span><% } %>
               <time datetime="<%= isoDateTime(p.published_at) %>"><%= formatDate(p.published_at) %></time>
             </p>
-            <h2 class="bl-card-title"><%= p.title %></h2>
-            <p class="bl-card-excerpt"><%= p.excerpt %></p>
+            <h2 class="bl-card-title<%= own(p.slug) %>"><%= p.title %></h2>
+            <p class="bl-card-excerpt<%= own(p.slug) %>"><%= p.excerpt %></p>
             <p class="bl-card-more">Read more →</p>
           </div>
         </a>

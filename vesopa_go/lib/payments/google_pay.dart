@@ -16,6 +16,7 @@ import 'dart:io';
 import 'package:pay/pay.dart';
 
 import '../data/api.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// What Google is asked for. [environment] is TEST or PRODUCTION; the merchant
 /// id is needed only in PRODUCTION. The venue's account follows the key after a
@@ -89,7 +90,7 @@ Future<String?> takeGooglePay(Pay client, TapApi api, {required int amountMinor,
   try {
     result = await client.showPaymentSelector(PayProvider.google_pay, [
       PaymentItem(
-        label: 'Total',
+        label: tr('Total'),
         amount: (amountMinor / 100).toStringAsFixed(2),
         status: PaymentItemStatus.final_price,
       ),

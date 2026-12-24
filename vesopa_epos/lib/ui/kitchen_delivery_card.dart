@@ -10,6 +10,7 @@ import '../main.dart'
         tillSettingsProvider;
 import '../printing/print_targets.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Where each kitchen station's tickets come out: paper, a screen, or both.
 ///
@@ -74,7 +75,7 @@ class _KitchenDeliveryCardState extends ConsumerState<KitchenDeliveryCard> {
       // agreeing about where the fryer's food goes.
       ref.invalidate(tillSettingsProvider);
       if (mounted) {
-        PosMessenger.success(context, 'Saved for every till in this venue.');
+        PosMessenger.success(context, tr('Saved for every till in this venue.'));
       }
     } catch (e) {
       if (mounted) PosMessenger.error(context, '$e');
@@ -104,22 +105,19 @@ class _KitchenDeliveryCardState extends ConsumerState<KitchenDeliveryCard> {
                     const Icon(Icons.tv_outlined, size: 20),
                     const SizedBox(width: 8),
                     Text(
-                      'Kitchen screens',
+                      tr('Kitchen screens'),
                       style: theme.textTheme.titleMedium,
                     ),
                   ],
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Vesopa Kitchen shows a station its orders on a screen '
-                  'instead of printing them. Products are still routed to KP 1 '
-                  'to KP 6 in the back office exactly as they are now — this '
-                  'only decides where each station\'s ticket comes out.',
+                  tr('Vesopa Kitchen shows a station its orders on a screen instead of printing them. Products are still routed to KP 1 to KP 6 in the back office exactly as they are now — this only decides where each station\'s ticket comes out.'),
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'This applies to every till in the venue, not just this one.',
+                  tr('This applies to every till in the venue, not just this one.'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -129,12 +127,10 @@ class _KitchenDeliveryCardState extends ConsumerState<KitchenDeliveryCard> {
           ),
 
           if (!commissioned)
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(16, 10, 16, 12),
               child: Text(
-                'Sign this till in again to change these — it was set up '
-                'before terminals carried their own credential, so the back '
-                'office cannot tell that the change came from this venue.',
+                tr('Sign this till in again to change these — it was set up before terminals carried their own credential, so the back office cannot tell that the change came from this venue.'),
                 style: TextStyle(fontSize: 12.5),
               ),
             ),
@@ -164,14 +160,8 @@ class _KitchenDeliveryCardState extends ConsumerState<KitchenDeliveryCard> {
                   Expanded(
                     child: Text(
                       _queued == 1
-                          ? '1 ticket is waiting to reach the kitchen screens. '
-                                'It is sent automatically when the link comes '
-                                'back, and dropped if it gets more than ten '
-                                'minutes old.'
-                          : '$_queued tickets are waiting to reach the kitchen '
-                                'screens. They are sent automatically when the '
-                                'link comes back, and dropped once they are '
-                                'more than ten minutes old.',
+                          ? tr('1 ticket is waiting to reach the kitchen screens. It is sent automatically when the link comes back, and dropped if it gets more than ten minutes old.')
+                          : tr('{0} tickets are waiting to reach the kitchen screens. They are sent automatically when the link comes back, and dropped once they are more than ten minutes old.', [_queued]),
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
@@ -180,7 +170,7 @@ class _KitchenDeliveryCardState extends ConsumerState<KitchenDeliveryCard> {
                       await ref.read(kitchenScreenSenderProvider).flush();
                       await _readQueue();
                     },
-                    child: const Text('Try now'),
+                    child: Text(tr('Try now')),
                   ),
                 ],
               ),
@@ -228,21 +218,21 @@ class _StationRow extends StatelessWidget {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : SegmentedButton<KitchenDelivery>(
-              segments: const [
+              segments: [
                 ButtonSegment(
                   value: KitchenDelivery.printer,
                   icon: Icon(Icons.print_outlined),
-                  tooltip: 'Print a ticket at this station',
+                  tooltip: tr('Print a ticket at this station'),
                 ),
                 ButtonSegment(
                   value: KitchenDelivery.screen,
                   icon: Icon(Icons.tv_outlined),
-                  tooltip: 'Show it on the kitchen screen instead',
+                  tooltip: tr('Show it on the kitchen screen instead'),
                 ),
                 ButtonSegment(
                   value: KitchenDelivery.both,
                   icon: Icon(Icons.done_all),
-                  tooltip: 'Both — paper and screen',
+                  tooltip: tr('Both — paper and screen'),
                 ),
               ],
               selected: {mode},

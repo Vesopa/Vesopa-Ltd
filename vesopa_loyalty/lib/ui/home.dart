@@ -196,7 +196,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
         children: [
           VenueLogo(brand: brand, size: 34),
           const SizedBox(width: 10),
-          Expanded(child: Text(brand.name, overflow: TextOverflow.ellipsis)),
+          Expanded(child: VenueTitle(name: brand.name)),
         ],
       ),
       actions: [
@@ -259,6 +259,65 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
           Expanded(child: body),
         ],
       ),
+    );
+  }
+}
+
+/// The venue's name in the bar beside its crest, whole.
+///
+/// "Pontardaw…" said nothing (owner, 2026-12-17). The name is drawn as it
+/// is where it fits, a little smaller where that is all it takes, and
+/// otherwise without its last words ("Pontardawe RFC" becomes "Pontardawe";
+/// the crest beside it says the rest), only shrinking further as a last
+/// resort. Never cut off with "…".
+class VenueTitle extends StatelessWidget {
+  const VenueTitle({super.key, required this.name});
+
+  final String name;
+
+  /// Smaller than this, and the shorter name reads better than the long one.
+  static const _smallest = 0.82;
+
+  /// The name, then the name with fewer words, longest first. Never down
+  /// to a scrap like "The": a short name shrinks instead.
+  static List<String> candidates(String name) {
+    final words = name.trim().split(RegExp(r'\s+'));
+    final all = [for (var n = words.length; n >= 1; n--) words.take(n).join(' ')];
+    return [all.first, for (final s in all.skip(1)) if (s.length >= 5) s];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style;
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final options = candidates(name);
+        var pick = options.last;
+        for (final o in options) {
+          final painter = TextPainter(
+            text: TextSpan(text: o, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout();
+          final fits = painter.width <= box.maxWidth || painter.width * _smallest <= box.maxWidth;
+          painter.dispose();
+          if (fits) {
+            pick = o;
+            break;
+          }
+        }
+        return Semantics(
+          label: name,
+          excludeSemantics: true,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(pick, maxLines: 1, softWrap: false),
+          ),
+        );
+      },
     );
   }
 }

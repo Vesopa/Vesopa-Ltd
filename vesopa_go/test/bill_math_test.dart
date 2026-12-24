@@ -72,6 +72,13 @@ void main() {
       expect(jo.pointsFor(499), 0);
       expect(Member.fromJson({'id': 1, 'first_name': 'Al', 'last_name': 'B', 'points_balance': '12.50000', 'settings': {'earn_points': 1, 'points_per_pound': '1.5'}}).pointsFor(1000), 15);
     });
+
+    test('stamps: so many a paid visit, whatever was spent, above the minimum', () {
+      final m = Member.fromJson({'id': 1, 'name': 'Al', 'settings': {'earn_points': 1, 'points_per_pound': 1, 'earn_mode': 'stamps', 'stamps_per_visit': 1, 'min_spend_minor': 300}});
+      expect(m.pointsFor(350), 1);
+      expect(m.pointsFor(9900), 1);
+      expect(m.pointsFor(299), 0);
+    });
   });
 
   group('clerks', () {

@@ -24,6 +24,7 @@ import 'package:flutter/services.dart';
 import '../../data/models.dart';
 import '../../payments/payment_service.dart';
 import '../../ui/theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The steps a card sale walks through, as the customer meets them.
 enum CardStep {
@@ -39,16 +40,16 @@ enum CardStep {
 
 /// Go's own progress as one of the till's steps, with the words for it.
 ({CardStep step, String detail}) cardStepOf(PayStep s, {required bool machine}) => switch (s) {
-  PayStep.preparing => (step: CardStep.starting, detail: 'Setting up the payment'),
-  PayStep.activating => (step: CardStep.starting, detail: 'Getting Tap to Pay ready on this device'),
-  PayStep.linking => (step: CardStep.starting, detail: "Linking the venue's Dojo account"),
-  PayStep.waitingForCard => (step: CardStep.present, detail: 'Ask the customer to hold their card or phone at the top of this device'),
-  PayStep.onMachine => (step: CardStep.present, detail: 'Ask the customer to tap, insert or swipe on the card machine'),
-  PayStep.pin => (step: CardStep.pin, detail: 'The customer is entering their PIN'),
-  PayStep.signature => (step: CardStep.processing, detail: "Compare the customer's signature with the one on their card"),
-  PayStep.cancelling => (step: CardStep.processing, detail: 'Cancelling on the card machine…'),
-  PayStep.confirming => (step: CardStep.processing, detail: 'Authorising with the bank'),
-  PayStep.done => (step: CardStep.done, detail: 'Payment approved'),
+  PayStep.preparing => (step: CardStep.starting, detail: tr('Setting up the payment')),
+  PayStep.activating => (step: CardStep.starting, detail: tr('Getting Tap to Pay ready on this device')),
+  PayStep.linking => (step: CardStep.starting, detail: tr('Linking the venue\'s Dojo account')),
+  PayStep.waitingForCard => (step: CardStep.present, detail: tr('Ask the customer to hold their card or phone at the top of this device')),
+  PayStep.onMachine => (step: CardStep.present, detail: tr('Ask the customer to tap, insert or swipe on the card machine')),
+  PayStep.pin => (step: CardStep.pin, detail: tr('The customer is entering their PIN')),
+  PayStep.signature => (step: CardStep.processing, detail: tr('Compare the customer\'s signature with the one on their card')),
+  PayStep.cancelling => (step: CardStep.processing, detail: tr('Cancelling on the card machine…')),
+  PayStep.confirming => (step: CardStep.processing, detail: tr('Authorising with the bank')),
+  PayStep.done => (step: CardStep.done, detail: tr('Payment approved')),
 };
 
 /// What the clerk can do once a payment has not gone through.
@@ -157,11 +158,11 @@ class _CardPayScreenState extends State<CardPayScreen> {
     // The reason, when there is one: a blank one never leaves the clerk guessing.
     final said = (w.result?.message ?? '').trim().isEmpty ? null : w.result!.message!.trim();
     final (title, words, colour) = switch (r) {
-      PayResult.declined => ('Payment declined', said ?? 'The bank said no. No money has been taken. Try again, or pay another way.', Tp.danger),
-      PayResult.cancelled => ('Payment cancelled', said ?? 'Nothing was taken.', _amber),
-      PayResult.uncertain => ('Payment not confirmed', said ?? 'The payment provider has not answered yet. Check the payment before taking it again.', _amber),
-      PayResult.unavailable => ('Payment failed', said ?? 'Card payments are not available on this device.', Tp.danger),
-      PayResult.paid => ('Payment approved', 'Thank you.', Tp.lime),
+      PayResult.declined => (tr('Payment declined'), said ?? tr('The bank said no. No money has been taken. Try again, or pay another way.'), Tp.danger),
+      PayResult.cancelled => (tr('Payment cancelled'), said ?? tr('Nothing was taken.'), _amber),
+      PayResult.uncertain => (tr('Payment not confirmed'), said ?? tr('The payment provider has not answered yet. Check the payment before taking it again.'), _amber),
+      PayResult.unavailable => (tr('Payment failed'), said ?? tr('Card payments are not available on this device.'), Tp.danger),
+      PayResult.paid => (tr('Payment approved'), tr('Thank you.'), Tp.lime),
       null => (w.step.label, w.detail ?? '', w.step == CardStep.done ? Tp.lime : Colors.white),
     };
     final glow = failed ? colour : Tp.lime;
@@ -336,7 +337,7 @@ class _CardPayScreenState extends State<CardPayScreen> {
                             key: const ValueKey('turn-to-customer'),
                             onPressed: w.onTurnToCustomer,
                             icon: const Icon(Icons.screen_rotation_alt_rounded),
-                            label: const Text('Turn to customer'),
+                            label: Text(tr('Turn to customer')),
                           ),
                         ),
                       if (w.onCancel != null)
@@ -349,7 +350,7 @@ class _CardPayScreenState extends State<CardPayScreen> {
                             icon: w.cancelling
                                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                                 : const Icon(Icons.close_rounded),
-                            label: Text(w.cancelling ? 'Cancelling…' : 'Cancel payment'),
+                            label: Text(w.cancelling ? tr('Cancelling…') : tr('Cancel payment')),
                           ),
                         ),
                     ],
@@ -441,8 +442,8 @@ class _AmountBand extends StatelessWidget {
               margin: const EdgeInsets.only(top: 8),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
               decoration: BoxDecoration(color: const Color(0xFFFFF3CD), borderRadius: BorderRadius.circular(99)),
-              child: const Text(
-                'TEST PAYMENT · no card is read',
+              child: Text(
+                tr('TEST PAYMENT · no card is read'),
                 style: TextStyle(color: Color(0xFF7A5B00), fontWeight: FontWeight.w700, fontSize: 12),
               ),
             ),
@@ -857,9 +858,9 @@ class _LiveLineState extends State<_LiveLine> with SingleTickerProviderStateMixi
       spacing: 18,
       runSpacing: 6,
       children: [
-        _link(Icons.cloud_done_rounded, widget.online ? 'Back office' : 'Back office offline', widget.online, 0),
-        _link(widget.machine ? Icons.point_of_sale_rounded : Icons.contactless_rounded, widget.machine ? 'Card machine' : 'Reader on', true, 0.33),
-        _link(Icons.lock_rounded, 'Encrypted', true, 0.66),
+        _link(Icons.cloud_done_rounded, widget.online ? tr('Back office') : tr('Back office offline'), widget.online, 0),
+        _link(widget.machine ? Icons.point_of_sale_rounded : Icons.contactless_rounded, widget.machine ? tr('Card machine') : tr('Reader on'), true, 0.33),
+        _link(Icons.lock_rounded, tr('Encrypted'), true, 0.66),
       ],
     ),
   );

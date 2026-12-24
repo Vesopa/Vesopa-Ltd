@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:vesopa_epos_display/l10n/tr.dart';
 
 /// What somebody typed to license this device.
 class AccessKeyAnswer {
@@ -50,7 +51,7 @@ class _AccessKeyDialogState extends State<_AccessKeyDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Use an access key'),
+      title: Text(tr('Use an access key')),
       content: SizedBox(
         width: 380,
         child: Column(
@@ -61,14 +62,14 @@ class _AccessKeyDialogState extends State<_AccessKeyDialog> {
               autofocus: true,
               keyboardType: TextInputType.number,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(labelText: 'Venue code'),
+              decoration: InputDecoration(labelText: tr('Venue code')),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _number,
               keyboardType: TextInputType.number,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(labelText: 'Terminal number'),
+              decoration: InputDecoration(labelText: tr('Terminal number')),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -76,17 +77,17 @@ class _AccessKeyDialogState extends State<_AccessKeyDialog> {
               textCapitalization: TextCapitalization.characters,
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _done(),
-              decoration: const InputDecoration(
-                labelText: 'Access key',
-                helperText: 'From Terminals in the back office.',
+              decoration: InputDecoration(
+                labelText: tr('Access key'),
+                helperText: tr('From Terminals in the back office.'),
               ),
             ),
           ],
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        FilledButton(onPressed: _ready ? _done : null, child: const Text('License')),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: _ready ? _done : null, child: Text(tr('License'))),
       ],
     );
   }

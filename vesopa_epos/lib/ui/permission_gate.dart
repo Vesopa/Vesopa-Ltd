@@ -32,6 +32,7 @@ import '../data/staff_session.dart';
 import '../data/till_permissions.dart';
 import 'manager_approval.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// What the signed-on member of staff may do.
 ///
@@ -64,8 +65,7 @@ Future<bool> allowed(
     if (context.mounted) {
       PosMessenger.error(
         context,
-        'Not in training mode. A refund gives real money back, so practice '
-        'cannot do one.',
+        tr('Not in training mode. A refund gives real money back, so practice cannot do one.'),
       );
     }
     return false;
@@ -88,19 +88,19 @@ Future<bool> _askAManager(
     context: context,
     builder: (dialog) => AlertDialog(
       icon: const Icon(Icons.lock_outline),
-      title: const Text('Needs approval'),
+      title: Text(tr('Needs approval')),
       content: Text(
-        '$clerkName is not set up to ${permission.verb}.\n\n'
-        'A manager can approve this one without anybody signing off.',
+        '${tr('{0} is not set up to {1}.', [clerkName, tr(permission.verb)])}\n\n'
+        '${tr('A manager can approve this one without anybody signing off.')}',
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialog).pop(false),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.of(dialog).pop(true),
-          child: const Text('Ask a manager'),
+          child: Text(tr('Ask a manager')),
         ),
       ],
     ),
@@ -113,7 +113,7 @@ Future<bool> _askAManager(
   final approval = await askAManagerToApprove(
     context,
     ref,
-    title: "Manager's approval",
+    title: tr('Manager\'s approval'),
   );
   if (!context.mounted) return false;
 
@@ -131,7 +131,7 @@ Future<bool> _askAManager(
   if (!theirs.can(permission) && !theirs.can(TillPermission.isManager)) {
     PosMessenger.error(
       context,
-      '${manager.name} is not set up to ${permission.verb} either.',
+      tr('{0} is not set up to {1} either.', [manager.name, tr(permission.verb)]),
     );
     return false;
   }
@@ -143,8 +143,8 @@ Future<bool> _askAManager(
   PosMessenger.success(
     context,
     approval.by == ApprovedBy.card
-        ? 'Approved by ${manager.name}, by card.'
-        : 'Approved by ${manager.name}.',
+        ? tr('Approved by {0}, by card.', [manager.name])
+        : tr('Approved by {0}.', [manager.name]),
   );
   return true;
 }

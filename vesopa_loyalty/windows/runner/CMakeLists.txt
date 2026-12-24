@@ -38,6 +38,12 @@ target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 # C++/WinRT, for the Windows notification channel (flutter_window.cpp). C++20,
 # because under C++17 its headers reach for <experimental/coroutine>, which the
 # current MSVC refuses outright.
+# Windows' own libraries before windowsapp.lib (2026-12-09): linked first,
+# windowsapp.lib routes kernel32's functions through API sets that Windows 10
+# IoT 2016 (build 14393) lacks ("api-ms-win-core-console-l1-2-0.dll is
+# missing"). See vesopa_epos/windows/runner/CMakeLists.txt.
+target_link_libraries(${BINARY_NAME} PRIVATE "kernel32.lib" "user32.lib" "advapi32.lib"
+  "ole32.lib" "oleaut32.lib" "shell32.lib" "shcore.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE "windowsapp.lib")
 target_compile_features(${BINARY_NAME} PRIVATE cxx_std_20)
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")

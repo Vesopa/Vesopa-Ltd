@@ -346,10 +346,15 @@ async function productDetails(db, email, items) {
       }
     };
     for (const r of rows) {
-      const text = String(r.description || '')
-        .replace(/<(br|\/p|\/li|\/h3|\/h4)\s*\/?>/gi, '\n')
-        .replace(/<[^>]*>/g, '')
-        .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      // Plain text: tags stripped until none is left, and &amp; decoded last
+      // so "&amp;lt;" stays the text "&lt;" rather than becoming "<".
+      let text = String(r.description || '').replace(/<(br|\/p|\/li|\/h3|\/h4)\s*\/?>/gi, '\n');
+      for (let prev = null; prev !== text;) {
+        prev = text;
+        text = text.replace(/<[^>]*>/g, '');
+      }
+      text = text
+        .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
         .replace(/\n{2,}/g, '\n').trim();
       out.set(Number(r.pluid), {
         description: r.short_description || text || null,
@@ -495,7 +500,9 @@ async function priceBasket(db, { officeId, email, basket }) {
   const wanted = new Map();
   for (const line of Array.isArray(basket) ? basket : []) {
     const id = Number(line && line.item_id);
-    const qty = Math.max(1, Math.min(99, Number(line && line.qty) || 1));
+    // Whole numbers only: qty is an INT column, so 1.5 was priced as 1.5 and
+    // kept (and made) as 2.
+    const qty = Math.max(1, Math.min(99, Math.trunc(Number(line && line.qty)) || 1));
     if (!Number.isInteger(id) || id <= 0) continue;
     const note = String((line && line.note) || '').trim().slice(0, 300);
 

@@ -205,3 +205,12 @@ details.dev > summary::-webkit-details-marker { display: none; }
 .server-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .server-columns label { display: block; margin-bottom: 8px; }
 .server-columns input[type=number] { width: 80px; margin-left: 6px; }
+
+/* Bangladesh pay sticker preview (bd_merchant.ejs) */
+.sticker-preview{border:1px solid #ddd;border-radius:8px;background:#fff;max-width:100%;height:auto}
+.online-dl { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; border: 1px solid #A5C715; border-radius: 10px; margin: 0 16px 12px; background: rgba(165,199,21,.08); }
+.online-dl .muted { flex: 1 1 320px; }
+
+/* Websites (views/websites.ejs): one tick per switch. */
+label.tick { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 14px; font-size: 14px; cursor: pointer; }
+label.tick input { width: 18px; height: 18px; margin-top: 2px; flex: none; accent-color: #A5C715; }

@@ -248,9 +248,25 @@ class PricingEngine {
     int gratuityBp = 0,
     bool gratuityApplies = false,
   }) {
-    final live = promotions.where((p) => p.activeAt(_now)).toList()
-      // Highest priority first, so a specific offer beats a general one.
+    // Highest priority first, so a specific offer beats a general one.
+    final ranked = [...promotions]
       ..sort((a, b) => b.priority.compareTo(a.priority));
+
+    // An item keeps the offers that were on when it was rung (owner,
+    // 2026-12-08): a drink rung at 18:50 in a happy hour to 19:00 keeps its
+    // happy-hour price when the bill is paid at 19:10. A whole-sale offer is
+    // judged at the time the bill's first item was rung. Lines with no ring
+    // time (none from this till) are judged now.
+    DateTime? billStart;
+    for (final l in rawLines) {
+      final at = l.addedAt;
+      if (at != null && (billStart == null || at.isBefore(billStart))) {
+        billStart = at;
+      }
+    }
+    final live = ranked
+        .where((p) => p.activeAt(p.scope == 'order' ? billStart ?? _now : _now))
+        .toList();
 
     final gross = rawLines.fold<int>(0, (s, l) => s + l.grossMinor);
 
@@ -260,9 +276,11 @@ class PricingEngine {
     for (final line in rawLines) {
       var best = 0;
       Promotion? bestPromo;
+      final rungAt = line.addedAt ?? _now;
 
-      for (final promo in live) {
+      for (final promo in ranked) {
         if (promo.scope == 'order') continue; // handled after the lines
+        if (!promo.activeAt(rungAt)) continue;
         if (!promo.covers(
           pluid: line.pluid,
           department: line.department,
@@ -315,18 +333,26 @@ class PricingEngine {
     // Whole-sale offers, applied to what is left after line offers, deals and
     // anything the clerk took off by hand.
     final afterLines = gross - promoTotal - deal - keyed;
+    var wholeSaleApplied = false;
     for (final promo in live.where((p) => p.scope == 'order')) {
       if (promo.minSpendMinor > 0 && afterLines < promo.minSpendMinor) continue;
+      // A second whole-sale offer only joins one that stacks, and only if it
+      // stacks itself: "Can combine with other offers" unticked means it does
+      // not combine, whichever of the two ranks higher.
+      if (wholeSaleApplied && !promo.stackable) continue;
+      // What is left on the bill at this point. A second stacking 10% is ten
+      // per cent of what the first left, not of the bill before it.
+      final headroom = gross - promoTotal - deal - keyed;
       final discount = switch (promo.kind) {
-        'percent' => (afterLines * promo.value / 1000).round(),
+        'percent' => (headroom * promo.value / 1000).round(),
         'amount' => promo.value,
         _ => 0,
       };
       if (discount > 0) {
         // Never take off more than is left on the bill at this point.
-        final headroom = gross - promoTotal - deal - keyed;
         promoTotal += discount.clamp(0, headroom);
         applied.add(promo.name);
+        wholeSaleApplied = true;
         // Only the best whole-sale offer applies unless it stacks.
         if (!promo.stackable) break;
       }
@@ -358,18 +384,22 @@ class PricingEngine {
     // values: a discount reduces the VAT due with it, so working it out from
     // the gross would over-report tax.
     var tax = 0;
-    // What the reductions below are shared out across. `netMinor` already has
-    // the line offer and the keyed discount taken off it, so the deal is the
-    // only one of the three that still has to be spread.
-    final discountable = gross - promoTotal - keyed;
+    // Every reduction on the bill as a whole is shared out across the lines
+    // by what each line is worth after its own offer and keyed discount
+    // (`netMinor` has both off already): the deal, the whole-sale offers, the
+    // clerk's and the customer's discounts, a voucher and points.
+    //
+    // The whole-sale offers were left out (bug hunt 2026-12-10, id 14): "10%
+    // off the bill" on a £100.00 line at 20% charged £90.00 and declared
+    // £16.67 of VAT instead of £15.00, on every bill with such an offer.
+    final lineOffers = priced.fold<int>(0, (s, l) => s + l.discountMinor);
+    final wholeSale = (promoTotal - lineOffers).clamp(0, promoTotal);
+    final shared = deal + wholeSale + manual + customer + voucher + points;
+    final base = priced.fold<int>(0, (s, l) => s + l.netMinor);
     for (final line in priced) {
       if (line.taxPercentage <= 0) continue;
-      // This line's share of the reductions that came after promotions.
-      final share = discountable <= 0
-          ? 0
-          : ((deal + manual + customer + voucher + points) * line.netMinor /
-                  discountable)
-              .round();
+      // This line's share of the reductions on the bill as a whole.
+      final share = base <= 0 ? 0 : (shared * line.netMinor / base).round();
       final taxable = line.netMinor - share;
       if (taxable <= 0) continue;
       tax += (taxable - taxable / (1 + line.taxPercentage / 100)).round();
@@ -435,6 +465,15 @@ class PricingEngine {
     }
   }
 
+  /// The products on [lines] that a line offer discounts right now.
+  ///
+  /// Mix & match leaves these out, so one item is never discounted by an
+  /// offer and a deal both.
+  Set<int> promotedPlus(List<PricedLine> lines) => {
+        for (final l in price(lines, dealMinor: 0).lines)
+          if (l.discountMinor > 0) l.pluid,
+      };
+
   /// The badge to paint on a product button, if any offer covers it now.
   Promotion? badgeFor({
     required int pluid,
@@ -450,4 +489,21 @@ class PricingEngine {
       ..sort((a, b) => b.priority.compareTo(a.priority));
     return live.isEmpty ? null : live.first;
   }
+}
+
+/// The points actually spent on a redemption the bill clamped.
+///
+/// [points] were put on the bill worth [valueMinor]; [offMinor] is what the
+/// bill finally took off for them, which a discount keyed afterwards can make
+/// smaller. The customer gives up the same share of the points, to five
+/// decimals, never more than they chose (bug hunt 2026-12-10, id 73).
+double redeemedPointsFor(
+  double points, {
+  required int valueMinor,
+  required int offMinor,
+}) {
+  if (points <= 0 || offMinor <= 0) return 0;
+  if (valueMinor <= 0 || offMinor >= valueMinor) return points;
+  final scaled = points * offMinor / valueMinor;
+  return (scaled * 100000).round() / 100000;
 }

@@ -1,6 +1,6 @@
 /// Staff only: the passcode, then Settings, and the way out.
 ///
-/// English only, because it is not a customer screen. Reached from the hidden
+/// In the kiosk's own language (l10n/tr.dart), chosen here. Reached from the hidden
 /// corner on any screen; the passcode is checked on the kiosk itself against
 /// the PBKDF2 hash in its config, so it works with no network.
 library;
@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/constants.dart';
+import '../../l10n/tr.dart';
 import '../../data/passcode.dart';
 import '../licence_panel.dart';
 import '../../data/session.dart';
@@ -59,7 +60,7 @@ class _StaffGateState extends ConsumerState<StaffGate> {
     if (check == null) return;
     final rest = _restUntil;
     if (rest != null && DateTime.now().isBefore(rest)) {
-      setState(() => _error = 'Too many tries. Wait a minute.');
+      setState(() => _error = tr('Too many tries. Wait a minute.'));
       return;
     }
     setState(() => _busy = true);
@@ -80,7 +81,7 @@ class _StaffGateState extends ConsumerState<StaffGate> {
       }
       setState(() {
         _busy = false;
-        _error = 'That is not the passcode.';
+        _error = tr('That is not the passcode.');
       });
     }
   }
@@ -100,8 +101,8 @@ class _StaffGateState extends ConsumerState<StaffGate> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(28),
           child: PasscodeEntry(
-            title: 'Staff only',
-            subtitle: 'Type the kiosk passcode.',
+            title: tr('Staff only'),
+            subtitle: tr('Type the kiosk passcode.'),
             error: _error,
             busy: _busy,
             onDone: _check,
@@ -117,7 +118,7 @@ class _StaffGateState extends ConsumerState<StaffGate> {
         leading: IconButton(
           iconSize: 32,
           icon: const Icon(Icons.close),
-          tooltip: 'Back to the kiosk',
+          tooltip: tr('Back to the kiosk'),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: const Text('Vesopa Express'),
@@ -154,33 +155,48 @@ class SettingsPage extends ConsumerWidget {
         Row(children: [
           const ExpressMark(size: 64, tile: true),
           const SizedBox(width: 18),
-          Expanded(child: Text('Settings', style: text.headlineLarge)),
+          Expanded(child: Text(tr('Settings'), style: text.headlineLarge)),
         ]),
+        const SizedBox(height: 24),
+        // First in Settings, as in Vesopa Go (owner, 2026-12-22). It is also
+        // the language each new customer starts in.
+        Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(color: Xp.card, borderRadius: BorderRadius.circular(Xp.radius)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(languageHeading, style: text.titleLarge),
+            const SizedBox(height: 6),
+            Text(tr('Customers start in this language and can change it on the screen.'),
+                style: text.bodyMedium?.copyWith(color: Xp.muted)),
+            const SizedBox(height: 14),
+            const LanguageChoice(),
+          ]),
+        ),
         const SizedBox(height: 24),
         Container(
           padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(color: Xp.card, borderRadius: BorderRadius.circular(Xp.radius)),
           child: Column(children: [
-            row('Venue', c?.venueName.isNotEmpty == true ? c!.venueName : '-'),
-            row('This kiosk', c?.kioskName ?? '-'),
-            row('Taking orders', switch (session.phase) {
-              Phase.ready => c?.demo == true ? 'Yes, in demo mode' : 'Yes',
-              Phase.off => 'No: switched off in the back office',
-              Phase.offline => 'No: cannot reach the server',
-              Phase.setup => 'Not set up',
+            row(tr('Venue'), c?.venueName.isNotEmpty == true ? c!.venueName : '-'),
+            row(tr('This kiosk'), c?.kioskName ?? '-'),
+            row(tr('Taking orders'), switch (session.phase) {
+              Phase.ready => c?.demo == true ? tr('Yes, in demo mode') : tr('Yes'),
+              Phase.off => tr('No: switched off in the back office'),
+              Phase.offline => tr('No: cannot reach the server'),
+              Phase.setup => tr('Not set up'),
               _ => '-',
             }),
-            row('Card machine', c == null
+            row(tr('Card machine'), c == null
                 ? '-'
                 : !c.hasCardMachine
-                    ? 'None paired: pair one in the back office, Vesopa Express > Kiosks'
-                    : c.sandbox ? 'Paired (Dojo sandbox: test payments)' : 'Paired'),
-            row('Menu', '${session.menu.items.length} dishes in ${session.menu.sections.length} sections'),
-            row('Server', ExpressConfig.resolvedBase),
-            row('Connection', session.connected ? 'OK' : 'Lost: retrying'),
-            row('Screen', '${size.width.round()} x ${size.height.round()} '
+                    ? tr('None paired: pair one in the back office, Vesopa Express > Kiosks')
+                    : c.sandbox ? tr('Paired (Dojo sandbox: test payments)') : tr('Paired')),
+            row(tr('Menu'), tr('{0} dishes in {1} sections', [session.menu.items.length, session.menu.sections.length])),
+            row(tr('Server'), ExpressConfig.resolvedBase),
+            row(tr('Connection'), session.connected ? tr('OK') : tr('Lost: retrying')),
+            row(tr('Screen'), '${size.width.round()} x ${size.height.round()} '
                 '(${size.height >= size.width ? 'portrait' : 'landscape'})'),
-            row('Version', '${ExpressConfig.version} (${ExpressConfig.build})'),
+            row(tr('Version'), '${ExpressConfig.version} (${ExpressConfig.build})'),
           ]),
         ),
         const SizedBox(height: 24),
@@ -194,34 +210,33 @@ class SettingsPage extends ConsumerWidget {
         Wrap(spacing: 14, runSpacing: 14, children: [
           OutlinedButton.icon(
             icon: const Icon(Icons.refresh),
-            label: const Text('Reload the menu'),
+            label: Text(tr('Reload the menu')),
             onPressed: () => ref.read(kioskSessionProvider.notifier).refresh(),
           ),
           FilledButton.icon(
             icon: const Icon(Icons.logout),
-            label: const Text('Exit Vesopa Express'),
+            label: Text(tr('Exit Vesopa Express')),
             onPressed: () async {
               final yes = await askYesNo(
                 context,
-                title: 'Exit Vesopa Express?',
-                body: 'The kiosk stops taking orders until the app is opened again.',
-                yes: 'Exit',
-                no: 'Stay',
+                title: tr('Exit Vesopa Express?'),
+                body: tr('The kiosk stops taking orders until the app is opened again.'),
+                yes: tr('Exit'),
+                no: tr('Stay'),
               );
               if (yes) await KioskWindow.exitApp();
             },
           ),
           OutlinedButton.icon(
             icon: const Icon(Icons.link_off),
-            label: const Text('Sign this kiosk out'),
+            label: Text(tr('Sign this kiosk out')),
             onPressed: () async {
               final yes = await askYesNo(
                 context,
-                title: 'Sign this kiosk out?',
-                body: 'A manager will have to set it up again with Continue with Vesopa. '
-                    'To stop a kiosk for good, remove it in the back office instead.',
-                yes: 'Sign out',
-                no: 'Cancel',
+                title: tr('Sign this kiosk out?'),
+                body: tr('A manager will have to set it up again with Continue with Vesopa. To stop a kiosk for good, remove it in the back office instead.'),
+                yes: tr('Sign out'),
+                no: tr('Cancel'),
                 danger: true,
               );
               if (yes) {

@@ -188,6 +188,21 @@ async function trialUsed(email) {
  * starts the moment the order is paid. Still one trial per email address; a
  * second one is recorded as an event and skipped. Returns the subscription or null.
  */
+/**
+ * The venue and its Vesopa apps, as the trial starts (owner, 2026-12-12: a
+ * trial left the customer with no back office venue and no access at
+ * auth.vesopa.com). The back office does it (vesopa_server/src/
+ * venue_provision.js) and catches up any it missed when it starts; this never
+ * holds the customer up and never fails the sign-up.
+ */
+function provisionVenue(sub) {
+  if (!sub || !sub.public_id) return;
+  const base = String(process.env.BACKOFFICE_URL || 'https://backoffice.vesopaepos.com').replace(/\/+$/, '');
+  fetch(`${base}/api/web-subscriptions/${encodeURIComponent(sub.public_id)}/provision`, { method: 'POST', signal: AbortSignal.timeout(20000) })
+    .then(async (r) => { const t = await r.text(); await event(sub.id, r.ok ? 'venue.provisioned' : 'venue.provision_failed', `${r.status} ${t.slice(0, 160)}`).catch(() => {}); })
+    .catch((e) => event(sub.id, 'venue.provision_failed', e.message).catch(() => {}));
+}
+
 async function startTrialFromOrder({ period, venue, name, email, phone, cardLabel, orderNumber }) {
   email = String(email || '').trim().toLowerCase();
   if (await trialUsed(email)) return null;
@@ -205,6 +220,7 @@ async function startTrialFromOrder({ period, venue, name, email, phone, cardLabe
   const inv = await newInvoice(sub, 'first', trialEnd, addMonths(trialEnd, sub.period_months), bill, trialEnd);
   await event(sub.id, 'signup', `${q.plan.name} with hardware order ${orderNumber}; card proven by that payment; Dojo ${dojo.mode()}`, 'customer');
   await event(sub.id, 'trial.started', `first charge ${gbp(bill.total)} on ${longDate(trialEnd)}`, 'customer');
+  provisionVenue(sub);
   const fresh = await subById(sub.id);
   await notify(fresh, 'trial_started_order', { amount: gbp(bill.total), date: longDate(trialEnd), invoice: inv.number, order: orderNumber });
   return fresh;
@@ -300,6 +316,7 @@ async function confirmCard(publicId) {
     const bill = lines(sub, sub.first_term_minor, addons, sub.setup_fee_minor);
     const inv = await newInvoice(sub, 'first', trialEnd, addMonths(trialEnd, sub.period_months), bill, trialEnd);
     await event(sub.id, 'trial.started', `${label || 'card'} saved, nothing taken; first charge ${gbp(bill.total)} on ${longDate(trialEnd)}`, 'customer');
+    provisionVenue(sub);
     const fresh = await subById(sub.id);
     await notify(fresh, 'trial_started', { amount: gbp(bill.total), date: longDate(trialEnd), invoice: inv.number, card: label });
     return fresh;
@@ -323,6 +340,7 @@ async function confirmCard(publicId) {
   const bill = lines(sub, sub.first_term_minor, addons, sub.setup_fee_minor);
   const inv = await newInvoice(sub, 'first', trialEnd, addMonths(trialEnd, sub.period_months), bill, trialEnd);
   await event(sub.id, 'trial.started', `card ${label || 'saved'}; first charge ${gbp(bill.total)} on ${longDate(trialEnd)}`, 'customer');
+  provisionVenue(sub);
   const fresh = await subById(sub.id);
   await notify(fresh, 'trial_started', { amount: gbp(bill.total), date: longDate(trialEnd), invoice: inv.number });
   return fresh;
@@ -492,7 +510,12 @@ async function sweep() {
   for (const w of waiting) { try { await confirmCard(w.public_id); } catch (e) { console.error('[subscriptions] confirm', e.message); } }
   // 1. trial ending in 3 days: one reminder
   const [ending] = await pool.query(`SELECT s.* FROM web_subscriptions s WHERE s.status = 'trial' AND s.trial_ends_at <= UTC_TIMESTAMP() + INTERVAL 3 DAY
-     AND NOT EXISTS (SELECT 1 FROM web_sub_events e WHERE e.subscription_id = s.id AND e.kind = 'mail.trial_ending')`);
+     AND NOT EXISTS (SELECT 1 FROM web_sub_events e WHERE e.subscription_id = s.id
+       AND (e.kind IN ('mail.trial_ending', 'mail.trial_ending_saved')
+         OR (e.kind IN ('mail.trial_ending.failed', 'mail.trial_ending_saved.failed') AND e.at > NOW() - INTERVAL 6 HOUR)))`);
+  // (2026-12-12) A saved card's reminder is logged as mail.trial_ending_saved:
+  // looking only for mail.trial_ending sent it again every five minutes. A
+  // failed send is tried again after six hours, not every sweep.
   for (const s of ending) {
     const inv = await one("SELECT * FROM web_sub_invoices WHERE subscription_id = ? AND kind = 'first' ORDER BY id DESC LIMIT 1", [s.id]);
     if (dojo.isSavedCardId(s.setup_intent_id)) {

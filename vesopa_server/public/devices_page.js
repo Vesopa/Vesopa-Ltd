@@ -118,11 +118,15 @@ function dvFind(q) {
 // ---- Figures -------------------------------------------------------------------
 
 const dvText = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+// A row's own cells: the new back office adds a summary cell of its own at
+// the front of a narrow list's rows (v2.js compactRow), which is not one of
+// them (owner's iPad, 2026-12-17: "Latest changes" showed the date twice).
+const dvCells = (tr) => tr.querySelectorAll(':scope > td:not(.v2-sum):not(.v2-sum-foot)');
 const dvRows = (id) => [...(($(id) && $(id).querySelectorAll('tbody tr')) || [])];
 
 function dvMachines() {
   return dvRows('devices-list').map((tr) => {
-    const td = tr.querySelectorAll('td');
+    const td = dvCells(tr);
     return { name: dvText(td[0]), kind: dvText(td[1]), version: dvText(td[2]), on: !!tr.querySelector('.pill.on'), when: dvText(td[4]) };
   });
 }
@@ -145,7 +149,7 @@ function dvSum(id, text, tone) {
 /** What needs a look, gathered from what each section shows. */
 function dvAttention() {
   const items = [];
-  const add = (tone, tab, text) => items.push({ tone, tab, text });
+  const add = (tone, tab, text, detail) => items.push({ tone, tab, text, detail: detail || '' });
   const machines = dvMachines();
   const readers = (typeof readerPage !== 'undefined' && readerPage.rows) || [];
   readers.filter((r) => !r.online).forEach((r) => add('bad', 'readers', r.name + ' (' + r.reader_id + ') is offline'));
@@ -154,13 +158,29 @@ function dvAttention() {
     const row = li.closest('.hw-row');
     add('amber', 'network', (row ? dvText(row.querySelector('summary b')) + ': ' : '') + dvText(li));
   });
+  // One plain sentence per device, the technical part (kind, version,
+  // address) on a quiet second line (owner, 2026-12-15: "this section is just
+  // going above my head ... the text. Can it be improved?").
+  const lanRows = new Map();
   document.querySelectorAll('#lan-list .pill.bad, #lan-list .pill.amber').forEach((pill) => {
     const row = pill.closest('tr, li, .lan-row, div');
-    add(pill.classList.contains('bad') ? 'bad' : 'amber', 'network', dvText(row).slice(0, 140));
+    if (!row) return;
+    const name = dvText(row.querySelector('strong')) || 'A device';
+    const said = dvText(pill);
+    const words = pill.title === 'Cannot reach' ? `cannot reach ${said}`
+      : /not linked/i.test(said) ? 'is not linked to the other tills'
+        : said.toLowerCase();
+    const cells = dvCells(row);
+    const detail = [dvText(row.querySelector('strong + br + span, .muted.small')), cells[2] ? dvText(cells[2]) : ''].filter((x) => x && x !== '—').join(' · ');
+    const was = lanRows.get(row);
+    if (was) { was.words.push(words); return; }
+    const item = { tone: pill.classList.contains('bad') ? 'bad' : 'amber', tab: 'network', name, words: [words], detail };
+    lanRows.set(row, item);
   });
+  lanRows.forEach((i) => add(i.tone, i.tab, `${i.name} ${i.words.slice(0, 2).join(' and ')}${i.words.length > 2 ? ` and ${i.words.length - 2} more` : ''}`, i.detail));
   dvRows('app-installs').forEach((tr) => {
     const pill = tr.querySelector('.pill.amber');
-    if (pill) add('amber', 'apps', dvText(tr.querySelector('td')) + ' on ' + dvText(tr.querySelectorAll('td')[1]) + ': ' + dvText(pill));
+    if (pill) add('amber', 'apps', dvText(dvCells(tr)[0]) + ' on ' + dvText(dvCells(tr)[1]) + ': ' + dvText(pill));
   });
   const week = Date.now() - 7 * 86400 * 1000;
   machines.filter((m) => !m.on).forEach((m) => {
@@ -194,7 +214,7 @@ function dvRender() {
 
   // Overview
   $('dv-attention').innerHTML = attention.length
-    ? '<ul class="dv-list">' + attention.slice(0, 12).map((a) => '<li class="' + a.tone + '"><button type="button" class="dv-link" data-dv-goto="' + a.tab + '">' + esc(a.text) + '</button></li>').join('') + '</ul>'
+    ? '<ul class="dv-list">' + attention.slice(0, 12).map((a) => '<li class="' + a.tone + '"><button type="button" class="dv-link" data-dv-goto="' + a.tab + '"><span class="dv-say">' + esc(a.text) + '</span>' + (a.detail ? '<small class="dv-detail">' + esc(a.detail) + '</small>' : '') + '</button></li>').join('') + '</ul>'
     : '<p class="dv-allfine">' + dvIcon('check') + ' Nothing needs a look right now.</p>';
   const kinds = {};
   machines.forEach((m) => { kinds[m.kind || 'Other'] = (kinds[m.kind || 'Other'] || 0) + 1; });
@@ -207,7 +227,7 @@ function dvRender() {
   const log = dvRows('devices-log').slice(0, 8);
   $('dv-recent').innerHTML = log.length
     ? '<ul class="dv-timeline">' + log.map((tr) => {
-      const td = tr.querySelectorAll('td');
+      const td = dvCells(tr);
       return '<li><span class="dv-when">' + esc(dvText(td[0])) + '</span><span><b>' + esc(dvText(td[1])) + '</b> ' + esc(dvText(td[2])) + '</span></li>';
     }).join('') + '</ul>'
     : '<p class="muted small">Nothing recorded yet.</p>';
@@ -215,7 +235,7 @@ function dvRender() {
   // One line on each closed panel, so a section says how it is without opening it.
   dvSum('attention', attention.length ? attention.length + ' to look at' : 'All fine', attention.length ? 'amber' : 'ok');
   dvSum('kinds', machines.length + readers.length + ' in all');
-  dvSum('recent', log.length ? dvText(log[0].querySelectorAll('td')[2]) : '');
+  dvSum('recent', log.length ? dvText(dvCells(log[0])[2]) : '');
   dvSum('machines', machines.length + ' · ' + on + ' on now', on ? 'ok' : '');
   dvSum('terminals', terminals.length + ' licensed');
   dvSum('gomodes', dvRows('go-modes-list').length ? dvRows('go-modes-list').length + ' devices' : '');
@@ -231,7 +251,7 @@ function dvRender() {
   dvSum('keys', dvRows('licence-keys-list').length ? dvRows('licence-keys-list').length + ' keys' : '');
   const ads = $('display-adverts-list') ? $('display-adverts-list').querySelectorAll('[data-advert], li, tr').length : 0;
   dvSum('adverts', ads ? ads + ' playing' : 'None yet');
-  dvSum('log', log.length ? 'Last: ' + dvText(log[0].querySelectorAll('td')[0]) : '');
+  dvSum('log', log.length ? 'Last: ' + dvText(dvCells(log[0])[0]) : '');
 
   // Counts on the tabs.
   const count = (tab, n, tone) => {

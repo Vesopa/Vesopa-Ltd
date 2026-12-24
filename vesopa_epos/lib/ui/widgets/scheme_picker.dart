@@ -15,6 +15,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../data/loyalty_schemes.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The schemes a clerk may hand out: live, and offered at the till. A scheme
 /// for the committee is one the venue sets in the back office.
@@ -57,7 +58,7 @@ class SchemePicker extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          'Loyalty scheme',
+          tr('Loyalty scheme'),
           style: theme.textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.w700,
           ),
@@ -80,7 +81,7 @@ class SchemePicker extends StatelessWidget {
               key: const ValueKey('scheme-none'),
               colour: theme.colorScheme.outline,
               name: 'No scheme',
-              detail: 'Just a customer',
+              detail: tr('Just a customer'),
               on: selected == null,
               onTap: () => onChanged(null),
             ),

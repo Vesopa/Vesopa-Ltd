@@ -9,6 +9,7 @@ import '../printing/printer_transport.dart';
 import 'product_editor.dart';
 import 'stock_widgets.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
@@ -171,7 +172,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
     try {
       await ref.read(stockApiProvider).patchProduct(p.id, {'pack_size_id': packId});
       ref.invalidate(_stockProvider);
-      if (mounted) PosMessenger.success(context, '${p.name}: case size saved.');
+      if (mounted) PosMessenger.success(context, tr('{0}: case size saved.', [p.name]));
     } catch (e) {
       if (mounted) PosMessenger.error(context, '$e');
     }
@@ -182,7 +183,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
     final pack = await showDialog<PackSize?>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text('Apply which case size?'),
+        title: Text(tr('Apply which case size?')),
         children: [
           for (final k in packs)
             SimpleDialogOption(onPressed: () => Navigator.pop(context, k), child: Text(k.label)),
@@ -190,13 +191,13 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       ),
     );
     if (pack == null || !mounted) return;
-    final chosen = await showProductChooser(context, products: stock.values.toList(), title: 'Give ${pack.label} to…');
+    final chosen = await showProductChooser(context, products: stock.values.toList(), title: tr('Give {0} to…', [pack.label]));
     if (chosen.isEmpty) return;
     try {
       final r = await ref.read(stockApiProvider).patchMany([for (final p in chosen) p.id], {'pack_size_id': pack.id});
       ref.invalidate(_stockProvider);
       if (mounted) {
-        PosMessenger.success(context, '${pack.label} given to ${r.updated} product${r.updated == 1 ? '' : 's'}${r.refused.isEmpty ? '' : ' · ${r.refused.length} refused'}.');
+        PosMessenger.success(context, tr('{0} given to {1} product{2}{3}.', [pack.label, r.updated, r.updated == 1 ? '' : 's', r.refused.isEmpty ? '' : tr(' · {0} refused', [r.refused.length])]));
       }
     } catch (e) {
       if (mounted) PosMessenger.error(context, '$e');
@@ -207,10 +208,10 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
   /// the case or by the unit. It used to add to this till's copy only.
   Future<void> _adjustStock(Product product, StockProduct? stock) async {
     if (stock == null) {
-      return PosMessenger.error(context, 'Stock needs the back office, and it cannot be reached. Nothing was changed.');
+      return PosMessenger.error(context, tr('Stock needs the back office, and it cannot be reached. Nothing was changed.'));
     }
     if (stock.isLinked || stock.isRecipe) {
-      return PosMessenger.info(context, '${stock.name} has no shelf of its own — its stock is ${stock.isLinked ? 'its parent product' : 'its ingredients'}.');
+      return PosMessenger.info(context, tr('{0} has no shelf of its own — its stock is {1}.', [stock.name, stock.isLinked ? tr('its parent product') : tr('its ingredients')]));
     }
     final r = await showDialog<({String kind, double quantity})>(
       context: context,
@@ -221,7 +222,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       await ref.read(stockApiProvider).quickDoc(kind: r.kind, pluId: stock.pluId, quantity: r.quantity);
       ref.invalidate(_stockProvider);
       if (mounted) {
-        PosMessenger.success(context, r.kind == 'delivery' ? '${fmtQty(r.quantity)} ${stock.name} booked in.' : '${stock.name}: count set to ${fmtQty(r.quantity)}.');
+        PosMessenger.success(context, r.kind == 'delivery' ? tr('{0} {1} booked in.', [fmtQty(r.quantity), stock.name]) : tr('{0}: count set to {1}.', [stock.name, fmtQty(r.quantity)]));
       }
     } catch (e) {
       if (mounted) PosMessenger.error(context, '$e');
@@ -306,7 +307,7 @@ class _Summary extends StatelessWidget {
         children: [
           for (final (filter, count, colour) in cards) ...[
             _StatCard(
-              label: filter.label,
+              label: tr(filter.label),
               value: count,
               colour: colour,
               selected: active == filter,
@@ -315,7 +316,7 @@ class _Summary extends StatelessWidget {
             const SizedBox(width: 8),
           ],
           _StatCard(
-            label: 'Stock value',
+            label: tr('Stock value'),
             value: _money(value.round()),
             colour: scheme.secondary,
             onTap: null,
@@ -414,9 +415,9 @@ class _Toolbar extends StatelessWidget {
         children: [
           Expanded(
             child: TextField(
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'Search by name, PLU or department',
+                hintText: tr('Search by name, PLU or department'),
                 isDense: true,
                 border: OutlineInputBorder(),
               ),
@@ -427,10 +428,10 @@ class _Toolbar extends StatelessWidget {
             const SizedBox(width: 10),
             DropdownButton<String?>(
               value: department,
-              hint: const Text('All departments'),
+              hint: Text(tr('All departments')),
               underline: const SizedBox.shrink(),
               items: [
-                const DropdownMenuItem(value: null, child: Text('All departments')),
+                DropdownMenuItem(value: null, child: Text(tr('All departments'))),
                 for (final d in departments)
                   DropdownMenuItem(value: d, child: Text(d)),
               ],
@@ -442,11 +443,11 @@ class _Toolbar extends StatelessWidget {
             DropdownButton<String?>(
               key: const Key('sub-department-filter'),
               value: subDepartment,
-              hint: const Text('All sub departments'),
+              hint: Text(tr('All sub departments')),
               underline: const SizedBox.shrink(),
               items: [
-                const DropdownMenuItem(
-                    value: null, child: Text('All sub departments')),
+                DropdownMenuItem(
+                    value: null, child: Text(tr('All sub departments'))),
                 for (final d in subDepartments)
                   DropdownMenuItem(value: d, child: Text(d)),
               ],
@@ -459,7 +460,7 @@ class _Toolbar extends StatelessWidget {
               key: const Key('apply-case'),
               onPressed: onApplyCase,
               icon: const Icon(Icons.inventory_2_outlined),
-              label: const Text('Apply a case size'),
+              label: Text(tr('Apply a case size')),
             ),
           ],
           if (onAdd != null) ...[
@@ -468,7 +469,7 @@ class _Toolbar extends StatelessWidget {
               key: const Key('add-product'),
               onPressed: onAdd,
               icon: const Icon(Icons.add),
-              label: const Text('Add product'),
+              label: Text(tr('Add product')),
             ),
           ],
         ],
@@ -507,13 +508,13 @@ class _ProductRow extends ConsumerWidget {
     final String? kindLabel = s == null
         ? null
         : s.isLinked
-            ? 'From ${parentName ?? 'parent'}'
+            ? tr('From {0}', [parentName ?? tr('parent')])
             : s.isRecipe
-                ? 'Recipe'
+                ? tr('Recipe')
                 : s.nonStock
                     ? 'Non-stock'
                     : !s.tracked
-                        ? 'Not tracked'
+                        ? tr('Not tracked')
                         : null;
     final qty = s?.stock ?? product.stockQuantity;
     final out = kindLabel == null && (s != null ? s.level == 'out' : product.stockQuantity <= 0);
@@ -557,7 +558,7 @@ class _ProductRow extends ConsumerWidget {
                       spacing: 6,
                       runSpacing: 2,
                       children: [
-                        _Tag('PLU ${product.pluId}'),
+                        _Tag(tr('PLU {0}', [product.pluId])),
                         if (product.departmentName?.isNotEmpty ?? false)
                           _Tag(product.departmentName!),
                         if (product.groupName?.isNotEmpty ?? false)
@@ -575,11 +576,11 @@ class _ProductRow extends ConsumerWidget {
                             icon: Icons.print_outlined,
                           ),
                         if (!product.printToReceipt)
-                          _Tag('Not on receipt', tone: scheme.outline),
+                          _Tag(tr('Not on receipt'), tone: scheme.outline),
                         if (product.buttonPosition == null)
-                          _Tag('No button', tone: scheme.outline),
+                          _Tag(tr('No button'), tone: scheme.outline),
                         if (s != null && s.unitCostMinor > 0)
-                          _Tag('Unit cost ${_money(s.unitCostMinor)}'),
+                          _Tag(tr('Unit cost {0}', [_money(s.unitCostMinor)])),
                         if (s?.supplierName?.isNotEmpty ?? false)
                           _Tag(s!.supplierName!, icon: Icons.local_shipping_outlined),
                       ],
@@ -602,8 +603,8 @@ class _ProductRow extends ConsumerWidget {
                       ),
                     ),
                     Text(
-                      '${product.taxPercentage.toStringAsFixed(
-                          product.taxPercentage % 1 == 0 ? 0 : 1)}% VAT',
+                      tr('{0}% VAT', [product.taxPercentage.toStringAsFixed(
+                          product.taxPercentage % 1 == 0 ? 0 : 1)]),
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
@@ -621,7 +622,7 @@ class _ProductRow extends ConsumerWidget {
                     Text(
                       kindLabel ??
                           (out
-                              ? 'Out'
+                              ? tr('Out')
                               : qty.toStringAsFixed(qty % 1 == 0 ? 0 : 1)),
                       key: Key('stock-label-${product.pluId}'),
                       textAlign: TextAlign.right,
@@ -660,7 +661,7 @@ class _ProductRow extends ConsumerWidget {
               IconButton(
                 onPressed: onStock,
                 icon: const Icon(Icons.add_box_outlined),
-                tooltip: 'Book in stock, or set the count',
+                tooltip: tr('Book in stock, or set the count'),
               ),
             ],
           ),
@@ -769,13 +770,13 @@ class _StockDialogState extends State<_StockDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(p.tracked ? 'On the shelf now: ${p.stockDisplay}' : 'No count kept yet.'),
+          Text(p.tracked ? tr('On the shelf now: {0}', [p.stockDisplay]) : tr('No count kept yet.')),
           const SizedBox(height: 12),
           SegmentedButton<String>(
             key: const Key('stock-dialog-kind'),
-            segments: const [
-              ButtonSegment(value: 'delivery', label: Text('Book in a delivery')),
-              ButtonSegment(value: 'stocktake', label: Text('Set the count')),
+            segments: [
+              ButtonSegment(value: 'delivery', label: Text(tr('Book in a delivery'))),
+              ButtonSegment(value: 'stocktake', label: Text(tr('Set the count'))),
             ],
             selected: {_kind},
             onSelectionChanged: (v) => setState(() => _kind = v.first),
@@ -785,11 +786,11 @@ class _StockDialogState extends State<_StockDialog> {
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
         FilledButton(
           key: const Key('stock-dialog-ok'),
           onPressed: q == null || (_kind == 'delivery' && q <= 0) || q < 0 ? null : () => Navigator.pop(context, (kind: _kind, quantity: q)),
-          child: Text(_kind == 'delivery' ? 'Book in' : 'Set the count'),
+          child: Text(_kind == 'delivery' ? tr('Book in') : tr('Set the count')),
         ),
       ],
     );
@@ -808,10 +809,10 @@ class _EmptyState extends StatelessWidget {
         children: [
           Icon(Icons.inventory_2_outlined, size: 46, color: scheme.outlineVariant),
           const SizedBox(height: 12),
-          Text('Nothing matches',
+          Text(tr('Nothing matches'),
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
-          Text('Try a different search or filter.',
+          Text(tr('Try a different search or filter.'),
               style: Theme.of(context)
                   .textTheme
                   .bodySmall
@@ -838,7 +839,7 @@ class _ErrorState extends StatelessWidget {
           children: [
             Icon(Icons.error_outline, size: 40, color: scheme.error),
             const SizedBox(height: 12),
-            Text('Could not read the catalogue',
+            Text(tr('Could not read the catalogue'),
                 style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 6),
             Text(message,

@@ -40,6 +40,7 @@ import '../data/gym.dart';
 import '../main.dart';
 import 'gym_greeting.dart';
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 class GymPage extends ConsumerStatefulWidget {
   const GymPage({super.key});
@@ -116,12 +117,12 @@ class _GymPageState extends ConsumerState<GymPage> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Gym',
+                        tr('Gym'),
                         style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.w700,
@@ -129,8 +130,7 @@ class _GymPageState extends ConsumerState<GymPage> {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'Members swipe in at the door and swipe the same card '
-                        'on the way out.',
+                        tr('Members swipe in at the door and swipe the same card on the way out.'),
                         style: TextStyle(fontSize: 13),
                       ),
                     ],
@@ -139,7 +139,7 @@ class _GymPageState extends ConsumerState<GymPage> {
                 IconButton(
                   onPressed: _load,
                   icon: const Icon(Icons.refresh),
-                  tooltip: 'Refresh',
+                  tooltip: tr('Refresh'),
                 ),
               ],
             ),
@@ -153,47 +153,41 @@ class _GymPageState extends ConsumerState<GymPage> {
                 icon: Icons.cloud_off,
                 tone: Pos.amber,
                 text:
-                    '$_queued swipe${_queued == 1 ? '' : 's'} ${_queued == 1 ? 'is' : 'are'} '
-                    'waiting to reach the back office. The door is still '
-                    'working — the board will catch up when the connection '
-                    'returns.',
+                    tr('{0} swipe{1} {2} waiting to reach the back office. The door is still working — the board will catch up when the connection returns.', [_queued, _queued == 1 ? '' : 's', _queued == 1 ? 'is' : 'are']),
               ),
             ],
 
             if (_visits == null && _asked) ...[
               const SizedBox(height: 14),
-              const _Note(
+              _Note(
                 icon: Icons.wifi_off,
                 tone: Pos.red,
                 text:
-                    'The till cannot reach the back office, so it cannot say '
-                    'who is in the gym. Members can still swipe in and out.',
+                    tr('The till cannot reach the back office, so it cannot say who is in the gym. Members can still swipe in and out.'),
               ),
             ],
 
             const SizedBox(height: 24),
             _Section(
-              title: 'In the gym now',
+              title: tr('In the gym now'),
               count: inGym.length,
               empty: _visits == null
-                  ? 'Not known just now.'
-                  : 'Nobody is in the gym.',
+                  ? tr('Not known just now.')
+                  : tr('Nobody is in the gym.'),
               visits: inGym,
             ),
 
             const SizedBox(height: 24),
             _Section(
-              title: 'Been and gone today',
+              title: tr('Been and gone today'),
               count: been.length,
-              empty: 'Nobody has left yet today.',
+              empty: tr('Nobody has left yet today.'),
               visits: been,
             ),
 
             const SizedBox(height: 24),
-            const Text(
-              'This board is today. Everything further back — how often each '
-              'member comes, who is about to expire — is in the back office '
-              'under Gym.',
+            Text(
+              tr('This board is today. Everything further back — how often each member comes, who is about to expire — is in the back office under Gym.'),
               style: TextStyle(fontSize: 12.5, color: Pos.graphite),
             ),
           ],
@@ -218,15 +212,13 @@ class _GymOff extends StatelessWidget {
         children: [
           const Icon(Icons.fitness_center, size: 56, color: Pos.graphite),
           const SizedBox(height: 16),
-          const Text(
-            'The gym is switched off',
+          Text(
+            tr('The gym is switched off'),
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Turn it on in the back office under Gym, and give gym cards a '
-            'prefix of their own. This page fills in on every till in the '
-            'venue within a couple of minutes.',
+          Text(
+            tr('Turn it on in the back office under Gym, and give gym cards a prefix of their own. This page fills in on every till in the venue within a couple of minutes.'),
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13.5, color: Pos.graphite),
           ),
@@ -248,7 +240,7 @@ class _Counts extends StatelessWidget {
     children: [
       Expanded(
         child: _Count(
-          label: 'In the gym now',
+          label: tr('In the gym now'),
           value: inGym,
           colour: Pos.green,
           icon: Icons.fitness_center,
@@ -257,7 +249,7 @@ class _Counts extends StatelessWidget {
       const SizedBox(width: 16),
       Expanded(
         child: _Count(
-          label: 'Been and gone',
+          label: tr('Been and gone'),
           value: been,
           colour: Pos.graphite,
           icon: Icons.logout,
@@ -375,7 +367,7 @@ class _VisitRow extends StatelessWidget {
         children: [
           Flexible(
             child: Text(
-              visit.memberName.isEmpty ? 'Unknown card' : visit.memberName,
+              visit.memberName.isEmpty ? tr('Unknown card') : visit.memberName,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
@@ -395,16 +387,14 @@ class _VisitRow extends StatelessWidget {
       ),
       subtitle: Text(
         here
-            ? 'In since ${_clock(visit.enteredAt)} — ${_spell(visit.minutes)}'
-            : 'In ${_clock(visit.enteredAt)}, out ${_clock(visit.leftAt)}'
-                  '${visit.closedBy == 'auto' ? ' (not swiped out)' : ''}'
-                  ' — ${_spell(visit.minutes)}',
+            ? tr('In since {0} — {1}', [_clock(visit.enteredAt), _spell(visit.minutes)])
+            : tr('In {0}, out {1}{2} — {3}', [_clock(visit.enteredAt), _clock(visit.leftAt), visit.closedBy == 'auto' ? tr(' (not swiped out)') : '', _spell(visit.minutes)]),
         style: const TextStyle(fontSize: 12.5),
       ),
       // The word, beside the colour. This is the line that makes the board
       // readable to somebody who cannot tell the two dots apart.
       trailing: Text(
-        here ? 'In the gym' : 'Gone',
+        here ? tr('In the gym') : tr('Gone'),
         style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w700,
@@ -473,8 +463,8 @@ String _clock(DateTime? at) {
 }
 
 String _spell(int minutes) {
-  if (minutes <= 0) return 'just now';
-  if (minutes < 60) return '$minutes min';
+  if (minutes <= 0) return tr('just now');
+  if (minutes < 60) return tr('{0} min', [minutes]);
   final hours = minutes ~/ 60;
   final rest = minutes % 60;
   return rest == 0 ? '${hours}h' : '${hours}h ${rest}m';

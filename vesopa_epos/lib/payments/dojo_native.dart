@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 
 import 'payment_provider.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Card payments through Dojo's **native Android drop-in SDK**
 /// (`tech.dojo.pay:uisdk`), rather than driving the REST API from Dart.
@@ -90,7 +91,7 @@ class NativeDojoProvider implements PaymentProvider {
           approved: false,
           amountMinor: amountMinor,
           reference: intent.id,
-          message: 'Dojo did not return a client secret for this payment.',
+          message: tr('Dojo did not return a client secret for this payment.'),
         );
       }
 
@@ -119,9 +120,9 @@ class NativeDojoProvider implements PaymentProvider {
         amountMinor: amountMinor,
         reference: intent.id,
         message: switch (code) {
-          _declined => 'Card declined.',
-          _userClosed => 'Payment cancelled.',
-          _ => 'Card payment failed (code $code).',
+          _declined => tr('Card declined.'),
+          _userClosed => tr('Payment cancelled.'),
+          _ => tr('Card payment failed (code {0}).', [code]),
         },
       );
     } on MissingPluginException {
@@ -133,7 +134,7 @@ class NativeDojoProvider implements PaymentProvider {
       return PaymentResult(
         approved: false,
         amountMinor: amountMinor,
-        message: e.message ?? 'Card payment error.',
+        message: e.message ?? tr('Card payment error.'),
       );
     } catch (e) {
       return PaymentResult(

@@ -19,6 +19,11 @@ import 'package:vesopa_go/ui/adaptive.dart';
 import 'package:vesopa_go/display/data/display_feed.dart' show displayCardProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../payments/go_terminal.dart';
+import '../../payments/stripe_machines.dart';
+import '../../reader/tap_to_earn.dart';
+import '../../reader/vesopa_reader.dart';
+import '../../ui/pages/vesopa_reader_page.dart' show showReaderRun;
+import '../../ui/tv.dart' show GoDevice;
 import 'package:pay/pay.dart' show Pay;
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/models.dart';
@@ -44,10 +49,20 @@ import 'split_sheet.dart';
 import 'tender_dialogs.dart';
 import 'till_pay_board.dart';
 import '../../ui/gateway_mark.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class PayPage extends ConsumerStatefulWidget {
-  const PayPage({super.key, required this.billId});
+  const PayPage({super.key, required this.billId, this.startQr = false, this.startTap = false, this.tips});
   final String billId;
+
+  /// Open straight on QR Pay for what is due (Show pay QR, no_menu_home.dart).
+  final bool startQr;
+
+  /// A Card terminal's standalone payment (2026-12-15): straight to Tap to Pay.
+  final bool startTap;
+
+  /// The Card terminal's own tip setting from the back office, over the venue's.
+  final bool? tips;
 
   @visibleForTesting
   static void debugShowGooglePayFor(bool on) => _debugShowGooglePay = on;
@@ -98,11 +113,11 @@ class _PayPageState extends ConsumerState<PayPage> {
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog.adaptive(
-        title: const Text('Check the signature'),
-        content: const Text("Compare the customer's signature on the card machine's slip with the one on the back of their card."),
+        title: Text(tr('Check the signature')),
+        content: Text(tr('Compare the customer\'s signature on the card machine\'s slip with the one on the back of their card.')),
         actions: [
-          adaptiveAction(c, label: 'Decline', destructive: true, onPressed: () => Navigator.pop(c, false)),
-          adaptiveAction(c, label: 'Accept', primary: true, onPressed: () => Navigator.pop(c, true)),
+          adaptiveAction(c, label: tr('Decline'), destructive: true, onPressed: () => Navigator.pop(c, false)),
+          adaptiveAction(c, label: tr('Accept'), primary: true, onPressed: () => Navigator.pop(c, true)),
         ],
       ),
     );
@@ -140,14 +155,14 @@ class _PayPageState extends ConsumerState<PayPage> {
     }
     if (st == null) return;
     final (title, detail) = switch (st) {
-      PayStep.preparing || PayStep.activating || PayStep.linking => ('Getting ready', null),
-      PayStep.waitingForCard => ('Tap your card or phone', 'Hold it at the top of the device'),
-      PayStep.onMachine => (machine ? 'Use the card machine' : 'Tap your card or phone', machine ? 'Tap, insert or swipe your card' : null),
-      PayStep.pin => ('Enter your PIN', 'On the card machine'),
-      PayStep.signature => ('One moment, please', 'Your signature is being checked'),
-      PayStep.cancelling => ('Cancelling', null),
-      PayStep.confirming => ('Authorising', 'Please wait'),
-      PayStep.done => ('Payment approved', null),
+      PayStep.preparing || PayStep.activating || PayStep.linking => (tr('Getting ready'), null),
+      PayStep.waitingForCard => (tr('Tap your card or phone'), tr('Hold it at the top of the device')),
+      PayStep.onMachine => (machine ? tr('Use the card machine') : tr('Tap your card or phone'), machine ? tr('Tap, insert or swipe your card') : null),
+      PayStep.pin => (tr('Enter your PIN'), tr('On the card machine')),
+      PayStep.signature => (tr('One moment, please'), tr('Your signature is being checked')),
+      PayStep.cancelling => (tr('Cancelling'), null),
+      PayStep.confirming => (tr('Authorising'), tr('Please wait')),
+      PayStep.done => (tr('Payment approved'), null),
     };
     card.show({
       'phase': st == PayStep.done ? 'result' : 'progress',
@@ -172,7 +187,16 @@ class _PayPageState extends ConsumerState<PayPage> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _takeQrBill(ref.read(qrBillPaymentsProvider)[widget.billId]);
+      final due = _bill?.dueMinor ?? 0;
+      if (mounted && widget.startQr && due > 0) _qr(due);
+      if (mounted && widget.startTap && due > 0) _card('tap');
       _loadGooglePay();
+      // A Stripe venue: is there a reader Go can drive? If not, no Card machine key (phase 6).
+      if (ref.read(tapProvider).config.tapProvider == 'stripe' && !ref.read(tapProvider).demo) {
+        StripeMachines.refresh(ref.read(apiProvider)).then((_) { if (mounted) setState(() {}); });
+      }
+      // A paired Vesopa Reader: the Vesopa Reader Training key.
+      VesopaReaders.load().then((_) { if (mounted) setState(() {}); });
     });
   }
 
@@ -182,7 +206,7 @@ class _PayPageState extends ConsumerState<PayPage> {
   Future<void> _loadGooglePay() async {
     final s = ref.read(tapProvider);
     try {
-      final client = await googlePayClient(ref.read(apiProvider), gateway: s.config.go.googlePayGateway, venue: s.venue?.name ?? 'Vesopa');
+      final client = await googlePayClient(ref.read(apiProvider), gateway: s.config.go.googlePayGateway, venue: s.venue?.name ?? tr('Vesopa'));
       if (mounted) setState(() => _googlePay = client);
     } catch (_) {
       // No button: every other way to pay is still there.
@@ -196,7 +220,7 @@ class _PayPageState extends ConsumerState<PayPage> {
     if (bill == null || client == null || _busy) return;
     final config = ref.read(tapProvider).config;
     var tip = _presetTip;
-    if (tip == 0 && config.tips && config.go.customerTip && config.tipPercents.isNotEmpty) {
+    if (tip == 0 && (widget.tips ?? (config.tips && config.go.customerTip)) && config.tipPercents.isNotEmpty) {
       final chosen = await askTip(context, dueMinor: bill.dueMinor, percents: config.tipPercents);
       if (chosen == null || !mounted) return;
       tip = chosen;
@@ -266,7 +290,7 @@ class _PayPageState extends ConsumerState<PayPage> {
       if (go.printReceiptAuto) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? printReceipt(context, ref, rec) : null);
     } else {
       setState(() {});
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${money(tender.amountMinor)} taken. ${money(_bill!.dueMinor)} left to pay.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} taken. {1} left to pay.', [money(tender.amountMinor), money(_bill!.dueMinor)]))));
       if (_planShare != null) WidgetsBinding.instance.addPostFrameCallback((_) => _afterShare());
     }
   }
@@ -283,9 +307,86 @@ class _PayPageState extends ConsumerState<PayPage> {
     );
   }
 
+  /// A Stripe venue with no reader Go can send a payment to (stripe_machines.dart).
+  bool _noMachine(TapConfig config) =>
+      config.tapProvider == 'stripe' && GoTerminalChoice.current == null && StripeMachines.usable.value == false;
+
+  /// Stripe's sandbox, no reader Go can drive, and a paired Vesopa Reader: Card takes the sale
+  /// on the Vesopa Reader (owner, 2026-12-08: "it's a test card payment and it should work also").
+  /// Never in live mode: the reader is not a certified card machine.
+  bool _readerSaleReady(TapConfig config) =>
+      _noMachine(config) && StripeMachines.environment == 'sandbox' && VesopaReaders.current != null;
+
+  /// A sale paid on the Vesopa Reader in Stripe test mode: the reader reads the card, the server
+  /// makes the same payment in Stripe's sandbox (reader_stripe_test.js), and once Stripe says
+  /// succeeded the bill takes it as a test tender (reference test:pi_…, never refunded as money).
+  Future<void> _readerSale(int amount) async {
+    final r = VesopaReaders.current;
+    final bill = _bill;
+    if (r == null || bill == null || _busy) return;
+    final api = ref.read(apiProvider);
+    final cancel = Completer<void>();
+    final prompt = ValueNotifier<String>('Starting the Vesopa Reader…');
+    setState(() {
+      _busy = true;
+      _problem = null;
+    });
+    unawaited(showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (c) => AlertDialog(
+        title: Text(tr('Vesopa Reader {0} (Stripe test mode)', [money(amount)])),
+        content: ValueListenableBuilder<String>(valueListenable: prompt, builder: (_, p, _) => Text(p)),
+        actions: [TextButton(onPressed: () { if (!cancel.isCompleted) cancel.complete(); }, child: Text(tr('Cancel')))],
+      ),
+    ));
+    var st = const ReaderStripeTest('none');
+    final res = await VesopaReaders.run(api, r, kind: 'pay', amountMinor: amount, cancel: cancel.future, onPrompt: (p, _) => prompt.value = p);
+    if (res.approved) {
+      prompt.value = 'Approved on the reader. Stripe test mode…';
+      st = await VesopaReaders.stripeTest(api, r, res, amount);
+    }
+    if (mounted) Navigator.of(context, rootNavigator: true).pop();
+    prompt.dispose();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!res.approved) {
+      setState(() => _problem = res.status == 'cancelled' ? null : (res.message ?? 'The Vesopa Reader did not approve it. Try again.'));
+      return;
+    }
+    if (st.state != 'succeeded' || st.id == null) {
+      setState(() => _problem = 'The reader approved it, but Stripe test mode said: ${st.message ?? st.state}. The bill is still open: try again.');
+      return;
+    }
+    final id = 'vr-${DateTime.now().microsecondsSinceEpoch}';
+    _take(Tender(id: id, amountMinor: amount, kind: 'machine', at: DateTime.now(), clerk: ref.read(tapProvider).clerk?.name ?? '', reference: 'test:${st.id}'));
+  }
+
+  /// Vesopa Reader Training: a test payment on the venue's Vesopa Reader. No money is taken and
+  /// the bill stays open, so it is never a tender.
+  Future<void> _training(int amount) async {
+    final r = VesopaReaders.current;
+    if (r == null || _busy) return;
+    await showReaderRun(context, ref.read(apiProvider), r, kind: 'pay', amountMinor: amount);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Training only: no money was taken and the bill is still open.'))));
+  }
+
   Future<void> _card(String via, {int? amount}) async {
     final bill = _bill;
     if (bill == null || _busy) return;
+    if (via == 'machine' && ref.read(tapProvider).config.tapProvider == 'stripe' && GoTerminalChoice.current == null) {
+      // Not asked yet this session: ask before sending anything.
+      if (StripeMachines.usable.value == null) await StripeMachines.refresh(ref.read(apiProvider));
+      if (!mounted) return;
+      if (_noMachine(ref.read(tapProvider).config)) {
+        if (_readerSaleReady(ref.read(tapProvider).config)) return _readerSale(amount ?? bill.dueMinor);
+        setState(() => _problem = VesopaReaders.current != null && StripeMachines.environment == 'live'
+            ? "The Vesopa Reader takes test payments only: it is not a certified card machine, so it can't take real money. Use Tap to Pay, QR Pay or cash."
+            : "This venue's Stripe reader can't take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can). Use Tap to Pay, QR Pay or cash.");
+        return;
+      }
+    }
     _via = via;
     final payments = ref.read(paymentsProvider);
     if (via == 'tap') {
@@ -296,7 +397,7 @@ class _PayPageState extends ConsumerState<PayPage> {
         // real test: on a device without Tap to Pay (an iPad), the payment
         // goes to the venue's Stripe reader instead, simulated or real.
         if (payments is StripeTapToPay) {
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$why Taking it on the Stripe card reader.')));
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} Taking it on the Stripe card reader.', [why]))));
           return _card('machine', amount: amount);
         }
         // A test venue (the Kitchen, a practice copy) may pretend, so the
@@ -310,7 +411,7 @@ class _PayPageState extends ConsumerState<PayPage> {
     // their own, before the card.
     final config = ref.read(tapProvider).config;
     var tip = _presetTip;
-    if (tip == 0 && config.tips && config.go.customerTip && config.tipPercents.isNotEmpty) {
+    if (tip == 0 && (widget.tips ?? (config.tips && config.go.customerTip)) && config.tipPercents.isNotEmpty) {
       if (!mounted) return;
       final chosen = await askTip(context, dueMinor: bill.dueMinor, percents: config.tipPercents);
       if (chosen == null || !mounted) return;
@@ -329,8 +430,8 @@ class _PayPageState extends ConsumerState<PayPage> {
       ..onCancelRefused = () {
         if (!mounted) return;
         setState(() => _cancelling = false);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('The card is already in, so the card machine will finish the payment. Wait for its answer.'),
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr('The card is already in, so the card machine will finish the payment. Wait for its answer.')),
         ));
       };
     _control = control;
@@ -367,7 +468,7 @@ class _PayPageState extends ConsumerState<PayPage> {
     } catch (e) {
       // Never left on the payment screen (2026-11-08): whatever went wrong,
       // the clerk gets the result screen with Try again and other ways to pay.
-      outcome = PaymentOutcome(PayResult.uncertain, message: 'The payment stopped unexpectedly ($e). Check it before taking it again.');
+      outcome = PaymentOutcome(PayResult.uncertain, message: tr('The payment stopped unexpectedly ({0}). Check it before taking it again.', [e]));
     }
     _control = null;
     _cancelling = false;
@@ -410,7 +511,7 @@ class _PayPageState extends ConsumerState<PayPage> {
   Future<void> _checkResult() async {
     final id = _result?.paymentId;
     if (id == null) return;
-    final gateway = ref.read(cardGatewayProvider)?.label ?? 'The bank';
+    final gateway = ref.read(cardGatewayProvider)?.label ?? tr('The bank');
     setState(() => _resultNote = 'Asking $gateway what happened to this payment…');
     try {
       final p = await ref.read(apiProvider).payment(id);
@@ -447,23 +548,23 @@ class _PayPageState extends ConsumerState<PayPage> {
 
     return [
       if (r == PayResult.uncertain && _result?.paymentId != null)
-        (icon: Icons.manage_search_rounded, label: 'Check payment status', onPressed: _checkResult, primary: true),
+        (icon: Icons.manage_search_rounded, label: tr('Check payment status'), onPressed: _checkResult, primary: true),
       if (r != PayResult.uncertain) ...[
-        (icon: Icons.refresh_rounded, label: 'Try again', onPressed: () => then(() => _card(_via, amount: again)), primary: true),
+        (icon: Icons.refresh_rounded, label: tr('Try again'), onPressed: () => then(() => _card(_via, amount: again)), primary: true),
         if (!(other == 'tap' && _isIpad(context) && !ref.read(tapProvider).config.testVenue))
         (
           icon: other == 'machine' ? Icons.point_of_sale_rounded : Icons.contactless_rounded,
-          label: other == 'machine' ? 'Use the card machine' : 'Use Tap to Pay',
+          label: other == 'machine' ? tr('Use the card machine') : tr('Use Tap to Pay'),
           onPressed: () => then(() => _card(other, amount: again)),
           primary: false,
         ),
-        (icon: Icons.qr_code_2_rounded, label: 'QR Pay', onPressed: () => then(() => _qr(again)), primary: false),
+        (icon: Icons.qr_code_2_rounded, label: tr('QR Pay'), onPressed: () => then(() => _qr(again)), primary: false),
       ],
       // Apple 5.10: a receipt for the customer whether or not it went through.
       if (r == PayResult.declined || r == PayResult.cancelled)
-        (icon: Icons.ios_share_rounded, label: 'Send a receipt', onPressed: () => _declineReceipt(bill), primary: false),
-      (icon: Icons.support_agent_rounded, label: 'Get help', onPressed: () => launchUrl(Uri.parse('https://go.vesopa.com/support/'), mode: LaunchMode.externalApplication), primary: false),
-      (icon: Icons.close_rounded, label: 'Close', onPressed: _closeResult, primary: false),
+        (icon: Icons.ios_share_rounded, label: tr('Send a receipt'), onPressed: () => _declineReceipt(bill), primary: false),
+      (icon: Icons.support_agent_rounded, label: tr('Get help'), onPressed: () => launchUrl(Uri.parse('https://go.vesopa.com/support/'), mode: LaunchMode.externalApplication), primary: false),
+      (icon: Icons.close_rounded, label: tr('Close'), onPressed: _closeResult, primary: false),
     ];
   }
 
@@ -495,11 +596,11 @@ class _PayPageState extends ConsumerState<PayPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Test Tap to Pay'),
-        content: Text('$why\n\nThis is a test venue, so a pretend payment of ${money(amount)} can be taken instead. No card is read and no money moves.'),
+        title: Text(tr('Test Tap to Pay')),
+        content: Text(tr('{0}\n\nThis is a test venue, so a pretend payment of {1} can be taken instead. No card is read and no money moves.', [why, money(amount)])),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(key: const ValueKey('test-tap-go'), onPressed: () => Navigator.pop(c, true), child: const Text('Take a test payment')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+          FilledButton(key: const ValueKey('test-tap-go'), onPressed: () => Navigator.pop(c, true), child: Text(tr('Take a test payment'))),
         ],
       ),
     );
@@ -535,11 +636,11 @@ class _PayPageState extends ConsumerState<PayPage> {
     final mapped = _step == null ? null : cardStepOf(_step!, machine: machine);
     final step = _cardStep ?? mapped?.step ?? CardStep.starting;
     final words = switch (_cardStep) {
-      CardStep.starting => 'Setting up the payment',
-      CardStep.present => machine ? 'Ask the customer to tap, insert or swipe on the card machine' : 'Ask the customer to hold their card or phone at the top of this device',
-      CardStep.pin => 'The customer is entering their PIN',
-      CardStep.processing => 'Authorising with the bank',
-      CardStep.done => 'Payment approved',
+      CardStep.starting => tr('Setting up the payment'),
+      CardStep.present => machine ? tr('Ask the customer to tap, insert or swipe on the card machine') : tr('Ask the customer to hold their card or phone at the top of this device'),
+      CardStep.pin => tr('The customer is entering their PIN'),
+      CardStep.processing => tr('Authorising with the bank'),
+      CardStep.done => tr('Payment approved'),
       null => mapped?.detail,
     };
     final bill = ref.read(tapProvider).bills[widget.billId];
@@ -560,11 +661,11 @@ class _PayPageState extends ConsumerState<PayPage> {
       topInset: _facing ? 84 : 0,
       facing: _facing,
       amountMinor: _cardAmount + _tip,
-      heading: _facing ? (ref.read(tapProvider).venue?.name ?? 'Pay by card') : (machine ? 'Card machine' : 'Tap to Pay'),
+      heading: _facing ? (ref.read(tapProvider).venue?.name ?? tr('Pay by card')) : (machine ? tr('Card machine') : tr('Tap to Pay')),
       step: step,
-      detail: _facing && step == CardStep.present ? 'Hold your card or phone flat against the top of this device' : words,
+      detail: _facing && step == CardStep.present ? tr('Hold your card or phone flat against the top of this device') : words,
       device: _facing ? null : (machine ? "The venue's card machine" : ref.read(tapProvider.notifier).terminalName),
-      partner: _facing || config.softwareHouseId.isEmpty || ref.read(cardGatewayProvider) == CardGateway.stripe ? null : 'Software house ${config.softwareHouseId}${config.resellerId.isEmpty ? '' : ' · Reseller ${config.resellerId}'}',
+      partner: _facing || config.softwareHouseId.isEmpty || ref.read(cardGatewayProvider) == CardGateway.stripe ? null : tr('Software house {0}{1}', [config.softwareHouseId, config.resellerId.isEmpty ? '' : ' · Reseller ${config.resellerId}']),
       result: _result,
       resultNote: _facing ? null : _resultNote,
       actions: bill == null || _facing ? const [] : _resultActions(bill),
@@ -611,7 +712,7 @@ class _PayPageState extends ConsumerState<PayPage> {
                       key: const ValueKey('turn-back'),
                       onPressed: () => _turn(false),
                       icon: const Icon(Icons.screen_rotation_alt_rounded),
-                      label: const Text('Turn back'),
+                      label: Text(tr('Turn back')),
                     ),
                     // The clerk can still stop it without turning the screen back.
                     if (cancellable)
@@ -620,7 +721,7 @@ class _PayPageState extends ConsumerState<PayPage> {
                         onPressed: _cancelling ? null : _cancelPayment,
                         style: TextButton.styleFrom(foregroundColor: Tp.danger),
                         icon: const Icon(Icons.close_rounded),
-                        label: Text(_cancelling ? 'Cancelling…' : 'Cancel'),
+                        label: Text(_cancelling ? tr('Cancelling…') : tr('Cancel')),
                       ),
                   ]),
                 ),
@@ -679,11 +780,11 @@ class _PayPageState extends ConsumerState<PayPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('Card ${money(amount)} on another machine?'),
-        content: const Text('Only when the card machine has printed an approved slip for it.'),
+        title: Text(tr('Card {0} on another machine?', [money(amount)])),
+        content: Text(tr('Only when the card machine has printed an approved slip for it.')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('It was approved')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('It was approved'))),
         ],
       ),
     );
@@ -769,7 +870,7 @@ class _PayPageState extends ConsumerState<PayPage> {
     if (plan.method == GoSplitMethod.equally) {
       return [for (final l in bill.lines) if (l.unpaidQuantity > 0) ('[1/$count] ${l.product.name}', 0)];
     }
-    return [('Part of ${bill.name}', 0)];
+    return [(tr('Part of {0}', [bill.name]), 0)];
   }
 
   /// After a share is paid: Newbridge's "Process payment for the next bill of
@@ -788,12 +889,12 @@ class _PayPageState extends ConsumerState<PayPage> {
       context: context,
       builder: (c) => AlertDialog(
         icon: const Icon(Icons.call_split_rounded, size: 36),
-        title: const Text('Pay the next share?'),
-        content: Text('${plan.labelOf(next)}: ${money(amounts[next])}\n${money(bill.dueMinor)} still to pay on this bill.',
+        title: Text(tr('Pay the next share?')),
+        content: Text(tr('{0}: {1}\n{2} still to pay on this bill.', [plan.labelOf(next), money(amounts[next]), money(bill.dueMinor)]),
             textAlign: TextAlign.center, style: const TextStyle(fontSize: 18)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not now')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Yes, take it')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Not now'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Yes, take it'))),
         ],
       ),
     );
@@ -852,16 +953,25 @@ class _PayPageState extends ConsumerState<PayPage> {
     final settings = ref.watch(liteSettingsProvider);
     final config = ref.watch(tapProvider.select((s) => s.config));
     if (bill == null) {
-      return Scaffold(appBar: AppBar(), body: const Center(child: Text('This sale is closed.')));
+      return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('This sale is closed.'))));
     }
-    final teya = config.teya.enabled;
+    final teya = config.teya.any;
     // Apple (review 5.1, 5.2; HIG): on an iPhone, Tap to Pay on iPhone is the
     // first payment option, named so, whether or not it is set up yet (the
     // button sets it up); the card machine is the second.
     // Without Apple's Tap to Pay entitlement in this build, an iPhone offers
     // the card machine and QR Pay instead (tapToPayOnThisPlatform).
     final iPhoneTap = defaultTargetPlatform == TargetPlatform.iOS && !_isIpad(context) && !teya && tapToPayOnThisPlatform;
-    final via = iPhoneTap ? 'tap' : cardVia(settings, config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600);
+    final chosen = cardVia(settings, config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600);
+    // QR Pay chosen for this device: the Card key is QR Pay (Apple's rule
+    // keeps Tap to Pay on iPhone first on an iPhone; QR Pay is then second).
+    final qrFirst = chosen == 'qr' && !iPhoneTap && !config.bdQrOnly;
+    var via = iPhoneTap ? 'tap' : (chosen == 'qr' ? cardVia(settings.copyWith(cardVia: ''), config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600) : chosen);
+    // A Stripe venue whose readers Go cannot drive (an M2, a phone listed as a reader): the Card key
+    // is never the card machine, even when this device's setting says so (owner's £0.66, 2026-12-08).
+    // In Stripe's sandbox a paired Vesopa Reader stands in for the card machine (_readerSale).
+    final readerSale = _readerSaleReady(config);
+    if (via == 'machine' && _noMachine(config) && !readerSale && !GoDevice.isTv && tapToPayOnThisPlatform && !_isIpad(context) && !teya) via = 'tap';
     final other = via == 'tap' ? 'machine' : 'tap';
     final notes = CashNote.listFrom(config.cashNotes);
     final board = TillPayBoard(
@@ -872,17 +982,25 @@ class _PayPageState extends ConsumerState<PayPage> {
       tipMinor: _presetTip,
       actions: PayActions(
         cash: _cash,
-        card: (amount) => _card(via, amount: amount),
-        cardLabel: iPhoneTap ? 'Tap to Pay on iPhone' : 'Card',
+        // Bangladesh (2026-12-09): QR Pay through BosheBoshe is how customers
+        // pay (bKash, Nagad, Rocket or card on their own phone); no Tap to
+        // Pay, card machine or Google Pay there.
+        card: config.bdQrOnly || qrFirst ? _qr : (amount) => _card(via, amount: amount),
+        cardLabel: config.bdQrOnly || qrFirst ? tr('QR Pay') : iPhoneTap ? tr('Tap to Pay on iPhone') : config.bangladesh ? tr('Tap to Pay') : tr('Card'),
         // Tap to Pay on iPhone is not in iPadOS (Apple's guidelines): an
         // iPad offers it only as a test venue's pretend payment.
-        otherCard: teya || (other == 'tap' && (_isIpad(context) || !tapToPayOnThisPlatform) && !config.testVenue)
+        // QR Pay first: the card route this device would otherwise use is second.
+        otherCard: qrFirst
+            ? (amount) => _card(via, amount: amount)
+            : config.bdQrOnly || teya || (other == 'tap' && (_isIpad(context) || !tapToPayOnThisPlatform) && !config.testVenue) ||
+                (other == 'machine' && config.tapProvider == 'stripe' && StripeMachines.usable.value == false && !readerSale)
             ? null
             : (amount) => _card(other, amount: amount),
-        otherCardLabel: other == 'machine' ? 'Card machine' : (_isIpad(context) ? 'Test payment' : 'Tap to Pay'),
-        qrPay: _qr,
-        googlePay: _googlePay != null || _debugShowGooglePay ? _takeGooglePay : null,
-        manualCard: _manualCard,
+        otherCardLabel: qrFirst ? (via == 'tap' ? tr('Tap to Pay') : tr('Card machine')) : other == 'machine' ? (readerSale ? tr('Vesopa Reader (test)') : tr('Card machine')) : (_isIpad(context) ? tr('Test payment') : tr('Tap to Pay')),
+        qrPay: config.bdQrOnly || qrFirst ? null : _qr,
+        training: VesopaReaders.current == null || config.bangladesh ? null : _training,
+        googlePay: !config.bangladesh && (_googlePay != null || _debugShowGooglePay) ? _takeGooglePay : null,
+        manualCard: config.bangladesh ? _qr : _manualCard,
         split: _split,
         preset: _padPreset,
         voucher: () => askVoucher(context, ref, bill),
@@ -904,8 +1022,8 @@ class _PayPageState extends ConsumerState<PayPage> {
         backgroundColor: PayPalette.of(context).canvas,
         appBar: AppBar(
           backgroundColor: PayPalette.of(context).canvas,
-          title: const Text('Payment'),
-          bottom: const TabBar(tabs: [Tab(text: 'Pay'), Tab(text: 'Check')]),
+          title: Text(tr('Payment')),
+          bottom: TabBar(tabs: [Tab(text: tr('Pay')), Tab(text: tr('Check'))]),
         ),
         body: SafeArea(
           child: TabBarView(children: [
@@ -915,14 +1033,14 @@ class _PayPageState extends ConsumerState<PayPage> {
               presetTipMinor: _presetTip,
               onRemoveMember: () => ref.read(tapProvider.notifier).setMember(bill.id, null),
               actions: [
-                (icon: Icons.print_rounded, label: 'Print bill', onTap: () => printBill(context, ref, bill)),
-                (icon: Icons.qr_code_2_rounded, label: 'QR Pay', onTap: bill.dueMinor > 0 ? () => _qr(bill.dueMinor) : null),
-                (icon: Icons.person_search_rounded, label: bill.member == null ? 'Customer' : 'Change customer', onTap: () => attachCustomer(context, ref, bill.id)),
-                (icon: Icons.percent_rounded, label: 'Discount', onTap: () => discountBill(context, ref, bill)),
-                (icon: Icons.confirmation_number_rounded, label: 'Voucher', onTap: () => askVoucher(context, ref, bill)),
-                (icon: Icons.volunteer_activism_rounded, label: 'Gratuity', onTap: _gratuity),
-                (icon: Icons.card_giftcard_rounded, label: 'Gift Card', onTap: bill.dueMinor > 0 ? () => _codeTender('giftcard') : null),
-                (icon: Icons.stars_rounded, label: 'Points', onTap: bill.member != null && bill.dueMinor > 0 ? () => _points(bill) : null),
+                (icon: Icons.print_rounded, label: tr('Print bill'), onTap: () => printBill(context, ref, bill)),
+                (icon: Icons.qr_code_2_rounded, label: tr('QR Pay'), onTap: bill.dueMinor > 0 ? () => _qr(bill.dueMinor) : null),
+                (icon: Icons.person_search_rounded, label: bill.member == null ? tr('Customer') : tr('Change customer'), onTap: () => attachCustomer(context, ref, bill.id)),
+                (icon: Icons.percent_rounded, label: tr('Discount'), onTap: () => discountBill(context, ref, bill)),
+                (icon: Icons.confirmation_number_rounded, label: tr('Voucher'), onTap: () => askVoucher(context, ref, bill)),
+                (icon: Icons.volunteer_activism_rounded, label: tr('Gratuity'), onTap: _gratuity),
+                (icon: Icons.card_giftcard_rounded, label: tr('Gift Card'), onTap: bill.dueMinor > 0 ? () => _codeTender('giftcard') : null),
+                (icon: Icons.stars_rounded, label: tr('Points'), onTap: bill.member != null && bill.dueMinor > 0 ? () => _points(bill) : null),
               ],
             ),
           ]),
@@ -962,9 +1080,9 @@ class _TipScreen extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text('Add a tip?', textAlign: TextAlign.center, style: t.displaySmall?.copyWith(fontWeight: FontWeight.w900, color: Colors.white)),
+                Text(tr('Add a tip?'), textAlign: TextAlign.center, style: t.displaySmall?.copyWith(fontWeight: FontWeight.w900, color: Colors.white)),
                 const SizedBox(height: 8),
-                Text('Your bill is ${money(dueMinor)}', textAlign: TextAlign.center, style: t.titleLarge?.copyWith(color: context.goMuted)),
+                Text(tr('Your bill is {0}', [money(dueMinor)]), textAlign: TextAlign.center, style: t.titleLarge?.copyWith(color: context.goMuted)),
                 const SizedBox(height: 32),
                 Wrap(alignment: WrapAlignment.center, spacing: 14, runSpacing: 14, children: [
                   for (final p in percents)
@@ -982,9 +1100,9 @@ class _TipScreen extends StatelessWidget {
                     ),
                 ]),
                 const SizedBox(height: 18),
-                OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(64)), onPressed: () => Navigator.pop(context, 0), child: const Text('No tip')),
+                OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(64)), onPressed: () => Navigator.pop(context, 0), child: Text(tr('No tip'))),
                 const SizedBox(height: 28),
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back to the clerk')),
+                TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Back to the clerk'))),
               ]),
             ),
           ),
@@ -1010,16 +1128,19 @@ class _Approved extends ConsumerWidget {
             child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(24), children: [
               const Center(child: ApprovedBurst()),
               const SizedBox(height: 12),
-              Text(cash ? 'Paid' : 'Payment approved!', textAlign: TextAlign.center, style: t.headlineMedium),
+              Text(cash ? tr('Paid') : tr('Payment approved!'), textAlign: TextAlign.center, style: t.headlineMedium),
               const SizedBox(height: 6),
               if (sale.changeMinor > 0) ...[
-                Text('Change', textAlign: TextAlign.center, style: t.titleMedium),
+                Text(tr('Change'), textAlign: TextAlign.center, style: t.titleMedium),
                 Text(money(sale.changeMinor),
                     key: const ValueKey('change'),
                     textAlign: TextAlign.center,
                     style: t.displayMedium?.copyWith(fontWeight: FontWeight.w900, color: context.goLimeInk, fontFeatures: Tp.tabular)),
               ] else
-                Text('${money(sale.totalMinor)} · receipt ${sale.number}', textAlign: TextAlign.center, style: t.titleMedium),
+                Text(tr('{0} · receipt {1}', [money(sale.totalMinor), sale.number]), textAlign: TextAlign.center, style: t.titleMedium),
+              // A sale with no member on it: tap a loyalty card on the Vesopa Reader to earn.
+              const SizedBox(height: 12),
+              TapToEarn(orderId: sale.id, spendMinor: sale.totalMinor),
               // Only for a card this device or its machine read: a QR payment
               // goes through its own provider.
               if (sale.payments.any((p) => p.kind == 'tap' || p.kind == 'machine')) ...[
@@ -1030,12 +1151,12 @@ class _Approved extends ConsumerWidget {
               // hand-over), as big keys they can press themselves.
               if (ref.watch(tapProvider.select((s) => s.config.go.customerReceiptChoice))) ...[
                 const SizedBox(height: 28),
-                Text('Would you like a receipt?', textAlign: TextAlign.center, style: t.titleLarge),
+                Text(tr('Would you like a receipt?'), textAlign: TextAlign.center, style: t.titleLarge),
                 const SizedBox(height: 12),
                 Row(children: [
                   for (final (icon, label, onTap) in [
-                    (Icons.print_rounded, 'Print', () => printReceipt(context, ref, sale)),
-                    (Icons.email_rounded, 'Email', () => emailReceipt(context, ref, sale.id)),
+                    (Icons.print_rounded, tr('Print'), () => printReceipt(context, ref, sale)),
+                    (Icons.email_rounded, tr('Email'), () => emailReceipt(context, ref, sale.id)),
                   ])
                     Expanded(
                       child: Padding(
@@ -1053,7 +1174,7 @@ class _Approved extends ConsumerWidget {
                 Center(
                   child: TextButton(
                     onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst),
-                    child: const Text('No thanks'),
+                    child: Text(tr('No thanks')),
                   ),
                 ),
               ],
@@ -1061,12 +1182,12 @@ class _Approved extends ConsumerWidget {
               FilledButton(
                 key: const ValueKey('new-sale'),
                 onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst),
-                child: const Text('New sale'),
+                child: Text(tr('New sale')),
               ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
                 icon: const Icon(Icons.receipt_long_rounded),
-                label: const Text('Receipt'),
+                label: Text(tr('Receipt')),
                 onPressed: () => showModalBottomSheet<void>(
                   context: context,
                   isScrollControlled: true,
@@ -1080,7 +1201,7 @@ class _Approved extends ConsumerWidget {
                         child: FilledButton.icon(
                           onPressed: () => printReceipt(c, ref, sale),
                           icon: const Icon(Icons.print_rounded),
-                          label: const Text('Print'),
+                          label: Text(tr('Print')),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -1088,7 +1209,7 @@ class _Approved extends ConsumerWidget {
                         child: OutlinedButton.icon(
                           onPressed: () => emailReceipt(c, ref, sale.id),
                           icon: const Icon(Icons.email_rounded),
-                          label: const Text('Email'),
+                          label: Text(tr('Email')),
                         ),
                       ),
                     ]),

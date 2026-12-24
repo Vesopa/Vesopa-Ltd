@@ -9,12 +9,21 @@ import 'till_permissions.dart';
 export 'mix_match_engine.dart';
 export 'till_permissions.dart';
 import 'package:flutter/foundation.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
-/// "£12.50" from 1250.
+/// The venue's currency symbol: '£', or '৳' for a venue in Bangladesh
+/// (/api/tap/config `region`, server region.js; 2026-12-09).
+String _moneySymbol = '£';
+String get moneySymbol => _moneySymbol;
+
+/// Set from the venue's config; anything but BDT is pounds, as before.
+void setMoneyCurrency(String? currency) => _moneySymbol = currency == 'BDT' ? '৳' : '£';
+
+/// "£12.50" from 1250 ("৳12.50" in Bangladesh).
 String money(int minor) {
   final sign = minor < 0 ? '-' : '';
   final v = minor.abs();
-  return '$sign£${v ~/ 100}.${(v % 100).toString().padLeft(2, '0')}';
+  return '$sign$_moneySymbol${v ~/ 100}.${(v % 100).toString().padLeft(2, '0')}';
 }
 
 /// How this phone is used.
@@ -299,7 +308,7 @@ class VoidRecord {
   final String approvedBy;
 
   @override
-  String toString() => 'Void $quantity× $name (${money(amountMinor)}): $reason. By $by, approved by $approvedBy';
+  String toString() => tr('Void {0}× {1} ({2}): {3}. By {4}, approved by {5}', [quantity, name, money(amountMinor), reason, by, approvedBy]);
 }
 
 /// An open bill: a table's, or a tab's.
@@ -385,6 +394,10 @@ class Bill {
   int get serviceMinor => ((subtotalMinor - discountMinor) * serviceChargePercent / 100).round();
   int get totalMinor => subtotalMinor - discountMinor + serviceMinor;
   int get paidMinor => tenders.fold(0, (s, t) => s + t.amountMinor);
+
+  /// Part paid by QR Pay. At a Bangladesh venue such a bill is Vesopa's to
+  /// change from then on: no voids, no refunds (owner, 2026-12-10).
+  bool get paidOnline => tenders.any((t) => t.kind == 'qr');
   int get tipsMinor => tenders.fold(0, (s, t) => s + t.tipMinor);
   int get dueMinor => totalMinor - paidMinor;
   bool get hasUnsent => lines.any((l) => !l.sent && !l.held);
@@ -448,7 +461,34 @@ class Member {
     this.minSpendMinor = 0,
     this.multiplier = 1,
     this.pointValueMinor = 1,
+    this.stamps = 0,
+    this.expiry,
+    this.schemeName = '',
+    this.photo = '',
+    this.cardNumber = '',
   });
+
+  /// The number on their card, as its code holds it ([number] is the part of
+  /// it people read: card 999800042 is member 00042).
+  final String cardNumber;
+
+  /// What their card's code says, and what they are found by: the card's
+  /// number, else their id, as a Wallet pass and the Loyalty app show it for a
+  /// member with no card.
+  String get code => cardNumber.isNotEmpty ? cardNumber : id;
+
+  /// The last day of their membership, when the venue keeps one.
+  final DateTime? expiry;
+
+  /// The loyalty scheme they are in ("Gold"), and their photo, when there is one.
+  final String schemeName;
+  final String photo;
+
+  /// The day after the last one: the till refuses the card, and so does Go.
+  bool endedOn(DateTime now) => expiry != null && expiry!.isBefore(DateTime(now.year, now.month, now.day));
+
+  /// Stamps a paid visit earns when the venue earns by stamps (0: points per £).
+  final int stamps;
   /// The customer's id (epos_customers.id, a UUID): what points and the sale
   /// are filed against.
   final String id;
@@ -479,6 +519,8 @@ class Member {
   /// Points a spend earns: the till's own rule (vesopa_epos commerce.dart pointsFor).
   int pointsFor(int spendMinor) {
     if (!earns || spendMinor < minSpendMinor) return 0;
+    // A stamp card: so many a paid visit, as the server counts them (commerce.js /loyalty/points).
+    if (stamps > 0) return (stamps * multiplier).round();
     return ((spendMinor ~/ 100) * pointsPerPound * multiplier).round();
   }
 
@@ -501,6 +543,12 @@ class Member {
       minSpendMinor: (s['min_spend_minor'] as num?)?.toInt() ?? 0,
       multiplier: _d(j['tier_multiplier'], 1),
       pointValueMinor: _d(s['point_value_minor'], 1).round().clamp(0, 100000),
+      stamps: s['earn_mode'] == 'stamps' ? _d(s['stamps_per_visit'], 1).round().clamp(1, 10) : 0,
+      // YYYY-MM-DD from the server: a day, never a moment (no time zones).
+      expiry: DateTime.tryParse('${j['membership_expiry'] ?? ''}'.split('T').first),
+      schemeName: '${j['scheme_name'] ?? ''}',
+      photo: '${j['photo_url'] ?? ''}',
+      cardNumber: '${j['card_number'] ?? ''}',
     );
   }
 }

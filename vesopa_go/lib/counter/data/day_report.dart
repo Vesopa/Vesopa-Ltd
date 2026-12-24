@@ -11,6 +11,7 @@ library;
 import 'package:flutter/foundation.dart';
 
 import 'journal.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 @immutable
 class Slice {
@@ -116,13 +117,13 @@ class DayReport {
         }
       }
       for (final l in s.lines) {
-        final c = l.category.isEmpty ? 'Other' : l.category;
+        final c = l.category.isEmpty ? tr('Other') : l.category;
         final a = cat[c] ?? (0, 0);
         cat[c] = (a.$1 + l.totalMinor, a.$2 + l.quantity);
         final b = prod[l.name] ?? (0, 0);
         prod[l.name] = (b.$1 + l.totalMinor, b.$2 + l.quantity);
       }
-      final who = s.clerk.isEmpty ? 'Unknown' : s.clerk;
+      final who = s.clerk.isEmpty ? tr('Unknown') : s.clerk;
       final k = clerk[who] ?? (0, 0);
       clerk[who] = (k.$1 + s.totalMinor, k.$2 + 1);
       hour[s.at.hour] = (hour[s.at.hour] ?? 0) + s.totalMinor;

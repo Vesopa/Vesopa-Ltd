@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dinein_orders.dart';
 import 'kitchen_api.dart';
 import 'providers.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 @immutable
 class DineInInboxState {
@@ -168,7 +169,7 @@ class DineInInbox extends Notifier<DineInInboxState> {
       await refresh();
       return e.message;
     } catch (e) {
-      return 'The refund could not be confirmed. Check the order before trying again.';
+      return tr('The refund could not be confirmed. Check the order before trying again.');
     } finally {
       state = state.copyWith(
         busy: {
@@ -207,7 +208,7 @@ class DineInInbox extends Notifier<DineInInboxState> {
       await refresh();
       return e.message;
     } catch (e) {
-      return 'That did not go through. Try again in a moment.';
+      return tr('That did not go through. Try again in a moment.');
     } finally {
       state = state.copyWith(
         busy: {

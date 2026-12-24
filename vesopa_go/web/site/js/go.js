@@ -40,17 +40,23 @@
   window.addEventListener('resize', onScroll);
   onScroll();
 
-  // Films play by themselves as they come on screen, and stop when they
-  // leave (not at all with reduced motion). No controls, ever: if the phone
-  // will not autoplay (iPhone Low Power Mode), the still frame stays.
-  document.querySelectorAll('video').forEach(function (v) {
+  // Films play while the visitor can see them and at no other time: off screen
+  // or in a hidden tab they are paused, and one is only fetched (preload="none") once it is
+  // seen (owner, 2026-12-23: "only play the visible area to the user and rest
+  // pause"). They have no sound track, no controls and no autoplay attribute.
+  // With reduced motion or Save-Data, or if the phone will not start a film
+  // (iPhone Low Power Mode), the still frame stays.
+  var saving = navigator.connection && navigator.connection.saveData;
+  document.querySelectorAll('video[preload="none"]').forEach(function (v) {
     v.muted = true;
     v.controls = false;
-    if (reduced) { v.removeAttribute('autoplay'); v.pause(); return; }
-    if (!io) return;
-    new IntersectionObserver(function (es) {
-      es.forEach(function (e) { if (e.isIntersecting) { v.play().catch(function () {}); } else { v.pause(); } });
-    }, { threshold: 0.25 }).observe(v);
+    if (reduced || saving || !io) return;
+    var seen = false;
+    function turn() {
+      if (seen && !document.hidden) { if (v.paused) v.play().catch(function () {}); } else if (!v.paused) v.pause();
+    }
+    new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; turn(); }, { threshold: 0.25 }).observe(v);
+    document.addEventListener('visibilitychange', turn);
   });
 
   // ---- the screenshot row: swipe, drag, or let it drift -----------------
@@ -116,7 +122,8 @@
     var THREE = window.THREE;
     var gl = null;
     try { gl = THREE && canvas.getContext('webgl', { antialias: true, alpha: true }); } catch (e) { gl = null; }
-    if (!gl) { root.classList.add('no-webgl'); return; }
+    // No 3D: no scroll scene either, or the tall hero would be empty space.
+    if (!gl) { root.classList.add('no-webgl'); root.classList.remove('zoom-hero'); return; }
 
     var renderer = new THREE.WebGLRenderer({ canvas: canvas, context: gl, antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -173,11 +180,16 @@
 
     // The iPhone plays the app's own film; the iPad shows the till's sale screen.
     var video = document.createElement('video');
+    video.preload = 'none';
     video.src = '/media/pay-iphone.mp4';
     video.muted = true; video.loop = true; video.playsInline = true; video.setAttribute('playsinline', '');
     video.crossOrigin = 'anonymous';
     var phoneMap = tex(new THREE.VideoTexture(video));
-    if (!reduced) video.play().catch(function () {});
+    // It plays while the hero is on screen in a tab that is showing (below).
+    function playFilm() { if (visible && !document.hidden && !reduced && !saving) { if (video.paused) video.play().catch(function () {}); } else if (!video.paused) video.pause(); }
+    var visible = true;
+    playFilm();
+    document.addEventListener('visibilitychange', playFilm);
     var padMap = tex(loader.load('/img/shots/ipad-01-sale.webp'));
 
     var rig = new THREE.Group();
@@ -253,11 +265,10 @@
       pointer.y = e.clientY / window.innerHeight - 0.5;
     }, { passive: true });
 
-    var visible = true;
     // Off screen the frames stop, so the fixed caption is put away here: a quick
     // scroll could otherwise leave it half-shown over the rest of the page.
     if (io) new IntersectionObserver(function (es) {
-      visible = es[0].isIntersecting;
+      visible = es[es.length - 1].isIntersecting; playFilm();
       if (!visible && zoomCap) { zoomCap.style.opacity = '0'; zoomCap.style.transform = 'translate3d(-50%,24px,0)'; }
     }).observe(canvas);
 
@@ -285,14 +296,26 @@
       eased.y += (pointer.y - eased.y) * 0.06;
 
       var base = rig.userData.base;
-      var calm = 1 - z * .8; // the pointer moves it less once it faces you
-      rig.position.set(lerp(base.x, 0, z), base.y + Math.sin(t * 0.8) * 0.06 + scroll * 1.6, base.z - scroll * 2.5);
+      // Once they sit in place both face you flat: no tilt, no pointer sway
+      // (owner, 2026-12-11: "should become the flat screen from skew ones").
+      var flat = smooth((z - .45) / .5);
+      var calm = (1 - z * .8) * (1 - flat);
+      rig.position.set(lerp(base.x, 0, z), base.y + Math.sin(t * 0.8) * 0.06 * (1 - flat) + scroll * 1.6, base.z - scroll * 2.5);
       rig.rotation.set((eased.y * 0.25) * calm + scroll * 0.5, (eased.x * 0.45 + Math.sin(t * 0.3) * 0.05) * calm, 0);
-      ipad.position.set(0.55 + z * 2.4, 0.15 + Math.sin(t * 0.9 + 1) * 0.05 - z * 0.3, -0.6 - z * 3.2);
-      ipad.rotation.set(-0.12 - z * 0.1, -0.42 - z * 0.25, 0.04);
-      phone.position.set(lerp(-1.05, 0, z), lerp(-0.35, 0.05, z) + Math.sin(t * 1.1) * 0.07 * (1 - z * .6), lerp(0.8, 1.9, z));
-      phone.rotation.set(lerp(0.05, 0, z), lerp(0.32, 0, z), lerp(-0.05, 0, z));
-      phone.scale.setScalar(1 + z * 0.55);
+      // Scrolled in: the iPhone on the left, the iPad on the right, both in
+      // full view (owner, 2026-12-11: "Phone should be left and the iPad
+      // should be on the right"). Flat means square to the screen: a plane
+      // parallel to it keeps its straight edges wherever it sits.
+      // Same height once settled (owner: "Phone and ipad height should be
+      // the same"): side by side at one depth, the iPhone scaled to the
+      // iPad's 2.47 height, the pair centred.
+      var ix = lerp(0.55, 0.75, z), iz = lerp(-0.6, 0, z);
+      var px = lerp(-1.05, -1.83, z), pz = lerp(0.8, 0, z);
+      ipad.position.set(ix, lerp(0.15, 0.1, z) + Math.sin(t * 0.9 + 1) * 0.05 * (1 - flat), iz);
+      ipad.rotation.set(lerp(-0.12 - z * 0.04, 0, flat), lerp(lerp(-0.42, -0.3, z), 0, flat), lerp(0.04, 0, flat));
+      phone.position.set(px, lerp(-0.35, 0.1, z) + Math.sin(t * 1.1) * 0.07 * (1 - flat), pz);
+      phone.rotation.set(lerp(0.05, 0, flat), lerp(lerp(0.32, 0.12, z), 0, flat), lerp(-0.05, 0, flat));
+      phone.scale.setScalar(1 + z * (2.47 / 2.34 - 1));
       card.material.opacity = 1 - smooth(z / .25);
       card.visible = card.material.opacity > 0.01;
 
