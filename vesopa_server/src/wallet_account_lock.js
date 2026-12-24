@@ -4,6 +4,7 @@ const path = require('path');
 const express = require('express');
 
 const A = require('./wallet_apple');
+const QR = require('./qr');
 
 /**
  * One card, one Apple Account (owner, 2026-12-24: "every single pass should be
@@ -31,6 +32,8 @@ const A = require('./wallet_apple');
 const SESSION_URL = 'https://wallet.apple.com/securePassSession';
 const RELYING_PARTY = 'com.vesopa';
 const SESSION_MINUTES = 10;
+// A locked trial card stays a day, to be tried on a phone with another account.
+const LOCKED_MINUTES = 24 * 60;
 
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest();
 
@@ -212,7 +215,7 @@ function trialRoutes({ config, secret, assetsDir, env = process.env, logDir = pa
 
   const look = require('./venue_looks').lookFor('pontardawe-rfc');
   const sessions = new Map();
-  const sweep = () => { for (const [id, s] of sessions) if (clock() - s.made > SESSION_MINUTES * 60000) sessions.delete(id); };
+  const sweep = () => { for (const [id, s] of sessions) if (clock() - s.made > (s.status === 'locked' ? LOCKED_MINUTES : SESSION_MINUTES) * 60000) sessions.delete(id); };
   const open = (id) => { sweep(); return sessions.get(String(id)); };
   const keep = (name, what) => {
     try {
@@ -256,6 +259,13 @@ function trialRoutes({ config, secret, assetsDir, env = process.env, logDir = pa
     fresh(res).json({ status: s ? s.status : 'ended' });
   });
 
+  // The same card for the second phone: its address, as a QR to scan.
+  router.get('/wallet/lock/second/:session.svg', (req, res) => {
+    const s = open(req.params.session);
+    if (!s || s.status !== 'locked') return res.status(404).send('This card is not ready.');
+    return fresh(res).type('image/svg+xml').send(QR.svg(`https://${req.hostname}/wallet/lock/card/${req.params.session}.pkpass`, { size: 260, dark: '#111111', light: '#ffffff' }));
+  });
+
   router.get('/wallet/lock/card/:session.pkpass', (req, res) => {
     const s = open(req.params.session);
     if (!s || s.status !== 'locked') return res.status(404).send('This card is not ready.');
@@ -285,15 +295,17 @@ function trialPage(link, session) {
 <meta name="robots" content="noindex"><title>Test card</title><style>
 body{margin:0;background:#240609;color:#fff;font:17px/1.5 -apple-system,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
 main{max-width:22rem;padding:2rem;text-align:center}h1{font-size:1.5rem;margin:0 0 .5rem}p{color:#f0cd96;margin:0 0 1.5rem}
-a{display:block;background:#000;color:#fff;border:1px solid #a6a6a6;border-radius:12px;padding:1rem;text-decoration:none;font-weight:600}[hidden]{display:none}
+a{display:block;background:#000;color:#fff;border:1px solid #a6a6a6;border-radius:12px;padding:1rem;text-decoration:none;font-weight:600}[hidden]{display:none!important}img{display:block;margin:1rem auto;border-radius:12px}section{margin-top:2.5rem}
 </style></head><body><main><h1>Pontardawe RFC test card</h1>
 <p id="say">Use Safari on your iPhone. The card will be locked to your Apple Account.</p>
 <a id="lock" href="${link}">Lock to my Apple Account</a>
-<a id="add" href="/wallet/lock/card/${session}.pkpass" hidden>Add to Apple Wallet</a></main><script>
+<a id="add" href="/wallet/lock/card/${session}.pkpass" hidden>Add to Apple Wallet</a>
+<section id="second" hidden><p>Then scan this with an iPhone on a different Apple Account. That iPhone should refuse the card.</p>
+<img id="code" width="260" height="260" alt="QR for the second iPhone"></section></main><script>
 var say=document.getElementById('say'),lock=document.getElementById('lock'),add=document.getElementById('add');
 var words={unread:'Your iPhone answered, but the lock could not be read. Tell Vesopa.',ended:'This page has run out. Open the link again.'};
 function look(){fetch('/wallet/lock/status/${session}',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
-if(d.status==='locked'){say.textContent='Locked to your Apple Account. Now add the card.';lock.hidden=true;add.hidden=false;return}
+if(d.status==='locked'){say.textContent='Locked to your Apple Account. Now add the card.';lock.hidden=true;add.hidden=false;document.getElementById('code').src='/wallet/lock/second/${session}.svg';document.getElementById('second').hidden=false;return}
 if(words[d.status]){say.textContent=words[d.status];if(d.status==='ended'){lock.hidden=true;return}}
 setTimeout(look,1500)}).catch(function(){setTimeout(look,3000)})}
 look();

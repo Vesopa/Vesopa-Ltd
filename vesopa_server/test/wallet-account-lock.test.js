@@ -117,5 +117,8 @@ test('the trial page: one phone, one card, nothing without the key', async (t) =
   assert.equal(asked[0].lock.sharingProhibited, true);
   assert.equal(asked[0].config.webServiceUrl, '');
   assert.equal(fs.readdirSync(logDir).length > 0, true);
-  now += 11 * 60000; assert.equal(await status(), 'ended'); assert.equal((await say({})).status, 404);
+  const code = await fetch(`${base}/wallet/lock/second/${id}.svg`);
+  assert.equal(code.status, 200); assert.match(await code.text(), /<svg/);
+  now += 11 * 60000; assert.equal(await status(), 'locked', 'a day for the second phone');
+  now += 24 * 3600000; assert.equal(await status(), 'ended'); assert.equal((await say({})).status, 404);
 });
