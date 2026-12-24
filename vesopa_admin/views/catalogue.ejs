@@ -1,34 +1,65 @@
 <%- include('_top') %>
+<%
+  // What has a price and a switch comes first; what is only licensed follows.
+  const priced = (g) => items.some((x) => x.group === g && x.module);
+  const order = [...groups].sort((a, b) => priced(b) - priced(a));
+  const sell = can('licences.sell', 'epos');
+%>
 <% if (error) { %><div class="flash bad">The back office did not answer: <%= error %></div><% } %>
-<p class="muted">Everything a venue can have. Modules carry a monthly price that is added to the venue's invoice while it is on; a module switched off here is off for every venue at once.</p>
-<% for (const g of groups) { %>
+<p class="muted lead">Everything a venue can have. A module’s monthly price is added to a venue’s invoice while it is on. A module switched off here is off for every venue at once.</p>
+<% for (const g of order) { const list = items.filter((x) => x.group === g); %>
 <section class="card flush">
-  <h2 class="pad"><%= g %></h2>
-  <% for (const i of items.filter((x) => x.group === g)) { const m = i.module ? mods.find((x) => x.key === i.module) : null; %>
-  <div class="line">
-    <div class="what">
-      <b><%= i.label %></b>
-      <small class="muted"><%= roles.APPS[i.app] %><%= i.seats ? ' · licensed per device' : '' %></small>
-      <% if (m) { %>
-        <span class="pill <%= m.active ? 'green' : 'red' %>"><%= m.active ? 'On sale' : 'Off for everyone' %></span>
-        <small class="muted"><%= m.venues %> venue<%= m.venues === 1 ? '' : 's' %> · <%= money(m.price_minor) %> a month</small>
+  <h2 class="pad"><%= g %> <span class="count"><%= list.length %></span></h2>
+  <% if (!priced(g)) { %>
+  <ul class="goods">
+    <% for (const i of list) { %><li><b><%= i.label %></b><small class="muted"><%= roles.APPS[i.app] %><%= i.seats ? ', licensed per device' : '' %></small></li><% } %>
+  </ul>
+  <% } else { %>
+  <table class="list fold goods-table">
+    <thead><tr><th>Module</th><th>Now</th><th class="num">Venues</th><th class="num">Price a month</th><% if (sell) { %><th class="do"></th><% } %></tr></thead>
+    <tbody>
+    <% for (const i of list) { const m = i.module ? mods.find((x) => x.key === i.module) : null; %>
+    <tr>
+      <td class="name"><b><%= i.label %></b><small class="muted block"><%= roles.APPS[i.app] %><%= i.seats ? ', licensed per device' : '' %></small></td>
+      <% if (!m) { %><td data-label="Now" class="muted">Not known</td><td></td><td></td><% if (sell) { %><td class="do"></td><% } %><% } else { %>
+      <td data-label="Now"><% if (m.active) { %><span class="state green">On sale</span><% } else { %><span class="pill red">Off for everyone</span><% } %></td>
+      <td class="num" data-label="Venues"><%= Number(m.venues || 0).toLocaleString('en-GB') %></td>
+      <td class="num" data-label="Price a month"><%= money(m.price_minor) %></td>
+      <% if (sell) { %>
+      <td class="do">
+        <details class="pop"><summary class="btn small">Change price…</summary>
+          <form method="post" action="/catalogue/<%= m.key %>" class="stack">
+            <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+            <b><%= i.label %></b>
+            <span class="muted small">Venues are charged the new price from their next invoice.</span>
+            <label>Price a month, in pounds <input name="price" inputmode="decimal" value="<%= (m.price_minor / 100).toFixed(2) %>"></label>
+            <div class="row"><button class="btn primary" type="submit">Save price</button><button class="btn" type="button" data-close="pop">Not now</button></div>
+          </form>
+        </details>
+        <% if (m.active) { %>
+        <details class="pop"><summary class="btn small">Switch off…</summary>
+          <form method="post" action="/catalogue/<%= m.key %>" class="stack">
+            <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+            <input type="hidden" name="active" value="0">
+            <b>Switch <%= i.label %> off for everyone</b>
+            <span class="small"><%= Number(m.venues) ? `${Number(m.venues).toLocaleString('en-GB')} venue${Number(m.venues) === 1 ? ' has' : 's have'} it now. It stops for every one of them at once.` : 'No venue has it now.' %></span>
+            <div class="row"><button class="btn red" type="submit" data-confirm="Switch <%= i.label %> off for every venue?">Switch off for everyone</button><button class="btn" type="button" data-close="pop">Keep it on</button></div>
+          </form>
+        </details>
+        <% } else { %>
+        <form method="post" action="/catalogue/<%= m.key %>" class="inline">
+          <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+          <input type="hidden" name="active" value="1">
+          <button class="btn small" type="submit">Put back on sale</button>
+        </form>
+        <% } %>
+      </td>
       <% } %>
-    </div>
-    <div class="do">
-      <% if (m && can('licences.sell', 'epos')) { %>
-      <form method="post" action="/catalogue/<%= m.key %>" class="inline">
-        <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-        <label class="money">£<input name="price" inputmode="decimal" value="<%= (m.price_minor / 100).toFixed(2) %>" aria-label="Monthly price"></label>
-        <button class="btn" type="submit">Save price</button>
-      </form>
-      <form method="post" action="/catalogue/<%= m.key %>" class="inline">
-        <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-        <input type="hidden" name="active" value="<%= m.active ? '0' : '1' %>">
-        <button class="btn <%= m.active ? 'red' : 'primary' %>" type="submit" <%- m.active ? `data-confirm="Switch ${i.label} off for every venue?"` : '' %>><%= m.active ? 'Switch off for everyone' : 'Put back on sale' %></button>
-      </form>
       <% } %>
-    </div>
-  </div>
+    </tr>
+    <% } %>
+    </tbody>
+  </table>
   <% } %>
 </section>
 <% } %>

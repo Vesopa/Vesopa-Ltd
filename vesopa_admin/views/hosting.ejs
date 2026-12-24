@@ -1,30 +1,44 @@
 <%- include('_top') %>
+<%
+  const plain = (w) => { const s = String(w || '').replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
+  const away = services.filter((s) => s.status !== 'active').length;
+%>
 <% if (error) { %><div class="flash bad"><%= error %></div><% } %>
-<form class="bar" method="get" action="/hosting"><input name="q" value="<%= q %>" placeholder="Find a domain or customer…" aria-label="Find"><span class="muted"><%= services.length %> service<%= services.length === 1 ? '' : 's' %></span></form>
 <section class="card flush">
-  <table class="list">
-    <thead><tr><th>Site</th><th>Plan</th><th>Customer</th><th>Status</th><th></th></tr></thead>
-    <% for (const s of services) { %>
+  <div class="card-head pad">
+    <h2>Sites <span class="count"><%= services.length %> service<%= services.length === 1 ? '' : 's' %><%= away ? `, ${away} not running` : '' %></span></h2>
+    <form class="find-box" method="get" action="/hosting"><span class="seek"><%- include('_icon', { name: 'search', px: 18 }) %><input name="q" type="search" value="<%= q %>" placeholder="Domain, customer or plan" aria-label="Find a site by domain, customer or plan" enterkeyhint="search"></span><button class="btn" type="submit">Find</button></form>
+  </div>
+  <% if (!services.length) { %>
+  <div class="empty">
+    <% if (q) { %><b>Nothing matches “<%= q %>”</b><p>Try part of the domain or the customer’s email. <a href="/hosting">Show every site</a></p>
+    <% } else if (error) { %><b>No sites to show</b><p>They appear once Vesopa Cloud answers. <a href="/hosting">Try again</a></p>
+    <% } else { %><b>No sites yet</b><p>They appear here when a customer orders hosting.</p><% } %>
+  </div>
+  <% } else { %>
+  <table class="list fold sites">
+    <thead><tr><th>Site</th><th>Plan</th><th>Status</th><th class="do"></th></tr></thead>
+    <tbody>
+    <% for (const s of services) { const name = s.primary_domain || 'service ' + s.id; %>
     <tr>
-      <td><b><%= s.primary_domain || 'service ' + s.id %></b></td>
-      <td><%= s.plan_name %></td>
-      <td class="muted"><%= s.email %></td>
-      <td><span class="pill <%= s.status === 'active' ? 'green' : 'red' %>"><%= s.status %></span><% if (s.suspended_reason) { %><small class="muted block"><%= s.suspended_reason %></small><% } %></td>
-      <td class="do">
-        <% if (can('licences.run', 'hosting')) { %>
-        <form method="post" action="/hosting/<%= s.id %>" class="inline">
-          <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-          <% if (s.status === 'active') { %>
-            <input name="reason" placeholder="Reason" aria-label="Reason">
-            <button class="btn red" name="action" value="suspend" type="submit" data-confirm="Suspend <%= s.primary_domain %>? The site goes offline now.">Suspend</button>
-          <% } else { %>
-            <button class="btn primary" name="action" value="restore" type="submit">Restore</button>
-          <% } %>
-        </form>
-        <% } %>
-      </td>
+      <td class="name"><b><%= name %></b><small class="muted block"><%- include('_address', { text: s.email }) %></small></td>
+      <td data-label="Plan"><%= s.plan_name %></td>
+      <td data-label="Status"><% if (s.status === 'active') { %><span class="state green">Active</span><% } else { %><span class="pill red"><%= plain(s.status) %></span><% } %><% if (s.suspended_reason) { %><small class="muted block"><%= s.suspended_reason %></small><% } %></td>
+      <td class="do"><% if (can('licences.run', 'hosting')) { %><% if (s.status === 'active') { %><details class="pop"><summary class="btn small">Suspend…</summary>
+          <form method="post" action="/hosting/<%= s.id %>" class="stack">
+            <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+            <b class="long">Suspend <%= name %></b>
+            <span class="muted small">The site goes offline now. It can be put back at any time.</span>
+            <label>Reason <input name="reason" placeholder="Such as: invoice unpaid"></label>
+            <div class="row"><button class="btn red" name="action" value="suspend" type="submit" data-confirm="Suspend <%= name %>? The site goes offline now.">Suspend</button><button class="btn" type="button" data-close="pop">Not now</button></div>
+          </form></details><% } else { %><form method="post" action="/hosting/<%= s.id %>" class="inline">
+            <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+            <button class="btn small" name="action" value="restore" type="submit">Restore</button>
+          </form><% } %><% } %></td>
     </tr>
     <% } %>
+    </tbody>
   </table>
+  <% } %>
 </section>
 <%- include('_bottom') %>

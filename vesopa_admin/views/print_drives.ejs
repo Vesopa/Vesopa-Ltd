@@ -1,91 +1,111 @@
-<%- include('_top') %>
-<% if (error) { %><div class="flash bad"><%= error %></div><% } %>
-<div class="bar">
-  <span class="muted"><a href="/venues/<%= venueId %>">Venue <%= venueId %></a> › Virtual printers</span>
-</div>
+<%- include('_top', { back: { href: `/venues/${venueId}`, text: `Venue ${venueId}` } }) %>
+<%
+  const change = can('licences.sell', 'epos');
+  const usable = connectors.filter((c) => c.printers.length);
+  const count = (n) => Number(n || 0).toLocaleString('en-GB');
+  const total = (k) => drives.reduce((n, d) => n + (d[k] || 0), 0);
+  const cap = (s) => String(s || '').replace(/^./, (c) => c.toUpperCase());
+  const tone = { printed: 'green', waiting: 'amber', printing: 'amber' };
+%>
+<% if (error && !drives.length) { %>
+<section class="card away">
+  <h2>The virtual printers could not be shown</h2>
+  <p class="muted">The reason given: <%= String(error).replace(/^the back office: /i, '') %></p>
+  <a class="btn primary" href="/venues/<%= venueId %>/print-drives">Try again</a>
+</section>
+<% } else if (error) { %><div class="flash bad" role="alert"><%= error %></div><% } %>
 
-<% const usable = connectors.filter((c) => c.printers.length); %>
-<% if (can('licences.sell', 'epos')) { %>
-<form method="post" action="/venues/<%= venueId %>/print-drives" class="card batch">
+<% if (drives.length) { %>
+<section class="card">
+  <h2 class="sr">At a glance</h2>
+  <dl class="v-figs five">
+    <div><dt>Printer<%= drives.length === 1 ? '' : 's' %></dt><dd><%= count(drives.length) %></dd></div>
+    <div><dt>Documents today</dt><dd><%= count(total('today')) %></dd></div>
+    <div><dt>Saved</dt><dd><%= count(total('saved')) %></dd></div>
+    <div><dt>Waiting</dt><dd><span class="<%= total('waiting') ? 'state amber' : '' %>"><%= count(total('waiting')) %></span></dd></div>
+    <div><dt>Failed this week</dt><dd><span class="<%= total('failed') ? 'state red' : '' %>"><%= count(total('failed')) %></span></dd></div>
+  </dl>
+</section>
+<% } %>
+
+<% if (change) { %>
+<form method="post" action="/venues/<%= venueId %>/print-drives" class="card v-add">
   <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-  <b>New virtual printer</b>
-  <input name="name" maxlength="80" placeholder="Name, such as Office" aria-label="Printer name" required>
-  <select name="printer" aria-label="Till and printer">
-    <option value="0|">Online only, no paper</option>
-    <% for (const c of usable) { for (const p of c.printers) { %>
-      <option value="<%= c.id %>|<%= p.id %>"><%= c.name %>: <%= p.name %></option>
-    <% } } %>
-  </select>
+  <h2>New virtual printer</h2>
+  <label class="grow">Name <input name="name" maxlength="80" placeholder="Such as Office" autocomplete="off" required></label>
+  <label class="grow">Till and printer
+    <select name="printer">
+      <option value="0|">Online only, no paper</option>
+      <% for (const c of usable) { for (const p of c.printers) { %>
+        <option value="<%= c.id %>|<%= p.id %>"><%= c.name %>: <%= p.name %></option>
+      <% } } %>
+    </select>
+  </label>
   <button class="btn primary">Create printer</button>
 </form>
 <% } %>
 
-<% const total = (k) => drives.reduce((n, d) => n + (d[k] || 0), 0); %>
-<div class="bar">
-  <span class="pill"><%= drives.length %> printers</span>
-  <span class="pill"><%= total('today') %> today</span>
-  <span class="pill"><%= total('saved') %> saved</span>
-  <span class="pill"><%= total('waiting') %> waiting</span>
-  <span class="pill<%= total('failed') ? ' red' : '' %>"><%= total('failed') %> failed this week</span>
-</div>
+<% if (!drives.length && !error) { %>
+<section class="card"><div class="empty"><b>No virtual printers yet</b><p>A virtual printer has its own link. What is sent to the link prints at the venue, or is saved online if it has no paper printer.</p></div></section>
+<% } %>
 
-<div class="card table-wrap">
-  <table>
-    <thead><tr><th>Printer</th><th>Till</th><th>Paper printer</th><th>Venue Wi-Fi</th><th>Waiting</th><th></th></tr></thead>
-    <tbody>
-    <% for (const d of drives) { %>
-      <tr>
-        <td>
-          <% if (can('licences.sell', 'epos')) { %>
-          <form method="post" action="/venues/<%= venueId %>/print-drives/<%= d.id %>/update" class="inline">
+<% for (const d of drives) { const docs = (jobs[d.id] || []).slice(0, 10); const act = `/venues/${venueId}/print-drives/${d.id}`; %>
+<section class="card flush v-drive">
+  <div class="card-head pad">
+    <h2><%= d.name %><% if (!d.enabled) { %> <span class="pill amber">Paused</span><% } %></h2>
+    <div class="do">
+      <a class="btn" href="https://backoffice.vesopaepos.com<%= d.link %>" target="_blank" rel="noopener">Open link<%- include('_icon', { name: 'open', px: 16 }) %></a>
+      <form method="post" action="<%= act %>/test" class="inline">
+        <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+        <button class="btn">Test page</button>
+      </form>
+      <% if (change) { %>
+      <details class="pop">
+        <summary class="btn" aria-label="Change <%= d.name %>…">Change…</summary>
+        <div class="pop-body v-acts">
+          <b class="pop-t"><%= d.name %></b>
+          <form method="post" action="<%= act %>/update" class="stack">
             <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-            <input name="name" maxlength="80" value="<%= d.name %>" aria-label="Printer name" required>
-            <button class="btn">Rename</button>
+            <label>Name <span class="v-two"><input name="name" maxlength="80" value="<%= d.name %>" autocomplete="off" required><button class="btn">Rename</button></span></label>
           </form>
-          <% } else { %><b><%= d.name %></b><% } %>
-          <% if (!d.enabled) { %><span class="pill">paused</span><% } %>
-        </td>
-        <td><% if (d.online_only) { %><span class="muted">Online only</span><% } else { %><%= d.terminal || '—' %> <span class="pill<%= d.online ? ' green' : '' %>"><%= d.online ? 'on now' : 'off' %></span><% } %></td>
-        <td class="muted"><%= d.printer_name || d.printer_id || '—' %></td>
-        <td>
-          <form method="post" action="/venues/<%= venueId %>/print-drives/<%= d.id %>/phones" class="inline">
+          <form method="post" action="<%= act %>/update">
             <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-            <button class="btn<%= d.phones ? ' primary' : '' %>" name="phones" value="<%= d.phones ? '0' : '1' %>"><%= d.phones ? 'On' : 'Off' %></button>
+            <button class="btn<%= d.enabled ? ' amber' : '' %>" name="enabled" value="<%= d.enabled ? '0' : '1' %>"><%= d.enabled ? 'Pause' : 'Resume' %></button>
+            <small class="muted"><%= d.enabled ? 'Its link and phones stop working until you resume it.' : 'Its link and phones work again.' %></small>
           </form>
-        </td>
-        <td><%= d.waiting %></td>
-        <td>
-          <a class="btn" href="https://backoffice.vesopaepos.com<%= d.link %>" target="_blank" rel="noopener">Open link</a>
-          <form method="post" action="/venues/<%= venueId %>/print-drives/<%= d.id %>/test" class="inline">
+          <form method="post" action="<%= act %>/link">
             <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-            <button class="btn">Test page</button>
+            <button class="btn" data-confirm="Change the link? Every phone with this printer has to add it again.">New link</button>
+            <small class="muted">Every phone with this printer has to add it again.</small>
           </form>
-          <% if (can('licences.sell', 'epos')) { %>
-          <form method="post" action="/venues/<%= venueId %>/print-drives/<%= d.id %>/update" class="inline">
+          <form method="post" action="<%= act %>/remove">
             <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-            <button class="btn" name="enabled" value="<%= d.enabled ? '0' : '1' %>"><%= d.enabled ? 'Pause' : 'Resume' %></button>
+            <button class="btn red" data-confirm="Remove this printer? Its link stops working.">Remove</button>
+            <small class="muted">Its link stops working.</small>
           </form>
-          <form method="post" action="/venues/<%= venueId %>/print-drives/<%= d.id %>/link" class="inline" onsubmit="return confirm('Change the link? Every phone with this printer has to add it again.')">
-            <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-            <button class="btn">New link</button>
-          </form>
-          <form method="post" action="/venues/<%= venueId %>/print-drives/<%= d.id %>/remove" class="inline" onsubmit="return confirm('Remove this printer? Its link stops working.')">
-            <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-            <button class="btn">Remove</button>
-          </form>
-          <% } %>
-        </td>
-      </tr>
-      <% for (const j of (jobs[d.id] || []).slice(0, 10)) { %>
-        <tr class="muted">
-          <td colspan="2"><%= j.filename %></td>
-          <td><%= j.status %><%= j.error ? ': ' + j.error : '' %></td>
-          <td colspan="3"><%= ago(j.created_at) %></td>
-        </tr>
+        </div>
+      </details>
       <% } %>
-    <% } %>
-    <% if (!drives.length) { %><tr><td colspan="6" class="muted">No virtual printers yet.</td></tr><% } %>
-    </tbody>
-  </table>
-</div>
+    </div>
+  </div>
+  <dl class="v-facts">
+    <div><dt>Till</dt><dd><% if (d.online_only) { %>Online only<% } else { %><%= d.terminal || 'Not known' %> <small class="state <%= d.online ? 'green' : '' %>"><%= d.online ? 'On now' : 'Off' %></small><% } %></dd></div>
+    <div><dt>Paper printer</dt><dd><%= d.printer_name || d.printer_id || 'None' %></dd></div>
+    <div><dt>Waiting</dt><dd><% if (d.waiting) { %><span class="pill amber"><%= d.waiting %> waiting</span><% } else { %>None<% } %></dd></div>
+    <div class="v-wifi"><dt>Phones on the venue's Wi-Fi</dt><dd><%= d.phones ? 'Can find it' : d.online_only ? 'Needs a paper printer' : 'Cannot find it' %></dd><dd class="act">
+      <form method="post" action="<%= act %>/phones" class="inline">
+        <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+        <button class="btn small" name="phones" value="<%= d.phones ? '0' : '1' %>" aria-label="<%= d.phones ? 'Hide' : 'Show' %> <%= d.name %> on the venue's Wi-Fi"<%= d.online_only && !d.phones ? ' disabled' : '' %>><%= d.phones ? 'Hide' : 'Show' %></button>
+      </form></dd></div>
+  </dl>
+  <% const row = (j) => { %>
+    <li><span class="t"><%= j.filename %></span><span class="s"><% if (j.status === 'failed') { %><span class="pill red">Failed</span><% } else { %><span class="state <%= tone[j.status] || '' %>"><%= cap(j.status) %></span><% } %></span><time><%= ago(j.created_at) %></time><% if (j.error) { %><small><%= j.error %></small><% } %></li>
+  <% }; %>
+  <% if (docs.length) { %>
+  <h3>Latest documents</h3>
+  <ul class="v-docs"><% docs.slice(0, 3).forEach(row); %></ul>
+  <% if (docs.length > 3) { %><details class="more"><summary><%= docs.length - 3 %> more</summary><ul class="v-docs"><% docs.slice(3).forEach(row); %></ul></details><% } %>
+  <% } %>
+</section>
+<% } %>
 <%- include('_bottom') %>

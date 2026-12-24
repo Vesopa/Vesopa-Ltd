@@ -1,46 +1,93 @@
 <%- include('_top') %>
-<% if (error) { %><div class="flash bad">The back office did not answer: <%= error %></div><% } %>
+<%
+  // The back office's own names for its pages, where the address does not say it plainly.
+  const NAMES = {
+    home: 'Home', dashboard: 'Dashboard', run_report: 'Reports', report: 'Sales overview', report_schedules: 'Scheduled reports', features: 'Features and payouts',
+    program_departments: 'Departments', program_groups: 'Sub departments', mix_match: 'Mix and match', screens: 'Screen programming', idle: 'Till and printers', tables: 'Table designer',
+    stock: 'Stock levels', stock_orders: 'Orders and deliveries', stock_wastage: 'Stock wastage', stock_adjustments: 'Stock adjustments', stock_recipes: 'Recipes', stock_suppliers: 'Suppliers', stock_pack_sizes: 'Case sizes',
+    vesopa_ai: 'Vesopa AI', loyalty: 'Loyalty settings', wallet: 'Wallet passes', events: 'Events and tickets', rules: 'Automation rules', tender: 'Tender and gratuity', accounting: 'Accounting (Xero)',
+    kitchen: 'Kitchen screens', tap: 'Vesopa Go', express: 'Vesopa Express', vesopa_play: 'Vesopa Play', dinein: 'Your menu page', dinein_menu: 'Online menu', dinein_qr: 'Table codes', dinein_orders: 'Online orders',
+    permission_groups: 'Staff permissions', users: 'Back office users', user_roles: 'Back office user roles', settings_home: 'All settings', admin_modules: 'Modules (Vesopa admin)', offices: 'Offices', licences: 'Licences and pricing', support_staff: 'Support logins',
+  };
+  const named = (v) => { if (!v) return 'The whole back office'; if (Object.prototype.hasOwnProperty.call(NAMES, v)) return NAMES[v]; const t = String(v).replace(/[_-]+/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const count = (n, one, many) => `${Number(n || 0).toLocaleString('en-GB')} ${Number(n) === 1 ? one : many}`;
+  const said = rows.filter((r) => r.comment); const quiet = rows.filter((r) => !r.comment);
+  const rated = rows.filter((r) => r.rating != null);
+  const average = rated.length ? rated.reduce((n, r) => n + Number(r.rating), 0) / rated.length : null;
+  const here = (venues.find(([key]) => key === office) || [])[1] || office;
+  const PAGES = 8; const SAID = 20; // on show; the rest are one press away
+%>
+<% const score = (r) => { if (r.rating == null) return; const n = Number(r.rating); %><% if (n <= 2) { %><span class="pill amber"><%= r.rating %> of 5</span><% } else { %><span class="state<%= n >= 4 ? ' green' : '' %>"><%= r.rating %> of 5</span><% } %><% }; %>
+<% const about = (r) => { const asked = ({ button: 'Feedback button', saved: 'After a save', time: 'After 2 minutes' })[r.trigger_by]; %>
+  <span class="from"><b><%= r.office_name || r.office || 'No venue' %></b> <span><%= named(r.view) %></span></span>
+  <small><% if (r.person) { %><span><%= r.person %></span> <% } %><span title="<%= r.created_at %>"><%= when ? when(r.created_at) : r.created_at %></span><% if (asked) { %> <span><%= asked %></span><% } %></small>
+<% }; %>
+<% const comment = (r) => { %>
+  <li><p class="words"><%= r.comment %></p><span class="score"><% score(r); %></span><% about(r); %></li>
+<% }; %>
+<% const pageRow = (p) => { %>
+  <li><a href="/feedback?<%= office ? 'office=' + encodeURIComponent(office) + '&' : '' %>view=<%= encodeURIComponent(p.view || '') %>"<%- view && view === p.view ? ' aria-current="true"' : '' %>>
+    <span class="t"><%= named(p.view) %><small><%= count(p.answers, 'answer', 'answers') %>, <%= count(p.comments, 'comment', 'comments') %></small></span>
+    <span class="n"><% if (p.average == null) { %><small>Not rated</small><% } else { %><% if (Number(p.average) < 3) { %><span class="dot amber"></span><% } %><%= Number(p.average).toFixed(1) %><% } %></span>
+  </a></li>
+<% }; %>
+<% if (error) { %>
+<section class="card away">
+  <h2>The back office did not answer</h2>
+  <p class="muted">What people said cannot be shown until it does. The reason given: <%= String(error).replace(/^the back office: /i, '') %></p>
+  <a class="btn primary" href="/feedback">Try again</a>
+</section>
+<% } %>
 <div class="bar">
-  <span class="muted">What people say about the new back office at /v2/. They are asked once after using a page, and can press Feedback any time.</span>
-  <nav class="chips">
-    <a class="chip <%= !office ? 'on' : '' %>" href="/feedback<%= view ? '?view=' + encodeURIComponent(view) : '' %>">Every venue</a>
-    <% for (const [key, name] of venues) { %><a class="chip <%= office === key ? 'on' : '' %>" href="/feedback?office=<%= encodeURIComponent(key) %>"><%= name %></a><% } %>
-    <a class="chip" href="/feedback?<%= office ? 'office=' + encodeURIComponent(office) + '&' : '' %><%= view ? 'view=' + encodeURIComponent(view) + '&' : '' %>format=csv">Download CSV</a>
-  </nav>
+  <div class="row">
+    <details class="pop"><summary class="btn">Venue: <span class="fb-pick"><%= office ? here : 'Every venue' %></span><%- include('_icon', { name: 'down', px: 16 }) %></summary>
+      <div class="pop-body pop-list fb-venues">
+        <b>Venue</b>
+        <ul class="rows">
+          <li><a class="<%= !office ? 'on' : '' %>" href="/feedback<%= view ? '?view=' + encodeURIComponent(view) : '' %>">Every venue<% if (!office) { %><%- include('_icon', { name: 'check', px: 18 }) %><% } %></a></li>
+          <% for (const [key, name] of [...venues].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'en-GB'))) { %><li><a class="<%= office === key ? 'on' : '' %>" href="/feedback?office=<%= encodeURIComponent(key) %>"><%= name %><% if (office === key) { %><%- include('_icon', { name: 'check', px: 18 }) %><% } %></a></li><% } %>
+        </ul>
+      </div>
+    </details>
+    <% if (view) { %><a class="btn soft" href="/feedback<%= office ? '?office=' + encodeURIComponent(office) : '' %>" aria-label="Only <%= named(view) %> is shown. Show every page">Page: <%= named(view) %><%- include('_icon', { name: 'close', px: 16 }) %></a><% } %>
+  </div>
+  <a class="btn" href="/feedback?<%= office ? 'office=' + encodeURIComponent(office) + '&' : '' %><%= view ? 'view=' + encodeURIComponent(view) + '&' : '' %>format=csv"><%- include('_icon', { name: 'download', px: 18 }) %>Download CSV</a>
 </div>
-<section class="card flush">
-  <table class="list">
-    <thead><tr><th>Page</th><th>Answers</th><th>Average (1-5)</th><th>Comments</th></tr></thead>
-    <tbody>
-    <% for (const p of pages) { %>
-      <tr>
-        <td><a href="/feedback?<%= office ? 'office=' + encodeURIComponent(office) + '&' : '' %>view=<%= encodeURIComponent(p.view || '') %>"><%= p.view || 'The whole back office' %></a></td>
-        <td><%= p.answers %></td>
-        <td><%= p.average == null ? '—' : Number(p.average).toFixed(1) %></td>
-        <td><%= p.comments %></td>
-      </tr>
+<% if (!error) { %>
+<div class="fb">
+  <div class="fb-side">
+    <section class="card fb-sum">
+      <span class="label">Average rating</span>
+      <b class="figure"><% if (average == null) { %>Not rated<% } else { %><%= average.toFixed(1) %> <em>of 5</em><% } %></b>
+      <small class="muted"><%= count(rows.length, 'answer', 'answers') %>, <%= said.length ? said.length.toLocaleString('en-GB') : 'none' %> with a comment</small>
+      <p class="fb-note">What people say about the new back office at /v2/. They are asked once after using a page, and can press Feedback any time.</p>
+    </section>
+    <% if (pages.length) { %>
+    <section class="card flush fb-by">
+      <h2 class="pad">By page <span class="count">out of 5</span></h2>
+      <ul class="rows fb-pages"><% pages.slice(0, PAGES).forEach(pageRow); %></ul>
+      <% if (pages.length > PAGES) { %><details class="more"><summary><%= pages.length - PAGES %> more</summary><ul class="rows fb-pages"><% pages.slice(PAGES).forEach(pageRow); %></ul></details><% } %>
+    </section>
     <% } %>
-    <% if (!pages.length) { %><tr><td colspan="4" class="muted">No feedback yet.</td></tr><% } %>
-    </tbody>
-  </table>
-</section>
-<section class="card flush">
-  <table class="list">
-    <thead><tr><th>When</th><th>Venue</th><th>Person</th><th>Page</th><th>Asked</th><th>Rating</th><th>Comment</th></tr></thead>
-    <tbody>
-    <% for (const r of rows) { %>
-      <tr>
-        <td title="<%= r.created_at %>"><%= when ? when(r.created_at) : r.created_at %></td>
-        <td><%= r.office_name || r.office || '' %></td>
-        <td><%= r.person || '' %></td>
-        <td><%= r.view || '' %></td>
-        <td><%= ({ button: 'Feedback button', saved: 'After a save', time: 'After 2 minutes' })[r.trigger_by] || '' %></td>
-        <td><%= r.rating == null ? '—' : r.rating %></td>
-        <td class="detail"><%= r.comment || '' %></td>
-      </tr>
+  </div>
+  <section class="card flush fb-said">
+    <h2 class="pad">What people said <span class="count"><%= said.length ? said.length.toLocaleString('en-GB') : '' %></span></h2>
+    <% if (!rows.length) { %>
+    <div class="empty"><b>No feedback yet</b><p>An answer shows here as soon as somebody gives one in the back office.</p></div>
+    <% } else if (!said.length) { %>
+    <div class="empty"><b>No comments yet</b><p>So far people have only given a rating.</p></div>
+    <% } else { %>
+    <ul class="fb-list"><% said.slice(0, SAID).forEach(comment); %></ul>
+    <% if (said.length > SAID) { %><details class="more"><summary><%= count(said.length - SAID, 'more comment', 'more comments') %></summary><ul class="fb-list"><% said.slice(SAID).forEach(comment); %></ul></details><% } %>
     <% } %>
-    <% if (!rows.length) { %><tr><td colspan="7" class="muted">Nothing yet.</td></tr><% } %>
-    </tbody>
-  </table>
-</section>
+    <% if (quiet.length) { %>
+    <details class="more"<%= said.length ? '' : ' open' %>><summary><%= count(quiet.length, 'rating', 'ratings') %> without a comment</summary>
+      <ul class="fb-list quiet">
+        <% for (const r of quiet) { %><li><span class="score"><% score(r); %></span><% about(r); %></li><% } %>
+      </ul>
+    </details>
+    <% } %>
+  </section>
+</div>
+<% } %>
 <%- include('_bottom') %>

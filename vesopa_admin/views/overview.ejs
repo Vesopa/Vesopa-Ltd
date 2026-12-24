@@ -1,57 +1,124 @@
 <%- include('_top') %>
-<% if (error) { %>
-  <div class="flash bad">The back office did not answer: <%= error %></div>
-<% } else { const t = o.totals; %>
-<section class="tiles">
-  <a class="tile" href="/venues"><span>Venues</span><b><%= t.venues %></b><small><%= t.active %> active<%= t.paused ? ` · ${t.paused} paused` : '' %></small></a>
-  <a class="tile" href="/venues?show=offline"><span>Devices online</span><b><%= t.online %><em>/ <%= t.devices %></em></b><small>Heard from in the last <%= o.online_minutes %> min</small></a>
-  <div class="tile"><span>Taken today</span><b><%= money(t.today_minor) %></b><small><%= t.today_orders %> bills across every venue</small></div>
-  <a class="tile <%= t.overdue_invoices ? 'warn' : '' %>" href="/venues?show=owing"><span>Overdue invoices</span><b><%= t.overdue_invoices %></b><small><%= money(t.overdue_minor) %> owed</small></a>
-  <a class="tile <%= t.holds_in_grace ? 'warn' : '' %>" href="/venues?show=paused"><span>Licences paused</span><b><%= t.holds_in_grace + t.holds_stopped %></b><small><%= t.holds_in_grace %> in their grace day · <%= t.holds_stopped %> stopped</small></a>
-</section>
-
-<div class="cols">
-  <section class="card">
-    <h2>Needs a look</h2>
-    <% if (!quiet.length && !grace.length && !owing.length) { %>
-      <p class="muted">Nothing needs a look right now.</p>
-    <% } %>
-    <ul class="alerts">
-      <% for (const g of grace) { %>
-        <li class="amber"><a href="/venues/<%= g.venue.id %>"><b><%= g.venue.name %></b>: <%= label(g.hold.item) %> stops <%= when(g.hold.graceUntil) %></a></li>
-      <% } %>
-      <% for (const v of quiet) { %>
-        <li class="red"><a href="/venues/<%= v.id %>"><b><%= v.name %></b>: no device online, last heard <%= ago(v.last_seen_at) %></a></li>
-      <% } %>
-      <% for (const v of owing) { %>
-        <li class="amber"><a href="/venues/<%= v.id %>"><b><%= v.name %></b>: <%= v.overdue.count %> overdue invoice<%= v.overdue.count === 1 ? '' : 's' %>, <%= money(v.overdue.amount_minor) %></a></li>
+<%
+  const count = (n) => Number(n || 0).toLocaleString('en-GB');
+  const tied = (words) => String(words).replace(/ /g, '\u00a0'); // never split over two lines
+  // One row for each venue that needs a look, with everything it needs said once.
+  const need = new Map();
+  const say = (venue, kind, tone, words) => {
+    if (!need.has(venue.id)) need.set(venue.id, { venue, kind, tone, says: [] });
+    const row = need.get(venue.id);
+    row.says.push(words);
+    if (tone === 'red') row.tone = 'red';
+  };
+  for (const g of [...grace].sort((a, b) => new Date(a.hold.graceUntil) - new Date(b.hold.graceUntil))) say(g.venue, 'stopping', 'amber', `${label(g.hold.item)} stops ${tied(when(g.hold.graceUntil))}`);
+  for (const v of quiet) say(v, 'quiet', 'red', `no device online, last heard ${tied(ago(v.last_seen_at))}`);
+  for (const v of owing) say(v, 'owing', 'amber', `${v.overdue.count} overdue invoice${v.overdue.count === 1 ? '' : 's'}, ${money(v.overdue.amount_minor)}`);
+  // The first few of each kind are on show, the rest one press away: a morning
+  // with every venue still shut must not bury the licence that stops tonight.
+  const seen = {};
+  const first = []; const rest = [];
+  for (const row of need.values()) { seen[row.kind] = (seen[row.kind] || 0) + 1; (seen[row.kind] <= 3 ? first : rest).push(row); }
+%>
+<% const lookRow = (r) => { %>
+  <li><a href="/venues/<%= r.venue.id %>"><span class="dot <%= r.tone %>"></span><span class="say"><b><%= r.venue.name %></b>: <%= r.says.join(' · ') %></span><%- include('_icon', { name: 'next', px: 18 }) %></a></li>
+<% }; %>
+<% const changes = () => { %>
+  <section class="card flush feed-card">
+    <div class="card-head pad"><h2>Latest changes</h2><% if (can('audit.view')) { %><a href="/audit">Audit log</a><% } %></div>
+    <% if (!recent.length) { %><p class="empty">No changes yet.</p><% } else { %>
+    <ul class="feed">
+      <% let day = null; const today = when(new Date()).split(', ')[0];
+         for (const r of recent) { const [on, at] = when(r.at).split(', '); const refused = r.action === 'signin.refused'; %>
+        <% if (on !== day) { day = on; %><li class="day"><%= on === today ? 'Today' : on %></li><% } %>
+        <li>
+          <span class="did"><% if (refused) { %>Sign-in<% } else { %><%- include('_did', { action: r.action }) %><% } %><% if (!r.ok) { %><span class="pill red"><%= refused ? 'Refused' : 'Failed' %></span><% } %></span>
+          <time class="at"><%= at || on %></time>
+          <span class="who"><%= r.venue_name ? r.venue_name + ' · ' : '' %><%= r.actor %></span>
+        </li>
       <% } %>
     </ul>
-  </section>
-
-  <section class="card">
-    <h2>Busiest today</h2>
-    <table class="list">
-      <% for (const v of top) { %>
-        <tr><td><a href="/venues/<%= v.id %>"><%= v.name %></a></td><td class="num"><%= v.today.orders %></td><td class="num"><b><%= money(v.today.total_minor) %></b></td></tr>
-      <% } %>
-    </table>
-  </section>
-</div>
-
-<section class="card">
-  <h2>Latest changes</h2>
-  <% if (!recent.length) { %><p class="muted">No changes yet.</p><% } %>
-  <table class="list">
-    <% for (const r of recent) { %>
-      <tr class="<%= r.ok ? '' : 'failed' %>"><td class="muted"><%= when(r.at) %></td><td><%= r.venue_name || '' %></td><td><%= describe(r.action) %></td><td class="muted hide-phone"><%= r.actor %></td></tr>
     <% } %>
-  </table>
+  </section>
+<% }; %>
+<% if (error) { %>
+<section class="card away">
+  <h2>The back office did not answer</h2>
+  <p class="muted">Venues, takings and devices cannot be shown until it does. The reason given: <%= String(error).replace(/^the back office: /i, '') %></p>
+  <a class="btn primary" href="/">Try again</a>
 </section>
+<% changes(); %>
+<% } else { const t = o.totals; %>
+<% if (!need.size) { %>
+<section class="card home-quiet">
+  <span class="tickmark"><%- include('_icon', { name: 'check' }) %></span>
+  <div><h2>All quiet</h2><p>Nothing needs a look right now.</p></div>
+</section>
+<% } %>
+<div class="home">
+  <div class="home-col">
+    <% if (need.size) { %>
+    <section class="card flush look-card">
+      <h2 class="pad">Needs a look <span class="count"><%= count(need.size) %> venue<%= need.size === 1 ? '' : 's' %></span></h2>
+      <ul class="rows look">
+        <% first.forEach(lookRow); %>
+      </ul>
+      <% if (rest.length) { %>
+      <details class="more"><summary><%= count(rest.length) %> more</summary>
+        <ul class="rows look">
+          <% rest.forEach(lookRow); %>
+        </ul>
+      </details>
+      <% } %>
+    </section>
+    <% } %>
+    <% changes(); %>
+  </div>
 
-<p class="muted small">
-  Connected: back office ✓ · Gift <%= o.connected.gift ? '✓' : 'not yet' %> · Cloud hosting <%= o.connected.hosting ? '✓' : 'not yet' %>.
-  Updated <%= when(o.at) %>.
-</p>
+  <div class="home-col">
+    <section class="card today">
+      <h2 class="sr">Today</h2>
+      <div class="part">
+        <span class="label">Taken today</span>
+        <b class="figure"><%= money(t.today_minor) %></b>
+        <small><%= count(t.today_orders) %> bill<%= t.today_orders === 1 ? '' : 's' %> across every venue</small>
+      </div>
+      <a class="part" href="/venues?show=offline">
+        <span class="label">Devices online</span>
+        <b class="figure second"><%= count(t.online) %> <em>/ <%= count(t.devices) %></em></b>
+        <svg class="meter" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"><rect width="<%= t.devices ? (t.online / t.devices * 100).toFixed(1) : 0 %>" height="1"/></svg>
+        <small>Heard from in the last <%= o.online_minutes %> min</small>
+      </a>
+      <ul class="rows">
+        <li><a href="/venues"><span class="t">Venues<small><%= count(t.active) %> active<%= t.paused ? ` · ${count(t.paused)} paused` : '' %></small></span><span class="n"><%= count(t.venues) %></span><%- include('_icon', { name: 'next', px: 18 }) %></a></li>
+        <li><a href="/venues?show=owing"><span class="t">Overdue invoices<small><%= money(t.overdue_minor) %> owed</small></span><span class="n"><% if (t.overdue_invoices) { %><span class="dot amber"></span><% } %><%= count(t.overdue_invoices) %></span><%- include('_icon', { name: 'next', px: 18 }) %></a></li>
+        <li><a href="/venues?show=paused"><span class="t">Licences paused<small><%= count(t.holds_in_grace) %> in their grace day · <%= count(t.holds_stopped) %> stopped</small></span><span class="n"><% if (t.holds_in_grace) { %><span class="dot amber"></span><% } %><%= count(t.holds_in_grace + t.holds_stopped) %></span><%- include('_icon', { name: 'next', px: 18 }) %></a></li>
+      </ul>
+    </section>
+
+    <section class="card flush busiest-card">
+      <h2 class="pad">Busiest today</h2>
+      <% if (!top.length) { %><p class="empty">No venues yet.</p><% } else { const most = Math.max(...top.map((v) => v.today.total_minor), 1); %>
+      <% if (!t.today_minor) { %><p class="pad muted small">Nothing taken yet today.</p><% } %>
+      <ol class="busiest">
+        <% for (const v of top) { %>
+          <li><a href="/venues/<%= v.id %>">
+            <span class="name" title="<%= v.name %>"><%= v.name %></span><span class="sum"><%= money(v.today.total_minor) %></span>
+            <svg class="meter" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"><rect width="<%= (Math.max(0, v.today.total_minor) / most * 100).toFixed(1) %>" height="1"/></svg><span class="bills"><%= count(v.today.orders) %> bill<%= v.today.orders === 1 ? '' : 's' %></span>
+          </a></li>
+        <% } %>
+      </ol>
+      <% } %>
+    </section>
+
+    <section class="card links-card">
+      <div class="card-head"><h2>Connected</h2><small class="muted">Updated <%= when(o.at) %></small></div>
+      <p class="links">
+        <span class="state green">Back office</span>
+        <span class="state <%= o.connected.gift ? 'green' : '' %>">Gift<%= o.connected.gift ? '' : ': not yet' %></span>
+        <span class="state <%= o.connected.hosting ? 'green' : '' %>">Cloud hosting<%= o.connected.hosting ? '' : ': not yet' %></span>
+      </p>
+    </section>
+  </div>
+</div>
 <% } %>
 <%- include('_bottom') %>

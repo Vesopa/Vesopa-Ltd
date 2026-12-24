@@ -1,6 +1,9 @@
 <%- include('_top', { title: locals.title }) %>
 <div class="card narrow">
-  <h2><%= locals.title %></h2>
+  <% if (!locals.me) { %>
+  <div class="brand big"><img class="mark" src="/vesopa-mark.svg" alt="" width="40" height="40"><span>vesopa <b>admin</b></span></div>
+  <h1><%= locals.title %></h1>
+  <% } %>
   <p><%= locals.body %></p>
   <p><a class="btn" href="/">Back to the overview</a></p>
 </div>

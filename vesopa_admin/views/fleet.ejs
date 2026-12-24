@@ -1,68 +1,113 @@
 <%- include('_top') %>
-<% if (error) { %><div class="flash bad">The back office did not answer: <%= error %></div><% } %>
-<div class="stats">
-  <div class="stat"><b><%= totals.venues %></b><span>venues</span></div>
-  <div class="stat"><b><%= totals.devices %></b><span>devices</span></div>
-  <div class="stat <%= totals.errors ? 'red' : '' %>"><b><%= totals.errors %></b><span>errors today</span></div>
-  <div class="stat <%= totals.warnings ? 'amber' : '' %>"><b><%= totals.warnings %></b><span>hardware warnings</span></div>
-  <div class="stat"><b><%= totals.offline %></b><span>not seen lately</span></div>
+<%
+  const count = (n) => Number(n || 0).toLocaleString('en-GB');
+  const some = (n, word) => `${count(n)} ${word}${n === 1 ? '' : 's'}`;
+  const find = q ? '&q=' + encodeURIComponent(q) : '';
+  const short = Object.fromEntries(apps.map((a) => [a.key, a.short]));
+  const appName = (k) => short[k] || (k ? k.charAt(0).toUpperCase() + k.slice(1) : 'App');
+  // "till 1.14.2" and "till 1.15.3" read as one line: Till 1.14.2, 1.15.3.
+  const byApp = (versions) => {
+    const out = new Map();
+    for (const s of versions) { const at = s.indexOf(' '); const k = s.slice(0, at); out.set(k, [...(out.get(k) || []), s.slice(at + 1)]); }
+    return [...out];
+  };
+%>
+<% if (error) { %>
+<section class="card away">
+  <h2>The back office did not answer</h2>
+  <p class="muted">Venues and their devices cannot be shown until it does. The reason given: <%= String(error).replace(/^the back office: /i, '') %></p>
+  <a class="btn primary" href="/fleet">Try again</a>
+</section>
+<% } else { %>
+<div class="tiles">
+  <a class="tile" href="/fleet?show=devices<%= find %>"><span>Devices</span><b class="num"><%= count(totals.devices) %></b><small>at <%= some(totals.venues, 'venue') %></small></a>
+  <a class="tile" href="/fleet?show=problems<%= find %>"><span>Errors today</span><b class="num<%= totals.errors ? ' bad' : '' %>"><%= count(totals.errors) %></b><small>in the last 24 hours</small></a>
+  <a class="tile <%= totals.warnings ? 'warn' : '' %>" href="/fleet?show=problems<%= find %>"><span>Hardware warnings</span><b class="num"><%= count(totals.warnings) %></b><small>reported by the devices</small></a>
+  <a class="tile" href="/fleet?show=offline<%= find %>"><span>Not seen lately</span><b class="num"><%= count(totals.offline) %></b><small>off, or out of reach</small></a>
 </div>
 <% if (!updatesOn) { %><div class="flash">Update prompts are off (<a href="/versions">Versions</a>), so devices are not told to change version yet. The fleet still shows what every device runs.</div><% } %>
 
 <div class="bar">
-  <nav class="chips">
+  <nav class="chips" aria-label="Which venues">
     <% for (const [k, t] of [['all', 'All venues'], ['devices', 'With devices'], ['problems', 'Errors or warnings'], ['offline', 'Not seen lately']]) { %>
-      <a class="chip <%= show === k ? 'on' : '' %>" href="/fleet?show=<%= k %><%= q ? '&q=' + encodeURIComponent(q) : '' %>"><%= t %></a>
+      <a class="chip <%= show === k ? 'on' : '' %>"<%- show === k ? ' aria-current="true"' : '' %> href="/fleet?show=<%= k %><%= find %>"><%= t %></a>
     <% } %>
   </nav>
-  <form method="get" action="/fleet" class="inline"><input type="hidden" name="show" value="<%= show %>"><input name="q" value="<%= q %>" placeholder="Find a venue" aria-label="Find a venue"></form>
+  <form method="get" action="/fleet" class="find"><input type="hidden" name="show" value="<%= show %>"><span class="seek"><%- include('_icon', { name: 'search', px: 18 }) %><input name="q" value="<%= q %>" placeholder="Find in this list" aria-label="Find a venue in this list" enterkeyhint="search"></span></form>
 </div>
 
-<form method="post" class="card flush" id="fleet-form">
+<form method="post" class="card flush picks" id="fleet-form">
   <input type="hidden" name="_csrf" value="<%= me.csrf %>">
   <input type="hidden" name="back" value="/fleet">
   <input type="hidden" name="bulk" value="ticked">
-  <div class="pad batch">
-    <b>With the ticked venues</b>
-    <select name="app" aria-label="App">
-      <% for (const a of apps) { %><option value="<%= a.key %>"><%= a.short %></option><% } %>
-    </select>
-    <select name="choice" aria-label="Version">
-      <option value="follow">Follow the default</option>
-      <option value="none">No auto updates</option>
-      <% for (const a of apps) { for (const r of lists[a.key]) { %><option value="<%= r.id %>" data-app="<%= a.key %>"><%= a.short %> <%= r.version %> · <%= reach(r) %></option><% } } %>
-    </select>
-    <select name="when" aria-label="When">
-      <option value="ask">Ask on screen</option>
-      <option value="now">Install now, between sales</option>
-      <option value="at">At a time…</option>
-    </select>
-    <input type="datetime-local" name="when_at" aria-label="Install at (UK time)">
-    <button class="btn primary" type="submit" formaction="/versions" data-confirm="Move every ticked venue's devices to this version? Older or newer, they install it as chosen.">Upgrade or downgrade</button>
-    <span class="sep"></span>
-    <button class="btn" type="submit" formaction="/fleet/self-updates" name="on" value="1">Let them update themselves</button>
-    <button class="btn" type="submit" formaction="/fleet/self-updates" name="on" value="0">Vesopa only</button>
-  </div>
-  <table class="list">
-    <thead><tr><th class="tick"><input type="checkbox" data-all="ids" aria-label="Tick every venue"></th><th>Venue</th><th>Devices</th><th>Versions</th><th>Health</th><th>Updates</th></tr></thead>
+  <div class="scroll">
+  <table class="list fold fleet-list">
+    <thead><tr><th class="tick"><label class="hit"><input type="checkbox" data-all="ids" aria-label="Tick every venue"></label></th><th>Venue</th><th>Health</th><th class="num">Devices</th><th>Versions</th><th>Who updates</th></tr></thead>
     <tbody>
     <% for (const v of venues) { %>
       <tr>
-        <td class="tick"><input type="checkbox" name="ids" value="<%= v.office_id %>" aria-label="Tick <%= v.name %>"></td>
-        <td><a href="/fleet/<%= v.office_id %>"><b><%= v.name %></b></a><small class="muted block"><%= v.office_id %> · <%= v.office %></small></td>
-        <td><%= v.count %></td>
-        <td><% if (!v.versions.length) { %><span class="muted">none seen</span><% } else { for (const s of v.versions.slice(0, 6)) { %><span class="pill grey"><%= s %></span><% } if (v.versions.length > 6) { %><span class="muted">+<%= v.versions.length - 6 %></span><% } } %></td>
-        <td>
-          <% if (v.errors) { %><span class="pill red"><%= v.errors %> error<%= v.errors === 1 ? '' : 's' %></span><% } %>
-          <% if (v.warnings) { %><span class="pill amber"><%= v.warnings %> warning<%= v.warnings === 1 ? '' : 's' %></span><% } %>
-          <% if (v.offline) { %><span class="pill grey"><%= v.offline %> not seen</span><% } %>
-          <% if (!v.errors && !v.warnings && !v.offline && v.count) { %><span class="pill green">fine</span><% } %>
+        <td class="tick"><label class="hit"><input type="checkbox" name="ids" value="<%= v.office_id %>" aria-label="Tick <%= v.name %>"></label></td>
+        <td class="name"><a href="/fleet/<%= v.office_id %>"><b><%= v.name %></b></a><small class="muted block"><%= v.office_id %> · <%- include('_address', { text: v.office }) %></small></td>
+        <td class="health" data-label="Health">
+          <% if (v.errors) { %><span class="pill red"><%= some(v.errors, 'error') %></span><% } %>
+          <% if (v.warnings) { %><span class="pill amber"><%= some(v.warnings, 'warning') %></span><% } %>
+          <% if (v.offline) { %><span class="state<%= v.offline >= v.count ? ' red' : '' %>"><%= count(v.offline) %> not seen</span><% } %>
+          <% if (!v.errors && !v.warnings && !v.offline && v.count) { %><span class="state green">Fine</span><% } %>
+          <% if (!v.count) { %><span class="muted">No devices</span><% } %>
         </td>
-        <td><% if (v.venue_self) { %><span class="pill green">venue can update</span><% } else { %><span class="muted">Vesopa</span><% } %></td>
+        <td class="num" data-label="Devices"><%= count(v.count) %></td>
+        <td class="vers" data-label="Versions"><% if (!v.versions.length) { %><span class="muted">None seen</span><% } else { for (const [k, list] of byApp(v.versions)) { %><span class="ver"><span class="muted"><%= appName(k) %></span> <%= list.join(', ') %></span><% } } %></td>
+        <td class="who" data-label="Who updates"><% if (v.venue_self) { %>The venue can<% } else { %><span class="muted">Vesopa only</span><% } %></td>
       </tr>
     <% } %>
-    <% if (!venues.length) { %><tr><td colspan="6" class="muted">No venues match.</td></tr><% } %>
     </tbody>
   </table>
+  </div>
+  <% if (!venues.length) { %>
+  <div class="empty"><% if (q || show !== 'all') { %><b>No venues match</b><p><a href="/fleet">Show every venue</a></p><% } else { %><b>No venues yet</b><p>A venue shows here once it is in the back office.</p><% } %></div>
+  <% } %>
+  <div class="bulk stay batch">
+    <b class="picked"><span>With the ticked venues</span></b>
+    <label class="check tick-all"><input type="checkbox" data-all="ids"> Tick all <%= count(venues.length) %></label>
+    <details class="pop">
+      <summary class="btn">Change version…</summary>
+      <div class="pop-body stack">
+        <div><b>Change the version</b><small class="muted block">Every ticked venue moves to it, up or down.</small></div>
+        <label>App
+          <select name="app">
+            <% for (const a of apps) { %><option value="<%= a.key %>"><%= a.short %></option><% } %>
+          </select>
+        </label>
+        <label>Version
+          <select name="choice">
+            <option value="follow">Follow the default</option>
+            <option value="none">No auto updates</option>
+            <% for (const a of apps) { for (const r of lists[a.key]) { %><option value="<%= r.id %>" data-app="<%= a.key %>"><%= a.short %> <%= r.version %> · <%= reach(r) %></option><% } } %>
+          </select>
+        </label>
+        <label>When
+          <select name="when">
+            <option value="ask">Ask on screen</option>
+            <option value="now">Install now, between sales</option>
+            <option value="at">At a time…</option>
+          </select>
+        </label>
+        <div class="at-time">
+          <label>Install at (UK time) <input type="datetime-local" name="when_at"></label>
+          <small class="muted">Ask on screen offers Update now, or On next start. Install now asks nobody, and a till waits until it is between sales.</small>
+        </div>
+        <div class="row"><button class="btn primary" type="submit" formaction="/versions" data-confirm="Move every ticked venue's devices to this version? Older or newer, they install it as chosen.">Upgrade or downgrade</button></div>
+      </div>
+    </details>
+    <details class="pop">
+      <summary class="btn">Who updates…</summary>
+      <div class="pop-body stack">
+        <div><b>Who updates the ticked venues</b><small class="muted block">When a venue can, its manager may move its own devices to Vesopa's default version from the back office, under Devices. It cannot choose any other version.</small></div>
+        <button class="btn" type="submit" formaction="/fleet/self-updates" name="on" value="1">Let them update themselves</button>
+        <button class="btn" type="submit" formaction="/fleet/self-updates" name="on" value="0">Vesopa only</button>
+      </div>
+    </details>
+  </div>
 </form>
+<% } %>
 <%- include('_bottom') %>

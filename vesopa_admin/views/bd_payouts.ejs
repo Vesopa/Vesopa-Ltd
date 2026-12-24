@@ -1,36 +1,79 @@
-<%- include('_top') %>
+<%- include('_top', { heading: 'Payouts to venues', back: { href: '/bd', text: 'Bangladesh' } }) %>
+<%
+  const METHOD = { bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket', bank: 'Bank transfer' };
+  const amount = (n) => (Number(n) < 0 ? `\u2212${taka(-n)}` : taka(n));
+  const day = (v) => { const t = new Date(`${String(v).slice(0, 10)}T12:00:00Z`); return Number.isNaN(t.valueOf()) ? String(v).slice(0, 10) : t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' }); };
+  const total = payouts.reduce((n, p) => n + Number(p.amount_minor || 0), 0);
+  const count = (n) => Number(n || 0).toLocaleString('en-GB');
+%>
 <% if (error) { %><div class="flash bad">The back office did not answer: <%= error %></div><% } %>
+<section class="card money-top pay-top">
+  <div class="money-main">
+    <span class="label"><%= status === 'paid' ? 'Sent' : 'To send now' %></span>
+    <b class="figure"><% if (error && !payouts.length) { %><em>Not known</em><% } else { %><%= amount(total) %><% } %></b>
+    <small class="muted"><%= count(payouts.length) %> payout<%= payouts.length === 1 ? '' : 's' %></small>
+  </div>
+  <p class="muted small">The back office batches every Bangladesh venue’s verified takings at 23:00 UK time. Send each one by bKash, Nagad, Rocket or bank, then mark it paid with the transfer reference.</p>
+</section>
 <div class="bar">
-  <span class="muted">The back office batches every Bangladesh venue's verified takings at 23:00 UK time. Send each one by bKash, Nagad, Rocket or bank, then mark it paid with the transfer reference.</span>
-  <nav class="chips">
-    <a class="chip" href="/bd">← Merchants</a>
-    <a class="chip <%= status === 'pending' ? 'on' : '' %>" href="/bd/payouts?status=pending">To send</a>
-    <a class="chip <%= status === 'paid' ? 'on' : '' %>" href="/bd/payouts?status=paid">Sent</a>
+  <nav class="chips" aria-label="Show">
+    <a class="chip <%= status === 'pending' ? 'on' : '' %>" href="/bd/payouts?status=pending"<%- status === 'pending' ? ' aria-current="true"' : '' %>>To send</a>
+    <a class="chip <%= status === 'paid' ? 'on' : '' %>" href="/bd/payouts?status=paid"<%- status === 'paid' ? ' aria-current="true"' : '' %>>Sent</a>
   </nav>
 </div>
+<% if (error && !payouts.length) { %>
+<section class="card empty"><b>No payouts to show</b><p>They appear once the back office answers. <a href="/bd/payouts?status=<%= status %>">Try again</a></p></section>
+<% } else if (!payouts.length) { %>
+<section class="card empty"><b><%= status === 'pending' ? 'Nothing to send' : 'Nothing sent yet' %></b><p><%= status === 'pending' ? 'The next payouts are made at 23:00 UK time.' : 'A payout shows here once it is marked paid.' %></p></section>
+<% } else if (status === 'paid') { %>
 <section class="card flush">
-  <table class="list">
-    <thead><tr><th>#</th><th>Made</th><th>Venue</th><th>Amount</th><th>Payments</th><th>Send to</th><th><%= status === 'paid' ? 'Reference' : '' %></th></tr></thead>
+  <table class="list fold sent">
+    <thead><tr><th>Venue</th><th>Made</th><th>Payments</th><th>Sent to</th><th>Reference</th><th class="num">Amount</th></tr></thead>
     <tbody>
     <% for (const p of payouts) { const d = details[p.id]; %>
       <tr>
-        <td><%= p.id %></td>
-        <td><%= when(p.created_at) %><% if (p.run_date) { %><br><span class="muted small">daily run <%= String(p.run_date).slice(0, 10) %></span><% } %></td>
-        <td><a href="/bd/merchant?office=<%= encodeURIComponent(p.office) %>"><%= p.venue || p.office %></a></td>
-        <td><b><%= taka(p.amount_minor) %></b></td>
-        <td><%= p.payments %></td>
-        <td><% if (d) { %><%= ({ bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket', bank: 'Bank' })[d.method] || d.method %> · <%= d.account_name %> · <%= d.wallet_number || ((d.bank_name || '') + ' ' + (d.branch || '') + ' · ' + (d.routing_number || '') + ' · ' + (d.account_number || '')) %><% } else { %><%= p.payout_hint || '' %><% } %></td>
-        <td><% if (p.status === 'pending' && canPay) { %>
-          <form method="post" action="/bd/payouts/<%= p.id %>/paid" class="inline">
-            <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="office" value="<%= p.office %>"><input type="hidden" name="from" value="payouts">
-            <input name="reference" placeholder="Transfer reference" required minlength="3" size="16">
-            <button class="btn primary">Mark paid</button>
-          </form>
-        <% } else { %><%= p.reference || '' %><% } %></td>
+        <td class="name"><a href="/bd/merchant?office=<%= encodeURIComponent(p.office) %>"><%= p.venue || p.office %></a><small class="muted block">Payout <%= p.id %></small></td>
+        <td data-label="Made"><span class="nowrap"><%= when(p.created_at) %></span><% if (p.run_date) { %><small class="muted block">Daily run, <%= day(p.run_date) %></small><% } %></td>
+        <td data-label="Payments"><%= count(p.payments) %></td>
+        <td data-label="Sent to"><%= d ? `${METHOD[d.method] || d.method} ${d.wallet_number || d.account_number || ''}` : p.payout_hint || '' %></td>
+        <td data-label="Reference" class="ref"><%= p.reference || '' %></td>
+        <td class="num" data-label="Amount"><b><%= amount(p.amount_minor) %></b></td>
       </tr>
     <% } %>
-    <% if (!payouts.length) { %><tr><td colspan="7" class="muted"><%= status === 'pending' ? 'Nothing to send.' : 'Nothing sent yet.' %></td></tr><% } %>
     </tbody>
   </table>
 </section>
+<% } else { %>
+<% for (const p of payouts) { const d = details[p.id]; %>
+<section class="card payout">
+  <div class="what">
+    <h2><a href="/bd/merchant?office=<%= encodeURIComponent(p.office) %>"><%= p.venue || p.office %></a></h2>
+    <b class="figure"><%= amount(p.amount_minor) %></b>
+    <p class="muted small">Payout <%= p.id %>, <%= count(p.payments) %> payment<%= Number(p.payments) === 1 ? '' : 's' %><span class="block">Made <%= when(p.created_at) %><%= p.run_date ? `, daily run ${day(p.run_date)}` : '' %></span></p>
+  </div>
+  <div class="to">
+    <span class="label">Send to</span>
+    <% if (d) { const to = d.wallet_number ? `to-${p.id}` : `to-${p.id}-account`; %>
+    <dl class="kv">
+      <dt>By</dt><dd><b><%= METHOD[d.method] || d.method %></b></dd>
+      <dt>Name</dt><dd><%= d.account_name %></dd>
+      <% if (d.wallet_number) { %><dt>Number</dt><dd class="num copy"><b id="<%= to %>"><%= d.wallet_number %></b> <button class="btn small" type="button" data-copy="<%= to %>">Copy</button></dd><% } else { %>
+      <% if (d.bank_name || d.branch) { %><dt>Bank</dt><dd><%= [d.bank_name, d.branch].filter(Boolean).join(', ') %></dd><% } %>
+      <% if (d.routing_number) { %><dt>Routing number</dt><dd class="num"><b><%= d.routing_number %></b></dd><% } %>
+      <% if (d.account_number) { %><dt>Account number</dt><dd class="num copy"><b id="<%= to %>"><%= d.account_number %></b> <button class="btn small" type="button" data-copy="<%= to %>">Copy</button></dd><% } %>
+      <% } %>
+    </dl>
+    <% } else { %><p><%= p.payout_hint || 'No account given' %></p><% } %>
+  </div>
+  <% if (p.status === 'pending' && canPay) { %>
+  <form method="post" action="/bd/payouts/<%= p.id %>/paid" class="paid">
+    <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="office" value="<%= p.office %>"><input type="hidden" name="from" value="payouts">
+    <label for="ref-<%= p.id %>">Transfer reference</label>
+    <input id="ref-<%= p.id %>" name="reference" required minlength="3" autocomplete="off" placeholder="From bKash or the bank">
+    <button class="btn">Mark paid</button>
+  </form>
+  <% } else if (p.reference) { %><p class="paid"><span class="label">Transfer reference</span><%= p.reference %></p><% } %>
+</section>
+<% } %>
+<% } %>
 <%- include('_bottom') %>

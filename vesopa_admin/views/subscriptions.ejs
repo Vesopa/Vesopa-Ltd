@@ -1,43 +1,60 @@
 <%- include('_top') %>
 <%
-  const PILL = { active: 'green', trial: 'grey', pending_card: 'grey', past_due: 'amber', suspended: 'red', cancelled: 'grey', ended: 'grey' };
+  const PILL = { past_due: 'amber', suspended: 'red' };
+  const DOT = { active: 'green', trial: '' };
   const WORD = { active: 'Active', trial: 'Trial', pending_card: 'Card check not done', past_due: 'Payment failed', suspended: 'Suspended', cancelled: 'Cancelled', ended: 'Ended' };
-  const d8 = (v) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' }) : '-');
+  const FILTERS = [['', 'All'], ['trial', 'Trials'], ['past_due', 'Failed payments'], ['suspended', 'Suspended'], ['active', 'Active'], ['cancelled', 'Cancelled']];
+  const d8 = (v) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' }) : '');
+  const count = (n) => Number(n || 0).toLocaleString('en-GB');
 %>
 <% if (error) { %><div class="flash bad"><%= error %></div><% } %>
 <% if (data) { const k = data.kpi || {}; %>
-<% if (!data.dojo.configured) { %><div class="flash bad">Dojo is not set up on vesopaepos.com yet (DOJO_SUBS_KEY). Sign-ups are closed until it is.</div><% } else if (data.dojo.mode !== 'live') { %><div class="flash ok">Dojo SANDBOX: test payments only, no real money moves.</div><% } %>
-<section class="tiles">
-  <div class="tile"><span>Monthly recurring</span><b><%= money(k.mrr_minor) %></b><small>ex VAT, active and retrying</small></div>
-  <a class="tile" href="/subscriptions?show=active"><span>Active</span><b><%= k.active || 0 %></b><small>paying venues</small></a>
-  <a class="tile" href="/subscriptions?show=trial"><span>On trial</span><b><%= k.trial || 0 %></b><small>14 days free</small></a>
-  <a class="tile <%= k.past_due ? 'warn' : '' %>" href="/subscriptions?show=past_due"><span>Failed payments</span><b><%= k.past_due || 0 %></b><small>retried 3 times over 7 days</small></a>
-  <a class="tile <%= k.suspended ? 'warn' : '' %>" href="/subscriptions?show=suspended"><span>Suspended</span><b><%= k.suspended || 0 %></b><small>tills pause after a 48-hour grace</small></a>
+<% if (!data.dojo.configured) { %><div class="flash bad">Dojo is not set up on vesopaepos.com yet (DOJO_SUBS_KEY). Sign-ups are closed until it is.</div><% } else if (data.dojo.mode !== 'live') { %><div class="flash warn">Dojo SANDBOX: test payments only, no real money moves.</div><% } %>
+<section class="card money-top">
+  <div class="money-main">
+    <span class="label">Monthly recurring</span>
+    <b class="figure"><%= money(k.mrr_minor) %></b>
+    <small class="muted">Before VAT, from venues that are active or being retried</small>
+  </div>
+  <ul class="money-counts">
+    <li><a href="/subscriptions?show=active"><span class="label">Active</span><b><%= count(k.active) %></b><small>Paying venues</small></a></li>
+    <li><a href="/subscriptions?show=trial"><span class="label">On trial</span><b><%= count(k.trial) %></b><small>14 days free</small></a></li>
+    <li><a href="/subscriptions?show=past_due"><span class="label"><% if (Number(k.past_due)) { %><span class="dot amber"></span><% } %>Failed payments</span><b><%= count(k.past_due) %></b><small>Retried 3 times over 7 days</small></a></li>
+    <li><a href="/subscriptions?show=suspended"><span class="label"><% if (Number(k.suspended)) { %><span class="dot red"></span><% } %>Suspended</span><b><%= count(k.suspended) %></b><small>Tills pause after a 48-hour grace</small></a></li>
+  </ul>
 </section>
 <% } %>
-<form class="bar" method="get" action="/subscriptions">
-  <input name="q" value="<%= q %>" placeholder="Find a venue, email or plan…" aria-label="Find">
-  <div class="chips">
-    <% for (const [v, t] of [['', 'All'], ['trial', 'Trials'], ['past_due', 'Failed payments'], ['suspended', 'Suspended'], ['active', 'Active'], ['cancelled', 'Cancelled']]) { %>
-      <a class="chip <%= show === v ? 'on' : '' %>" href="/subscriptions<%= v ? '?show=' + v : '' %>"><%= t %></a>
+<form class="bar find" method="get" action="/subscriptions">
+  <nav class="chips" aria-label="Show">
+    <% for (const [v, t] of FILTERS) { %>
+      <a class="chip <%= show === v ? 'on' : '' %>" href="/subscriptions<%= v ? '?show=' + v : '' %>"<%- show === v ? ' aria-current="true"' : '' %>><%= t %></a>
     <% } %>
-  </div>
-  <span class="muted"><%= rows.length %> subscription<%= rows.length === 1 ? '' : 's' %></span>
+  </nav>
+  <div class="find-box"><span class="seek"><%- include('_icon', { name: 'search', px: 18 }) %><input name="q" type="search" value="<%= q %>" placeholder="Venue, email or plan" aria-label="Find a subscription by venue, email or plan" enterkeyhint="search"></span><button class="btn" type="submit">Find</button></div>
 </form>
 <section class="card flush">
-  <table class="list">
-    <thead><tr><th>Venue</th><th>Plan</th><th>Status</th><th>Next charge</th><th>Card</th><th>Venue link</th></tr></thead>
-    <% for (const s of rows) { %>
+  <div class="card-head pad"><h2><%= (FILTERS.find(([v]) => v && v === show) || ['', 'All subscriptions'])[1] %> <span class="count"><%= count(rows.length) %></span></h2></div>
+  <% if (!rows.length) { %>
+  <div class="empty">
+    <% if (q) { %><b>Nothing matches “<%= q %>”</b><p>Try part of the venue’s name, its email or its plan. <a href="/subscriptions">Show every subscription</a></p>
+    <% } else if (error) { %><b>No subscriptions to show</b><p>They appear once vesopaepos.com billing answers. <a href="/subscriptions">Try again</a></p>
+    <% } else { %><b>No subscriptions here yet</b><p>They appear when venues start a trial on vesopaepos.com/trial.</p><% } %>
+  </div>
+  <% } else { %>
+  <table class="list fold subs">
+    <thead><tr><th>Venue</th><th>Plan</th><th>Status</th><th>Next charge</th><th>Back office</th></tr></thead>
+    <tbody>
+    <% for (const s of rows) { const due = s.status === 'trial' ? `Trial ends ${d8(s.trial_ends_at) || 'on a day not set'}` : d8(s.next_charge_at); %>
     <tr>
-      <td><a href="/subscriptions/<%= s.id %>"><b><%= s.venue_name %></b></a><small class="muted block"><%= s.email %></small></td>
-      <td><%= s.plan_name %><small class="muted block"><%= s.period_months %> month term<%= s.addons_minor ? ' + add-ons' : '' %></small></td>
-      <td><span class="pill <%= PILL[s.status] || 'grey' %>"><%= WORD[s.status] || s.status %></span><% if (s.cancel_at_period_end) { %><small class="muted block">cancels at term end</small><% } %></td>
-      <td class="nowrap"><%= s.next_charge_minor ? money(s.next_charge_minor) : '-' %><small class="muted block"><%= s.status === 'trial' ? 'trial ends ' + d8(s.trial_ends_at) : d8(s.next_charge_at) %></small></td>
-      <td class="muted"><%= s.card_label || '-' %></td>
-      <td><%= s.venue_id ? 'venue ' + s.venue_id : '' %><% if (!s.venue_id && ['trial','active','past_due'].includes(s.status)) { %><span class="pill amber">link it</span><% } %></td>
+      <td class="name"><a href="/subscriptions/<%= s.id %>"><%= s.venue_name %></a><small class="muted block"><%- include('_address', { text: s.email }) %></small></td>
+      <td data-label="Plan"><span class="plan"><%= s.plan_name %></span><small class="muted block"><span class="nowrap"><%= s.period_months %> month term</span><% if (s.addons_minor) { %> <span class="nowrap">+ add-ons</span><% } %></small></td>
+      <td data-label="Status"><% if (s.status in DOT) { %><span class="state <%= DOT[s.status] %>"><%= WORD[s.status] %></span><% } else { %><span class="pill <%= PILL[s.status] || 'grey' %>"><%= WORD[s.status] || s.status %></span><% } %><% if (s.cancel_at_period_end) { %><small class="amber-text block">Cancels at term end</small><% } %></td>
+      <td data-label="Next charge"><% if (s.next_charge_minor) { %><span class="num"><%= money(s.next_charge_minor) %></span><% } else { %><span class="muted">Nothing due</span><% } %><small class="muted block"><% if (s.next_charge_minor || due) { %><span class="nowrap"><%= due || 'No date set' %>,</span> <% } %><span class="nowrap"><%= s.card_label || 'No card' %></span></small></td>
+      <td data-label="Back office"><% if (s.venue_id) { %><span class="nowrap">Venue <%= s.venue_id %></span><% } else if (['trial', 'active', 'past_due'].includes(s.status)) { %><span class="pill amber">Not linked yet</span><% } else { %><span class="muted">Not linked</span><% } %></td>
     </tr>
     <% } %>
-    <% if (!rows.length) { %><tr><td colspan="6" class="muted">No subscriptions here yet. They appear when venues start a trial on vesopaepos.com/trial.</td></tr><% } %>
+    </tbody>
   </table>
+  <% } %>
 </section>
 <%- include('_bottom') %>

@@ -1,0 +1,112 @@
+/* The other pages (Audit log, Feedback, Admins): what only these pages need.
+   The shared system is admin.css; Vesopa AI's own rules are in ai.css. */
+
+/* ---- Audit log: a day at a time, what happened first ---------------------- */
+
+.audit-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3) var(--sp-4); flex-wrap: wrap; padding: var(--sp-4) var(--card-pad) var(--sp-3); }
+.audit-find { flex: 1 1 260px; max-width: 420px; }
+.audit-tools .seg button { font-variant-numeric: tabular-nums; }
+.audit-list { table-layout: fixed; }
+.audit-list .c-at { width: 80px; } .audit-list .c-where { width: 24%; } .audit-list .c-who { width: 27%; }
+.audit-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+table.audit-list tr.day th { padding: 20px var(--card-pad) 6px; border: 0; color: var(--muted); font: 500 var(--fs-small)/18px var(--font-body); }
+table.audit-list tbody + tbody tr.day th { border-top: 1px solid var(--line-2); }
+table.audit-list tbody:first-of-type tr.day th { padding-top: 12px; }
+table.audit-list td { vertical-align: top; padding-block: 11px; overflow-wrap: anywhere; }
+table.audit-list td.at { color: var(--muted); font-variant-numeric: tabular-nums; }
+table.audit-list td.who { color: var(--muted); font-size: var(--fs-small); }
+.audit-list .did b { font-weight: 500; }
+.audit-list .did .pill { margin: -1px 0; }
+.audit-list td.did small { display: block; margin-top: 1px; color: var(--muted); font-size: var(--fs-small); text-wrap: pretty; }
+table.list.audit-list td.where a { font-weight: 500; }
+.audit-end { margin: 0; padding: var(--sp-4) var(--card-pad); border-top: 1px solid var(--line-2); color: var(--muted); font-size: var(--fs-small); }
+@media (max-width: 640px) {
+  .audit-find { flex-basis: 100%; max-width: none; }
+  .audit-tools .seg { width: 100%; }
+  .audit-tools .seg button { flex: 1; justify-content: center; }
+  .audit-list, .audit-list tbody:not([hidden]) { display: block; }
+  .audit-list :is(colgroup, thead) { display: none; }
+  .audit-list tr:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--sp-3); padding: 11px var(--card-pad); }
+  .audit-list tr:not(.day) + tr:not(.day) { border-top: 1px solid var(--line-2); }
+  .audit-list tr.day:not([hidden]) { display: block; padding: 0; }
+  table.audit-list tr.day th { display: block; padding: 16px var(--card-pad) 2px; }
+  .flush > table.list.audit-list td:nth-child(n) { position: static; display: block; width: auto; max-width: none; padding: 0; border: 0; }
+  .flush > table.list.audit-list td:empty { display: none; }
+  .audit-list td.did { grid-area: 1 / 1; }
+  .audit-list td.at { grid-area: 1 / 2; }
+  .audit-list td:is(.where, .who) { grid-column: 1 / -1; }
+  .audit-list td:is(.at, .where, .who) { font-size: var(--fs-small); line-height: 18px; }
+}
+
+/* ---- Feedback: the comments first ----------------------------------------- */
+
+.fb { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(264px, 1fr); gap: 0 var(--gap); align-items: start; }
+.fb-side { grid-area: 1 / 2; min-width: 0; }
+.fb-said { min-width: 0; }
+.fb-list { list-style: none; margin: 0; padding: 0; }
+.fb-list > li:first-child { border-top: 0; }
+.fb-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-5); align-items: start; padding: var(--sp-4) var(--card-pad); border-top: 1px solid var(--line-2); font-size: 14px; line-height: 20px; }
+.fb-list .words { grid-area: 1 / 1; margin: 0 0 var(--sp-2); font-size: 16px; line-height: 24px; white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty; }
+.fb-list .score { grid-column: 2; font-weight: 500; font-variant-numeric: tabular-nums; }
+.fb-list :not(.quiet) > li .score { grid-row: 1; }
+.fb-list li > :is(.from, small) { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+.fb-list small { color: var(--muted); font-size: var(--fs-small); line-height: 18px; }
+.fb-list :is(.from, small) > :not(:last-child)::after { content: ' ·'; font-weight: 400; color: var(--muted); }
+.fb-list.quiet li { padding-block: 11px; }
+.fb-list.quiet .score { grid-area: 1 / 2; }
+.fb-list.quiet .from { grid-area: 1 / 1; }
+.fb-sum .figure { margin: 2px 0 4px; }
+.fb-pages .t { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
+.fb-pages .t small { display: block; color: var(--muted); font-weight: 400; }
+.fb-pages .n { display: inline-flex; align-items: center; gap: var(--sp-2); font: 650 18px/24px var(--font-head); font-variant-numeric: tabular-nums; }
+.fb-pages .n small { font: 400 var(--fs-small)/18px var(--font-body); color: var(--muted); }
+.fb-pages a[aria-current] { background: var(--panel-2); }
+.fb-note { margin: var(--sp-4) 0 0; padding-top: var(--sp-4); border-top: 1px solid var(--line-2); color: var(--muted); font-size: var(--fs-small); line-height: 18px; text-wrap: pretty; }
+.fb-pick { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+[data-page="feedback"] .bar :is(details, .btn) { max-width: min(100%, 420px); }
+[data-page="feedback"] .bar .row { min-width: 0; }
+.fb-venues .rows > li > a { font-size: 14px; line-height: 20px; }
+.fb-venues .rows > li > a.on { font-weight: 600; }
+.fb-venues .rows > li > a.on > .icon { color: var(--ink); }
+@media (max-width: 740px) {
+  /* What they said comes before the page by page list. */
+  .fb { display: flex; flex-direction: column; align-items: stretch; }
+  .fb-side { display: contents; }
+  .fb-sum { order: 1; } .fb-said { order: 2; } .fb-by { order: 3; }
+}
+@media (max-width: 640px) {
+  .fb-list li { gap: 0 var(--sp-3); }
+  [data-page="feedback"] .bar { flex-wrap: nowrap; align-items: flex-start; column-gap: var(--sp-2); }
+  [data-page="feedback"] .bar .row { flex: 1; }
+  [data-page="feedback"] .bar .btn { padding: 0 13px; gap: 6px; }
+}
+
+/* ---- Admins --------------------------------------------------------------- */
+
+.adm-list td:nth-child(3) { min-width: 130px; }
+.adm-list td:is([data-label="Role"], [data-label="Last seen"]) { white-space: nowrap; }
+.adm-list .name { overflow-wrap: break-word; }
+@media (min-width: 641px) and (max-width: 960px) { .adm-list .name { overflow-wrap: anywhere; } }
+.adm-list .name .pill { margin: 0 0 0 2px; }
+.adm-who { overflow-wrap: anywhere; font-size: 15px; line-height: 22px; }
+details.pop[open] > .adm-change { width: 400px; color: var(--ink); }
+tr.off td b.adm-who { color: var(--ink); }
+.adm-change fieldset.apps { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px var(--sp-4); min-width: 0; }
+#add-admin { scroll-margin-top: 88px; }
+.adm-add { max-width: 900px; margin-top: var(--sp-4); gap: var(--sp-5) var(--sp-4); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.adm-roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin: 0; padding: 0; border: 0; }
+.adm-add fieldset legend { padding: 0 0 6px; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; color: var(--ink); }
+.adm-add fieldset.apps { padding: 0; border: 0; gap: 2px 22px; }
+.adm-add .adm-roles label.check { align-items: flex-start; padding: var(--sp-3) 14px; border: 1px solid var(--line); border-radius: 12px; }
+.adm-roles label.check:has(:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.adm-roles input { margin-top: 1px; }
+.adm-roles b, .adm-roles small { display: block; }
+.adm-roles small { margin-top: 2px; color: var(--muted); font-size: var(--fs-small); line-height: 18px; text-wrap: pretty; }
+@media (hover: hover) { .adm-roles label.check:not(:has(:checked)):hover { border-color: var(--muted); } }
+@media (max-width: 640px) {
+  .adm-add, .adm-roles { grid-template-columns: minmax(0, 1fr); }
+  .adm-add .btn { width: 100%; }
+  details.pop[open] > .adm-change { width: auto; }
+  .adm-change fieldset.apps { column-gap: var(--sp-2); padding-inline: var(--sp-2); }
+}
+@media (max-width: 380px) { .adm-change fieldset.apps { grid-template-columns: minmax(0, 1fr); } }
