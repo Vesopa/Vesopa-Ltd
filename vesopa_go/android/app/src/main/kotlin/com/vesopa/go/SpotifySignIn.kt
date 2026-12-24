@@ -5,6 +5,7 @@ import android.content.Intent
 import com.spotify.sdk.android.auth.AuthorizationClient
 import com.spotify.sdk.android.auth.AuthorizationRequest
 import com.spotify.sdk.android.auth.AuthorizationResponse
+import com.spotify.sdk.android.auth.app.SpotifyNativeAuthUtil
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
@@ -27,7 +28,7 @@ class SpotifySignIn(private val activity: Activity, messenger: BinaryMessenger) 
             if (clientId.isNullOrEmpty() || redirect.isNullOrEmpty()) {
                 return@setMethodCallHandler result.error("args", "clientId and redirect", null)
             }
-            if (!AuthorizationClient.isSpotifyInstalled(activity)) {
+            if (!SpotifyNativeAuthUtil.isSpotifyInstalled(activity)) {
                 return@setMethodCallHandler result.error("NO_APP", "Spotify is not on this device", null)
             }
             // Asked again before the first was answered: the first is over.
