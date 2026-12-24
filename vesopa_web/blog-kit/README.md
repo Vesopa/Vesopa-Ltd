@@ -26,11 +26,12 @@ card machines) and EPOS (Vesopa, Square, SumUp, Epos Now, Lightspeed).
 - Words: `build_compare_posts.py`. Every figure about another company was read on its own
   UK page on the date given and is linked in the post. To change one, read the page again,
   move the date, and run the script.
-- To publish: Actions > Back office - patch, target `website`, files empty, run
-  `blog-publish`, confirm `deploy`. It keeps a copy of the posts table on the server, adds
+- To publish: Actions > Back office - patch, target `website`, files
+  `src/blog-feed.js` (an empty box means the back office's own default file), run `blog-publish`, confirm `deploy`. It keeps a copy of the posts table on the server, adds
   what is not there yet, and leaves the rest alone.
-- `blog-true-dates` (same place) is run once, with the fix of the same day: it puts each
-  post's "last changed" date back, which every visit used to move.
+- `blog-true-dates` (same place) was run on 24 December 2026, once, with the fix of the same day:
+  it put each post's "last changed" date back, which every visit used to move. Not again: it
+  would undo the dates of posts edited since.
 
 ## Pictures on the site
 
