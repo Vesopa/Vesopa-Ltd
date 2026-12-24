@@ -383,9 +383,11 @@ void main() {
       expect(refundRefusal(_sale(refunds: [refund(2460)]), plan), 'This receipt has already been refunded in full.');
     });
 
-    test('what has gone back is on the printed copy too', () {
+    test('what has gone back is on the printed copy too', () async {
       final box = ProviderContainer(overrides: [apiProvider.overrideWithValue(_Api())]);
       addTearDown(box.dispose);
+      box.read(tapProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 20)); // its start, done
       box.read(tapProvider.notifier).debugLoad(const {'config': {}}, venue: _venue, clerk: _clerk);
       final text = receiptText(_sale(refunds: [refund(640, reason: 'Cold: 2× Flat white')]), box.read(tapProvider));
       expect(text, contains('Receipt 208'));
@@ -442,6 +444,11 @@ void main() {
 
   Future<void> press(WidgetTester tester, String key) async {
     final f = find.byKey(ValueKey(key));
+    // Down the list as a person does: a row further on is not built yet.
+    for (var i = 0; i < 20 && f.evaluate().isEmpty; i++) {
+      await tester.drag(find.byKey(const ValueKey('receipts')), const Offset(0, -80));
+      await tester.pumpAndSettle();
+    }
     await tester.ensureVisible(f);
     await tester.pumpAndSettle();
     await tester.tap(f);
@@ -799,8 +806,10 @@ void main() {
   }
 
   testWidgets('in Welsh, and the keys are big enough to press', (tester) async {
-    await Lang.load();
-    await Lang.setMine('cy');
+    await tester.runAsync(() async {
+      await Lang.load();
+      await Lang.setMine('cy');
+    });
     addTearDown(() => Lang.setMine(null));
     final key = GlobalKey();
     await open(tester, phone, key, b: Brightness.dark);

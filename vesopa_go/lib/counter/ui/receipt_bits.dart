@@ -10,6 +10,20 @@ import 'package:vesopa_go/ui/theme.dart';
 /// and is too pale for words on a light card.
 Color refundInk(BuildContext context) => Color.lerp(Tp.danger, context.goDark ? Colors.white : Colors.black, context.goDark ? 0.25 : 0.18)!;
 
+/// The page's lettering, set as the design has it: Material spaces its body
+/// letters out, which costs a row its last word on a phone.
+TextTheme receiptLetters(BuildContext context) {
+  final t = Theme.of(context).textTheme;
+  return t.copyWith(
+    bodyLarge: t.bodyLarge?.copyWith(letterSpacing: 0),
+    bodyMedium: t.bodyMedium?.copyWith(letterSpacing: 0),
+    bodySmall: t.bodySmall?.copyWith(letterSpacing: 0),
+  );
+}
+
+/// A page's title beside its way back.
+TextStyle? receiptHeading(BuildContext context) => Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 20);
+
 /// The soft ground of what is chosen: the accent, thinned over the page.
 Color chosenTint(BuildContext context) => Tp.lime.withValues(alpha: context.goDark ? 0.2 : 0.25);
 
@@ -62,7 +76,7 @@ class ChoicePill extends StatelessWidget {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Flexible(
                   child: Text(label,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 15, fontWeight: FontWeight.w600, color: selected ? scheme.surface : scheme.onSurface)),
+                      style: receiptLetters(context).bodyMedium?.copyWith(fontSize: 15, fontWeight: FontWeight.w600, color: selected ? scheme.surface : scheme.onSurface)),
                 ),
               ]),
             ),
@@ -83,7 +97,7 @@ class HappenedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final t = receiptLetters(context);
     final ink = red ? refundInk(context) : Theme.of(context).colorScheme.onSurface;
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Container(

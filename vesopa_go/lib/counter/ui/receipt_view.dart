@@ -60,7 +60,7 @@ class ReceiptView extends ConsumerWidget {
             Text(right, style: (style ?? mono).copyWith(fontFeatures: Tp.tabular)),
           ]),
         );
-    const dashes = Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('- - - - - - - - - - - - - - - - - - - -', maxLines: 1, overflow: TextOverflow.clip, style: TextStyle(color: Color(0xFF777777), fontSize: 13)));
+    const dashes = Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -', maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: TextStyle(color: Color(0xFF777777), fontSize: 13)));
 
     // VAT in the prices, by rate, as the till's breakdown.
     final byRate = <double, int>{};

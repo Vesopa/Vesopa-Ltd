@@ -73,7 +73,7 @@ class SaleDetailPage extends ConsumerWidget {
       appBar: AppBar(
         toolbarHeight: 60,
         titleSpacing: 6,
-        title: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('Receipt {0}', [sale.label]))),
+        title: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('Receipt {0}', [sale.label]), style: receiptHeading(context))),
         actions: [
           PopupMenuButton<int>(
             key: const ValueKey('receipt-more'),
@@ -115,7 +115,7 @@ class SaleDetailPage extends ConsumerWidget {
                       style: TextButton.styleFrom(
                         foregroundColor: Theme.of(context).colorScheme.onSurface,
                         minimumSize: const Size(48, 48),
-                        textStyle: Theme.of(context).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+                        textStyle: receiptLetters(context).bodyLarge?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       onPressed: () => _paper(context, sale),
                       icon: const Icon(Icons.receipt_long_rounded),
@@ -134,7 +134,7 @@ class SaleDetailPage extends ConsumerWidget {
 
   static void _paper(BuildContext context, SaleRecord sale) => Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(tr('Receipt {0}', [sale.label]))),
+          appBar: AppBar(title: Text(tr('Receipt {0}', [sale.label]), style: receiptHeading(context))),
           body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [ReceiptView(sale: sale)])),
         ),
       ));
@@ -188,7 +188,7 @@ class _TotalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final t = receiptLetters(context);
     const quiet = Color(0xFFC9CDBF);
     final small = t.bodyMedium?.copyWith(fontSize: 15, color: quiet);
     Widget chip(String text, {bool red = false}) => Container(
@@ -230,7 +230,7 @@ class _Sold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final t = receiptLetters(context);
     final figures = t.bodyLarge?.copyWith(fontFeatures: Tp.tabular);
     Widget row(Widget child) => DecoratedBox(
           decoration: BoxDecoration(border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant))),
@@ -323,7 +323,7 @@ class _Left extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
         tr('{0} can still go back.', [money(sale.refundableMinor)]),
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 15, color: context.goMuted),
+        style: receiptLetters(context).bodyMedium?.copyWith(fontSize: 15, color: context.goMuted),
       );
 }
 
@@ -345,7 +345,7 @@ class _RefundKey extends ConsumerWidget {
 
 Widget _where(BuildContext context, String words) => Text(
       words,
-      style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 15, color: context.goMuted),
+      style: receiptLetters(context).bodyMedium?.copyWith(fontSize: 15, color: context.goMuted),
     );
 
 /// The keys along the foot of a phone's receipt.
@@ -433,7 +433,7 @@ class _Beside extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = Theme.of(context).textTheme;
+    final t = receiptLetters(context);
     final state = _refundState(ref, sale);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(receiptTitle(sale), style: t.bodyMedium?.copyWith(fontSize: 15, color: context.goMuted)),

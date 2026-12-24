@@ -114,10 +114,24 @@ class _SalesPageState extends ConsumerState<SalesPage> {
   Widget _list(BuildContext context, List<SaleRecord> all, List<SaleRecord> rows, AsyncValue<ServerDay> server,
       {required String? chosen, required bool beside, required double height}) {
     final waiting = server.isLoading && !server.hasValue && all.isEmpty;
+    final letters = MediaQuery.textScalerOf(context).scale(1);
+    // A phone lying down: one line for the title, the search and the day, and
+    // the foot at the end of the list, so there is room for the receipts.
+    final low = height < 440;
     final head = [
-      _top(context),
-      const SizedBox(height: 14),
-      _searchField(context),
+      if (low && letters <= 1.3)
+        Row(children: [_title(context), const SizedBox(width: 16), Expanded(child: _searchField(context)), const SizedBox(width: 12), _dayKey(context)])
+      else ...[
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [_title(context), _dayKey(context)],
+        ),
+        const SizedBox(height: 14),
+        _searchField(context),
+      ],
       const SizedBox(height: 14),
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (final (f, label) in [
@@ -144,9 +158,24 @@ class _SalesPageState extends ConsumerState<SalesPage> {
     ];
     // The search stays in reach where there is height for it; on a small
     // phone, or with large letters, it goes up with the list.
-    final stays = height >= 620 && MediaQuery.textScalerOf(context).scale(1) <= 1.3;
+    final stays = height >= 620 && letters <= 1.3;
     const side = EdgeInsets.symmetric(horizontal: 18);
     Widget row(int i) => _Row(sale: rows[i], day: _shown, chosen: rows[i].id == chosen, onTap: () => _open(rows[i], beside: beside));
+    final foot = SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(low ? 6 : 18, 6, low ? 6 : 18, 12),
+        // A refund with no receipt (one that cannot be found, an old one):
+        // any amount on the card machine (Dojo RF-03) or from the drawer.
+        child: OutlinedButton.icon(
+          key: const ValueKey('refund-no-receipt'),
+          style: plainKey(context).copyWith(minimumSize: const WidgetStatePropertyAll(Size(48, 52))),
+          onPressed: () => startRefund(context, ref),
+          icon: const Icon(Icons.undo_rounded),
+          label: Text(tr('Refund without a receipt'), textAlign: TextAlign.center),
+        ),
+      ),
+    );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (stays) Padding(padding: side.copyWith(top: 14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: head)),
       Expanded(
@@ -156,8 +185,10 @@ class _SalesPageState extends ConsumerState<SalesPage> {
             key: const ValueKey('receipts'),
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(12, stays ? 0 : 14, 12, 12),
-            itemCount: 1 + body.length + rows.length,
-            itemBuilder: (context, i) => i == 0
+            itemCount: 1 + body.length + rows.length + (low ? 1 : 0),
+            itemBuilder: (context, i) => i == 1 + body.length + rows.length
+                ? foot
+                : i == 0
                 ? (stays
                     ? const SizedBox.shrink()
                     : Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: head)))
@@ -167,21 +198,7 @@ class _SalesPageState extends ConsumerState<SalesPage> {
           ),
         ),
       ),
-      SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 6, 18, 12),
-          // A refund with no receipt (one that cannot be found, an old one):
-          // any amount on the card machine (Dojo RF-03) or from the drawer.
-          child: OutlinedButton.icon(
-            key: const ValueKey('refund-no-receipt'),
-            style: plainKey(context).copyWith(minimumSize: const WidgetStatePropertyAll(Size(48, 52))),
-            onPressed: () => startRefund(context, ref),
-            icon: const Icon(Icons.undo_rounded),
-            label: Text(tr('Refund without a receipt'), textAlign: TextAlign.center),
-          ),
-        ),
-      ),
+      if (!low) foot,
     ]);
   }
 
@@ -193,7 +210,7 @@ class _SalesPageState extends ConsumerState<SalesPage> {
   Widget _quiet(BuildContext context, String words, {bool again = false}) => Padding(
         padding: const EdgeInsets.only(top: 6),
         child: Row(children: [
-          Expanded(child: Text(words, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 13, color: context.goMuted))),
+          Expanded(child: Text(words, style: receiptLetters(context).bodySmall?.copyWith(fontSize: 13, color: context.goMuted))),
           if (again)
             TextButton(
               style: TextButton.styleFrom(foregroundColor: context.goLimeInk, minimumSize: const Size(48, 48)),
@@ -203,34 +220,27 @@ class _SalesPageState extends ConsumerState<SalesPage> {
         ]),
       );
 
-  Widget _top(BuildContext context) {
+  Widget _title(BuildContext context) => Text(tr('Receipts'), style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: 28));
+
+  Widget _dayKey(BuildContext context) {
     final yesterday = dayOf(DateTime.now().subtract(const Duration(days: 1)));
     final label = _day == null ? tr('Today') : (sameDay(_shown, yesterday) ? tr('Yesterday') : ddmmyy(_shown));
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 12,
-      runSpacing: 8,
-      children: [
-        Text(tr('Receipts'), style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: 28)),
-        MenuAnchor(
-          menuChildren: [
-            MenuItemButton(key: const ValueKey('day-today'), onPressed: () => _pick(null), child: Text(tr('Today'))),
-            MenuItemButton(key: const ValueKey('day-yesterday'), onPressed: () => _pick(yesterday), child: Text(tr('Yesterday'))),
-            MenuItemButton(key: const ValueKey('day-pick'), onPressed: _pickDate, child: Text(tr('Pick a day'))),
-          ],
-          builder: (context, menu, _) => OutlinedButton.icon(
-            key: const ValueKey('receipts-day'),
-            style: plainKey(context).copyWith(
-              minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
-              padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 16)),
-            ),
-            onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-            icon: const Icon(Icons.expand_more_rounded),
-            label: Text(label),
-          ),
-        ),
+    return MenuAnchor(
+      menuChildren: [
+        MenuItemButton(key: const ValueKey('day-today'), onPressed: () => _pick(null), child: Text(tr('Today'))),
+        MenuItemButton(key: const ValueKey('day-yesterday'), onPressed: () => _pick(yesterday), child: Text(tr('Yesterday'))),
+        MenuItemButton(key: const ValueKey('day-pick'), onPressed: _pickDate, child: Text(tr('Pick a day'))),
       ],
+      builder: (context, menu, _) => OutlinedButton.icon(
+        key: const ValueKey('receipts-day'),
+        style: plainKey(context).copyWith(
+          minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 16)),
+        ),
+        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+        icon: const Icon(Icons.expand_more_rounded),
+        label: Text(label),
+      ),
     );
   }
 
@@ -257,7 +267,7 @@ class _SalesPageState extends ConsumerState<SalesPage> {
   /// How many, what was taken, and what went back.
   Widget _figures(BuildContext context, List<SaleRecord> all) {
     final day = dayFigures(all);
-    final t = Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 15, color: context.goMuted);
+    final t = receiptLetters(context).bodyMedium?.copyWith(fontSize: 15, color: context.goMuted);
     Widget figure(String words, String value, {Color? ink}) {
       final parts = words.split('{0}');
       return Text.rich(
@@ -291,7 +301,7 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final t = receiptLetters(context);
     final n = sale.itemCount;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),

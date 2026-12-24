@@ -347,20 +347,20 @@ class _RefundStepsState extends ConsumerState<_RefundSteps> {
               ? null
               : FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(_sale == null ? tr('Refund without a receipt') : tr('Refund receipt {0}', [_sale!.label])),
+                  child: Text(_sale == null ? tr('Refund without a receipt') : tr('Refund receipt {0}', [_sale!.label]), style: receiptHeading(context)),
                 ),
         ),
         body: LayoutBuilder(builder: (context, box) {
-          final low = box.maxHeight < 330;
+          final low = box.maxHeight < 420;
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             _progress(),
             Expanded(
               child: done
-                  ? _doneBody()
-                  : ListView(
+                  ? _doneBody(low)
+                  : SingleChildScrollView(
                       controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(18, 22, 18, 22),
-                      children: _step == 0 ? _whatBody() : _howBody(),
+                      padding: EdgeInsets.fromLTRB(18, low ? 8 : 16, 18, 22),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _step == 0 ? _whatBody() : _howBody()),
                     ),
             ),
             switch (_step) { 0 => _whatFoot(low), 1 => _howFoot(low), _ => _doneFoot(low) },
@@ -373,7 +373,7 @@ class _RefundStepsState extends ConsumerState<_RefundSteps> {
   Widget _progress() => Semantics(
         label: tr('Step {0} of {1}', [_step + 1, 3]),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
           child: Row(children: [
             for (var i = 0; i < 3; i++) ...[
               if (i > 0) const SizedBox(width: 6),
@@ -408,7 +408,7 @@ class _RefundStepsState extends ConsumerState<_RefundSteps> {
   // ---- 1. What is coming back ------------------------------------------------
 
   List<Widget> _whatBody() {
-    final muted = Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 15, color: context.goMuted);
+    final muted = receiptLetters(context).bodyMedium?.copyWith(fontSize: 15, color: context.goMuted);
     return [
       _heading(tr('What is coming back?')),
       const SizedBox(height: 14),
@@ -448,7 +448,7 @@ class _RefundStepsState extends ConsumerState<_RefundSteps> {
 
   Widget _item(int i) {
     final line = _sale!.lines[i];
-    final t = Theme.of(context).textTheme;
+    final t = receiptLetters(context);
     final each = (lineValues(_sale!)[i] / line.quantity).round();
     final back = line.quantity - _left[i];
     final gone = _left[i] <= 0;
@@ -505,7 +505,7 @@ class _RefundStepsState extends ConsumerState<_RefundSteps> {
   }
 
   Widget _whatFoot(bool low) {
-    final t = Theme.of(context).textTheme;
+    final t = receiptLetters(context);
     final n = _picked.fold(0, (a, b) => a + b);
     final style = t.bodyLarge?.copyWith(fontSize: 18);
     return _foot(
@@ -547,7 +547,7 @@ class _RefundStepsState extends ConsumerState<_RefundSteps> {
       ];
 
   Widget _routeCard(RefundRoute r) {
-    final t = Theme.of(context).textTheme;
+    final t = receiptLetters(context);
     final on = _route == r;
     final shut = _tooMuch(r);
     return Padding(
@@ -601,7 +601,7 @@ class _RefundStepsState extends ConsumerState<_RefundSteps> {
           RefundRoute.machine => tr('{0} on the card machine. {1} approves it.', args),
           RefundRoute.cash => tr('{0} from the drawer. {1} approves it.', args),
         },
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 15, color: context.goMuted),
+        style: receiptLetters(context).bodyMedium?.copyWith(fontSize: 15, color: context.goMuted),
       ),
       button: FilledButton.icon(
         key: const ValueKey('refund-go'),
@@ -619,8 +619,8 @@ class _RefundStepsState extends ConsumerState<_RefundSteps> {
 
   // ---- 3. Done -----------------------------------------------------------------
 
-  Widget _doneBody() {
-    final t = Theme.of(context).textTheme;
+  Widget _doneBody(bool low) {
+    final t = receiptLetters(context);
     final given = _given!;
     final quiet = t.bodyLarge?.copyWith(fontSize: 18, color: context.goMuted);
     final items = _itemWords();
@@ -632,12 +632,12 @@ class _RefundStepsState extends ConsumerState<_RefundSteps> {
             padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               Container(
-                width: 112,
-                height: 112,
+                width: low ? 64 : 112,
+                height: low ? 64 : 112,
                 decoration: BoxDecoration(color: Tp.lime, shape: BoxShape.circle),
-                child: Icon(Icons.check_rounded, size: 64, color: Tp.onLime),
+                child: Icon(Icons.check_rounded, size: low ? 38 : 64, color: Tp.onLime),
               ),
-              const SizedBox(height: 24),
+              SizedBox(height: low ? 10 : 24),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(tr('{0} refunded', [money(given.amountMinor)]), style: t.displaySmall?.copyWith(fontSize: 40, height: 1.1, fontWeight: FontWeight.w800)),
