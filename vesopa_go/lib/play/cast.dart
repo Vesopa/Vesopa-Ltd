@@ -259,7 +259,12 @@ class VesopaCast {
 }
 
 class CastFailure implements Exception {
-  const CastFailure(this.message);
+  const CastFailure(this.message, {this.refused = false});
+
+  /// The TV was reached and would not open Vesopa's screen: Google lets a TV do
+  /// that only once Cast app [VesopaCast.appId] is published (cast.google.com/publish),
+  /// or for a TV whose serial number is registered there.
+  final bool refused;
   final String message;
   @override
   String toString() => message;
@@ -327,7 +332,7 @@ class _CastLink {
     final status = _inbox.stream.firstWhere((f) {
       final j = f.json;
       if (j == null || f.namespace != _nsReceiver) return false;
-      if (j['type'] == 'LAUNCH_ERROR') throw CastFailure(tr('The TV would not open Vesopa Play. A TV in the venue must be added in the Google Cast console until Vesopa Play is published.'));
+      if (j['type'] == 'LAUNCH_ERROR') throw CastFailure(tr('This TV does not open Vesopa by casting yet.'), refused: true);
       final apps = (j['status'] is Map ? (j['status'] as Map)['applications'] : null);
       return apps is List && apps.any((a) => a is Map && a['appId'] == appId && a['transportId'] != null);
     });

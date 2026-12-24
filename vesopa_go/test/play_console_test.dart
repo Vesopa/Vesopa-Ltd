@@ -1337,6 +1337,19 @@ void main() {
     });
   }
 
+  testWidgets('a TV that refuses to be cast to is offered the app, in the Play Store', (tester) async {
+    final (_, box) = await open(tester, const Size(1080, 810), Brightness.light, GlobalKey());
+    final opened = <Uri>[];
+    unawaited(offerTvApp(tester.element(find.byType(Scaffold).first), counterTv, open: (u) async { opened.add(u); return true; }));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Put Vesopa Go on Counter TV'), findsOneWidget);
+    await tapOn(tester, find.byKey(const ValueKey('tv-app-store')));
+    expect('${opened.single}', 'https://play.google.com/store/apps/details?id=com.vesopa.go');
+    expect(tester.takeException(), isNull);
+    await _close(tester, box);
+  });
+
   testWidgets('Disconnect asks once, and takes the account off the venue', (tester) async {
     final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());
     await tapOn(tester, find.byKey(const ValueKey('play-settings')));

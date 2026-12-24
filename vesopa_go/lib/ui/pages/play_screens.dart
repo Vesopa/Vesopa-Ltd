@@ -15,6 +15,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/constants.dart' show apiBase;
 import '../../data/api.dart';
@@ -599,12 +600,54 @@ Future<bool> castTo(BuildContext context, WidgetRef ref, CastTv tv, String role,
   } on TapApiError catch (e) {
     say(e.message);
   } on CastFailure catch (e) {
-    say(e.message);
+    if (!e.refused || !context.mounted) {
+      say(e.message);
+    } else {
+      await offerTvApp(context, tv);
+    }
   } catch (_) {
     say(tr('Could not reach {0}. Check it is on and on the same Wi-Fi.', [tv.name]));
   }
   return false;
 }
+
+/// A TV that will not open Vesopa by casting can have the Vesopa Go app itself
+/// (owner, 2026-12-24: "why it's not going to the play store if not
+/// installed?"). A phone cannot open the Play Store on a TV: from the app's own
+/// page there it can be sent to the TV, or it is looked for on the TV.
+Future<void> offerTvApp(BuildContext context, CastTv tv, {Future<bool> Function(Uri)? open}) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Semantics(header: true, child: Text(tr('Put Vesopa Go on {0}', [tv.name]), style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
+            const SizedBox(height: 8),
+            Text(tr('This TV does not open Vesopa by casting yet. A Google TV or Android TV can have the Vesopa Go app instead.'), style: const TextStyle(fontSize: 16, height: 1.35)),
+            const SizedBox(height: 12),
+            for (final step in [
+              tr('1. Open the Play Store here and send Vesopa Go to the TV, or look for "Vesopa Go" in the Play Store on the TV.'),
+              tr('2. Open Vesopa Go on the TV and sign in.'),
+              tr('3. Choose Kitchen Display or Customer Display.'),
+            ])
+              Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(step, style: const TextStyle(fontSize: 16, height: 1.35))),
+            const SizedBox(height: 12),
+            Wrap(spacing: 10, runSpacing: 8, children: [
+              FilledButton.icon(
+                key: const ValueKey('tv-app-store'),
+                onPressed: () => (open ?? (u) => launchUrl(u, mode: LaunchMode.externalApplication))(Uri.parse('https://play.google.com/store/apps/details?id=com.vesopa.go')),
+                icon: const Icon(Icons.shop_rounded),
+                label: Text(tr('Open the Play Store')),
+              ),
+              OutlinedButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Not now'))),
+            ]),
+          ]),
+        ),
+      ),
+    );
 
 String _roleName(String role) => [for (final (id, name, _) in screenRoles) if (id == role) tr(name)].firstOrNull ?? role;
 
