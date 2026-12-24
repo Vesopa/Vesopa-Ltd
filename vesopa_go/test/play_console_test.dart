@@ -1494,8 +1494,8 @@ void main() {
     final box = ProviderContainer(overrides: [apiProvider.overrideWithValue(_FakeApi())]);
     await tester.pumpWidget(UncontrolledProviderScope(container: box, child: MaterialApp(theme: Tp.theme(Brightness.light), navigatorKey: goNavigator, home: const GoLinks(child: Scaffold()))));
     await tester.pump();
-    Future<void> tap() async {
-      google.success('vesopago://cast/join');
+    Future<void> tap([String link = 'vesopago://cast/join']) async {
+      google.success(link);
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 300));
       }
@@ -1510,6 +1510,14 @@ void main() {
     expect(find.byType(PlayPage), findsOneWidget);
     await tap();
     expect(find.byType(PlayPage, skipOffstage: false), findsOneWidget, reason: 'already open');
+    // The live notification of a TV, touched (packages/go_notice).
+    goNavigator.currentState!.pop();
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.byType(PlayPage), findsNothing);
+    await tap('vesopago://play');
+    expect(find.byType(PlayPage), findsOneWidget);
     expect(tester.takeException(), isNull);
     messenger.setMockStreamHandler(links, null);
     await _close(tester, box);

@@ -23,6 +23,10 @@
   moment something moves and the page reads its screen again. With the socket
   down it asks every 5 seconds; with it up, every 20, for the times.
 
+  The phone's live notification (2026-12-24, vesopa_server/src/go_live.js) has
+  buttons for the other screens and for Stop: they arrive on the same socket as
+  {type:'cast.role', token} and {type:'cast.stop'}.
+
   Old Chromecasts run old browsers: plain ES5, no script libraries.
 -->
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
@@ -269,6 +273,8 @@
       var msg; try { msg = JSON.parse(m.data); } catch (e) { return; }
       if (msg.type === 'cast.ready') { state.live = true; state.fails = 0; load(); }
       else if (msg.type === 'cast.changed') load();
+      else if (msg.type === 'cast.role' && msg.token) show({ type: 'show', token: msg.token, api: state.api });
+      else if (msg.type === 'cast.stop') stop();
     };
     ws.onclose = function () {
       if (state.ws !== ws) return;
@@ -289,6 +295,20 @@
     if (state.ws) { hello(); load(); } else { load(); connect(); }
   }
   window.vesopaShow = show;
+
+  /** Stop, pressed on the phone: this screen forgets the venue and the TV goes home. */
+  function stop() {
+    var ws = state.ws;
+    clearTimeout(state.timer);
+    state.token = null; state.ws = null; state.live = false; state.role = null; state.seen = null;
+    try { localStorage.removeItem('vesopa.cast'); } catch (e) {}
+    if (ws) ws.close();
+    problem('Ready for Vesopa Go');
+    $('venue').textContent = ''; $('logo').hidden = true;
+    if (window.cast && cast.framework) cast.framework.CastReceiverContext.getInstance().stop();
+    // Inside Vesopa Go on the TV there is no script of Google's: CastScreenActivity.kt closes on this.
+    else location.href = 'vesopago://tv/stop';
+  }
 
   function tick() {
     var d = new Date();
