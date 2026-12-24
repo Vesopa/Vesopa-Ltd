@@ -356,7 +356,7 @@ Future<void> attachCustomer(BuildContext context, WidgetRef ref, String billId) 
     messenger.showSnackBar(SnackBar(content: Text(tr('{0}\'s membership has run out. Renew it before they use it.', [c.name]))));
     return;
   }
-  final number = c.memberNumber;
+  final number = c.hasCard ? c.lookup : null; // the short member number finds nobody
   if (number == null) {
     messenger.showSnackBar(SnackBar(content: Text(tr('{0} has no loyalty card yet.', [c.name]))));
     return;
