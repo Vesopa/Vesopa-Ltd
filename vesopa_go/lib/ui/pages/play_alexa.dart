@@ -518,7 +518,7 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
             Text(busy ? tr('Connecting Alexa…') : on ? tr('Alexa is connected') : tr('Vesopa Play on Alexa'), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFF5F5F0), fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
             const SizedBox(height: 6),
             Text(
-              busy ? tr('Say yes in the Alexa app. It brings you back here.') : on ? tr('Say "Alexa, open Customer Display", "Alexa, open Kitchen Display" or "Alexa, open Display Music".') : tr('Kitchen orders, a collection screen or the music on an Echo Show, by voice or touch.'),
+              busy ? tr('Say yes in the Alexa app. It brings you back here.') : on ? tr('Say "Alexa, open Customer Display". Then say "kitchen display" or "display music", or touch the screen.') : tr('Kitchen orders, a collection screen or the music on an Echo Show, by voice or touch.'),
               textAlign: TextAlign.center,
               style: const TextStyle(color: Color(0xFFB8B8AE), fontSize: 15),
             ),
@@ -688,11 +688,11 @@ class _WhatToSay extends StatelessWidget {
 
   static const _words = [
     '"Alexa, open Customer Display"',
-    '"Alexa, open Kitchen Display"',
-    '"Alexa, open Display Music"',
-    '"Alexa, ask Kitchen Display what\'s next"',
-    '"Alexa, tell Kitchen Display order 12 is ready"',
-    '"Alexa, ask Kitchen Display how many orders are waiting"',
+    '"Alexa, kitchen display"',
+    '"Alexa, display music"',
+    '"Alexa, what\'s next"',
+    '"Alexa, order 12 is ready"',
+    '"Alexa, how many orders are waiting"',
   ];
 
   @override

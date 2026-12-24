@@ -10,6 +10,8 @@
  *
  * Each picture is the first frame of a short film (tools/play_films/make.py)
  * that lies over it and plays only while it is seen: public/play-assets/films.js.
+ * The Vesopa Reader's is its own 3D design on such a photograph (tools/play_films/reader);
+ * "Turn it in 3D" puts the design itself in its place: public/play-assets/reader.js.
  */
 'use strict';
 
@@ -67,6 +69,12 @@ main p{font-size:17px;max-width:56ch;margin:14px 0 0;text-wrap:pretty}main img{d
 .alexa{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:0;align-items:stretch}.alexa>.film{order:2}
 .alexa>div:not(.film){padding:clamp(48px,6vw,96px) clamp(28px,5vw,80px) clamp(48px,6vw,96px) var(--side)}.alexa .logo{width:76px;height:76px;margin:0 0 26px;background:#fff;border-radius:18px;padding:7px}
 .ask{list-style:none;margin:28px 0 0;padding:0}.ask li{font-size:clamp(20px,1.75vw,25px);font-weight:600;line-height:1.3;padding:16px 0;border-top:2px solid #0B0E0A1f;text-wrap:balance}
+/* The Vesopa Reader: a band like Music's, on the dark. */
+.reader .film{overflow:hidden}.reader h2+p{font-size:18px}.reader .size{list-style:none;margin:30px 0 0;padding:0}.reader .size li{padding:14px 0;border-top:2px solid #f2efe626;font-size:18px;font-weight:600}
+.reader .yet{font-size:16px;margin:0;padding-top:16px;border-top:2px solid #f2efe626}.reader .btn{margin-top:26px;min-height:52px;font-size:17px}.reader .btn[hidden]{display:none}.reader .btn[aria-busy]{opacity:.6;cursor:progress}
+.reader .film>canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}.reader .film>canvas:active{cursor:grabbing}.reader .film>canvas:focus-visible{outline-offset:-6px}
+.reader .in3d{background:radial-gradient(closest-side,#414b3f,#0B0E0A)}.reader .in3d>:not(canvas,.hint){display:none}
+.reader .hint{position:absolute;z-index:1;left:0;right:0;bottom:20px;margin:0;max-width:none;text-align:center;font-size:16px;font-weight:600;color:var(--paper);pointer-events:none;display:none;transition:opacity .3s}.reader .in3d .hint{display:block}.reader .turned .hint{opacity:0}
 /* How to start */
 .steps{list-style:none;counter-reset:s;margin:clamp(30px,4vw,52px) 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,60px)}.steps li{counter-increment:s;border-top:4px solid var(--ink);padding-top:18px}
 .steps li::before{content:counter(s);display:block;font-weight:800;font-stretch:120%;font-size:64px;line-height:1;letter-spacing:-.03em;margin-bottom:14px}.steps p{margin-top:8px}
@@ -78,6 +86,7 @@ main p{font-size:17px;max-width:56ch;margin:14px 0 0;text-wrap:pretty}main img{d
 .music-band,.alexa{grid-template-columns:minmax(0,1fr)}.music-band>.film,.alexa>.film{min-height:0;aspect-ratio:3/2;order:0}.music-band>div:not(.film),.alexa>div:not(.film){padding:44px var(--side) 56px}.head{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:940px){.site nav a.at{display:none}}
 @media(max-width:760px){
+.reader .hint{text-align:left;left:20px;bottom:16px}
 .two,.pair,.steps{grid-template-columns:minmax(0,1fr)}.two>div+div{padding-top:28px}.two>div+div::before{left:0;right:0;top:0;bottom:auto;width:auto;height:2px}
 .ways form input{font-size:17px;padding:0 16px;letter-spacing:.14em}.ways .btn.ink{padding:0 22px}.pair{gap:40px}.steps li{display:grid;grid-template-columns:54px 1fr}.steps li::before{font-size:46px;grid-row:1/3}.steps{gap:26px}.last .btn,.two .btn.big{width:100%}}
 @media(max-width:520px){.site .go{display:none}}@media(max-width:360px){.site{gap:12px}.pick label{font-size:13px;padding:6px 3px}}
@@ -111,16 +120,22 @@ ${canSignIn ? `<div><h2>No code?</h2><p>Sign in with your Vesopa account and cho
 <div class="pair"><figure>${pic('kitchen', 1200, 1032, 'A TV on a kitchen wall showing six orders, above plates ready to go out.')}<figcaption><h3>Kitchen Display</h3><p>Orders appear as the till sends them. Rushed ones turn amber.</p></figcaption></figure>
 <figure>${pic('customer', 1200, 1032, 'A TV above a café counter showing which order numbers are ready to collect.')}<figcaption><h3>Customer Display</h3><p>The bill as it is rung up, then the numbers ready to collect. Your adverts play in between.</p></figcaption></figure></div></section>
 <section class="paper alexa" id="alexa"><div><img class="logo" src="/play-assets/alexa-logo.png" alt="Alexa" width="76" height="76" loading="lazy"><h2>Ask Alexa for a screen</h2>
-<ul class="ask" lang="en" data-no-tr><li>“Alexa, open Customer Display”</li><li>“Alexa, open Kitchen Display”</li><li>“Alexa, open Display Music”</li></ul>
+<ul class="ask" lang="en" data-no-tr><li>“Alexa, open Customer Display”</li><li>“Alexa, kitchen display”</li><li>“Alexa, display music”</li></ul>
+<p>Open it once. Then say the screen you want, or touch it.</p>
 <p>An Echo with no screen, such as an Echo Pop, rings a bell for each new order when it is told to open Kitchen Display.</p>
 <div class="last"><a class="btn ink" href="${own}/alexa">Connect Alexa</a><a href="/guide#alexa">How to set up Alexa</a></div></div>${pic('bell', 1200, 884, 'A small round speaker on a slate shelf beside a café kitchen.')}</section>
+<section class="music-band reader" id="reader">${pic('reader', 1400, 1006, 'The Vesopa Reader, a slim black reader with green lights, on an oak counter beside a cup of coffee.').replace('<div class="film">', '<div class="film" data-label="The Vesopa Reader in 3D. Drag to turn it, or use the arrow keys."><p class="hint" aria-hidden="true">Drag to turn</p>')}
+<div><h2>Next: a reader for members' cards</h2><p>The Vesopa Reader is a slim reader of our own, for the counter or the door. A member taps their card, and Vesopa adds their points or checks them in.</p>
+<ul class="size"><li data-no-tr>110 × 62 × 10 mm</li><li>Its own battery, charged by USB-C</li></ul>
+<p class="yet">It is still being developed, so you cannot buy one yet. This is the design.</p>
+<button type="button" class="btn ghost" id="turn" hidden data-src="${IMG}/reader-3d.js${V}" data-label="Back to the picture">Turn it in 3D</button></div></section>
 <section class="lime band" id="start"><h2>How to start</h2>
 <ol class="steps"><li><h3>Open Vesopa Play</h3><p>It is on the till and in Vesopa Go.</p></li><li><h3>Connect your music</h3><p>${canSignIn ? 'Type the code here, or sign in with Vesopa. Then sign in to Spotify or Apple Music.' : 'Type the code here. Then sign in to Spotify or Apple Music.'}</p></li><li><h3>Choose where it goes</h3><p>Pick a speaker for the music, and a TV or an Echo for the orders and bills.</p></li></ol>
 <div class="last">${canSignIn ? `<a class="btn ink" href="${vesopa}">Connect with Vesopa</a>` : ''}<a href="/guide">Every step, in the guide</a><a href="#connect">Type a code</a><a href="https://go.vesopa.com/">New to Vesopa? See Vesopa Go</a></div></section>`, {
     canonical: '/', wide: true, head: STYLE,
-    nav: '<a class="at" href="#music">Music</a><a class="at" href="#screens">Screens</a><a class="at" href="#alexa">Alexa</a>',
+    nav: '<a class="at" href="#music">Music</a><a class="at" href="#screens">Screens</a><a class="at" href="#alexa">Alexa</a><a class="at" href="#reader">Reader</a>',
     cta: '<a class="go" href="#connect">Connect</a>',
-    script: '<script src="/play-assets/films.js?v=1" defer></script>',
+    script: '<script src="/play-assets/films.js?v=1" defer></script><script src="/play-assets/reader.js?v=1" defer></script>',
   });
 }
 

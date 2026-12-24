@@ -8,8 +8,8 @@
 // Dot) plays the music or rings for new orders.
 //
 // Alexa gives a skill no list of a home's Echos: one is here from the first
-// time it is told "Alexa, open Customer Display" (or Kitchen Display, or
-// Display Music: each name is a skill of its own and lists the Echo once).
+// time it is told "Alexa, open Customer Display". That one skill does every
+// screen (owner, 2026-12-23).
 
 import 'dart:async';
 
@@ -38,13 +38,14 @@ const speakerRoles = [
   ('sounds', 'Order sounds', Icons.notifications_active_rounded),
 ];
 
-/// What people say to Alexa for a screen, after "Alexa, open": English in every
-/// language (vesopa_server src/alexa_skills.js). Kitchen Display also rings the
-/// order sounds on an Echo with no screen.
-String alexaName(Object? role) => switch (role) {
-      'kitchen' || 'sounds' => 'Kitchen Display',
-      'nowplaying' => 'Display Music',
-      _ => 'Customer Display',
+/// What people say to Alexa for a screen, after "Alexa,": English in every
+/// language (vesopa_server alexa/vesopa-play). The one skill is opened as
+/// Customer Display, and asked for the others.
+String alexaSays(Object? role) => switch (role) {
+      'kitchen' => 'ask Customer Display to open Kitchen Display',
+      'nowplaying' => 'ask Customer Display to open Display Music',
+      'sounds' => 'ask Customer Display for order sounds',
+      _ => 'open Customer Display',
     };
 
 /// The venue's Echos, one for each that stands in it (owner, 2026-12-23: "I
@@ -70,17 +71,6 @@ List<Map<String, dynamic>> playEchos(Map<String, dynamic>? alexa) {
 /// The same Echo whichever of its names is open.
 String echoKey(Map<String, dynamic> d) => '${d['echo'] ?? d['id']}';
 
-/// An Echo learns each name once, with a code. True when [d] has the name for
-/// [role] already; one linked before there were three names has the Customer
-/// Display's.
-bool _knows(Map<String, dynamic> d, String role) {
-  final names = playList(d['names']);
-  if (names.isEmpty) return alexaName(d['skill']) == alexaName(role);
-  return names.any((n) => alexaName(n['skill']) == alexaName(role));
-}
-
-String _firstTime(Map<String, dynamic> d, String role) => _knows(d, role) ? '' : ' ${tr('The first time, it asks for a code: use "Link an Echo with a code".')}';
-
 /// An older back office does not say: those were all Echo Shows.
 bool echoHasScreen(Map<String, dynamic> d) => d['screen'] != false;
 
@@ -98,7 +88,7 @@ String echoDoes(Map<String, dynamic> d) {
   final screen = echoHasScreen(d);
   final name = [for (final (id, name, _) in screen ? screenRoles : speakerRoles) if (id == d['role']) tr(name)].firstOrNull;
   if (name == null) return tr('Choose what it shows');
-  if (d['role'] == 'sounds' && d['ringing'] != true) return '$name · ${tr('say "Alexa, open {0}" to it to start', [alexaName('sounds')])}';
+  if (d['role'] == 'sounds' && d['ringing'] != true) return '$name · ${tr('say "Alexa, {0}" to it to start', [alexaSays('sounds')])}';
   return name;
 }
 
@@ -488,7 +478,7 @@ Future<void> chooseForEcho(BuildContext context, WidgetRef ref, Map<String, dyna
     roles: screen ? screenRoles : speakerRoles,
     current: '${d['role'] ?? ''}',
     // The exact words, beside each choice.
-    says: (role) => screen || role == 'sounds' ? tr('Say "Alexa, open {0}"', [alexaName(role)]) : null,
+    says: (role) => screen || role == 'sounds' ? tr('Say "Alexa, {0}"', [alexaSays(role)]) : null,
   );
   if (pick == null || !context.mounted) return;
   await setForEcho(context, ref, d, pick, tills, onChanged, say: say);
@@ -503,13 +493,9 @@ Future<void> setForEcho(BuildContext context, WidgetRef ref, Map<String, dynamic
   try {
     await ref.read(apiProvider).post('/till/play/alexa/devices/${d['id']}', {'role': pick, if (pick == 'customer' && tills.length > 1) 'till': till});
     if (pick == 'sounds') {
-      say(tr('Now say "Alexa, open {0}" to that Echo to start the order sounds.', [alexaName(pick)]) + _firstTime(d, pick));
-    } else if (screen && !echoOn(d) && d['echo'] != null && playList(d['names']).isNotEmpty && !_knows(d, pick)) {
-      // It has never been called by that name: the words, and the code for them.
-      if (context.mounted) await linkEcho(context, ref, pick, onChanged, echo: '${d['echo']}');
-      return;
+      say(tr('Now say "Alexa, {0}" to that Echo to start the order sounds.', [alexaSays(pick)]));
     } else if (screen && !echoOn(d)) {
-      say(tr('Saved. Say "Alexa, open {0}" to that Echo to show it.', [alexaName(pick)]) + _firstTime(d, pick));
+      say(tr('Saved. Say "Alexa, {0}" to that Echo to show it.', [alexaSays(pick)]));
     }
   } on TapApiError catch (e) {
     say(e.message);
@@ -628,14 +614,13 @@ Future<void> linkEchoWithCode(BuildContext context, WidgetRef ref, Future<void> 
   if (role != null && context.mounted) await linkEcho(context, ref, role, onChanged);
 }
 
-/// A six-digit code the Echo Show is told once: "Alexa, open Kitchen Display",
-/// then the code. The code is for the venue; the name says which screen.
-/// [echo] is the key of an Echo in the list that is to learn one more name.
-Future<void> linkEcho(BuildContext context, WidgetRef ref, String role, Future<void> Function() onChanged, {String? echo}) async {
+/// A six-digit code the Echo Show is told once: "Alexa, open Customer Display",
+/// then the code, which is for the venue and the screen it was made for.
+Future<void> linkEcho(BuildContext context, WidgetRef ref, String role, Future<void> Function() onChanged) async {
   try {
-    final r = await ref.read(apiProvider).post('/till/play/alexa/link', {'role': role, 'echo': ?echo});
+    final r = await ref.read(apiProvider).post('/till/play/alexa/link', {'role': role});
     if (!context.mounted) return;
-    final say = '${r['say'] ?? alexaName(role)}';
+    final say = '${r['say'] ?? 'Customer Display'}';
     final code = '${r['code']}';
     await showDialog<void>(
       context: context,

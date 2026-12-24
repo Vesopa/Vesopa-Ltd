@@ -114,6 +114,109 @@ const envelope = (request, { device = 'echo-1', screen = true } = {}) => ({
 const intent = (name, slots = {}) => ({ type: 'IntentRequest', intent: { name, slots: Object.fromEntries(Object.entries(slots).map(([k, v]) => [k, { name: k, value: v }])) } });
 const words = (r) => r.response.outputSpeech && r.response.outputSpeech.text;
 
+/**
+ * The bar over the adverts comes up for news or a touch and goes by itself, with
+ * the film playing on; its buttons, and the voice, reach every screen from the
+ * one skill (owner, 2026-12-23).
+ */
+async function oneSkillEveryScreen() {
+  const pool = fakePool();
+  const orders = [];
+  let at = Date.now();
+  const film = [{ kind: 'image', url: '/a.png', seconds: 8 }, { kind: 'video', url: '/b.mp4', seconds: 10 }];
+  const svc = make({ pool, play: fakePlay(), kitchen: { async loadBoard() { return orders; } }, skillId: `${SKILL}=customer`, verify: false, adverts: async () => film, log: { warn() {} }, now: () => new Date(at) });
+  const say = (request, shown) => { const e = envelope(request); e.context.Viewport = { pixelWidth: 960, pixelHeight: 480 }; if (shown) e.context['Alexa.Presentation.APL'] = { token: shown }; return svc.handle(e); };
+  const press = (...args) => ({ type: 'Alexa.Presentation.APL.UserEvent', arguments: args });
+  const screen = (value, id) => ({ type: 'IntentRequest', intent: { name: 'ChooseScreenIntent', slots: { screen: { name: 'screen', value, ...(id ? { resolutions: { resolutionsPerAuthority: [{ values: [{ value: { id } }] }] } } : {}) } } } });
+  const role = () => pool.db.devices[0].role;
+  // No skill of its own for the kitchen: the code says which screen, and the
+  // one skill is what to open.
+  const kitchen = await svc.createLink(OFFICE, 'kitchen', 'x');
+  assert.strictEqual(kitchen.say, 'Customer Display');
+  await say(intent('LinkIntent', { code: kitchen.code }));
+  assert.strictEqual(role(), 'kitchen');
+  const { code } = await svc.createLink(OFFICE, 'customer', 'x');
+
+  let r = await say(intent('LinkIntent', { code }));
+  let page = r.response.directives[0];
+  const stage = page.document.mainTemplate.items[0].items[0];
+  const bar = stage.items[1];
+  assert.strictEqual(stage.items[0].height, '100vh', 'the adverts have the whole screen');
+  assert.strictEqual(bar.id, 'bar');
+  const buttons = (b) => b.items[0].items[1].items;
+  assert.deepStrictEqual(buttons(bar).map((b) => (b.onPress[0].arguments || [b.accessibilityLabel]).join(' ')), ["${paused ? 'Play the adverts' : 'Pause the adverts'}", 'Next advert', 'choose kitchen', 'choose nowplaying']);
+  // Every command that hides it, or shows it, is on the bar's own sequencer.
+  const shows = page.document.onMount[0].commands.find((c) => c.sequencer === 'bar');
+  assert.deepStrictEqual(shows.commands.map((c) => c.type), ['SetValue', 'AnimateItem', 'Idle', 'AnimateItem', 'SetValue']);
+  assert.deepStrictEqual([shows.commands[3].value[0].to, shows.commands[4].value], [0, 'invisible']);
+  assert.ok(stage.items[0].items.every((p) => p.type === 'TouchWrapper' && p.onPress[0].sequencer === 'bar'), 'a touch brings it back');
+
+  const refresh = async () => (await say(press('refresh'), page.token)).response.directives[0];
+  const what = (d) => d.commands.map((c) => (c.sequencer === 'bar' ? `bar ${c.commands[2].delay}` : c.type)).join(' ');
+  let d = await refresh();
+  assert.deepStrictEqual([d.type, d.token, what(d)], ['Alexa.Presentation.APL.ExecuteCommands', page.token, 'Idle'], 'nothing new: the bar stays away');
+  orders.push({ id: 'a', ticketNo: 12, placedAt: new Date(at), lines: [{ quantity: 1, name: 'Soup' }], stations: [{ status: 'open' }] });
+  assert.strictEqual(what(await refresh()), 'SetValue SetValue SetValue bar 8000', 'an order being made is news');
+  assert.strictEqual(what(await refresh()), 'Idle', 'once');
+  orders[0].stations = [{ status: 'done', doneAt: new Date(at) }];
+  d = await refresh();
+  assert.strictEqual(what(d), 'SetValue SetValue SetValue bar 15000');
+  assert.strictEqual(d.commands[1].value, '#12');
+  at += 30000;
+  assert.strictEqual(what(await refresh()), 'Idle');
+  at += 31000;
+  assert.strictEqual(what(await refresh()), 'SetValue SetValue SetValue bar 15000', 'still not collected: told again');
+  orders.length = 0;
+  assert.strictEqual(what(await refresh()), 'SetValue SetValue SetValue', 'collected: the words go back, quietly');
+  ok('the bar over the adverts comes up for news or a touch, goes by itself, and never stops the film');
+
+  // From the one skill, by touch and by voice, there and back.
+  r = await say(press('choose', 'kitchen'), page.token);
+  assert.strictEqual(role(), 'kitchen');
+  assert.match(r.response.directives[0].token, /^vesopa-play-adverts-kitchen-/);
+  r = await say(screen('music', 'nowplaying'));
+  assert.deepStrictEqual([role(), words(r)], ['nowplaying', 'Here is the Now playing screen.']);
+  await say(screen('customer orders', 'customer'));
+  assert.strictEqual(role(), 'customer', 'by Amazon\'s match');
+  await say(screen('kitchen'));
+  await say(screen('customer orders'));
+  assert.strictEqual(role(), 'customer', '... and by the words');
+  r = await say(screen(undefined), page.token); // "open Vesopa Play"
+  assert.match(words(r), /^Which one\?/);
+  assert.deepStrictEqual(r.response.directives[0].datasources.screen.choices.map((c) => c.role), ['kitchen', 'customer', 'nowplaying']);
+  assert.ok(JSON.stringify(r.response.directives[0].document.onMount).includes('45000'), 'time to choose');
+  r = await say(intent('AMAZON.FallbackIntent'), page.token);
+  assert.match(words(r), /kitchen display, customer display, or display music/);
+  assert.ok(!r.response.directives, 'the adverts play on');
+
+  r = await say(intent('NextAdvertIntent'), page.token);
+  assert.deepStrictEqual(r.response.directives[0].commands, [{ type: 'SetPage', componentId: 'adverts', position: 'relative', value: 1 }]);
+  assert.strictEqual(r.response.outputSpeech, undefined);
+  film.pop();
+  page = (await say(press('refresh'), page.token)).response.directives[0];
+  assert.strictEqual(page.type, 'Alexa.Presentation.APL.RenderDocument');
+  assert.deepStrictEqual(buttons(page.document.mainTemplate.items[0].items[0].items[1]).map((b) => b.accessibilityLabel), ['Kitchen Display', 'Display Music'], 'one picture: nothing to pause');
+  r = await say(intent('NextAdvertIntent'), page.token);
+  assert.strictEqual(words(r), 'There is only one advert.');
+
+  // With no adverts the customer's screen has the same bar, on a touch.
+  film.pop();
+  page = (await say(press('refresh'), page.token)).response.directives[0];
+  assert.match(page.token, /^vesopa-play-customer\./);
+  const [touch, over] = page.document.mainTemplate.items[0].items;
+  assert.deepStrictEqual([touch.type, touch.onPress[0].sequencer, over.id, over.opacity, over.display], ['TouchWrapper', 'bar', 'bar', 0, 'invisible']);
+
+  // Locked: nobody changes it here, and it does not offer to.
+  await svc.saveSettings(OFFICE, { locked: true });
+  page = (await say(press('refresh'), page.token)).response.directives[0];
+  assert.strictEqual(page.document.mainTemplate.items[0].items.length, 1, 'no bar');
+  await say(press('choose', 'kitchen'), page.token);
+  assert.strictEqual(role(), 'customer');
+  assert.match(words(await say(screen('kitchen display', 'kitchen'))), /locked/);
+  assert.doesNotMatch(words(await say(intent('AMAZON.FallbackIntent'))), /kitchen/);
+  ok('one skill reaches every screen, by touch and by voice, unless the venue has locked it');
+}
+
 /** "Alexa, open Customer Display", "... Kitchen Display", "... Display Music": three skills, one address. */
 async function threeNames() {
   const { parseSkills } = require('../src/alexa_skills');
@@ -892,19 +995,27 @@ async function touches() {
   assert.match(s.screen.title, /^Orders/);
   ok('Spotify away, choosing a screen, and an unknown touch all end somewhere');
 
-  // A customer's Echo: nothing sent from it does anything.
+  // A customer's Echo: orders and music cannot be changed from it. Its buttons
+  // are the other screens (owner, 2026-12-23), and locked, it has none.
   await send('refresh'); // it has a screen again
   await svc.setRole(OFFICE, dev.id, 'customer');
   calls.length = 0;
-  for (const args of [['ready', 'a'], ['media', 'pause'], ['media', 'speakers'], ['show', 'kitchen'], ['choose', 'kitchen']]) {
-    s = await send(...args);
-    assert.strictEqual(s.screen.title, 'Ready for collection');
-    assert.ok(!/"onPress"|"gestures"/.test(s.text));
+  const sends = (t) => [...t.matchAll(/"SendEvent","arguments":\[([^\]]*)\]/g)].map((m) => m[1]).sort();
+  for (const locked of [false, true]) {
+    await svc.saveSettings(OFFICE, { locked });
+    for (const args of [['ready', 'a'], ['media', 'pause'], ['media', 'speakers'], ['show', 'kitchen'], ...(locked ? [['choose', 'kitchen']] : [])]) {
+      s = await send(...args);
+      assert.strictEqual(s.screen.title, 'Ready for collection');
+      assert.ok(!/"gestures"/.test(s.text));
+      assert.deepStrictEqual(sends(s.text), locked ? ['"refresh"'] : ['"choose","kitchen"', '"choose","nowplaying"', '"refresh"']);
+      assert.strictEqual(/"onPress"/.test(s.text), !locked);
+    }
   }
   assert.ok(!calls.length && !kitchen.bumped.length && dev.role === 'customer');
   r = await svc.handle(envelope(intent('ChooseSpeakerIntent', { speaker: 'bar' })));
   assert.ok(!calls.length);
-  ok('customers can touch their screen and change nothing');
+  await svc.saveSettings(OFFICE, { locked: false });
+  ok('customers can touch their screen and change no order and no music; locked, nothing at all');
 
   // The venue's look, and motion.
   await svc.setRole(OFFICE, dev.id, 'kitchen');
@@ -1050,7 +1161,8 @@ async function live() {
     const pop = (await svc.view(OFFICE)).devices.find((d) => !d.screen);
     assert.deepStrictEqual([pop.name, pop.role, pop.roles], ['Echo speaker', 'nowplaying', ['nowplaying', 'sounds']]);
     await assert.rejects(svc.setRole(OFFICE, pop.id, 'kitchen'), /no screen/);
-    assert.match(words(await say(intent('ChooseScreenIntent', { screen: 'kitchen screen' }), { device: 'pop', screen: false, audio: true })), /no screen/);
+    assert.match(words(await say(intent('ChooseScreenIntent', { screen: 'customer display' }), { device: 'pop', screen: false, audio: true })), /no screen/);
+    assert.match(words(await say(intent('ChooseScreenIntent', { screen: 'kitchen screen' }), { device: 'pop', screen: false, audio: true })), /^Order sounds are on/);
     r = await say(intent('ChooseScreenIntent', { screen: 'order sounds' }), { device: 'pop', screen: false, audio: true });
     const [d] = r.response.directives;
     assert.strictEqual(d.type, 'AudioPlayer.Play');
@@ -1326,10 +1438,11 @@ async function musicByVoiceOff() {
   const ad = r.response.directives[0];
   const pager = (d) => d.document.mainTemplate.items[0].items[0].items[0];
   assert.strictEqual(ad.type, 'Alexa.Presentation.APL.RenderDocument');
-  assert.deepStrictEqual(pager(ad).items.map((i) => i.type), ['Image', 'Video'], 'the venue network film is left out');
-  assert.strictEqual(pager(ad).items[1].source[0].url, 'https://backoffice.vesopaepos.com/uploads/display-adverts/b.mp4');
-  assert.strictEqual(pager(ad).items[1].audioTrack, 'foreground');
-  assert.strictEqual(pager(ad).items[1].onEnd[0].commands[0].value, 0, 'after the last advert, the first');
+  const film = (d, i) => pager(d).items[i].items[0]; // inside what is touched
+  assert.deepStrictEqual(pager(ad).items.map((i, k) => film(ad, k).type), ['Image', 'Video'], 'the venue network film is left out');
+  assert.strictEqual(film(ad, 1).source[0].url, 'https://backoffice.vesopaepos.com/uploads/display-adverts/b.mp4');
+  assert.strictEqual(film(ad, 1).audioTrack, 'foreground');
+  assert.strictEqual(film(ad, 1).onEnd[0].commands[0].value, 0, 'after the last advert, the first');
   assert.ok(!('shouldEndSession' in r.response));
   r = await adSvc(kitchen).handle(refresh('counter', ad.token));
   assert.strictEqual(r.response.directives[0].type, 'Alexa.Presentation.APL.ExecuteCommands');
@@ -1341,7 +1454,7 @@ async function musicByVoiceOff() {
 
   const askAds = (name, token) => { const e = envelope(intent(name), { device: 'counter' }); e.context['Alexa.Presentation.APL'] = { token }; return e; };
   r = await adSvc(kitchen).handle(askAds('PauseAdvertsIntent', ad.token));
-  assert.deepStrictEqual(r.response.directives[0].commands.map((c) => c.type), ['Idle', 'ControlMedia']);
+  assert.deepStrictEqual(r.response.directives[0].commands.map((c) => c.type), ['Sequential', 'ControlMedia', 'SetValue']);
   assert.strictEqual(r.response.directives[0].commands[0].sequencer, 'adverts');
   assert.ok(!('shouldEndSession' in r.response));
   r = await adSvc(kitchen).handle(askAds('ResumeAdvertsIntent', ad.token));
@@ -1354,7 +1467,7 @@ async function musicByVoiceOff() {
 
   r = await adSvc(quiet).handle(refresh('echo-1', 'vesopa-play-kitchen'));
   const kad = r.response.directives[0];
-  assert.strictEqual(pager(kad).items[1].audioTrack, 'none');
+  assert.strictEqual(film(kad, 1).audioTrack, 'none');
   assert.strictEqual(kad.datasources.screen.line1, 'No orders waiting');
   r = await adSvc(kitchen).handle(refresh('echo-1', kad.token));
   assert.strictEqual(r.response.directives[0].type, 'Alexa.Presentation.APL.RenderDocument');
@@ -1431,6 +1544,7 @@ async function musicByVoiceOff() {
   await fromTheAlexaApp();
   await live();
   await musicByVoiceOff();
+  await oneSkillEveryScreen();
   await threeNames();
   await oneEcho();
   await noNumber();

@@ -70,12 +70,16 @@ function guidePage(base, { canSignIn = false } = {}) {
     'Under the TV there are three signs. Tap the shop for <b>Customer Display</b>, the ladle for <b>Kitchen Display</b> or the note for <b>Music</b>.', 'With more than one till, choose whose bill the Customer Display shows.')}
 <p>To take it off, tap the TV’s picture and choose <b>Stop showing</b>.</p>`],
     ['alexa', 'Set up Alexa', `${steps('In Vesopa Go, open Vesopa Play and press the gear. Open <b>Alexa settings</b> and press <b>Connect Alexa</b>. Or do the same at <a href="/alexa">play.vesopa.com/alexa</a>.',
-    'Amazon asks if Vesopa Play may be used on your account. Agree.', 'Go to the Echo and say the name of the screen you want:')}
-<ul class="say" lang="en" data-no-tr><li>“Alexa, open Customer Display”</li><li>“Alexa, open Kitchen Display”</li><li>“Alexa, open Display Music”</li></ul>
+    'Amazon asks if Vesopa Play may be used on your account. Agree.', 'Go to the Echo and say:')}
+<ul class="say" lang="en" data-no-tr><li>“Alexa, open Customer Display”</li></ul>
+<h3>Change what the Echo shows</h3><p>Touch the screen and its buttons come up, then go again by themselves. Or, while it is open, say the screen you want:</p>
+<ul class="say" lang="en" data-no-tr><li>“Alexa, kitchen display”</li><li>“Alexa, display music”</li><li>“Alexa, customer display”</li></ul>
+<p>When nothing is open on the Echo, say it in one go:</p>
+<ul class="say" lang="en" data-no-tr><li>“Alexa, ask Customer Display to open Kitchen Display”</li></ul>
+<p class="note">To say less, make a routine in the Alexa app: when you say “open kitchen display”, choose Customised, and type “ask customer display to open kitchen display”.</p>
 <h3>If it asks for a code</h3>${steps('In Vesopa Go, open Vesopa Play. Beside <b>Screens</b>, press the <b>+</b>, then <b>Link an Echo with a code</b>.', 'Choose what the Echo should show. Six numbers appear.', 'Say the six numbers to the Echo. The code works for 15 minutes.')}
-<p class="note">Kitchen Display and Display Music each ask for a code once on each Echo. If Alexa does not know a name, enable that skill in the Alexa app first.</p>
 <p>An Echo with no screen, such as an Echo Pop, rings a bell for each new order when it is told to open Kitchen Display.</p>`],
-    ['change', 'Change or disconnect the account', `<h3>Use a different Spotify account</h3><p>In Vesopa Go, open Vesopa Play and press <b>Change account</b>, by the account’s name. Spotify asks you to sign in again: use the other account. Is the button not there? Update Vesopa Go first.</p>
+    ['change', 'Change or disconnect the account', `<h3>Use a different Spotify account</h3><p>In Vesopa Go, open Vesopa Play and press <b>Change account</b>, by the account’s name. Choose the account in the Spotify app, or a different one. Is the button not there? Update Vesopa Go first.</p>
 <p>You can also do it on another phone. ${canSignIn ? 'Open play.vesopa.com again with a new code, or with <b>Connect with Vesopa</b>. Press <b>Connect a different account on Spotify</b>.' : 'Open play.vesopa.com again with a new code. Press <b>Connect a different account on Spotify</b>.'} In Vesopa Go, the gear in Vesopa Play has <b>Connect with another phone</b>, which makes the code.</p>
 <h3>Disconnect Spotify or Apple Music</h3><p>In Vesopa Go, open Vesopa Play and press the gear. Choose <b>Disconnect Spotify</b> or <b>Disconnect Apple Music</b>.</p>
 <p>Or in the back office, open <b>Vesopa Play (Music)</b> and press <b>Disconnect</b> beside its name. The music stops being controlled from the tills and Vesopa Go.</p>
