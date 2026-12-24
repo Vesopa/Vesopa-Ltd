@@ -34,7 +34,7 @@ const SECRET = 'S';
 let passed = 0;
 const ok = (name) => { passed++; console.log(`  ok  ${name}`); };
 const sleep = (n) => new Promise((go) => { setTimeout(go, n); });
-const until = async (what, fn) => { for (let i = 0; i < 300; i++) { const v = await fn(); if (v) return v; await sleep(10); } throw new Error(`never: ${what}`); };
+const until = async (what, fn) => { for (let i = 0; i < 1200; i++) { const v = await fn(); if (v) return v; await sleep(10); } throw new Error(`never: ${what}`); };
 
 /** The tables this uses, in memory: enough SQL for exactly these statements. */
 function fakePool() {

@@ -2471,5 +2471,12 @@
  "TEST VENUE: NOT A RECEIPT": "LLEOLIAD PRAWF: NID DERBYNNEB",
  "TEST VENUE: DO NOT MAKE": "LLEOLIAD PRAWF: PEIDIWCH Â'I WNEUD",
  "Training PINs: {0}": "PINs hyfforddi: {0}",
- "this venue": "y lleoliad hwn"
+ "this venue": "y lleoliad hwn",
+ "Apple has not switched on Tap to Pay for this version of Vesopa Go yet. Use the card machine or QR Pay.": "Nid yw Apple wedi troi Tap to Pay ymlaen ar gyfer y fersiwn hon o Vesopa Go eto. Defnyddiwch y peiriant cardiau neu QR Pay.",
+ "This device cannot take Tap to Pay. Apple needs an iPhone XS or newer, up to date and with a passcode set (not an iPad). Use the card machine or QR Pay.": "Ni all y ddyfais hon gymryd Tap to Pay. Mae Apple yn gofyn am iPhone XS neu fwy newydd, wedi'i ddiweddaru a chyda chod pas wedi'i osod (nid iPad). Defnyddiwch y peiriant cardiau neu QR Pay.",
+ "This iPhone did not let Vesopa Go start Tap to Pay. Nothing was taken. Close Vesopa Go completely, open it again and try once more. Until then use the card machine or QR Pay.": "Ni adawodd yr iPhone hwn i Vesopa Go gychwyn Tap to Pay. Ni chymerwyd dim. Caewch Vesopa Go yn llwyr, agorwch ef eto a rhowch gynnig arall arni. Tan hynny defnyddiwch y peiriant cardiau neu QR Pay.",
+ "Tap to Pay stopped because Vesopa Go was not on the screen. Nothing was taken. Keep Vesopa Go open and try again.": "Stopiodd Tap to Pay am nad oedd Vesopa Go ar y sgrin. Ni chymerwyd dim. Cadwch Vesopa Go ar agor a rhowch gynnig arall arni.",
+ "Tap to Pay needs Location. Switch on Location Services in Settings, allow it for Vesopa Go, then try again. Nothing was taken.": "Mae angen Lleoliad ar Tap to Pay. Trowch Location Services ymlaen yn Settings, caniatewch ef i Vesopa Go, yna rhowch gynnig arall arni. Ni chymerwyd dim.",
+ "Tap to Pay could not get this phone ready. Nothing was taken. Check the internet connection and try again in a minute.": "Ni allai Tap to Pay baratoi'r ffôn hwn. Ni chymerwyd dim. Gwiriwch y cysylltiad â'r rhyngrwyd a rhowch gynnig arall arni ymhen munud.",
+ "Which machine this device uses, and whether it is ready": "Pa beiriant y mae'r ddyfais hon yn ei ddefnyddio, ac a yw'n barod"
 }

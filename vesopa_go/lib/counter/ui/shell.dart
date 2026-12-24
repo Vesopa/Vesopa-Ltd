@@ -29,7 +29,7 @@ import 'package:vesopa_go/ui/go_frame.dart';
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/ui/theme.dart';
 import 'package:vesopa_go/ui/pages/cards_page.dart';
-import 'package:vesopa_go/ui/pages/card_machine_page.dart' show TeyaMachinesPage;
+import 'package:vesopa_go/ui/pages/card_machine_page.dart' show CardMachinePage, TeyaMachinesPage;
 import 'package:vesopa_go/ui/pages/licences_page.dart';
 import 'package:vesopa_go/ui/pages/switch_venue.dart';
 import 'package:vesopa_go/ui/pages/customers_page.dart';
@@ -410,8 +410,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             onTap: () => showAppleTapGuide(context),
           ),
         // Owner, 2026-12-17: start Tap to Pay again from nothing when it is stuck.
-        // Never on an iPad, which has none (2026-12-24).
-        if (stripe && tapToPayHere(context))
+        // Never on an iPad, which has none (2026-12-24), and only where it can
+        // work: elsewhere the tab below says why not.
+        if (stripe && tapToPayHere(context) && tapToPayWhyNot(s.config, tablet: tablet) == null)
           ListTile(
             leading: const Icon(Icons.restart_alt_rounded),
             title: Text(tr('Reset Tap to Pay')),
@@ -424,7 +425,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               final why = await StripeTapToPay(ref.read(apiProvider)).reset();
               messenger.hideCurrentSnackBar();
               messenger.showSnackBar(SnackBar(
-                content: Text(why == null ? tr('Tap to Pay is set up again and ready.') : tr('Tap to Pay could not start: {0}', [why])),
+                content: Text(why ?? tr('Tap to Pay is set up again and ready.')),
               ));
             },
           ),
@@ -442,6 +443,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => Scaffold(appBar: AppBar(title: Text(tr('Teya'))), body: const TeyaMachinesPage()))),
+          ),
+        // Dojo's machines the same way (2026-12-23): which one this device uses.
+        if (!s.demo && !s.config.teya.any && !stripe && via == 'machine')
+          ListTile(
+            leading: const Icon(Icons.point_of_sale_rounded),
+            title: Text(tr('Dojo card machine')),
+            subtitle: Text(tr('Which machine this device uses, and whether it is ready')),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => Scaffold(appBar: AppBar(title: Text(tr('Dojo'))), body: const CardMachinePage()))),
           ),
         // Tap to Pay needs NFC: when it is off or missing, say so and why.
         if (via == 'tap' && _nfc != null && !(stripe && stripeStatus?.live != true))

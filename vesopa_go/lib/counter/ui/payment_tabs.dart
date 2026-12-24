@@ -6,9 +6,23 @@ import '../../data/api.dart';
 import '../../data/session.dart';
 import '../../ui/tv.dart' show GoDevice;
 import '../../payments/payment_service.dart';
+import '../../payments/stripe_tap.dart' show noTapInThisBuild;
 import '../../ui/theme.dart';
 import '../data/lite_state.dart';
 import 'package:vesopa_go/l10n/tr.dart';
+
+/// Why Tap to Pay cannot be used on this device; null when it can. One answer
+/// for the tab and for "Reset Tap to Pay", which used to be offered on devices
+/// that can never take it and only ever failed there (2026-12-23).
+String? tapToPayWhyNot(TapConfig c, {required bool tablet}) {
+  if (GoDevice.isTv) return tr('A TV takes cards on a card machine.');
+  if (defaultTargetPlatform == TargetPlatform.iOS && tablet && !c.testVenue) return tr('Apple offers Tap to Pay on iPhone only, not iPad.');
+  if (!tapToPayOnThisPlatform) return noTapInThisBuild;
+  if (!c.cardMachines.stripe && c.tapProvider != 'stripe') {
+    return tr('Vesopa Tap to Pay needs Vesopa Pay set up for the venue (back office, Card Payments).');
+  }
+  return null;
+}
 
 /// How this device takes a card, chosen on the device (owner, 2026-12-20:
 /// "a changing option from the devices ... like 3 top tab bar"):
@@ -70,22 +84,13 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
     final store = ref.read(liteSettingsProvider.notifier);
     final t = Theme.of(context).textTheme;
     final tablet = MediaQuery.sizeOf(context).shortestSide >= 600;
-    final iPad = defaultTargetPlatform == TargetPlatform.iOS && tablet;
     final m = c.cardMachines;
     final via = cardVia(settings, c, tablet: tablet);
     final machine = machineOf(c);
     final stripeHere = m.stripe || c.tapProvider == 'stripe';
 
     // Why a tab cannot be used here; null when it can.
-    final String? tapWhy = GoDevice.isTv
-        ? tr('A TV takes cards on a card machine.')
-        : iPad && !c.testVenue
-            ? tr('Apple offers Tap to Pay on iPhone only, not iPad.')
-            : !tapToPayOnThisPlatform
-                ? tr('Tap to Pay is not in this build of Vesopa Go for this device.')
-                : !stripeHere
-                    ? tr('Vesopa Tap to Pay needs Vesopa Pay set up for the venue (back office, Card Payments).')
-                    : null;
+    final tapWhy = tapToPayWhyNot(c, tablet: tablet);
     final String? qrWhy = c.qrPay.known && !c.qrPay.available
         ? tr('QR Pay needs an online card key: back office, Card Payments, Online checkout.')
         : null;

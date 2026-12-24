@@ -309,7 +309,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     if (!mounted) return;
     setState(() => _resetting = false);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(why == null ? tr('Tap to Pay is set up again and ready.') : tr('Tap to Pay could not start: {0}', [why])),
+      content: Text(why ?? tr('Tap to Pay is set up again and ready.')),
     ));
     await _ready();
   }

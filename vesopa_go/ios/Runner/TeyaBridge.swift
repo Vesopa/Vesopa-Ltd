@@ -223,9 +223,23 @@ private final class TeyaLog: NSObject, TeyaSDKLogger {
   private var lines: [String] = []
   private let lock = NSLock()
 
+  /// Teya's SDK logs its requests whole, with Vesopa's client secret and the
+  /// tokens it is given (seen 2026-12-23): never kept, as staff can read this
+  /// log. The same words are hidden on Android (TeyaBridge.kt).
+  private static let secrets = try? NSRegularExpression(
+    pattern: "((?:client_secret|access_token|refresh_token|id_token)\"?\\s*[=:]\\s*\"?|Authorization:\\s*(?:Bearer|Basic)?\\s*)[^\\s\"&,}]+",
+    options: [.caseInsensitive])
+
+  private static func hide(_ message: String) -> String {
+    guard let r = secrets else { return "(not kept)" }
+    return r.stringByReplacingMatches(
+      in: message, range: NSRange(message.startIndex..., in: message), withTemplate: "$1****")
+  }
+
   private func keep(_ level: String, _ message: String) {
+    let safe = TeyaLog.hide(message)
     lock.lock()
-    lines.append("\(level) \(message)")
+    lines.append("\(level) \(safe)")
     if lines.count > 300 { lines.removeFirst(lines.count - 300) }
     lock.unlock()
   }

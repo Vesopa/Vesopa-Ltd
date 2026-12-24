@@ -33,7 +33,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  Future<(_FakeApi, ProviderContainer)> open(WidgetTester tester, {required Size size, required TargetPlatform platform}) async {
+  Future<(_FakeApi, ProviderContainer)> open(WidgetTester tester, {required Size size, required TargetPlatform platform, bool teya = false}) async {
     debugDefaultTargetPlatformOverride = platform;
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -41,12 +41,12 @@ void main() {
     final api = _FakeApi();
     final box = ProviderContainer(overrides: [apiProvider.overrideWithValue(api)]);
     addTearDown(box.dispose);
-    box.read(tapProvider.notifier).debugLoad(const {
+    box.read(tapProvider.notifier).debugLoad({
       'staff': [],
       'products': [],
       'config': {
         'tap_provider': 'stripe',
-        'card_machines': {'own': '', 'dojo': true, 'teya': false, 'stripe': true},
+        'card_machines': {'own': '', 'dojo': true, 'teya': teya, 'stripe': true},
         'qr_pay': {'available': true},
       },
     }, venue: _venue, clerk: _clerk);
@@ -97,6 +97,30 @@ void main() {
     expect(enabled(tester, 'Tap to Pay'), isFalse);
     expect(find.textContaining('Apple offers Tap to Pay on iPhone only'), findsOneWidget);
     expect(find.text('Teya'), findsOneWidget, reason: 'an iPad goes to the card machine, so its tabs show');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('iPhone and iPad: Teya can be chosen where the back office says it may pair', (tester) async {
+    for (final size in const [Size(390, 844), Size(1024, 1366)]) {
+      final (api, _) = await open(tester, size: size, platform: TargetPlatform.iOS, teya: true);
+      expect(enabled(tester, 'Teya'), isTrue);
+      await tester.tap(find.text('Teya'));
+      await tester.pump();
+      expect(api.chosen, ['teya']);
+      await tester.pumpWidget(const SizedBox());
+    }
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('iPhone in a build Apple has not allowed: Tap to Pay greyed, in plain words', (tester) async {
+    await open(tester, size: const Size(390, 844), platform: TargetPlatform.iOS);
+    expect(enabled(tester, 'Tap to Pay'), isFalse);
+    expect(find.textContaining('Apple has not switched on Tap to Pay for this version'), findsOneWidget);
+    // So it goes to the card machine by itself, and the machines are in sight.
+    for (final l in ['Teya', 'Dojo', 'Vesopa Reader']) {
+      expect(find.text(l), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
   });
 }
