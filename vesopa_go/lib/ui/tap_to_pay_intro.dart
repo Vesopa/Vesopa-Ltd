@@ -8,6 +8,7 @@
 ///                    to ask one
 ///   3.9.1            a progress screen while the iPhone is being configured
 ///   4.2              Apple's merchant education straight after the terms
+///                    (apple_tap_guide.dart)
 ///   3.9              then an invitation to try it
 ///   5.12             notifications asked for here, well before checkout
 ///
@@ -25,6 +26,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/session.dart';
 import '../data/till_permissions.dart';
 import '../payments/stripe_tap.dart';
+import 'apple_tap_guide.dart';
 import 'tap_to_pay_mark.dart';
 import 'theme.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -52,15 +54,20 @@ Future<void> maybeShowTapToPayIntro(BuildContext context, WidgetRef ref) async {
 }
 
 /// The introduction, full screen; also opened from Settings.
-Future<void> showTapToPayIntro(BuildContext context, {bool setUp = false}) => Navigator.of(context).push(MaterialPageRoute<void>(
+///
+/// [reset]: Tap to Pay is started again from nothing instead, after the same
+/// introduction and Apple's own screens (owner, 2026-12-24: "why before resetting
+/// the tap to pay option Apple screens are not shown").
+Future<void> showTapToPayIntro(BuildContext context, {bool setUp = false, bool reset = false}) => Navigator.of(context).push(MaterialPageRoute<void>(
       fullscreenDialog: true,
-      builder: (_) => TapToPayIntroPage(setUp: setUp),
+      builder: (_) => TapToPayIntroPage(setUp: setUp, reset: reset),
     ));
 
 enum _Stage { intro, preparing, ready, problem }
 
 class TapToPayIntroPage extends ConsumerStatefulWidget {
-  const TapToPayIntroPage({super.key, this.setUp = false});
+  const TapToPayIntroPage({super.key, this.setUp = false, this.reset = false});
+  final bool reset;
 
   /// Straight into set-up (Settings' button), skipping the introduction.
   final bool setUp;
@@ -72,6 +79,7 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
   _Stage _stage = _Stage.intro;
   bool? _linked;
   String? _problem;
+  bool _taught = false; // Apple's own screens have been shown
 
   /// How long set-up has run: Stripe provisions a new iPhone (pending,
   /// provisioning, operational) before Apple's terms can appear, a minute or
@@ -96,6 +104,11 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
   Future<void> _setUp() async {
     final pay = ref.read(paymentsProvider);
     if (pay is! StripeTapToPay) return;
+    if (widget.reset && !_taught) {
+      await showAppleTapGuide(context);
+      if (!mounted) return;
+      _taught = true;
+    }
     setState(() => _stage = _Stage.preparing);
     _clock
       ..reset()
@@ -104,7 +117,7 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
-    final why = await pay.prepare();
+    final why = widget.reset ? await pay.reset() : await pay.prepare();
     _tick?.cancel();
     _clock.stop();
     if (!mounted) return;
@@ -116,6 +129,10 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
       return;
     }
     _linked = true;
+    if (!_taught) {
+      _taught = true;
+      await showAppleTapGuide(context);
+    }
     final p = await SharedPreferences.getInstance();
     await p.setBool('go_ttp_guide_seen', true);
     if (mounted) setState(() => _stage = _Stage.ready);

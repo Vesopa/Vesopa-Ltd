@@ -52,7 +52,9 @@ import 'receipt_print.dart';
 import 'reports_page.dart';
 import 'sales_page.dart';
 import 'sell_page.dart';
+import '../../ui/apple_tap_guide.dart';
 import '../../ui/tap_to_pay_intro.dart';
+import '../../ui/tap_to_pay_mark.dart';
 import '../../ui/app_version.dart';
 import '../../ui/gateway_mark.dart';
 import 'package:vesopa_go/remote/remote_page.dart';
@@ -399,13 +401,23 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             title: Text(tr('Vesopa Pay · {0}', [stripeStatus == null ? 'checking' : stripeStatus.live ? tr('Live') : tr('Test mode')])),
             subtitle: Text(stripeStatus == null ? tr('Chosen by the venue in the back office') : (stripeStatus.ready ? tr('Account ready to take cards') : tr('Account not ready to take cards'))),
           ),
+        if (stripe && tapToPayHere(context) && defaultTargetPlatform == TargetPlatform.iOS)
+          ListTile(
+            leading: const TapToPayMark(size: 24),
+            title: Text(tr('How to use Tap to Pay on iPhone')),
+            subtitle: Text(tr('Apple\'s own introduction')),
+            onTap: () => showAppleTapGuide(context),
+          ),
         // Owner, 2026-12-17: start Tap to Pay again from nothing when it is stuck.
-        if (stripe)
+        // Never on an iPad, which has none (2026-12-24).
+        if (stripe && tapToPayHere(context))
           ListTile(
             leading: const Icon(Icons.restart_alt_rounded),
             title: Text(tr('Reset Tap to Pay')),
             subtitle: Text(tr('Sets Vesopa Tap to Pay up again on this device, if it keeps failing')),
             onTap: () async {
+              // On an iPhone with its introduction, Apple's own screens and a timer.
+              if (defaultTargetPlatform == TargetPlatform.iOS) return showTapToPayIntro(context, reset: true);
               final messenger = ScaffoldMessenger.of(context);
               messenger.showSnackBar(SnackBar(content: Text(tr('Resetting Tap to Pay…'))));
               final why = await StripeTapToPay(ref.read(apiProvider)).reset();

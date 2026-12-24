@@ -13,6 +13,7 @@ import UIKit
   private var appleMusic: AnyObject?
   private var audioRoute: GoAudioRoute?
   private var spotifySignIn: SpotifySignIn?
+  private var tapToPayIntro: TapToPayIntro?
 
   override func application(
     _ application: UIApplication,
@@ -39,6 +40,10 @@ import UIKit
     // Vesopa Play: the Spotify app connects the venue's account (SpotifySignIn.swift).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SpotifySignIn") {
       spotifySignIn = SpotifySignIn(messenger: registrar.messenger())
+    }
+    // Apple's own introduction to Tap to Pay on iPhone (TapToPayIntro.swift).
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TapToPayIntro") {
+      tapToPayIntro = TapToPayIntro(messenger: registrar.messenger())
     }
     // Vesopa Play: Apple Music inside Go with Apple's MusicKit (GoAppleMusic below).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "GoAppleMusic") {

@@ -290,7 +290,7 @@ class SpotifyRefusedNotice extends StatelessWidget {
 
 /// Change account, where the Spotify app is on the device: true for the account
 /// it is signed in to, false for another one, null when closed.
-Future<bool?> askWhichSpotify(BuildContext context) => showModalBottomSheet<bool>(
+Future<bool?> askWhichSpotify(BuildContext context) => playSheet<bool>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -319,7 +319,7 @@ Future<bool?> askWhichSpotify(BuildContext context) => showModalBottomSheet<bool
     );
 
 /// "How to fix", for a refused account.
-Future<void> showSpotifyFix(BuildContext context, {required VoidCallback onTryAgain}) => showModalBottomSheet<void>(
+Future<void> showSpotifyFix(BuildContext context, {required VoidCallback onTryAgain}) => playSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,

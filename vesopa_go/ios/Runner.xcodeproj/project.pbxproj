@@ -13,6 +13,7 @@
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7E5A00022F1B000000A1B2C3 /* TeyaBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5A00012F1B000000A1B2C3 /* TeyaBridge.swift */; };
 		5907A11F000000000000F002 /* SpotifySignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5907A11F000000000000F001 /* SpotifySignIn.swift */; };
+		5907A11F000000000000F004 /* TapToPayIntro.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5907A11F000000000000F003 /* TapToPayIntro.swift */; };
 		7E5A00032F1B000000A1B2C3 /* TeyaUnifiedEposSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 7E5A00042F1B000000A1B2C3 /* TeyaUnifiedEposSDK */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
@@ -54,6 +55,7 @@
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7E5A00012F1B000000A1B2C3 /* TeyaBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeyaBridge.swift; sourceTree = "<group>"; };
 		5907A11F000000000000F001 /* SpotifySignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifySignIn.swift; sourceTree = "<group>"; };
+		5907A11F000000000000F003 /* TapToPayIntro.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapToPayIntro.swift; sourceTree = "<group>"; };
 		D0A0700000000000000000A3 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
@@ -131,6 +133,7 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				7E5A00012F1B000000A1B2C3 /* TeyaBridge.swift */,
 				5907A11F000000000000F001 /* SpotifySignIn.swift */,
+				5907A11F000000000000F003 /* TapToPayIntro.swift */,
 				D0A0700000000000000000A3 /* Runner.entitlements */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
@@ -296,6 +299,7 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				7E5A00022F1B000000A1B2C3 /* TeyaBridge.swift in Sources */,
 				5907A11F000000000000F002 /* SpotifySignIn.swift in Sources */,
+				5907A11F000000000000F004 /* TapToPayIntro.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 			);

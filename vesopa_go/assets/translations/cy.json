@@ -2255,5 +2255,16 @@
  "The one in the Spotify app": "Yr un yn yr ap Spotify",
  "Opens the Spotify app on this device, then comes back here": "Mae'n agor yr ap Spotify ar y ddyfais hon, yna'n dod yn ôl yma",
  "A different account": "Cyfrif gwahanol",
- "Sign in to it on Spotify's own page": "Mewngofnodwch iddo ar dudalen Spotify ei hun"
+ "Sign in to it on Spotify's own page": "Mewngofnodwch iddo ar dudalen Spotify ei hun",
+ "Not connected": "Heb gysylltu",
+ "Paused by Spotify": "Wedi'i seibio gan Spotify",
+ "Not accepted yet": "Heb ei dderbyn eto",
+ "Opens the screens": "Agor y sgriniau",
+ "Closes the screens": "Cau'r sgriniau",
+ "How to use Tap to Pay on iPhone": "Sut i ddefnyddio Tap to Pay on iPhone",
+ "Apple's own introduction": "Cyflwyniad Apple ei hun",
+ "Ring up the sale and choose Tap to Pay on iPhone. Show the customer the amount.": "Cofnodwch y gwerthiant a dewiswch Tap to Pay on iPhone. Dangoswch y swm i'r cwsmer.",
+ "The customer holds their card flat on the top of the iPhone, over the contactless symbol. For a phone or a watch, near the top is enough.": "Mae'r cwsmer yn dal ei gerdyn yn fflat ar ben yr iPhone, dros y symbol digyswllt. Ar gyfer ffôn neu oriawr, mae bod yn agos at y pen yn ddigon.",
+ "Keep it there until the tick and Done.": "Cadwch ef yno nes gweld y tic a Done.",
+ "If the card asks for a PIN, hand the customer the iPhone: only they should see it.": "Os yw'r cerdyn yn gofyn am PIN, rhowch yr iPhone i'r cwsmer: dim ond y cwsmer ddylai ei weld."
 }

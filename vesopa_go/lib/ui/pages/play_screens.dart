@@ -128,7 +128,7 @@ class OnNow extends StatelessWidget {
 }
 
 /// The sheet behind the cast button.
-Future<void> showScreens(BuildContext context) => showModalBottomSheet<void>(
+Future<void> showScreens(BuildContext context) => playSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -537,7 +537,7 @@ Future<bool?> setForTv(BuildContext context, WidgetRef ref, CastTv tv, String pi
 }
 
 /// Things to choose, the one in use ticked.
-Future<String?> _options(BuildContext context, {required String title, required String about, required List<(String, String, IconData)> roles, String? current, String? Function(String role)? says, List<(String, String, IconData)> extra = const []}) => showModalBottomSheet<String>(
+Future<String?> _options(BuildContext context, {required String title, required String about, required List<(String, String, IconData)> roles, String? current, String? Function(String role)? says, List<(String, String, IconData)> extra = const []}) => playSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -615,7 +615,7 @@ Future<bool> castTo(BuildContext context, WidgetRef ref, CastTv tv, String role,
 /// (owner, 2026-12-24: "why it's not going to the play store if not
 /// installed?"). A phone cannot open the Play Store on a TV: from the app's own
 /// page there it can be sent to the TV, or it is looked for on the TV.
-Future<void> offerTvApp(BuildContext context, CastTv tv, {Future<bool> Function(Uri)? open}) => showModalBottomSheet<void>(
+Future<void> offerTvApp(BuildContext context, CastTv tv, {Future<bool> Function(Uri)? open}) => playSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
