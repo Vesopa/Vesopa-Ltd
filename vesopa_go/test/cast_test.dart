@@ -16,6 +16,17 @@ void main() {
     expect(VesopaCast.tvFrom('Lounge', const {}, ['10.0.0.9'], 8009)!.name, 'Lounge');
   });
 
+  test('which TVs may have a Play Store', () {
+    CastTv tv(String? model) => CastTv(id: 'x', name: 'x', host: 'h', port: 1, model: model);
+    for (final m in ['Google TV Streamer', 'Chromecast', 'Chromecast HD', 'BRAVIA 4K VH2', null]) {
+      expect(tv(m).takesApps, isTrue, reason: '$m');
+    }
+    for (final m in ['Google Nest Hub', 'Google Nest Hub Max', 'Google Home Hub', 'Nest Hub', 'Chromecast Ultra']) {
+      expect(tv(m).takesApps, isFalse, reason: m);
+    }
+    expect(const CastTv(id: 'x', name: 'x', host: 'h', port: 1, video: false).takesApps, isFalse, reason: 'a speaker');
+  });
+
   test('CastMessage: encoded as Cast v2 protobuf and read back', () {
     const f = CastFrame(source: 'sender-vesopa', destination: 'receiver-0', namespace: 'urn:x-cast:com.google.cast.receiver', payload: '{"type":"LAUNCH","appId":"A4D52737","requestId":1}');
     final bytes = f.encode();

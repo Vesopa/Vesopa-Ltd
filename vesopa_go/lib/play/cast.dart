@@ -33,6 +33,10 @@ class CastTv {
   /// Several speakers made into one in Google Home.
   final bool group;
 
+  /// It may have a Play Store. A Nest Hub and a Chromecast Ultra have none; plain
+  /// "Chromecast" is said by old ones and by some with Google TV alike.
+  bool get takesApps => video && !RegExp(r'^(google )?(nest|home) hub|^chromecast ultra$', caseSensitive: false).hasMatch((model ?? '').trim());
+
   @override
   bool operator ==(Object other) => other is CastTv && other.id == id;
   @override

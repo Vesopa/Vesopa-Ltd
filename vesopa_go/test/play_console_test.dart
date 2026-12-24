@@ -772,10 +772,18 @@ void main() {
     final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, key, tvs: const [counterTv], lit: const [counterTv]);
     await press(tester, 'play-screens');
     await tapOn(tester, find.descendant(of: find.byKey(const ValueKey('play-tv-tv1')), matching: find.text('Counter TV')));
-    for (final r in ['customer', 'kitchen', 'nowplaying', 'stop']) {
+    for (final r in ['customer', 'kitchen', 'nowplaying', 'stop', 'app']) {
       expect(find.byKey(ValueKey('show-$r')), findsOneWidget, reason: r);
     }
-    Navigator.of(tester.element(find.byKey(const ValueKey('show-stop')))).pop();
+    await _shot(tester, key, dir, 'tv-menu');
+    // The app for the TV: said to be extra, and the way to the Play Store.
+    await tapOn(tester, find.byKey(const ValueKey('show-app')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Put Vesopa Go on Counter TV'), findsOneWidget);
+    expect(find.textContaining('casting works without it'), findsOneWidget);
+    expect(find.byKey(const ValueKey('tv-app-store')), findsOneWidget);
+    await _shot(tester, key, dir, 'tv-app');
+    await tapOn(tester, find.text('Not now'));
     await tester.pump(const Duration(milliseconds: 500));
     // Its own keys: one tap.
     await tapOn(tester, find.byKey(const ValueKey('set-e2-nowplaying')));
