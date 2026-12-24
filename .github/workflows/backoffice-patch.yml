@@ -814,14 +814,23 @@ jobs:
           # Each copied script must at least parse; whether the app starts is
           # what the health check below finds out.
           # The website's blog pictures (2026-12-24, src/blog-images.js) are resized
-          # by the sharp package. It is optional: if it cannot be installed the
-          # pages send the pictures as uploaded, so a failure here is a warning,
-          # never a rollback. Only this one package is added, nothing is saved.
-          if [ "$SRC" = vesopa_web ] && grep -qx package.json "$RUNNER_TEMP/to-copy"; then
+          # by the sharp package. It goes in a folder of its own beside the app,
+          # where Node looks next, never into the app's node_modules: npm there
+          # also removes and changes other packages (tried: it took one out and
+          # moved nodemailer back three versions), and no rollback puts those
+          # back. If it cannot be installed the pages send the pictures as
+          # uploaded, so a failure here is a warning, never a rollback.
+          if [ "$SRC" = vesopa_web ] && grep -qx src/blog-images.js "$RUNNER_TEMP/to-copy"; then
             sharp=$(node -p "require('./vesopa_web/package.json').optionalDependencies.sharp.replace(/[^0-9.]/g, '')")
             printf '%s' "$sharp" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::sharp has no plain version in package.json"; false; }
-            if R "su - $APP_USER -c \"cd '$app' && npm install --no-save --no-package-lock --no-audit --no-fund sharp@$sharp && node -e 'require(\\\"sharp\\\")'\""; then
-              echo "sharp $sharp is installed"
+            base=$(dirname "$app")
+            works() { R "su - $APP_USER -c \"cd '$app' && node -e 'require(\\\"sharp\\\")'\"" 2>/dev/null; }
+            if works; then
+              echo "sharp: already there"
+            elif R "test -e '$base/node_modules'"; then
+              echo "::warning::$base/node_modules is there already and holds no working sharp, so it is left alone: blog pictures are sent as uploaded"
+            elif R "mkdir '$base/node_modules' && chown $APP_USER:$APP_USER '$base/node_modules' && su - $APP_USER -c \"cd '$base' && npm install --prefix '$base' --no-save --no-package-lock --no-audit --no-fund sharp@$sharp\"" && works; then
+              echo "sharp $sharp: installed beside the app"
             else
               echo "::warning::sharp could not be installed: blog pictures are sent as uploaded"
             fi
