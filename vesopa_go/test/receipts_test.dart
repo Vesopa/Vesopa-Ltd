@@ -131,7 +131,7 @@ class _Api extends TapApi {
   }
 
   @override
-  Future<Map<String, dynamic>> refund(String id, {int? amountMinor, required String approvedBy, required String reason}) async {
+  Future<Map<String, dynamic>> refund(String id, {int? amountMinor, required String approvedBy, required String reason, String attempt = ''}) async {
     cardRefunds.add((id, amountMinor));
     return const {};
   }
@@ -360,6 +360,7 @@ void main() {
       expect(refundElsewhere(card, thisDevice: 'Main till'), contains("card company's own account"));
       expect(goRefunds(_tapId), isTrue);
       expect(goRefunds('teya:gw_1'), isTrue);
+      expect(goRefunds('pi_3QabcDEF12345678'), isTrue, reason: 'one Stripe account for the venue');
       for (final r in [null, '', 'pi_1', 'qr:pi_1', 'manual:x', 'goterm:pi_1', 'teya:']) {
         expect(goRefunds(r), isFalse, reason: '$r');
       }
@@ -370,6 +371,9 @@ void main() {
       expect(refundRoutesFor(null), [RefundRoute.machine, RefundRoute.cash]);
       expect(of('tap', _tapId), RefundRoute.values);
       expect(of('machine', 'teya:1'), RefundRoute.values);
+      // A Stripe venue has no machine that gives any amount to any card.
+      expect(refundRoutesFor(_sale(payments: const [Paid(kind: 'tap', amountMinor: 1, reference: 'pi_3QabcDEF12345678')]), machine: false), [RefundRoute.toCard, RefundRoute.cash]);
+      expect(refundRoutesFor(null, machine: false), [RefundRoute.cash]);
       for (final (kind, r) in [('cash', null), ('machine', 'manual:1'), ('machine', 'test:1'), ('qr', 'qr:pi'), ('points', 'points'), ('giftcard', 'giftcard')]) {
         expect(of(kind, r), [RefundRoute.machine, RefundRoute.cash], reason: kind);
       }

@@ -18,6 +18,7 @@ import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 import 'package:vesopa_go/payments/payment_service.dart';
 import 'package:vesopa_go/ui/adaptive.dart';
+import 'package:vesopa_go/ui/gateway_mark.dart' show CardGateway, cardGatewayProvider;
 import 'package:vesopa_go/ui/pages/card_machine_page.dart' show deviceMachine;
 import 'package:vesopa_go/ui/pages/reasons.dart' show reasonsFor;
 import 'package:vesopa_go/ui/theme.dart';
@@ -67,11 +68,12 @@ class RefundPlan {
 }
 
 /// The routes open for [sale]: back to the card only for a card payment
-/// Dojo or Teya can find; the card machine always (any amount, RF-03).
-List<RefundRoute> refundRoutesFor(SaleRecord? sale) {
+/// Dojo, Teya or Stripe can find; the card machine for any amount (RF-03),
+/// where the venue has one: Stripe gives money back only to the card that paid.
+List<RefundRoute> refundRoutesFor(SaleRecord? sale, {bool machine = true}) {
   final ref = sale?.cardPayment?.reference ?? '';
   final online = ref.isNotEmpty && !ref.startsWith('manual:') && !ref.startsWith('test:') && !ref.startsWith('qr:');
-  return [if (online) RefundRoute.toCard, RefundRoute.machine, RefundRoute.cash];
+  return [if (online) RefundRoute.toCard, if (machine) RefundRoute.machine, RefundRoute.cash];
 }
 
 /// Why [plan] cannot be given on [sale] as it stands now; null when it can.
@@ -139,7 +141,7 @@ Future<Refund?> runRefund(BuildContext context, WidgetRef ref, RefundPlan plan, 
             say(tr('This was paid on a Dojo Pocket. Refund it in the Dojo app on the Pocket.'));
             return null;
           } else {
-            await api.refund(reference, amountMinor: plan.amountMinor, approvedBy: manager, reason: reason);
+            await api.refund(reference, amountMinor: plan.amountMinor, approvedBy: manager, reason: reason, attempt: '${sale?.refundedMinor ?? 0}-${plan.amountMinor}');
             session.refunded(reference, (sale?.refundedMinor ?? 0) + plan.amountMinor);
           }
         } on TapApiError catch (e) {
@@ -259,7 +261,7 @@ class _RefundStepsState extends ConsumerState<_RefundSteps> {
   ];
   late _What _what = _left.any((n) => n > 0) ? _What.items : _What.amount;
   late String _reason = widget.w.reasons.isEmpty ? tr('Refund') : widget.w.reasons.first;
-  late final List<RefundRoute> _routes = widget.w.cashOnly ? const [RefundRoute.cash] : refundRoutesFor(_sale);
+  late final List<RefundRoute> _routes = widget.w.cashOnly ? const [RefundRoute.cash] : refundRoutesFor(_sale, machine: ref.read(cardGatewayProvider) != CardGateway.stripe);
   late RefundRoute _route = _sale?.cardPayment == null ? RefundRoute.cash : _routes.first;
 
   /// The most this refund can be.

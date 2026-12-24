@@ -28,6 +28,9 @@ class TapApiError implements Exception {
   String toString() => message;
 }
 
+/// Stripe's own id for a payment, which its tenders keep as their reference.
+bool isStripePayment(String? reference) => RegExp(r'^pi_[A-Za-z0-9]{8,}$').hasMatch(reference ?? '');
+
 class TapApi {
   TapApi({this.base = apiBase, http.Client? client}) : _client = client ?? http.Client();
 
@@ -860,7 +863,22 @@ class TapApi {
   /// that SDK (set by the session while it is in use, 2026-12-17).
   static Future<Map<String, dynamic>> Function(String gatewayPaymentId, int amountMinor)? teyaSdkRefund;
 
-  Future<Map<String, dynamic>> refund(String id, {int? amountMinor, required String approvedBy, required String reason}) async {
+  /// [attempt] names this refund (what had gone back before it, and how much):
+  /// asked again after a lost answer, Stripe then gives the money back once.
+  Future<Map<String, dynamic>> refund(String id, {int? amountMinor, required String approvedBy, required String reason, String attempt = ''}) async {
+    // A Stripe payment goes back through Stripe. It used to be sent to Dojo's
+    // route, which has never heard of it (2026-12-24).
+    if (isStripePayment(id)) {
+      final r = await _send('POST', '/api/till/stripe/refunds', {
+        'payment_intent': id,
+        'amount_minor': ?amountMinor,
+        'reference': attempt.isEmpty ? '$id-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}' : '$id-$attempt',
+        'approved_by': approvedBy,
+        'reason': reason,
+      });
+      if (const {'failed', 'canceled'}.contains(r['status'])) throw TapApiError(409, tr('Stripe could not send the refund.'), r);
+      return r;
+    }
     final viaSdk = teyaSdkRefund;
     if (id.startsWith('teya:') && viaSdk != null) {
       if (amountMinor == null || amountMinor <= 0) throw TapApiError(400, tr('Type the amount to refund.'));

@@ -358,10 +358,11 @@ String? refundElsewhere(SaleRecord sale, {String thisDevice = ''}) {
 }
 
 /// Whether [reference] is a card payment the back office can find and send back
-/// for Go: Go's own payments by their id, and Teya's.
+/// for Go: Go's own payments by their id, Stripe's and Teya's.
 bool goRefunds(String? reference) {
   final r = reference ?? '';
   if (r.startsWith('teya:')) return r.length > 5;
+  if (isStripePayment(r)) return true; // one Stripe account for the venue, whichever till took it
   return RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}$').hasMatch(r);
 }
 
