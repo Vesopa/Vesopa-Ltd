@@ -11,10 +11,13 @@
   launches this page and sends it {type:'show', role, token, api} on
   urn:x-cast:com.vesopa.go. The page then shows that screen:
     kitchen     the open orders, rushed ones in amber, new ones slide in
-    customer    the bill as it is rung up, then the numbers to collect, over
-                the venue's adverts
+    customer    the bill as it is rung up, or the venue's adverts, with the
+                numbers to collect in a bar over them
     nowplaying  the song
   the same words as the Echo Show and Go (vesopa_server/src/play_alexa.js).
+
+  The bar over the adverts comes up when there is news, for a few seconds, and
+  goes by itself while the advert plays on, as on the Echo Show.
 
   Live (2026-12-23): the back office's WebSocket says {type:'cast.changed'} the
   moment something moves and the page reads its screen again. With the socket
@@ -71,10 +74,12 @@
   .song em { display: block; color: var(--accent); font-style: normal; font-weight: 600; font-size: 3.6vh; margin-top: 3vh; }
   .line { height: 1.2vh; border-radius: 1vh; background: #3A3A35; margin-top: 4vh; overflow: hidden; } .line i { display: block; height: 100%; background: var(--accent); }
 
-  #adverts { position: absolute; top: 0; left: 0; right: 0; height: 78vh; background: #000; display: none; }
+  #adverts { position: absolute; top: 0; left: 0; right: 0; height: 100%; background: #000; display: none; }
   #adverts img, #adverts video { position: absolute; width: 100%; height: 100%; object-fit: contain; }
   .advert #adverts { display: block; } .advert header { display: none; }
-  .advert #body { margin-top: 0; flex: none; height: 14vh; } .advert main { justify-content: flex-end; padding-bottom: 2.4vh; }
+  .advert #body { margin-top: 0; flex: none; height: 14vh; }
+  .advert main { top: auto; padding-top: 2.4vh; padding-bottom: 2.4vh; background: rgba(17, 17, 17, .9); transition: opacity .6s; }
+  .advert.quiet main { opacity: 0; } .still.advert main { transition: none; }
   .advert .strip b { display: block; font-size: 6.4vh; font-weight: 800; line-height: 1.1; } .advert .strip span { display: block; color: var(--muted); font-size: 3.4vh; }
   .advert footer { display: none; }
 
@@ -165,7 +170,8 @@
     var look = s.look || {};
     document.documentElement.style.setProperty('--accent', colour(look.accent, '#C6E24A'));
     var ads = (adverts || []).length > 0;
-    document.body.className = (ads ? 'advert' : '') + (look.motion === false ? ' still' : '');
+    if (ads) news(s); else { clearTimeout(bar.timer); bar.words = null; bar.quiet = false; }
+    document.body.className = (ads ? 'advert' + (bar.quiet ? ' quiet' : '') : '') + (look.motion === false ? ' still' : '');
     $('title').textContent = s.title || '';
     $('venue').textContent = look.logo ? '' : s.venue || '';
     $('logo').hidden = !look.logo; if (look.logo && $('logo').getAttribute('src') !== look.logo) $('logo').src = look.logo;
@@ -176,6 +182,20 @@
     if (what === state.drawn) return;
     state.drawn = what; state.song = null;
     put(ads ? el('div', 'strip', [el('b', 'cut', s.line1), el('span', 'cut', s.line2)]) : role === 'kitchen' ? kitchen(s) : role === 'customer' ? customer(s) : song(s));
+  }
+
+  // ---- The bar over them: up for news, then away by itself --------------------
+  var bar = { words: null, at: 0, timer: null, quiet: false };
+  function news(s) {
+    var words = JSON.stringify([s.title, s.line1, s.line2]), first = bar.words === null;
+    var collect = (s.ready || []).length > 0, order = collect || (s.making || []).length > 0;
+    // A number nobody has collected is shown again each minute.
+    if (words === bar.words && !(collect && Date.now() - bar.at >= 60000)) return;
+    bar.words = words; bar.at = Date.now();
+    if (!first && !order) return;
+    clearTimeout(bar.timer);
+    bar.quiet = false;
+    bar.timer = setTimeout(function () { bar.quiet = true; document.body.classList.add('quiet'); }, collect ? 15000 : 8000);
   }
 
   // ---- The venue's adverts --------------------------------------------------
@@ -212,7 +232,7 @@
 
   // ---- Reading the screen, and being told when to -----------------------------
   function problem(words) {
-    state.drawn = ''; state.song = null; document.body.className = ''; play([], false);
+    state.drawn = ''; state.song = null; document.body.className = ''; clearTimeout(bar.timer); bar.words = null; bar.quiet = false; play([], false);
     $('title').textContent = 'Vesopa Play'; $('hint').textContent = '';
     put(big(words, 'Choose this TV again in Vesopa Go.'));
   }

@@ -135,14 +135,27 @@ const ok = (name) => { passed++; console.log(`  ok  ${name}`); };
 
     // Adverts between customers, under the numbers.
     adverts = [{ kind: 'image', url: 'https://backoffice.vesopaepos.com/play-assets/brand/og-play.png', seconds: 5 }];
+    const orders = board;
+    board = [];
+    svc.touched(OFFICE);
     ring({ state: 'idle', lines: [], total_minor: 0 });
     await until('the advert', "return !!document.querySelector('body.advert #adverts img');");
     await fits('adverts');
+    assert.strictEqual(await cdp.eval("return document.getElementById('adverts').offsetHeight === innerHeight;"), true, 'the whole screen');
     await shot('customer-advert');
+    // The bar goes by itself, the advert does not, and an order brings it back.
+    await sleep(7000);
+    const quiet = "return document.body.classList.contains('quiet');";
+    await until('the bar gone', quiet);
+    assert.strictEqual(await count('#adverts img'), 1);
+    board = [{ id: 'q', ticketNo: 77, placedAt: new Date(), lines: [{ quantity: 1, name: 'Tea' }], stations: [{ status: 'open' }] }];
+    svc.touched(OFFICE);
+    await until('the bar back for an order', "return !document.body.classList.contains('quiet') && document.body.innerText.includes('#77');");
+    board = orders;
     ring({ lines: lines.slice(0, 2), total_minor: 640 });
     await sees('£6.40');
     assert.strictEqual(await count('#adverts *'), 0, 'a customer comes before the adverts');
-    ok('adverts play between customers and stop for a bill');
+    ok('adverts have the whole TV between customers, their bar comes and goes, and they stop for a bill');
 
     // The socket drops: the page finds its way back and is live again.
     const had = sockets;

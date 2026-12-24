@@ -120,7 +120,8 @@ ${canSignIn ? `<div><h2>No code?</h2><p>Sign in with your Vesopa account and cho
 <div class="pair"><figure>${pic('kitchen', 1200, 1032, 'A TV on a kitchen wall showing six orders, above plates ready to go out.')}<figcaption><h3>Kitchen Display</h3><p>Orders appear as the till sends them. Rushed ones turn amber.</p></figcaption></figure>
 <figure>${pic('customer', 1200, 1032, 'A TV above a café counter showing which order numbers are ready to collect.')}<figcaption><h3>Customer Display</h3><p>The bill as it is rung up, then the numbers ready to collect. Your adverts play in between.</p></figcaption></figure></div></section>
 <section class="paper alexa" id="alexa"><div><img class="logo" src="/play-assets/alexa-logo.png" alt="Alexa" width="76" height="76" loading="lazy"><h2>Ask Alexa for a screen</h2>
-<ul class="ask" lang="en" data-no-tr><li>“Alexa, open Customer Display”</li><li>“Alexa, open Kitchen Display”</li><li>“Alexa, open Display Music”</li></ul>
+<ul class="ask" lang="en" data-no-tr><li>“Alexa, open Customer Display”</li><li>“Alexa, kitchen display”</li><li>“Alexa, display music”</li></ul>
+<p>Open it once. Then say the screen you want, or touch it.</p>
 <p>An Echo with no screen, such as an Echo Pop, rings a bell for each new order when it is told to open Kitchen Display.</p>
 <div class="last"><a class="btn ink" href="${own}/alexa">Connect Alexa</a><a href="/guide#alexa">How to set up Alexa</a></div></div>${pic('bell', 1200, 884, 'A small round speaker on a slate shelf beside a café kitchen.')}</section>
 <section class="music-band reader" id="reader">${pic('reader', 1400, 1006, 'The Vesopa Reader, a slim black reader with green lights, on an oak counter beside a cup of coffee.').replace('<div class="film">', '<div class="film" data-label="The Vesopa Reader in 3D. Drag to turn it, or use the arrow keys."><p class="hint" aria-hidden="true">Drag to turn</p>')}
