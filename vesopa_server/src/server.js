@@ -510,9 +510,15 @@ app.use(require('./play').playPublicRoutes({ svc: play.service, secret: JWT_SECR
 // Vesopa Play for Alexa (src/play_alexa.js, 2026-12-20): the skill's endpoint
 // (POST /alexa/vesopa-play) and the linked Echo Shows for Go and the back office.
 const playAlexa = require('./play_alexa').createAlexa({ pool, play: play.service, broadcast, cacheMs: 3000 });
+// Live notifications (src/go_live.js, 2026-12-24): a TV cast to on the phone that
+// did it, and the iPhone's live box of orders. After playAlexa, whose board it reads.
+const goLive = require('./go_live').createGoLive({ pool, secret: JWT_SECRET, broadcast, tv: playAlexa });
+playAlexa.useLive(goLive);
 onPush = (message, office) => {
   if (/^kitchen\.|^play:changed/.test(message.type || '') && !['screens', 'bill'].includes(message.what)) playAlexa.touched(office);
+  if (message.type === 'kitchen.ticket') goLive.touched(office);
 };
+app.use(goLive.router);
 app.use(require('./play_alexa').alexaRoutes({ svc: playAlexa, secret: JWT_SECRET, pool }));
 // More than one site under one login: the list and the switch. See src/sites.js.
 app.use('/api', siteRoutes({ pool, broadcast, secret: JWT_SECRET }));
@@ -2727,6 +2733,8 @@ app.post(['/till/orders', '/orders'], tillToken, async (req, res, next) => {
     res.status(201).json({ status: 'accepted', id: order.id });
     // Money in, to the venue's people who asked for it (src/bo_push.js).
     boPush.saleTaken(pool, order).catch(() => {});
+    // ... and Paid in the iPhone's live box, when it was the bill of an order (src/go_live.js).
+    goLive.paid(order);
   } catch (err) {
     await conn.rollback();
     next(err);
@@ -2850,6 +2858,8 @@ setInterval(() => {
 // day's takings late each evening (UK). Both minute ticks, unref'd.
 boPush.startOfflineSweep({ pool });
 boPush.startDailySummary({ pool });
+// The live notifications' clock: a TV gone quiet, a box going out of date.
+goLive.start();
 // Xero: yesterday's takings after 05:00 UK, catching up a week (src/xero.js).
 xero.service.start();
 

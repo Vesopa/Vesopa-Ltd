@@ -349,10 +349,11 @@ function createGoLive({
     const moved = live.filter((o) => (v.known && v.known.has(o.id) ? v.known.get(o.id) !== o.stage : isNew(o)));
     const rings = (o) => o.stage === 2 || (o.stage === 0 && isNew(o));
     moved.sort((a, b) => Number(rings(b)) - Number(rings(a)) || b.changed - a.changed);
-    v.known = new Map(live.map((o) => [o.id, o.stage]));
-
     const [news] = moved;
-    if (news) { v.shown = news.id; if (rings(news)) v.flash = null; }
+    const loud = Boolean(news && rings(news));
+    v.known = new Map(live.map((o) => [o.id, o.stage]));
+    if (news) v.shown = news.id;
+    if (loud) v.flash = null;
     if (!live.some((o) => o.id === v.shown)) v.shown = live.length ? [...live].sort((a, b) => b.changed - a.changed)[0].id : v.shown;
     const flash = v.flash && v.flash.until > at ? v.flash : (v.flash = null);
     if (flash && live.length) later(office, flash.until - at);
@@ -370,13 +371,12 @@ function createGoLive({
     const shown = flash ? flash.order : live.find((o) => o.id === v.shown);
     const state = content(shown, flash ? flash.amount : '');
     v.final = state;
-    const ring = !flash && news && rings(news);
     const words = { title: say.stages[shown.stage], body: [shown.number ? `${say.order} ${shown.number}` : '', shown.place].filter(Boolean).join(' · ') };
     const venue = clean(await tv.venueName(office), 60);
     await Promise.all(phones.map((p) => {
       const mineToo = by.get(shown.id) === p.id;
       return tellBox(p, 'orders', {
-        office, state, words, ring: Boolean(ring && !mineToo), type: 'OrdersAttributes', attributes: { venue },
+        office, state, words, ring: loud && !flash && !mineToo, type: 'OrdersAttributes', attributes: { venue },
         act: ACTS.order[shown.stage] ? signAct(secret, { office, kind: 'order', id: shown.id, act: ACTS.order[shown.stage], by: p.id }, at) : '',
       });
     }));
@@ -451,19 +451,22 @@ function createGoLive({
     }
   }
 
+  /** Takes the box away. False when it is still there: not reached, or not to be spoken to yet. */
   async function endBox(phone, kind, state, dismiss) {
     const at = now();
     const row = await rowOf(phone.hash, kind);
-    if (!row) return;
+    if (!row) return true;
     if (row.state === 'gone') {
       if (kind === 'cast') await drop(row);
       else if (row.until_ms == null) { row.until_ms = at + QUIET; await keep(row); }
-      return;
+      return true;
     }
-    // Not to be spoken to yet: it is ended when its token comes.
-    if (row.state === 'starting') { if (at - row.started_ms >= STALE) await drop(row); return; }
+    // It is ended when its token comes.
+    if (row.state === 'starting' && at - row.started_ms < STALE) return false;
+    if (row.state === 'starting') { await drop(row); return true; }
     const result = await send(activityMessage(phone.token, row.update_token, { event: 'end', state, at, dismiss }), { which: 'go' });
     if (result !== 'failed') await drop(row);
+    return result !== 'failed';
   }
 
   // ---- The phones ----------------------------------------------------------------------------------
@@ -515,7 +518,7 @@ function createGoLive({
     const called = clean(name, 60) || 'TV';
     const token = bo.FCM_TOKEN.test(String(fcm || '')) ? String(fcm) : null;
     let c = token && [...casts.values()].find((x) => x.office === office && x.token === token && x.tv === called && !x.over);
-    if (c) Object.assign(c, { role, till: till || null, seen: now() });
+    if (c) Object.assign(c, { role, till: till || null, seen: now(), told: null });
     else {
       c = { id: crypto.randomBytes(12).toString('base64url'), office, role, till: till || null, tv: called, token, hash: token ? bo.hash(token) : '', platform: ['ios', 'android'].includes(platform) ? platform : null, since: Math.floor(now() / 1000), on: false, seen: now(), over: null, stopped: false, told: null, tries: 0 };
       casts.set(c.id, c);
@@ -541,7 +544,7 @@ function createGoLive({
       casts.set(c.id, c);
     }
     if (c.office !== t.o || c.stopped) return same;
-    const news = !c.on || c.over || c.told === null;
+    const news = !c.on || c.over;
     if (c.over) { c.over = null; saveCast(c); }
     c.on = true;
     c.seen = now();
@@ -584,16 +587,21 @@ function createGoLive({
       const best = each.get(c.hash);
       if (!best || Number(showing(c)) - Number(showing(best)) > 0 || (showing(c) === showing(best) && c.since >= best.since)) each.set(c.hash, c);
     }
-    await Promise.all([...each.values()].filter((c) => c.token).map((c) => {
+    const at = now();
+    const left = new Set(); // boxes still to be taken away: their TV is kept until they are
+    await Promise.all([...each.values()].filter((c) => c.token).map(async (c) => {
       const phone = iphones.find((p) => p.hash === c.hash) || { hash: c.hash, id: c.hash.slice(0, 10), token: c.token, start: {} };
       const state = { role: c.role, tv: c.tv, since: c.since, ...count };
-      if (!showing(c)) return endBox(phone, 'cast', { ...state, act: { ...Object.fromEntries(ACTS.tv.map((a) => [a, ''])) } }, now());
-      return tellBox(phone, 'cast', {
+      if (!showing(c)) {
+        if (!(await endBox(phone, 'cast', { ...state, act: Object.fromEntries(ACTS.tv.map((a) => [a, ''])) }, at))) left.add(c.hash);
+        return;
+      }
+      await tellBox(phone, 'cast', {
         office: c.office, ref: c.id, state, act: actsOf(c, phone.id), type: 'CastAttributes', attributes: {},
         words: { title: say.roles[c.role], body: `${say.on} ${c.tv}` },
       });
     }));
-    for (const c of mine) if (c.over) casts.delete(c.id);
+    for (const c of mine) if (c.over && (!left.has(c.hash) || at - c.over > STALE)) casts.delete(c.id);
   }
 
   // ---- A button was pressed ----------------------------------------------------------------------------
@@ -639,11 +647,12 @@ function createGoLive({
   const { sessionOrTill, deviceOffice } = bo.deviceAuth({ pool, secret });
   const HEX = /^[0-9a-f]{32,512}$/i;
   const problem = (res, words) => res.status(400).json({ error: words });
+  /** The body, taken out of the request first of all: the activity log keeps what is left there, and never a token. */
+  const take = [express.json(), (req, _res, next) => { req.taken = req.body || {}; req.body = {}; next(); }];
 
-  router.post('/api/push/live', sessionOrTill, express.json(), async (req, res, next) => {
+  router.post('/api/push/live', take, sessionOrTill, async (req, res, next) => {
     try {
-      const b = req.body || {};
-      req.body = { platform: b.platform }; // the activity log keeps what is left here: never a token
+      const b = req.taken;
       const token = String(b.token || '').trim();
       const platform = String(b.platform || '').toLowerCase();
       if (!bo.FCM_TOKEN.test(token)) return problem(res, 'That is not a notification token.');
@@ -664,10 +673,9 @@ function createGoLive({
     } catch (e) { return next(e); }
   });
 
-  router.post('/api/push/live/activity', sessionOrTill, express.json(), async (req, res, next) => {
+  router.post('/api/push/live/activity', take, sessionOrTill, async (req, res, next) => {
     try {
-      const b = req.body || {};
-      req.body = { kind: b.kind, update: b.update ? 'set' : null };
+      const b = req.taken;
       const token = String(b.token || '').trim();
       if (!bo.FCM_TOKEN.test(token)) return problem(res, 'That is not a notification token.');
       if (!['orders', 'cast'].includes(b.kind)) return problem(res, 'Kind must be orders or cast.');
@@ -695,9 +703,9 @@ function createGoLive({
 
   // Public: the signature is the whole of the sign-in, and nothing about the
   // venue is in any answer. A venue's phones share one address on its Wi-Fi.
-  router.post('/live/act', limiter(60, MIN), express.json(), async (req, res) => {
-    const a = readAct(secret, req.body && req.body.t, now());
-    req.body = a ? { kind: a.k, act: a.a } : {};
+  router.post('/live/act', take, limiter(60, MIN), async (req, res) => {
+    const a = readAct(secret, req.taken.t, now());
+    if (a) req.body = { kind: a.k, act: a.a };
     res.set('Cache-Control', 'no-store');
     if (!a) return res.status(401).json({ error: 'This button has run out. Open Vesopa Go.' });
     try {

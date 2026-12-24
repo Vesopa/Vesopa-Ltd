@@ -4,7 +4,9 @@
  *   - each screen is drawn from the back office's own words, inside the page;
  *   - the bill a till rings up is on the TV well inside a second, and so is an
  *     order the kitchen gets, with no reload;
- *   - the same TV is given another screen; it reconnects after a dropped socket.
+ *   - the same TV is given another screen; it reconnects after a dropped socket;
+ *   - the buttons of the phone's live notification (src/go_live.js) change the
+ *     screen and stop the TV, on a Chromecast and inside Vesopa Go on a TV.
  *
  * SHOTS=dir node test/play-tv-browser.test.js also saves pictures of each.
  */
@@ -51,6 +53,8 @@ const ok = (name) => { passed++; console.log(`  ok  ${name}`); };
   const relay = attachDisplayRelay(wss, { pool, secret: 'S', wanted: (o) => svc.wantsBills(o), onBill: (o) => svc.touched(o, 'bill') });
   svc.useRelay(relay);
   svc.attachCast(wss, 'S');
+  const live = require('../src/go_live').createGoLive({ pool, secret: 'S', tv: svc, kitchen: { async readModes() { return {}; } }, send: async () => 'ok', firebase: () => true, log: { warn() {} } });
+  svc.useLive(live);
   await new Promise((go) => { server.listen(0, go); });
   const { port } = server.address();
   const local = `http://127.0.0.1:${port}`;
@@ -176,8 +180,52 @@ const ok = (name) => { passed++; console.log(`  ok  ${name}`); };
     await cdp.send('Page.reload');
     await sleep(300);
     await sees('Late Service');
-    assert.deepStrictEqual(cdp.thrown, []);
     ok('the song; the last screen comes back when the page opens again');
+
+    // The live notification's buttons.
+    const castNow = async (role) => {
+      const { id } = live.begin(OFFICE, { role, tv: 'Counter TV', fcm: 'phone:'.padEnd(40, 'p'), platform: 'android' });
+      await cdp.eval(`window.vesopaShow(${JSON.stringify({ type: 'show', token: svc.castToken('S', OFFICE, role, null, id).token, api: local })});`);
+      for (let i = 0; i < 100 && !(live.casts.get(id) || {}).on; i++) await sleep(20);
+      return id;
+    };
+    const press = (id, a) => live.act({ k: 'tv', o: OFFICE, i: id, a });
+    adverts = [];
+    board = orders;
+    ring({ state: 'idle', lines: [], total_minor: 0 });
+    svc.touched(OFFICE);
+    const id = await castNow('kitchen');
+    await until('the kitchen', "return document.querySelectorAll('.order').length > 0 && !document.body.innerText.includes('Please collect');");
+    t = Date.now();
+    assert.strictEqual(await press(id, 'customer'), true);
+    await sees('Please collect');
+    const changed = Date.now() - t;
+    assert.ok(changed < 1000, `another screen took ${changed} ms`);
+    assert.strictEqual(JSON.parse(Buffer.from((await cdp.eval("return JSON.parse(localStorage.getItem('vesopa.cast')).token;")).split('.')[0], 'base64url')).r, 'customer', 'and it is the one that comes back');
+    const stopped = async (how) => {
+      await sees('Ready for Vesopa Go');
+      assert.strictEqual(await cdp.eval("return localStorage.getItem('vesopa.cast');"), null, how);
+      await sleep(1500);
+      assert.strictEqual(svc.tvOn(id), false, `${how}: it does not come back by itself`);
+    };
+    // On a Chromecast: Google's own way to close.
+    await cdp.eval("window.cast = { framework: { CastReceiverContext: { getInstance: function () { return { stop: function () { window.closed_ = true; } }; } } } };");
+    assert.strictEqual(await press(id, 'stop'), true);
+    await stopped('Chromecast');
+    assert.strictEqual(await cdp.eval('return window.closed_ === true;'), true);
+    await shot('stopped');
+    // It can be cast to again; and in Vesopa Go on a TV the page asks the app to close.
+    const two = await castNow('kitchen');
+    await sees('Orders');
+    await cdp.eval('delete window.cast;');
+    const asked = [];
+    cdp.socket.on('message', (raw) => { const m = JSON.parse(raw); if (m.method === 'Page.frameRequestedNavigation') asked.push(m.params.url); });
+    await cdp.send('Page.enable');
+    assert.strictEqual(await press(two, 'stop'), true);
+    await stopped('Vesopa Go on a TV');
+    assert.deepStrictEqual(asked, ['vesopago://tv/stop']);
+    assert.deepStrictEqual(cdp.thrown, []);
+    ok(`the phone's buttons: another screen in ${changed} ms, and Stop, on both kinds of TV`);
     till.terminate();
   } finally {
     await browser.close();
