@@ -158,3 +158,12 @@
   .sn, .sn *, .sn-corner, .sn-corner *, .sn-foil { animation: none !important; }
 }
 @media print { .sn, .sn-corner, .sn-foil, .sn-greet, .sn-clock { display: none !important; } }
+
+/* ---- The way to the Christmas film ---- */
+.sn-greet a.sn-film { color: #dcea9c; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; pointer-events: auto; }
+.sn-greet a.sn-film:hover { color: #fff; }
+
+/* ---- vesopasoftware.com's first page, the one that asks about sound ---- */
+#loader > .sn { z-index: 0; }
+#loader > .ld-inner { position: relative; z-index: 1; }
+#loader .sn-gate { margin: 0 auto 2rem; }

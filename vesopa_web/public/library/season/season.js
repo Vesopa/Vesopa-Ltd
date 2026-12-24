@@ -15,8 +15,9 @@
  *
  * Loaded in <head>: <script src=".../season.js" data-site="epos|software">.
  * The styles and pictures are fetched only when there is something to show.
- * It keeps nothing in the browser, changes no link, form or address, and puts
- * back every word it hides. ?season=christmas|eve|newyear|off shows one look
+ * At Christmas each visitor first sees ten seconds of "Merry Christmas", once
+ * (opening.js; owner, 2026-12-24): that it was seen is the one thing kept in the
+ * browser. It changes no link, form or address, and puts back every word it hides. ?season=christmas|eve|newyear|off shows one look
  * to whoever opens that address, for a check before it is live.
  */
 (function () {
@@ -26,6 +27,7 @@
   var ADMIN = 'https://admin.vesopa.com/public/season.json';
   var BASE = me.src.replace(/[^/]*$/, '');
   var SITE = me.getAttribute('data-site') === 'software' ? 'software' : 'epos';
+  var FILM = 'https://vesopa.com/?2026'; // the year in ten short scenes
   var LOOKS = ['christmas', 'eve', 'newyear', 'off'];
   var root = document.documentElement;
 
@@ -141,6 +143,10 @@
     var p = el('p', 'sn-greet'), w = WORDS[look], first = el('span', '', w[cy ? 1 : 0]), second = el('span', 'sn-two', w[cy ? 0 : 1]);
     first.lang = cy ? 'cy' : 'en'; second.lang = cy ? 'en' : 'cy';
     p.appendChild(first); p.appendChild(document.createTextNode(' · ')); p.appendChild(second);
+    if (look === 'christmas') {
+      var a = el('a', 'sn-film', cy ? 'Gweld ein 2026' : 'See our 2026'); a.href = FILM;
+      p.appendChild(document.createTextNode(' · ')); p.appendChild(a);
+    }
     return p;
   }
 
@@ -201,6 +207,9 @@
     if (look === 'off') return;
     root.classList.add('season', 'season-' + look);
     if (!settings.motion) root.classList.add('season-still');
+    // vesopasoftware.com opens on a dark page that asks about sound: Christmas hangs there too.
+    var gate = SITE === 'software' && document.getElementById('loader'), inner = gate && gate.querySelector('.ld-inner');
+    if (inner) { put(layer(look), gate, gate.firstChild); put(greeting(look), inner, inner.firstChild).classList.add('sn-gate'); }
     var h = hero();
     if (h) {
       var box = put(layer(look), h.box, h.first);
@@ -248,6 +257,28 @@
     return styles;
   }
 
+  // ---- The opening ---------------------------------------------------------------
+
+  var SEEN = 'vesopa-christmas-2026', opened = null, cover = null;
+
+  function uncover() { if (cover) { cover.remove(); cover = null; } }
+
+  /** Ten seconds of Merry Christmas before the first page a visitor opens, once. */
+  function opening() {
+    var forced = /[?&]opening=1(&|$)/.test(location.search), seen = false;
+    try { seen = localStorage.getItem(SEEN) === '1'; } catch (e) { seen = true; } // cannot remember it: better never than on every page
+    if (!forced && (seen || lookNow() !== 'christmas' || PLAIN.test(location.pathname) || /bot|crawl|spider|lighthouse|headless/i.test(navigator.userAgent))) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    try { localStorage.setItem(SEEN, '1'); } catch (e) { return; }
+    // Somebody who comes from the film, or from the other website, has just seen it.
+    if (!forced && /^https:\/\/(www\.)?(vesopa\.com|vesopaepos\.com|vesopasoftware\.com)\//.test(document.referrer)) return;
+    cover = document.createElement('div'); cover.style.cssText = 'position:fixed;inset:0;z-index:2147483500;background:#0B0E0A'; root.appendChild(cover);
+    var s = document.createElement('script'); s.src = BASE + 'opening.js' + (/\?.*/.exec(me.src) || [''])[0];
+    s.onload = function () { if (cover && window.VesopaOpening) opened = window.VesopaOpening.play({ go: cy ? 'Gweld ein 2026' : 'See our 2026', href: FILM }); uncover(); };
+    s.onerror = uncover; setTimeout(uncover, 3000);
+    document.head.appendChild(s);
+  }
+
   var ready = new Promise(function (ok) {
     if (document.readyState !== 'loading') ok(); else document.addEventListener('DOMContentLoaded', ok);
   });
@@ -257,6 +288,7 @@
   // headline does not jump when the baubles arrive.
   var first = lookNow();
   if (first !== 'off') { root.classList.add('season', 'season-' + first); withStyles().then(null, function () {}); }
+  opening();
 
   function refresh() {
     if (!started) return;
@@ -275,7 +307,12 @@
     if (!window.fetch) return Promise.resolve();
     return fetch(ADMIN, { mode: 'cors', credentials: 'omit' })
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (s) { take(s); refresh(); })
+      .then(function (s) {
+        take(s);
+        // Switched off in admin, or asked to stand still: the opening goes at once.
+        if (!/[?&]opening=1(&|$)/.test(location.search) && (lookNow() !== 'christmas' || !settings.motion)) { uncover(); if (opened) opened.stop(true); }
+        refresh();
+      })
       .catch(function () {});
   }
 
