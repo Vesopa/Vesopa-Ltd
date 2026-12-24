@@ -136,7 +136,12 @@ class _RestaurantPageState extends ConsumerState<RestaurantPage> {
                       ),
                     ),
                     SliverToBoxAdapter(
-                      child: _Header(restaurant: r, mode: mode),
+                      child: _Header(
+                        restaurant: r,
+                        mode: mode,
+                        delivers: ref.watch(deliversProvider(r.slug)),
+                        deliveryMinutes: ref.watch(deliveryMinutesProvider(r.slug)),
+                      ),
                     ),
                     SliverPersistentHeader(
                       pinned: true,
@@ -219,10 +224,12 @@ class _RoundButton extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.restaurant, required this.mode});
+  const _Header({required this.restaurant, required this.mode, this.delivers, this.deliveryMinutes});
 
   final Restaurant restaurant;
   final OrderMode mode;
+  final bool? delivers;
+  final int? deliveryMinutes;
 
   @override
   Widget build(BuildContext context) {
@@ -290,8 +297,15 @@ class _Header extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              if (r.deliveryMinutes != null) Expanded(child: _Fact('${r.deliveryMinutes} min', 'Delivery', on: mode == OrderMode.delivery)),
-              if (r.deliveryMinutes != null) const SizedBox(width: 8),
+              if (delivers != null)
+                Expanded(
+                  child: _Fact(
+                    deliveryMinutes != null ? '$deliveryMinutes min' : 'Not now',
+                    'Delivery',
+                    on: mode == OrderMode.delivery && delivers == true,
+                  ),
+                ),
+              if (delivers != null) const SizedBox(width: 8),
               if (r.collectionMinutes != null)
                 Expanded(child: _Fact('${r.collectionMinutes} min', 'Collection', on: mode == OrderMode.collection)),
               if (r.collectionMinutes != null) const SizedBox(width: 8),
