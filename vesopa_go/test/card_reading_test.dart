@@ -120,7 +120,7 @@ class _FakeApi extends TapApi {
   }
 
   @override
-  Future<List<dynamic>> customers(String q) async => q.toLowerCase().contains('rhys') ? [_rhys] : const [];
+  Future<List<dynamic>> customers(String q, {String show = ''}) async => q.toLowerCase().contains('rhys') ? [_rhys] : const [];
   @override
   Future<Map<String, dynamic>> smartTapConfig() async => const {};
   @override

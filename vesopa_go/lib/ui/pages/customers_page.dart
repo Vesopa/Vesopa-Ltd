@@ -113,12 +113,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
   /// Found: straight onto the sale. Not found: searched for, so the clerk
   /// sees why.
   Future<void> _scanCard() async {
-    final code = await readCard(
-      context,
-      title: tr('Scan or tap their card'),
-      hint: tr('Hold their card against the back of the phone'),
-      cameraHint: tr('The code on their card, or the one their app shows'),
-    );
+    final code = await readCard(context, title: tr('Whose card is it?'), names: true);
     if (code == null || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     if (!ref.read(tapProvider).demo) {
