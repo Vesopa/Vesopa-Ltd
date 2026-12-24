@@ -102,3 +102,18 @@ collection; please name the order "App Review". Orders go to a real
 restaurant. The account is optional: on the Account tab enter any email you
 can read and type the 6-digit code we email. Delete my account is on the same
 tab."* (The TestFlight run fills this in for Apple.)
+
+## Logo ideas (owner, 2026-12-24: "give me 6 logos creating for Vesopa Drop")
+
+`logos/`: six ideas in the app's ink and lime, each as an SVG mark, a
+1024×1024 PNG icon (rounded, transparent corners) and a 1600×600 lockup with
+the "vesopa drop" wordmark (Space Grotesk). None is used in the app yet: the
+chosen one becomes the app icon and store icon (full-bleed square, no
+transparency) once the owner picks.
+
+1. Pin Drop: map pin with a V cut out
+2. Speed V: V with speed lines
+3. Takeaway Bag: food bag with a V
+4. Droplet Tick: drop with a tick
+5. VD Monogram: V inside a D
+6. Drop In: arrow dropping into a bowl
