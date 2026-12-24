@@ -2255,5 +2255,10 @@
  "The one in the Spotify app": "Yr un yn yr ap Spotify",
  "Opens the Spotify app on this device, then comes back here": "Mae'n agor yr ap Spotify ar y ddyfais hon, yna'n dod yn ôl yma",
  "A different account": "Cyfrif gwahanol",
- "Sign in to it on Spotify's own page": "Mewngofnodwch iddo ar dudalen Spotify ei hun"
+ "Sign in to it on Spotify's own page": "Mewngofnodwch iddo ar dudalen Spotify ei hun",
+ "Not connected": "Heb gysylltu",
+ "Paused by Spotify": "Wedi'i seibio gan Spotify",
+ "Not accepted yet": "Heb ei dderbyn eto",
+ "Opens the screens": "Agor y sgriniau",
+ "Closes the screens": "Cau'r sgriniau"
 }

@@ -31,7 +31,7 @@ Future<void> showPlaySettings(
   final apple = has('apple', 'connected');
   final account = '${(status['spotify'] as Map?)?['account'] ?? ''}';
   final linked = playList(alexa?['accounts']).isNotEmpty || playEchos(alexa).isNotEmpty;
-  return showModalBottomSheet<void>(
+  return playSheet<void>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,

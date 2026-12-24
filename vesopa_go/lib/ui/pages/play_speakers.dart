@@ -1,6 +1,8 @@
 // Where the music plays: this device with its Bluetooth and AirPlay speakers,
 // the speakers the venue's Spotify can use, Google Cast and the Echos, in one
-// list. On the page as a card, and in a sheet from the song's speaker row.
+// list. On a tablet beside the song in the opened player (owner, 2026-12-24: "on
+// the volume expansion can we add the speaker system completely"); on a phone and
+// a TV on the page as a card, and in a sheet from the song's speaker row.
 
 import 'dart:async';
 
@@ -33,7 +35,7 @@ String thisDevice(BuildContext context) {
 
 /// The speakers, in a bottom sheet with their volume. [service] is what plays:
 /// 'spotify' or 'apple'.
-Future<void> showPlaySpeakers(BuildContext context, {String service = 'spotify', bool connected = true}) => showModalBottomSheet<void>(
+Future<void> showPlaySpeakers(BuildContext context, {String service = 'spotify', bool connected = true}) => playSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -63,14 +65,17 @@ Future<void> showPlaySpeakers(BuildContext context, {String service = 'spotify',
 /// says that speaker's volume cannot be changed. It answers at once, and
 /// Spotify hears the last of a drag.
 class PlayVolume extends ConsumerWidget {
-  const PlayVolume({super.key, this.thick = false});
+  const PlayVolume({super.key, this.thick = false, this.bare = false});
   final bool thick;
+
+  /// The speaker is named beside it: no line under it that comes and goes.
+  final bool bare;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(playNowProvider);
     final d = now.device;
-    if (d == null) return DeviceVolume(named: true, thick: thick);
+    if (d == null) return DeviceVolume(named: !bare, thick: thick);
     return PlayLoudness(
       thick: thick,
       sliderKey: const ValueKey('play-volume'),
@@ -164,8 +169,8 @@ enum SpeakersLook {
   /// Side by side, on a wide page.
   strip,
 
-  /// The same on a page with little height: two rows of three.
-  low,
+  /// All of them, one under another: beside the song in the opened player.
+  all,
 
   /// One under another, on a phone.
   rows,
@@ -457,7 +462,10 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
     final spotify = !_apple && _spotify && SpotifyOnDevice.supported;
     final ios = Theme.of(context).platform == TargetPlatform.iOS;
     final r = _route;
-    final ordered = [...all.where((d) => d['active'] == true), ...all.where((d) => d['active'] != true)];
+    // On a tablet each keeps its place whatever plays, and what is found late (a
+    // Cast speaker, a TV) comes last: nothing moves under a finger.
+    final still = widget.look == SpeakersLook.all || widget.look == SpeakersLook.strip;
+    final ordered = still ? all : [...all.where((d) => d['active'] == true), ...all.where((d) => d['active'] != true)];
     final spots = [
       for (final d in ordered)
         _Spot(
@@ -480,17 +488,6 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
                   if (_moving == null) unawaited(_playOn(d));
                 },
         ),
-      for (final t in casts)
-        _Spot(
-          id: 'cast-${t.id}',
-          icon: t.video ? Icons.cast_rounded : t.group ? Icons.speaker_group_rounded : Icons.speaker_rounded,
-          name: t.name,
-          about: tr('Google Cast'),
-          brief: _apple ? tr('No Apple Music') : _spotify ? tr('Not on Spotify') : tr('Needs Spotify'),
-          // Said here, not after a tap that fails.
-          but: _apple ? tr('Not for Apple Music') : _spotify ? tr('Play to it once from Spotify') : tr('Needs Spotify'),
-          onTap: () => t.video ? unawaited(chooseForTv(context, ref, t, on: VesopaCast.on == t, tills: widget.tills)) : playSay(context, _apple ? tr('Apple Music cannot play there from Go.') : _spotify ? tr('For music, play to it once from the Spotify app.') : tr('For music, connect Spotify.')),
-        ),
       for (final d in echos)
         _Spot(
           id: 'echo-${echoKey(d)}',
@@ -501,6 +498,17 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
           brief: _apple ? tr('Ask Alexa on it') : _spotify ? tr('Not on Spotify') : tr('Needs Spotify'),
           but: _apple ? tr('Ask Alexa on it') : _spotify ? tr('Say "Alexa, Spotify Connect"') : tr('Needs Spotify'),
           onTap: () => unawaited(chooseForEcho(context, ref, d, widget.tills, widget.onEchos ?? _readEchos)),
+        ),
+      for (final t in casts)
+        _Spot(
+          id: 'cast-${t.id}',
+          icon: t.video ? Icons.cast_rounded : t.group ? Icons.speaker_group_rounded : Icons.speaker_rounded,
+          name: t.name,
+          about: tr('Google Cast'),
+          brief: _apple ? tr('No Apple Music') : _spotify ? tr('Not on Spotify') : tr('Needs Spotify'),
+          // Said here, not after a tap that fails.
+          but: _apple ? tr('Not for Apple Music') : _spotify ? tr('Play to it once from Spotify') : tr('Needs Spotify'),
+          onTap: () => t.video ? unawaited(chooseForTv(context, ref, t, on: VesopaCast.on == t, tills: widget.tills)) : playSay(context, _apple ? tr('Apple Music cannot play there from Go.') : _spotify ? tr('For music, play to it once from the Spotify app.') : tr('For music, connect Spotify.')),
         ),
     ];
     final apple = AppleMusicOnDevice.now.value;
@@ -539,22 +547,18 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
       if (hint != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(hint, style: TextStyle(fontSize: 16, height: 1.35, color: context.playQuiet))),
       LayoutBuilder(builder: (context, box) {
         final strip = widget.look == SpeakersLook.strip;
-        final low = widget.look == SpeakersLook.low;
-        final room = strip ? (box.maxWidth / (146 * context.playText.clamp(1.0, 1.6))).floor().clamp(3, 9) : 6;
+        final room = strip ? (box.maxWidth / (146 * context.playText.clamp(1.0, 1.6))).floor().clamp(3, 9) : widget.look == SpeakersLook.all ? total : 6;
         final cut = total > room;
-        final shown = [...cut ? spots.take(room - 1 - (here == null ? 0 : 1)) : spots, ?here];
+        final places = room - 1 - (here == null ? 0 : 1);
+        final some = cut ? spots.take(places).toList() : spots;
+        // The one that is on is always among them.
+        final on = spots.indexWhere((s) => s.on);
+        if (cut && on >= places && places > 0) some[places - 1] = spots[on];
+        final shown = still ? [?here, ...some] : [...some, ?here];
         final tiles = [
-          for (final s in shown) strip ? _Tile(s) : _Line(s, small: low),
-          if (cut) strip ? _Tile(_Spot(id: 'more', icon: Icons.more_horiz_rounded, name: tr('All speakers'), about: '$total', onTap: more)) : _Line(small: low, _Spot(id: 'more', icon: Icons.more_horiz_rounded, name: tr('All speakers ({0})', [total]), about: '', onTap: more)),
+          for (final s in shown) strip ? _Tile(s) : _Line(s),
+          if (cut) strip ? _Tile(_Spot(id: 'more', icon: Icons.more_horiz_rounded, name: tr('All speakers'), about: '$total', onTap: more)) : _Line(_Spot(id: 'more', icon: Icons.more_horiz_rounded, name: tr('All speakers ({0})', [total]), about: '', onTap: more)),
         ];
-        if (low) {
-          Widget line(List<Widget> some) => IntrinsicHeight(
-                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  for (var i = 0; i < 3; i++) ...[if (i > 0) VerticalDivider(width: 1, thickness: 1, color: context.playLine), Expanded(child: i < some.length ? some[i] : const SizedBox())],
-                ]),
-              );
-          return PlayCard(child: Column(children: playRows(context, [line(tiles.take(3).toList()), if (tiles.length > 3) line(tiles.skip(3).toList())])));
-        }
         return PlayCard(
           child: strip
               ? IntrinsicHeight(
@@ -651,11 +655,9 @@ class _Tile extends StatelessWidget {
 }
 
 class _Line extends StatelessWidget {
-  const _Line(this.s, {this.small = false});
+  const _Line(this.s);
   final _Spot s;
 
-  /// A third of a low page's width: one line each for the name and the rest.
-  final bool small;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -668,14 +670,14 @@ class _Line extends StatelessWidget {
           child: InkWell(
             onTap: s.onTap,
             child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: small ? 56 : 60),
+              constraints: BoxConstraints(minHeight: 60),
               child: Padding(
-                padding: small ? const EdgeInsets.fromLTRB(12, 4, 4, 4) : const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
                 child: Row(children: [
-                  SizedBox(width: small ? 36 : 46, child: Align(alignment: Alignment.centerLeft, child: s.mark(context, small ? 26 : 32))),
-                  SizedBox(width: small ? 8 : 12),
-                  Expanded(child: s.words(context, lines: small ? 1 : 2, brief: small)),
-                  if (s.on) Padding(padding: EdgeInsets.symmetric(horizontal: small ? 4 : 8), child: PlayingBars(size: small ? 22 : 28, colour: _Spot._onLime, moving: s.moving)),
+                  SizedBox(width: 46, child: Align(alignment: Alignment.centerLeft, child: s.mark(context, 32))),
+                  const SizedBox(width: 12),
+                  Expanded(child: s.words(context)),
+                  if (s.on) Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: PlayingBars(size: 28, colour: _Spot._onLime, moving: s.moving)),
                   if (!s.on && s.onPick != null) IconButton(constraints: const BoxConstraints.tightFor(width: 48, height: 48), tooltip: tr('Choose a Bluetooth or AirPlay speaker'), onPressed: s.onPick, icon: Icon(Icons.bluetooth_audio_rounded, color: context.playInk)),
                   if (s.id == 'more') Icon(Icons.chevron_right_rounded, color: context.playQuiet),
                 ]),
@@ -731,7 +733,7 @@ IconData routeIcon(String? kind) => switch (kind) {
 
 /// This device's own speaker, in a sheet: Bluetooth, AirPlay (iPhone, iPad) or
 /// the system's output switcher (Android).
-Future<void> showDeviceSpeaker(BuildContext context) => showModalBottomSheet<void>(
+Future<void> showDeviceSpeaker(BuildContext context) => playSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,

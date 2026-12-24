@@ -33,21 +33,28 @@ class PlayShelf {
   final VoidCallback? onAll;
 }
 
-/// The parts side by side, each two covers deep.
+/// The parts side by side, each two covers deep, with the artist under each
+/// name where [height] has the room.
 class CoverColumns extends StatelessWidget {
-  const CoverColumns({super.key, required this.shelves, required this.gap, this.most = double.infinity});
+  const CoverColumns({super.key, required this.shelves, required this.gap, this.height});
   final List<PlayShelf> shelves;
   final double gap;
 
-  /// The largest a cover may be, where the page is low.
-  final double most;
+  /// The height there is for them, where all is to be in sight at once.
+  final double? height;
+
+  /// Besides the covers: their heading; each row's name and gap.
+  static const _head = 48.0, _row = 34.0 + 8;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         const between = 20.0;
         final each = (box.maxWidth - gap * (shelves.length - 1)) / shelves.length;
         var across = ((each + between) / 213).round().clamp(2, 8);
-        final size = math.min((each - between * (across - 1)) / across, most);
+        final full = (each - between * (across - 1)) / across;
+        final fit = height == null ? double.infinity : (height! - _head) / 2 - _row;
+        final size = math.min(full, math.max(108.0, fit));
+        final artists = height != null && fit - size >= 34 * context.playText;
         across = math.max(across, ((each + 14) / (size + 14)).floor());
         // Smaller covers still reach both edges of their part.
         final apart = (each - size * across) / (across - 1) - 0.01;
@@ -59,7 +66,7 @@ class CoverColumns extends StatelessWidget {
               child: FocusTraversalGroup(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   ShelfName(s),
-                  Wrap(spacing: apart, runSpacing: 8, children: [for (final c in s.covers.take(across * 2)) CoverTile(c, size: size)]),
+                  Wrap(spacing: apart, runSpacing: artists ? 18 : 8, children: [for (final c in s.covers.take(across * 2)) CoverTile(c, size: size, artist: artists)]),
                 ]),
               ),
             ),
@@ -145,9 +152,12 @@ class PlayTitle extends StatelessWidget {
 }
 
 class CoverTile extends StatefulWidget {
-  const CoverTile(this.cover, {super.key, required this.size});
+  const CoverTile(this.cover, {super.key, required this.size, this.artist = false});
   final PlayCover cover;
   final double size;
+
+  /// The artist (or the owner) on a line of its own.
+  final bool artist;
   @override
   State<CoverTile> createState() => _CoverTileState();
 }
@@ -196,6 +206,7 @@ class _CoverTileState extends State<CoverTile> {
                   Expanded(child: Text(_starting ? tr('Starting…') : c.name, maxLines: context.playText > 1.2 ? 2 : 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, height: 1.25, fontWeight: FontWeight.w700))),
                 ]),
               ),
+              if (widget.artist) Text(c.about.isEmpty ? ' ' : c.about, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, height: 1.2, color: context.playQuiet)),
             ]),
             // A remote's place is drawn round the cover, never on it.
             if (_focus && FocusManager.instance.highlightMode == FocusHighlightMode.traditional)

@@ -14,7 +14,7 @@ import 'play_bits.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 /// Search, in a bottom sheet that rises with the keyboard.
-Future<void> showPlaySearch(BuildContext context) => showModalBottomSheet<void>(
+Future<void> showPlaySearch(BuildContext context) => playSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -129,7 +129,7 @@ class _SearchSheetState extends ConsumerState<_SearchSheet> {
 
 /// The venue's Spotify library in a sheet: Playlists, Liked Songs, Recently
 /// played, Albums, Queue; open at one of them.
-Future<void> showPlayLibrary(BuildContext context, {String open = 'playlists'}) => showModalBottomSheet<void>(
+Future<void> showPlayLibrary(BuildContext context, {String open = 'playlists'}) => playSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -228,7 +228,7 @@ Future<void> _applePlay(BuildContext context, Map<String, dynamic> t, {int start
 }
 
 /// Search the venue's Apple Music (server) and play the choice inside Go.
-Future<void> showAppleSearch(BuildContext context) => showModalBottomSheet<void>(
+Future<void> showAppleSearch(BuildContext context) => playSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -323,7 +323,7 @@ class _AppleSearchSheetState extends ConsumerState<_AppleSearchSheet> {
 }
 
 /// The venue's Apple Music library (songs, albums, playlists), played in Go.
-Future<void> showAppleLibrary(BuildContext context) => showModalBottomSheet<void>(
+Future<void> showAppleLibrary(BuildContext context) => playSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -383,7 +383,7 @@ class _AppleLibraryState extends ConsumerState<_AppleLibrary> {
 
 /// The songs of a playlist or album in the library; a tap starts there and the
 /// rest follow.
-Future<void> showAppleTracks(BuildContext context, Map<String, dynamic> t, {int close = 1}) => showModalBottomSheet<void>(
+Future<void> showAppleTracks(BuildContext context, Map<String, dynamic> t, {int close = 1}) => playSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,

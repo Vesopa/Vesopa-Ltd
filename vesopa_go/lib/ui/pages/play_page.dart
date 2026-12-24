@@ -17,6 +17,7 @@
 // browser sheet; the QR lets another phone sign in instead.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -45,19 +46,29 @@ import 'play_screens.dart' show playEchos;
 import 'play_screens_panel.dart';
 import 'play_settings.dart';
 import 'play_speakers.dart';
+import '../tv.dart' show GoDevice;
 import 'package:vesopa_go/l10n/tr.dart';
 
-class PlayPage extends ConsumerStatefulWidget {
+class PlayPage extends StatelessWidget {
   const PlayPage({super.key, this.findTvs, this.tvShowing});
+  final Future<List<CastTv>> Function(void Function(CastTv) onFound)? findTvs;
+  final Future<bool> Function(CastTv)? tvShowing;
+
+  @override
+  Widget build(BuildContext context) => PlaySized(child: _PlayPage(findTvs: findTvs, tvShowing: tvShowing));
+}
+
+class _PlayPage extends ConsumerStatefulWidget {
+  const _PlayPage({this.findTvs, this.tvShowing});
 
   /// Finds the TVs, and asks one whether Vesopa is on it. Replaced in tests.
   final Future<List<CastTv>> Function(void Function(CastTv) onFound)? findTvs;
   final Future<bool> Function(CastTv)? tvShowing;
   @override
-  ConsumerState<PlayPage> createState() => _PlayPageState();
+  ConsumerState<_PlayPage> createState() => _PlayPageState();
 }
 
-class _PlayPageState extends ConsumerState<PlayPage> {
+class _PlayPageState extends ConsumerState<_PlayPage> {
   bool _hasVideos = false; // shown only when the venue has films (owner, 2026-12-20)
   bool _busy = false; // Apple Music being connected
   int _look = 0;
@@ -232,7 +243,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         await launchUrl(Uri.parse(url.replaceFirst('/connect?', '/player?')), mode: LaunchMode.inAppBrowserView);
         return;
       }
-      await showModalBottomSheet<void>(
+      await playSheet<void>(
         context: context,
         showDragHandle: true,
         isScrollControlled: true,
@@ -334,7 +345,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       body: SafeArea(
         top: false,
         bottom: false,
-        child: RefreshIndicator(onRefresh: _refresh, child: LayoutBuilder(builder: (context, box) => _body(context, home, width: width, room: room, wide: wide, low: low ? box.maxHeight : null))),
+        child: RefreshIndicator(onRefresh: _refresh, child: LayoutBuilder(builder: (context, box) => _body(context, home, width: width, room: room, wide: wide, tall: box.maxHeight))),
       ),
       bottomNavigationBar: PlayBar(connected: _home.spotifyOn, low: low),
     );
@@ -359,7 +370,8 @@ class _PlayPageState extends ConsumerState<PlayPage> {
           const SizedBox(width: 26),
           _ServiceSwitch(service: home.service, onPick: _home.pick, wide: true),
           const SizedBox(width: 22),
-          if (_account(home) case final who?) ...[ConstrainedBox(constraints: BoxConstraints(maxWidth: width * 0.17), child: _Who(name: who.$1, action: who.$2, onAction: who.$3)), const SizedBox(width: 22)],
+          // Its place is kept whoever it is, so Search does not move.
+          if (_account(home) ?? _noAccount(home) case final who) ...[SizedBox(width: math.min(width * 0.17, 136 * context.playText / 0.8), child: _Who(name: who.$1, action: who.$2, onAction: who.$3)), const SizedBox(width: 22)],
           Expanded(child: _SearchField(onTap: _search(home))),
         ]),
         actions: [const SizedBox(width: 10), settings, const SizedBox(width: 20)],
@@ -374,17 +386,23 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     return (name.isEmpty ? tr('Connected') : name, tr('Change account'), _changeSpotify);
   }
 
+  /// The same place while there is no account to name.
+  (String, String, VoidCallback) _noAccount(PlayHome home) {
+    if (home.service == 'apple') return (tr('Not connected'), tr('Connect'), AppleMusicOnDevice.native ? _connectApple : () => unawaited(_connect(apple: true)));
+    if (!_home.refused) return (tr('Not connected'), tr('Connect'), _connectSpotifyHere);
+    return home.spotifyAccount['refused_why'] == 'vesopa' ? (tr('Paused by Spotify'), tr('Try again'), () => unawaited(_load())) : (tr('Not accepted yet'), tr('Change account'), _changeSpotify);
+  }
+
   VoidCallback? _search(PlayHome home) => home.service == 'apple' ? (home.appleOn ? () => showAppleSearch(context) : null) : (_home.spotifyOn ? () => showPlaySearch(context) : null);
 
-  /// All there is on a low page besides the covers themselves: their heading,
-  /// names and gap, the heading of the strips, the strips, and the foot.
-  static const _under = 48.0 + 34 * 2 + 8 + 48 + _lowStrip + 10;
-  static const _lowStrip = 116.0;
-
-  /// [low]: the height there is, where everything is to be in sight at once.
-  Widget _body(BuildContext context, PlayHome home, {required double width, required double room, required bool wide, double? low}) {
+  /// [tall]: the height there is.
+  Widget _body(BuildContext context, PlayHome home, {required double width, required double room, required bool wide, required double tall}) {
     final edge = width >= 1000 ? 32.0 : width >= 640 ? 24.0 : 16.0;
     final large = room >= 640;
+    // A tablet: the screens are a line at the foot, the speakers with the volume
+    // (play_player.dart), and the page is the music's. A TV keeps both in sight.
+    final tablet = large && MediaQuery.sizeOf(context).height >= 620 && !GoDevice.isTv;
+    final foot = ScreensPanel.footHeight(context);
     final gap = (width * 0.031).clamp(28.0, 42.0);
     Widget inset(Widget child) => Padding(padding: EdgeInsets.symmetric(horizontal: edge), child: child);
 
@@ -396,7 +414,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     if (panel != null) {
       covers = inset(panel);
     } else if (shelves.isNotEmpty) {
-      covers = wide ? inset(CoverColumns(shelves: shelves, gap: gap, most: low == null ? double.infinity : ((low - _under) / 2).clamp(130, 400).toDouble())) : CoverRows(shelves: shelves, size: size, edge: edge);
+      covers = wide ? inset(CoverColumns(shelves: shelves, gap: gap, height: tablet ? tall - foot - 14 : null)) : CoverRows(shelves: shelves, size: size, edge: edge);
     } else if (reading) {
       covers = inset(CoversComing(size: size, count: wide ? 6 : 4));
     } else {
@@ -409,7 +427,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     final speakers = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       PlayTitle(tr('Speakers'), hint: tr('Shows all of them'), onTap: () => showPlaySpeakers(context, service: home.service, connected: _home.spotifyOn)),
       SpeakersList(
-        look: low != null ? SpeakersLook.low : large ? SpeakersLook.strip : SpeakersLook.rows,
+        look: large ? SpeakersLook.strip : SpeakersLook.rows,
         connected: _home.spotifyOn,
         refused: _home.refused,
         service: home.service,
@@ -418,29 +436,41 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         onEchos: _home.loadAlexa,
       ),
     ]);
-    final screens = ScreensPanel(alexa: home.alexa, asked: home.alexaAsked, onChanged: _home.loadAlexa, down: !large, low: low != null, look: _look, find: widget.findTvs, showing: widget.tvShowing);
+    final screens = ScreensPanel(alexa: home.alexa, asked: home.alexaAsked, onChanged: _home.loadAlexa, down: !large, foot: tablet ? edge : null, look: _look, find: widget.findTvs, showing: widget.tvShowing);
     final videos = _hasVideos ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [PlayTitle(tr('Videos')), const PlayCard(child: VenueVideos())]) : null;
 
-    return ListView(padding: EdgeInsets.fromLTRB(0, wide ? 0 : 2, 0, low == null ? 28 : 10), children: [
-      if (!wide) inset(_top(context, home, width: width, large: large)),
-      covers,
-      SizedBox(height: low != null ? 0 : wide ? 8 : 12),
-      if (wide)
+    if (tablet) {
+      return Stack(children: [
+        ListView(padding: EdgeInsets.fromLTRB(0, wide ? 0 : 2, 0, foot + 14), children: [
+          if (!wide) inset(_top(context, home, width: width, large: large)),
+          covers,
+          if (videos != null) ...[const SizedBox(height: 14), inset(videos)],
+        ]),
+        Positioned(left: 0, right: 0, bottom: 0, child: FocusTraversalGroup(child: screens)),
+      ]);
+    }
+    if (wide) {
+      return ListView(padding: const EdgeInsets.only(bottom: 28), children: [
+        covers,
+        const SizedBox(height: 8),
         inset(LayoutBuilder(builder: (context, box) {
           final each = (box.maxWidth - gap * 2) / 3;
-          // Low: more to the screens, so that two of them have their words.
-          final right = low == null ? each : (box.maxWidth - gap) * 0.42;
           return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: box.maxWidth - gap - right, child: FocusTraversalGroup(child: speakers)),
+            SizedBox(width: box.maxWidth - gap - each, child: FocusTraversalGroup(child: speakers)),
             SizedBox(width: gap),
-            SizedBox(width: right, child: FocusTraversalGroup(child: screens)),
+            SizedBox(width: each, child: FocusTraversalGroup(child: screens)),
           ]);
-        }))
-      else ...[
-        inset(FocusTraversalGroup(child: speakers)),
-        const SizedBox(height: 14),
-        inset(FocusTraversalGroup(child: screens)),
-      ],
+        })),
+        if (videos != null) ...[const SizedBox(height: 14), inset(videos)],
+      ]);
+    }
+    return ListView(padding: const EdgeInsets.fromLTRB(0, 2, 0, 28), children: [
+      inset(_top(context, home, width: width, large: large)),
+      covers,
+      const SizedBox(height: 12),
+      inset(FocusTraversalGroup(child: speakers)),
+      const SizedBox(height: 14),
+      inset(FocusTraversalGroup(child: screens)),
       if (videos != null) ...[const SizedBox(height: 14), inset(videos)],
     ]);
   }

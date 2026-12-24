@@ -231,7 +231,7 @@ class _LinePainter extends CustomPainter {
 // ---------------------------------------------------------------------------
 
 /// The Alexa settings, from Vesopa Play's settings or its screens.
-Future<void> showAlexa(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AlexaPage()));
+Future<void> showAlexa(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlaySized(child: AlexaPage())));
 
 class AlexaPage extends ConsumerStatefulWidget {
   const AlexaPage({super.key});
