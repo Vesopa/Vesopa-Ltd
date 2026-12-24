@@ -69,6 +69,19 @@ the venue's back-office login, and approves that login if it was not.
 Run **grant-developer-all** with the address (admin on every application).
 Done for support@vesopa.com on 2026-12-09.
 
+## A Vesopa support login (opens every company in the back office)
+
+Two things, both needed:
+
+1. On the list: Back office > Settings & Admin > **Support logins**.
+2. Let into the Vesopa Back Office app: run **grant-backoffice** with the
+   address (the back office only, no till, kitchen, display, kiosk or Go).
+
+Then they sign in at backoffice.vesopaepos.com with **Continue with Vesopa**
+and pick a company under **Company (Vesopa support)**. Each visit is logged.
+Done for support@vesopa.com on 2026-12-22: it was on the list but had never
+been let into the app. Run **venue-login** to see both.
+
 ## Still turned away?
 
 * "suspended" on the page: someone paused them. Restore them in B (People).
