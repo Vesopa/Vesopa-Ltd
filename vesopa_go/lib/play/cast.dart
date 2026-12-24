@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:go_notice/go_notice.dart';
+import 'package:vesopa_go/data/live_cast.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 /// Google TVs and Chromecasts on the venue's Wi-Fi, and Vesopa's screens on
@@ -56,19 +58,24 @@ class VesopaCast {
 
   /// What the cast button shows (ui/pages/play_cast_button.dart). It moves while a TV is being
   /// found or opened, and while a connection is lost (owner, 2026-12-22).
-  static final phase = ValueNotifier<CastPhase>(CastPhase.idle);
+  static final phase = _Phase();
   static CastTv? _on;
 
   /// The TV showing Vesopa now, and which of its screens this device put there
   /// (null when another device did).
   static CastTv? get on => _on;
   static String? role;
+
+  /// This device's cast on [on], as the server knows it: its live notification's
+  /// buttons may change the screen with Go closed (data/live_cast.dart).
+  static LiveCast? live;
   static Timer? _watch;
   static int _misses = 0;
 
   /// This device put [as] on [tv], for tests.
   @visibleForTesting
   static void debugOn(CastTv? tv, String? as) {
+    live = null;
     _on = tv;
     role = as;
     phase.value = tv == null ? CastPhase.idle : CastPhase.connected;
@@ -101,6 +108,35 @@ class VesopaCast {
     }
     _looking = false;
     if (_on == tv && phase.value != CastPhase.connecting) seen(showing);
+    // A button of the notification may have chosen another screen meanwhile.
+    final cast = live;
+    if (showing != true || cast == null) return;
+    final now = await GoNoticeChannel.role(cast.id);
+    if (now != null && live == cast && _on == tv) _shows(now);
+  }
+
+  static void _shows(String now) {
+    if (role == now) return;
+    role = now;
+    phase.again();
+  }
+
+  /// [cast] has just been put on [on] by this device: its notification shows at
+  /// once, and the server keeps it right from here.
+  static void begun(LiveCast cast) {
+    live = cast;
+    unawaited(cast.tell());
+  }
+
+  /// The server said something of a TV while Go is open.
+  static void heard(LiveCast cast) {
+    final tv = _on;
+    if (live?.id != cast.id || tv == null) return;
+    if (cast.on) {
+      _shows(cast.role);
+    } else {
+      unawaited(_look(tv));
+    }
   }
 
   /// One look at the TV: true it shows Vesopa, false it shows something else,
@@ -112,6 +148,10 @@ class VesopaCast {
     if (showing == true) {
       phase.value = CastPhase.connected;
     } else if (showing == false || _misses >= 9) {
+      // It shows something else now. One that only stopped answering may still
+      // be on: the server, which it talks to by itself, says when it is not.
+      if (showing == false && _on != null) unawaited(GoNoticeChannel.over(tv: _on!.name));
+      live = null;
       _watch?.cancel();
       _on = null;
       role = null;
@@ -275,8 +315,10 @@ class VesopaCast {
     } finally {
       await link.close();
     }
+    unawaited(GoNoticeChannel.over(tv: tv.name));
     if (_on == tv) {
       _watch?.cancel();
+      live = null;
       _on = null;
       role = null;
       phase.value = CastPhase.idle;
@@ -299,6 +341,7 @@ class VesopaCast {
         }
       }
       opened = true;
+      live = null; // [begun] says which cast this is, when the server knows of it
       role = message['role'] as String?;
     } finally {
       if (opened) {
@@ -309,6 +352,12 @@ class VesopaCast {
       }
     }
   }
+}
+
+/// [VesopaCast.phase]: it also tells when only the screen on the TV changed.
+class _Phase extends ValueNotifier<CastPhase> {
+  _Phase() : super(CastPhase.idle);
+  void again() => notifyListeners();
 }
 
 class CastFailure implements Exception {

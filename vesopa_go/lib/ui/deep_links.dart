@@ -15,6 +15,8 @@
 ///
 /// Google Cast opens vesopago://cast/join for a TV that shows Vesopa (Intent to
 /// Join, owner, 2026-12-24): CastBridge.kt joins it, and Go opens Vesopa Play.
+/// So does the live notification of a TV, touched anywhere but on its buttons:
+/// vesopago://play (packages/go_notice).
 library;
 
 import 'dart:async';
@@ -82,6 +84,11 @@ class _GoLinksState extends ConsumerState<GoLinks> {
     }
     if (uri.scheme == 'vesopago' && uri.host == 'cast') {
       _join = uri.path == '/join';
+      _tryJoin();
+      return;
+    }
+    if (uri.scheme == 'vesopago' && uri.host == 'play') {
+      _join = true;
       _tryJoin();
       return;
     }

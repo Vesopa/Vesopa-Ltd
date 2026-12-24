@@ -46,6 +46,11 @@ class StaffCardReader {
       await NfcManager.instance.startSession(
         pollingOptions: {NfcPollingOption.iso14443},
         alertMessageIos: tr('Hold the card, phone or watch near the top of the iPhone'),
+        // Apple's sheet was closed, or ran out of time (a minute): say so at
+        // once, or the page would go on waiting for a card nobody is reading.
+        onSessionErrorIos: (_) {
+          if (!done.isCompleted) done.complete(null);
+        },
         onDiscovered: (tag) async {
           final member = await _memberCode(tag);
           final id = member == null ? _idOf(tag) : null;

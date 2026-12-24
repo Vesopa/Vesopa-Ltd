@@ -13,12 +13,15 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/constants.dart' show apiBase;
 import '../../data/api.dart';
+import '../../data/go_push.dart';
+import '../../data/live_cast.dart';
 import '../../data/session.dart';
 import '../../play/cast.dart';
 import '../../play/play_state.dart';
@@ -519,6 +522,9 @@ Future<bool?> chooseForTv(BuildContext context, WidgetRef ref, CastTv tv, {requi
   }
   if (pick == 'stop') {
     try {
+      // The server too, so that the notification of this TV goes at once on an iPhone as well.
+      final stop = VesopaCast.on == tv ? VesopaCast.live?.act['stop'] : null;
+      if (stop != null) unawaited(ref.read(apiProvider).post('/live/act', {'t': stop}).then((_) {}, onError: (Object _) {}));
       await VesopaCast.stop(tv);
       return false;
     } on CastFailure catch (e) {
@@ -600,8 +606,12 @@ Future<bool> castTo(BuildContext context, WidgetRef ref, CastTv tv, String role,
   say ??= (t) { if (context.mounted) playSay(context, t); };
   final name = _roleName(role);
   try {
-    final r = await ref.read(apiProvider).post('/till/play/cast/token', {'role': role, if (till.isNotEmpty) 'till': till});
+    // Which TV and which phone, for its live notification (data/live_cast.dart).
+    final platform = switch (defaultTargetPlatform) { TargetPlatform.android => 'android', TargetPlatform.iOS => 'ios', _ => null };
+    final r = await ref.read(apiProvider).post('/till/play/cast/token', {'role': role, if (till.isNotEmpty) 'till': till, 'tv': tv.name, 'fcm': ?GoPush.token, 'platform': ?platform});
     await VesopaCast.show(tv, {'type': 'show', 'role': role, 'token': '${r['token']}', 'api': apiBase});
+    final live = LiveCast.begun(r, tv: tv.name, role: role);
+    if (live != null) VesopaCast.begun(live);
     say(tr('{0} is on {1}.', [name, tv.name]));
     return true;
   } on TapApiError catch (e) {

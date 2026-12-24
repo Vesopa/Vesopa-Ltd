@@ -762,6 +762,11 @@ function appleWalletRoutes({ pool, secret, core }) {
     }
   });
 
+  // Vesopa Go's Customers: the same link, by email to the customer.
+  router.post('/till/customers/:id/card', requireTerminal(secret), require('./customer_card_email').sendCardRoute({
+    pool, readBrand, loadSubject, shortLink, labels: Object.fromEntries(Object.entries(G.PASS_TYPES).map(([k, t]) => [k, t.label])),
+  }));
+
   return router;
 }
 

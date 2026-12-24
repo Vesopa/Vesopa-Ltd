@@ -272,6 +272,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   const amazon = createAmazon({ accounts, skillId, fetchImpl, now: () => now().getTime(), log, linking: linkFromApp, ...amazonKeys });
   const settings = createSettings({ pool, mediaBase, log, ...(brandFor ? { brandFor } : {}) });
   let relay = null; // the tills' bills (display_link.js), once the server is up
+  let live = null; // the phones' live notifications of a TV (go_live.js)
   const regions = regionStore(pool);
   const money = moneyOf || (async (office) => { const { currency } = await regions.regionFor(office); return (minor) => formatMoney(minor, currency); });
 
@@ -1385,9 +1386,10 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   // that screen here, the same words the Echo Show and Go show.
   const CAST_HOURS = 24;
   const castSig = (secret, body) => crypto.createHmac('sha256', `cast:${secret}`).update(body).digest('base64url');
-  function castToken(secret, office, role, till = null) {
+  /** `id`: which cast it is, for the live notification of the phone that began it (go_live.js). */
+  function castToken(secret, office, role, till = null, id = null) {
     if (!ROLES.includes(role)) throw err('Choose Kitchen Display, Customer Display or Now playing.', 400);
-    const body = Buffer.from(JSON.stringify({ o: office, r: role, ...(till ? { t: String(till).slice(0, 64) } : {}), e: Math.floor(now().getTime() / 1000) + CAST_HOURS * 3600 })).toString('base64url');
+    const body = Buffer.from(JSON.stringify({ o: office, r: role, ...(till ? { t: String(till).slice(0, 64) } : {}), ...(id ? { c: id } : {}), e: Math.floor(now().getTime() / 1000) + CAST_HOURS * 3600 })).toString('base64url');
     return { token: `${body}.${castSig(secret, body)}`, role, expires_in: CAST_HOURS * 3600 };
   }
   function castClaims(secret, token) {
@@ -1402,15 +1404,25 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   /** What a TV shows, with a new token before its old one runs out: it is on for days. */
   async function castScreen(secret, token) {
     const t = castClaims(secret, token);
-    const screen = (await screens(t.o, { only: t.r, till: t.t || null }))[t.r];
+    // A button of that notification may have chosen another screen since.
+    const { role, till } = live && t.c ? await live.tvSeen(t) : { role: t.r, till: t.t || null };
+    const screen = (await screens(t.o, { only: role, till }))[role];
     const old = t.e - now().getTime() / 1000 < (CAST_HOURS / 2) * 3600;
-    return { role: t.r, screen, adverts: await advertsOn(t.o, t.r, screen), ...(old ? { token: castToken(secret, t.o, t.r, t.t).token } : {}) };
+    return { role, screen, adverts: await advertsOn(t.o, role, screen), ...(old || role !== t.r ? { token: castToken(secret, t.o, role, till, t.c).token } : {}) };
   }
+  /** Says something to the TVs of one cast; how many heard. */
+  function toTv(id, message) {
+    const to = [...tvs].filter((t) => t.cast === id && t.ws.readyState === t.ws.OPEN);
+    for (const t of to) t.ws.send(JSON.stringify(message));
+    return to.length;
+  }
+  const tvOn = (id) => [...tvs].some((t) => t.cast === id && t.ws.readyState === t.ws.OPEN);
 
   /**
    * The TVs' live link, on the back office's /ws. A TV says
    * {type:'cast.hello', token} and is told {type:'cast.changed'} when its screen
-   * should be read again; nothing about the venue is in either.
+   * should be read again; nothing about the venue is in either. go_live.js says
+   * {type:'cast.role', token} (show that screen) and {type:'cast.stop'} to it.
    */
   function attachCast(wss, secret) {
     const soon = new Map(); // office -> timer: a busy minute is one message
@@ -1429,19 +1441,22 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         let msg;
         try { msg = JSON.parse(raw.toString()); } catch { return; }
         if (!msg || msg.type !== 'cast.hello') return;
+        const before = tv && tv.cast;
         gone();
         let t;
         try { t = castClaims(secret, msg.token); } catch { ws.send('{"type":"cast.refused"}'); return; }
-        tv = { office: t.o, role: t.r, ws };
+        tv = { office: t.o, role: t.r, ws, cast: t.c || null };
         tvs.add(tv);
         ws.send('{"type":"cast.ready"}');
+        if (live && before && before !== t.c && !tvOn(before)) live.tvLeft(before);
+        if (live && t.c) live.tvSeen(t, { hello: true }).catch(() => {});
         if (relay) relay.refresh(t.o);
       });
       ws.on('close', gone);
     });
   }
 
-  return { echoList, setEcho, touched, changed, wantsBills, useRelay: (r) => { relay = r; }, attachCast, openSounds, setTill, ensure, accounts, amazon, disconnect, devices, createLink, unlink, setRole, rename, saveSettings, looks, screens, view, handle, castToken, castScreen, verifyOn: verify, skillId, fetchImpl, now };
+  return { echoList, setEcho, touched, changed, wantsBills, useRelay: (r) => { relay = r; }, useLive: (l) => { live = l; }, live: () => live, board, venueName, money, toTv, tvOn, attachCast, openSounds, setTill, ensure, accounts, amazon, disconnect, devices, createLink, unlink, setRole, rename, saveSettings, looks, screens, view, handle, castToken, castScreen, verifyOn: verify, skillId, fetchImpl, now };
 }
 
 /** Routes: the skill endpoint (root) plus the till and back-office views. */
@@ -1518,7 +1533,16 @@ function alexaRoutes({ svc, secret, pool }) {
   const tills = express.Router();
   const terminal = requireTerminal(secret);
   const tillName = (req) => `till ${(req.terminal && (req.terminal.name || req.terminal.terminal)) || ''}`.trim();
-  tills.post('/play/cast/token', terminal, wrap(async (req) => req.office, () => '', (req, o) => svc.castToken(secret, o, String((req.body && req.body.role) || ''), req.body && req.body.till)));
+  tills.post('/play/cast/token', terminal, wrap(async (req) => req.office, () => '', (req, o) => {
+    const b = req.body || {};
+    const role = String(b.role || '');
+    if (b.fcm) req.body = { ...b, fcm: '[a phone]' }; // not in the activity log
+    const plain = svc.castToken(secret, o, role, b.till); // refuses a screen that does not exist
+    // Vesopa Go from before 2026-12-24 names no TV and no phone: its answer is the one it always had.
+    if (!svc.live() || !(b.tv || b.fcm || b.platform)) return plain;
+    const { id, act } = svc.live().begin(o, { role, till: b.till ? String(b.till).slice(0, 64) : null, tv: b.tv, fcm: b.fcm, platform: b.platform });
+    return { ...svc.castToken(secret, o, role, b.till, id), id, act };
+  }));
   // The Alexa app opened Go to link an account, and Allow was pressed there.
   tills.post('/play/alexa/authorize', terminal, wrap(async (req) => req.office, (req) => tillName(req), (req, o, by) => require('./alexa_link').authorizeInGo(svc, o, by, req.body)));
   // Connect Alexa, pressed in Go: Amazon asks, and Go brings back the answer.
