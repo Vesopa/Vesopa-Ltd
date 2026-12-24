@@ -21,6 +21,7 @@ const licences = require('./licences');
 const venueAccess = require('./venue_access');
 const serverStats = require('./server_stats');
 const goSite = require('./go_site');
+const season = require('./season');
 const releases = require('./releases');
 const epos = require('./apps/epos');
 const hosting = require('./apps/hosting');
@@ -1208,7 +1209,30 @@ router.post('/server/alerts', signedIn, csrf, allow('versions.manage', 'epos'), 
 
 // go.vesopa.com's switches (src/go_site.js): the V intro and the launch strip.
 router.get('/websites', signedIn, allow('versions.manage', 'epos'), async (req, res, next) => {
-  try { page(req, res, 'websites', { title: 'Websites', go: await goSite.read() }); } catch (e) { next(e); }
+  try {
+    const look = await season.read();
+    page(req, res, 'websites', { title: 'Websites', go: await goSite.read(), season: look, seasonStatus: season.status(look) });
+  } catch (e) { next(e); }
+});
+
+// The seasonal look of vesopaepos.com and vesopasoftware.com (src/season.js).
+router.post('/websites/season', signedIn, csrf, allow('versions.manage', 'epos'), async (req, res, next) => {
+  try {
+    let values;
+    const saved = await season.read();
+    try { values = season.fromForm(req.body, saved); } catch (e) {
+      // The page again, with what was typed still in it.
+      res.status(422);
+      return page(req, res, 'websites', {
+        title: 'Websites', path: '/websites', flash: { kind: 'bad', text: `Not saved. ${e.message}` },
+        go: await goSite.read(), season: season.typed(req.body, saved), seasonStatus: season.status(saved),
+      });
+    }
+    await season.save(values);
+    await audit.record({ actor: req.me.email, action: 'websites.season', detail: JSON.stringify(values) });
+    flash(res, 'ok', `Saved. ${season.status(values)}`);
+    res.redirect(303, '/websites');
+  } catch (e) { next(e); }
 });
 
 router.post('/websites/go', signedIn, csrf, allow('versions.manage', 'epos'), async (req, res, next) => {
