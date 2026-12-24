@@ -1433,11 +1433,65 @@ main a:not([class]), .privacy_item_sub_heading a, p a:not([class]) { color: var(
 .bl-card-link { display: block; text-decoration: none; color: inherit; height: 100%; }
 
 .bl-card-media { aspect-ratio: 16 / 9; overflow: hidden; background: rgba(255,255,255,.04); }
-.bl-card-media img {
-  width: 100%; height: 100%;
-  object-fit: cover;
+
+/* ---- Pictures ----
+
+   Every blog picture sits in a .bl-pic (src/blog-images.js), which has the
+   picture's shape before the picture arrives, so nothing jumps:
+
+     ::before    the picture's own 24px blur, written into the page (--tiny)
+     ::after     a slow sheen while the real one is on its way (.is-waiting,
+                 put on and taken off by library/blog.js)
+     .is-fit     a cover of another shape, shown whole over its own blur
+
+   Without the script nothing waits: the picture simply draws over the blur. */
+.bl-pic {
+  position: relative;
   display: block;
-  transition: transform .5s cubic-bezier(.22, .61, .36, 1);
+  width: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  background: #161a14;
+}
+.bl-pic::before {
+  content: '';
+  position: absolute;
+  inset: -16px;
+  z-index: -1;
+  background: var(--tiny, none) center / cover no-repeat;
+  filter: blur(9px);
+}
+.bl-pic::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .09) 50%, transparent 70%) 0 0 / 220% 100%;
+  opacity: 0;
+  transition: opacity .3s;
+}
+.bl-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  margin: 0;
+  border-radius: 0;
+  object-fit: cover;
+  transition: opacity .35s ease-out, transform .5s cubic-bezier(.22, .61, .36, 1);
+}
+.bl-pic.is-fit img { object-fit: contain; }
+.bl-pic.is-free img { height: auto; }
+.bl-pic.is-waiting.is-free { min-height: 200px; }
+.bl-pic.is-waiting img { opacity: 0; }
+.bl-pic.is-waiting::after { opacity: 1; animation: bl-sheen 1.6s linear infinite; }
+/* A see-through PNG must not show its own blur behind it. */
+.bl-pic.is-in:not(.is-fit)::before { visibility: hidden; transition: visibility 0s .4s; }
+@keyframes bl-sheen { from { background-position: 150% 0; } to { background-position: -70% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .bl-pic img { transition: none; }
+  .bl-pic.is-waiting::after { animation: none; }
 }
 .bl-card:hover .bl-card-media img { transform: scale(1.045); }
 
@@ -1525,7 +1579,7 @@ a.bl-chip:hover { background: rgba(165, 199, 21, .2); color: var(--vp-green, #a5
 }
 
 .bl-post-cover { margin: 0 0 34px; }
-.bl-post-cover img { width: 100%; border-radius: 14px; display: block; }
+.bl-post-cover .bl-pic { border-radius: 14px; }
 
 /*
  * The article body is the one place on the site where the markup is written by
@@ -1548,7 +1602,10 @@ a.bl-chip:hover { background: rgba(165, 199, 21, .2); color: var(--vp-green, #a5
 .bl-post-body li { margin-bottom: 9px; line-height: 1.75; }
 .bl-post-body strong { color: #fff; }
 .bl-post-body img { max-width: 100%; height: auto; border-radius: 11px; display: block; margin: 26px 0; }
+.bl-post-body .bl-pic { margin: 26px 0; border-radius: 11px; }
+.bl-post-body .bl-pic img { max-width: none; height: 100%; margin: 0; border-radius: 0; }
 .bl-post-body figure { margin: 26px 0; }
+.bl-post-body figure .bl-pic { margin: 0; }
 .bl-post-body figcaption { font-size: 13.5px; color: var(--vp-muted, #9aa6a0); text-align: center; margin-top: 9px; }
 .bl-post-body hr { border: none; border-top: 1px solid rgba(255,255,255,.1); margin: 38px 0; }
 
@@ -1591,8 +1648,24 @@ a.bl-chip:hover { background: rgba(165, 199, 21, .2); color: var(--vp-green, #a5
   border: 1px solid rgba(255, 255, 255, .11);
   padding: 10px 13px;
   text-align: left;
+  vertical-align: top;
+  line-height: 1.5;
 }
 .bl-post-body th { background: rgba(255, 255, 255, .05); color: #fff; font-weight: 600; }
+/* A comparison with a heading row and four or more columns: the first column
+   stays put while the rest scroll under a finger, so a row never loses its name. */
+.bl-post-body tr:has(> :nth-child(4)) > * { min-width: 138px; }
+.bl-post-body tr:has(> :nth-child(6)) > * { min-width: 121px; padding: 10px; }
+.bl-post-body thead + tbody tr:has(> :nth-child(4)) > :first-child,
+.bl-post-body thead tr:has(> :nth-child(4)) > :first-child {
+  position: sticky;
+  left: -1px;
+  z-index: 1;
+  min-width: 104px;
+  background: #171b16;
+  /* A pinned cell leaves its collapsed borders behind: this draws them again. */
+  box-shadow: inset 1px 0 #2a2f27, 1px 0 #2a2f27, -6px 0 #0b0d0c;
+}
 
 .bl-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 34px 0 0; }
 
@@ -1654,14 +1727,10 @@ a.bl-chip:hover { background: rgba(165, 199, 21, .2); color: var(--vp-green, #a5
 }
 .bl-lead-link:hover { border-color: var(--lime); transform: translateY(-2px); }
 
-.bl-lead-media { overflow: hidden; background: rgba(255, 255, 255, .04); min-height: 260px; }
-.bl-lead-media img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  transition: transform .45s;
-}
+/* The covers carry a headline, so the picture is always shown whole, at 16:9.
+   It used to fill whatever height the words beside it needed, and on an iPad
+   that cut the logo and the first words of the headline off (2026-12-24). */
+.bl-lead-media { overflow: hidden; background: #0b0e0a; display: flex; align-items: center; }
 .bl-lead-link:hover .bl-lead-media img { transform: scale(1.04); }
 
 .bl-lead-body { padding: 34px 32px; align-self: center; }
@@ -1673,6 +1742,12 @@ a.bl-chip:hover { background: rgba(165, 199, 21, .2); color: var(--vp-green, #a5
   font-weight: 700;
 }
 .bl-lead-excerpt { color: var(--text-mute); line-height: 1.72; margin: 0 0 18px; }
+
+/* Two columns need a wide screen: under 1000px the card stacks like the rest. */
+@media (max-width: 1000px) {
+  .bl-lead-link { grid-template-columns: 1fr; }
+  .bl-lead-body { padding: 28px 28px 30px; }
+}
 
 .bl-chip.is-featured { border-color: var(--lime); color: var(--lime); }
 
@@ -1699,10 +1774,9 @@ a.bl-chip:hover { background: rgba(165, 199, 21, .2); color: var(--vp-green, #a5
   position: relative;
   margin-bottom: 44px;
   padding: 76px 20px 54px;
-  background-size: cover;
-  background-position: center;
   isolation: isolate;
 }
+.bl-pic.bp-heroband-pic { position: absolute; inset: 0; z-index: -2; aspect-ratio: auto !important; max-width: none !important; }
 .bp-heroband-shade {
   position: absolute;
   inset: 0;
@@ -1732,12 +1806,7 @@ a.bl-chip:hover { background: rgba(165, 199, 21, .2); color: var(--vp-green, #a5
   align-items: center;
 }
 .bp-side-cover { margin: 0; }
-.bp-side-cover img {
-  width: 100%;
-  height: auto;
-  border-radius: 14px;
-  display: block;
-}
+.bp-side-cover .bl-pic { border-radius: 14px; }
 .bp-side .bl-post-head { margin-bottom: 0; }
 
 /* The wider measure image-led layouts want, without letting the prose itself
@@ -1758,8 +1827,6 @@ a.bl-chip:hover { background: rgba(165, 199, 21, .2); color: var(--vp-green, #a5
   .bl-post-body { font-size: 16px; }
   .bl-cta { padding: 24px 20px; }
   .bl-cta-buttons .bl-btn { flex: 1; text-align: center; }
-  .bl-lead-link { grid-template-columns: 1fr; }
-  .bl-lead-media { min-height: 0; aspect-ratio: 16 / 9; }
   .bl-lead-body { padding: 24px 20px; }
   .bl-lead-title { font-size: 23px; }
 }
