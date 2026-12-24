@@ -786,6 +786,9 @@ app.use(dineinRouter);
 // dine-in, and beside it rather than inside it because it is a self-contained
 // piece with its own outside dependency.
 app.use(dineinOtpRoutes({ pool, secret: JWT_SECRET }));
+// Vesopa Drop: one customer account across every restaurant (src/drop_accounts.js,
+// schema/schema_drop_accounts.sql). It links orders, never places or changes them.
+app.use(require('./drop_accounts').dropAccountRoutes({ pool, secret: JWT_SECRET }));
 // Delivery, and Restaurant mode of the Scrum V Express app (src/delivery.js):
 // built on dine-in's own order, payment and status code.
 {
