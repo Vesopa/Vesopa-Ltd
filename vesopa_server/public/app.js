@@ -12095,7 +12095,7 @@ async function walletShowCode(name, url, cardNumber, card = {}) {
       ${lock ? `<div data-wal-lock><p class="small muted">${lock.linked
         ? 'This card is linked to one Apple Account.'
         : 'Not linked to an Apple Account yet. The iPhone that adds it will link it.'}</p>
-        ${lock.linked ? '<button class="btn" data-wal-unlink>Unlink Apple Account</button>' : ''}</div>` : ''}
+        ${lock.linked ? '<p><button class="btn" data-wal-unlink>Unlink Apple Account</button></p>' : ''}</div>` : ''}
       <button class="btn" data-wal-close>Close</button>
     </div>`;
   wrap.addEventListener('click', (ev) => {
