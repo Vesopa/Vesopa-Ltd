@@ -7,12 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/theme.dart';
 import '../core/api.dart';
+import '../data/account.dart';
 import '../data/basket.dart';
 import '../data/drop_api.dart';
 import '../data/local.dart';
 import '../data/models.dart';
 import '../data/orders.dart';
 import 'order_page.dart';
+import 'sign_in_sheet.dart';
 
 /// Checkout as a guest (owner, 2026-12-20: "Guest or account"): name and phone,
 /// the address for a delivery, how to pay, a note, then one order to the
@@ -68,10 +70,11 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
   void _fill(MyDetails d) {
     if (_filled) return;
     _filled = true;
-    _name.text = d.name;
-    _phone.text = d.phone;
+    // Never over what is already there (the account may have filled it first).
+    if (_name.text.trim().isEmpty) _name.text = d.name;
+    if (_phone.text.trim().isEmpty) _phone.text = d.phone;
     final a = d.address;
-    if (a != null) {
+    if (a != null && _line1.text.trim().isEmpty) {
       _line1.text = a.line1;
       _line2.text = a.line2 ?? '';
       _town.text = a.town ?? '';
@@ -79,6 +82,28 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
       _instructions.text = a.instructions ?? '';
       WidgetsBinding.instance.addPostFrameCallback((_) => _postcodeChanged(a.postcode));
     }
+  }
+
+  bool _accountFilled = false;
+
+  /// Signed in: the account's name and phone fill any box still empty.
+  void _fillAccount(DropAccount a) {
+    if (_accountFilled) return;
+    _accountFilled = true;
+    if (_name.text.trim().isEmpty && a.name != null) _name.text = a.name!;
+    if (_phone.text.trim().isEmpty && a.phone != null) _phone.text = a.phone!;
+  }
+
+  void _useAddress(Address a) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _line1.text = a.line1;
+      _line2.text = a.line2 ?? '';
+      _town.text = a.town ?? '';
+      _postcode.text = a.postcode;
+      _instructions.text = a.instructions ?? '';
+    });
+    _postcodeChanged(a.postcode);
   }
 
   void _postcodeChanged(String v) {
@@ -155,6 +180,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
     if (!ways.any((w) => w.$1 == _pay)) _pay = pay;
     final basket = ref.read(basketProvider);
     final delivery = ref.read(orderModeProvider) == OrderMode.delivery;
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _tried = true);
     final problem = _problem(
       delivery: delivery,
@@ -217,6 +243,12 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
               delivery: delivery,
             ),
           );
+      // On the account too, if signed in; never holds the order up.
+      unawaited(
+        ref.read(sessionProvider.notifier).linkOrder(placed.publicId).then((linked) {
+          if (linked) container.invalidate(accountOrdersProvider);
+        }),
+      );
       HapticFeedback.mediumImpact();
       if (!mounted) return;
       // Straight to the order; a card payment opens from there, so the
@@ -243,6 +275,10 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
     final delivery = mode == OrderMode.delivery;
     final details = ref.watch(detailsProvider);
     if (details.hasValue) _fill(details.value!);
+    final session = ref.watch(sessionProvider).value;
+    final signedIn = session != null && session.signedIn;
+    if (signedIn) _fillAccount(session.account!);
+    final saved = signedIn ? (ref.watch(savedAddressesProvider).value ?? const <SavedAddress>[]) : const <SavedAddress>[];
     final r = (ref.watch(restaurantsProvider).value ?? const <Restaurant>[]).where((x) => x.slug == basket.slug).firstOrNull;
     final infoAsync = basket.slug == null ? null : ref.watch(deliveryInfoProvider(basket.slug!));
     final info = infoAsync?.value;
@@ -331,6 +367,15 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                     ),
                 ],
                 _Section('Your details'),
+                if (!signedIn)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _Note(
+                      icon: Icons.person_outline_rounded,
+                      text: 'Have a Vesopa Drop account? Sign in to fill this in. Or carry on as a guest.',
+                      action: ('Sign in', () => showSignIn(context)),
+                    ),
+                  ),
                 _Field(
                   _name,
                   'Name',
@@ -350,6 +395,27 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                 ),
                 if (delivery) ...[
                   _Section('Delivery address'),
+                  if (saved.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final s in saved)
+                            ChoiceChip(
+                              key: Key('saved-${s.id}'),
+                              label: Text(s.label ?? s.address.line1),
+                              selected: _line1.text.trim() == s.address.line1 && tidyPostcode(_postcode.text) == tidyPostcode(s.address.postcode),
+                              selectedColor: Drop.lime,
+                              backgroundColor: Colors.white,
+                              labelStyle: const TextStyle(color: Drop.ink, fontWeight: FontWeight.w600),
+                              side: const BorderSide(color: Color(0xFFE7E7E1)),
+                              onSelected: (_) => _useAddress(s.address),
+                            ),
+                        ],
+                      ),
+                    ),
                   _Field(
                     _line1,
                     'House number and street',

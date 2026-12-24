@@ -5,7 +5,7 @@ delivery app (iPhone, iPad, Android). Restaurants on Vesopa EPOS take orders
 through it; the pilot is Scrum V Café & Bistro at Pontardawe RFC.
 
 A separate app from Scrum V Express (`scrumv_express/`), which is untouched:
-its own app ID `com.vesopaepos.drop`, its own code and its own workflow.
+its own app ID `com.vesopa.drop`, its own code and its own workflow.
 
 ## Decided with the owner (2026-12-20)
 

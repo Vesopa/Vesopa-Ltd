@@ -6,7 +6,7 @@
  */
 
 const assert = require('assert');
-const { statusFor, brief, lineNos } = require('../src/receipt_status');
+const { statusFor, brief, lineNos, listLimit, rowExtras } = require('../src/receipt_status');
 const { receiptPdf } = require('../src/receipt_pdf');
 
 const tests = [];
@@ -119,6 +119,37 @@ test('line numbers are cleaned', () => {
   assert.deepStrictEqual(lineNos('0,2, 5,x,-1'), [0, 2, 5]);
   assert.deepStrictEqual(lineNos([1, 'a', 3]), [1, 3]);
   assert.deepStrictEqual(lineNos(null), []);
+});
+
+test('a list holds 200 unless more is asked for, and never over 1000', () => {
+  assert.deepStrictEqual([undefined, null, '', 'x', '0', '-5'].map(listLimit), [200, 200, 200, 200, 200, 200]);
+  assert.deepStrictEqual(['1000', '50', '999999', '12.9'].map(listLimit), [1000, 50, 1000, 12]);
+});
+
+test('a row for Vesopa Go: the items sold, without their choices, and paid by QR', async () => {
+  const pool = {
+    async query(sql, params) {
+      assert.deepStrictEqual(params, [[A, B]]);
+      if (sql.includes('FROM epos_order_lines')) {
+        assert.match(sql, /COALESCE\(is_modifier, 0\) = 0/);
+        return [[{ order_id: A, items: '4.00' }]];
+      }
+      return [[{ order_id: B }]];
+    },
+  };
+  const x = await rowExtras(pool, [A, B]);
+  assert.deepStrictEqual(x.get(A), { items: 4, paid_online: false });
+  assert.deepStrictEqual(x.get(B), { items: 0, paid_online: true });
+  assert.strictEqual((await rowExtras({ query() { throw new Error('asked for nothing'); } }, [])).size, 0);
+});
+
+test('names on the list are for a signed terminal only', () => {
+  const server = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'server.js'), 'utf8');
+  const at = server.indexOf("app.get('/till/receipts', tillToken");
+  const body = server.slice(at, server.indexOf('\n});', at));
+  assert.match(body, /signed \? ', clerk_name, customer_name, terminal' : ''/);
+  assert.match(body, /const signed = !!req\.terminal/);
+  assert.match(body, /listLimit\(signed \? req\.query\.limit : null\)/);
 });
 
 test('the receipt PDF is a real PDF, roll width, with its refund', async () => {

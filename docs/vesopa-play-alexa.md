@@ -1,21 +1,24 @@
 # Vesopa Play for Alexa: set-up guide
 
-Vesopa Play on Alexa is three skills, one for each name people say (the owner's words, 2026-12-23). Amazon gives a skill one spoken name, so each name is a skill:
+**One skill, Vesopa Play, does every screen** (the owner, 2026-12-23: "can we not use the skill Vesopa Play and do every job there"). It is opened with **"Alexa, open Customer Display"**, and the other screens are a word or a touch away:
 
-| Say | Shows at once | Skill |
-| --- | --- | --- |
-| **"Alexa, open Customer Display"** | The customer's bill, order numbers and adverts | Vesopa Play |
-| **"Alexa, open Kitchen Display"** | The kitchen orders. On an Echo with no screen: order sounds | Kitchen Display |
-| **"Alexa, open Display Music"** | The song and its buttons | Display Music |
+| Say | Shows |
+| --- | --- |
+| **"Alexa, open Customer Display"** | The customer's bill, order numbers and adverts |
+| then **"Alexa, kitchen display"** (or "open kitchen display") | The kitchen orders. On an Echo with no screen: order sounds |
+| then **"Alexa, display music"** | The song and its buttons |
+| **"Alexa, ask Customer Display to open Kitchen Display"** | The same in one go, when nothing is open on the Echo |
 
-All three use the same address on the back office, and understand the same words.
+For the short words with nothing open, make a routine in the Alexa app: when you say "open kitchen display", a custom action, "ask customer display to open kitchen display".
+
+**Why the other two skills got in the way.** Amazon gives a skill one spoken name, so on 2026-12-23 "Kitchen Display" and "Display Music" became skills of their own. But everything said while a skill is open goes to that skill, whichever name it uses, so an Echo that is showing one of them never reaches the next; and those two have no account linking, so each asked for a six-digit code. They still work, from the same address and the same voice model. With **Test › Skill testing is enabled in** set to **Off** for both, only Vesopa Play answers.
 
 - **Music by touch:** the player on an Echo Show, with buttons, swipes and sliders. **Music by voice is off since 2026-12-23** (the owner's decision): Spotify's Developer Policy bars apps that let people control Spotify by voice. To put it back: `ALEXA_SPOTIFY_VOICE=1` in the back office's `.env`, and paste `vesopa_server/alexa/display-music/with-spotify-voice/en-GB.json` into the **Display Music** skill and build. Saying "Alexa, play some jazz" with no skill name still works on Spotify itself, once Spotify is linked under **Settings › Music & Podcasts** in the Alexa app.
 - With music by voice on: "Alexa, ask Display Music to play some jazz", "pause", "next song", "volume up", "what's playing". It plays on the venue's **Spotify**. Alexa doesn't let a skill play Apple Music, so Apple Music stays in Vesopa Go.
 - **Kitchen Display on an Echo Show:** the open kitchen orders, oldest first, with rushed ones in amber. Staff can say "Alexa, ask Kitchen Display what's next", "how many orders are waiting" or "tell Kitchen Display order 12 is ready" (that order is marked ready).
 - **Customer Display on an Echo Show:** the customer's bill as the till rings it up, then order numbers ready for collection and the ones being made.
 - **Order sounds on an Echo with no screen** (Pop, Dot): a bell for each new order.
-- **Adverts on an Echo Show:** the pictures and films from the back office (**Devices › Customer display adverts**). The Customer Display plays them all the time, with their sound, above the order numbers. The Kitchen Display plays them silently, only while no order is waiting. Alexa needs `https` media, so an advert on the venue's own network (`http://192.168…`) is left out. MP4 (H.264) films are the safest choice.
+- **Adverts on an Echo Show:** the pictures and films from the back office (**Devices › Customer display adverts**). The Customer Display plays them all the time, on the whole screen and with their sound. Its words are in a bar that comes up when an order is made or ready, or somebody touches the screen, and goes by itself after 8 seconds (15 for a number to collect, which is shown again each minute) while the advert plays on. A TV does the same. The Kitchen Display plays them silently, only while no order is waiting. Alexa needs `https` media, so an advert on the venue's own network (`http://192.168…`) is left out. MP4 (H.264) films are the safest choice.
 - **Now playing screen on an Echo Show:** the song, the artist and the speaker, with buttons to control them.
 
 **How live it is.** Alexa has no way to push to a screen, so an Echo asks: every 3 seconds on a Customer Display, 4 on a Kitchen Display, 10 on Now playing. An answer with nothing new draws nothing. The screen stays up until somebody closes it (`screenLock`). A TV is told over the back office's WebSocket (`cast.hello` / `cast.changed`) and changes in a fraction of a second, and so do Vesopa Go's lists (`play:changed`).
@@ -24,7 +27,9 @@ All three use the same address on the back office, and understand the same words
 
 **Opening always shows the name's screen**, whatever that Echo showed before. A screen changed on the Echo, by voice or in Vesopa Go stays until the next "Alexa, open …". Two exceptions: a Customer Display that is locked stays one, and an Echo with no screen that was given order sounds rings for them when it is opened as Customer Display.
 
-**One Echo, up to three rows.** Amazon gives the same Echo a different id in each skill, so each name is linked once on each Echo and is listed by itself: "Echo Show 5 · Kitchen Display". Unlinking one, or disabling its skill, leaves the others.
+**One Echo, up to three names.** Amazon gives the same Echo a different id in each skill and never says they are the same one, so each name is linked once on each Echo. Vesopa Go, the back office and play.vesopa.com/alexa show it as one Echo. A code made for an Echo already on the list ties the new name to it. Otherwise a new name is taken to be on the Echo of the same size that was used last, and the owner can put that right ("is on another Echo", "Same Echo as"). Unlinking takes the whole Echo off the list, or one name.
+
+**Older Echos.** Switching a skill off and on again gives the Echo a new id, so its old line stays behind. When Amazon's own account id proves it, the old line is removed. When it is only likely, it moves to **Older Echos**, and comes back to the list if that Echo is used. The rules are in `vesopa_server/src/alexa_echos.js`.
 
 Amazon won't build a skill with "play" in its spoken name. Until 2026-12-23 there was one skill, opened as "Vesopa Screen".
 
@@ -32,7 +37,7 @@ The skills run on the Vesopa back office (`https://backoffice.vesopaepos.com/ale
 
 ## What people can say
 
-First "Alexa, open Kitchen Display" (or another name), or put "Alexa, ask Kitchen Display" in front. "Help" shows these on the screen.
+First "Alexa, open Customer Display", or put "Alexa, ask Customer Display" in front. "Help" shows these on the screen.
 
 | Say | What happens |
 | --- | --- |
@@ -42,7 +47,8 @@ First "Alexa, open Kitchen Display" (or another name), or put "Alexa, ask Kitche
 | "order 12 is ready" | Marks it ready |
 | "bring back order 12" | Undoes that, for 30 minutes |
 | "which orders are ready" | Reads the numbers to collect |
-| "pause the adverts", "resume the adverts" | Stops and starts the adverts on that screen |
+| "pause the adverts", "resume the adverts", "next advert" | Stops, starts and turns the adverts on that screen |
+| "open Vesopa Play", "change the display" | Asks which screen, with a button for each |
 | "play some jazz", "pause", "next song", "volume up", "what's playing" (only with music by voice on) | The venue's Spotify |
 | "show the speakers", "move the music to the bar" (only with music by voice on) | Lists the speakers, or moves the music to one |
 
@@ -50,11 +56,11 @@ A Customer Display can't mark orders ready or bring them back, because customers
 
 ### An Echo with no screen
 
-Say **"Alexa, open Kitchen Display"** to start its order sounds, and "Alexa, stop" to end them. It plays an endless stream from the back office, silence with a bell in it (`src/play_alexa_sounds.js`), so it can't play music at the same time. Needs **Build › Interfaces › Audio Player** on in the Kitchen Display skill. "Open Customer Display" says it needs an Echo with a screen, and "Open Display Music" that the music is chosen in Vesopa Go.
+Say **"Alexa, ask Customer Display to open Kitchen Display"** (or "for order sounds") to start its order sounds, and "Alexa, stop" to end them. It plays an endless stream from the back office, silence with a bell in it (`src/play_alexa_sounds.js`), so it can't play music at the same time. Needs **Build › Interfaces › Audio Player** on in the skill. "Open Customer Display" says it needs an Echo with a screen, and "Open Display Music" that the music is chosen in Vesopa Go.
 
 ## What people can touch
 
-Only the staff's screens (Kitchen Display and Now playing) have controls. A Customer Display has none, because customers can reach it.
+The staff's screens (Kitchen Display and Now playing) have their controls on them. A Customer Display shows a few when it is touched, and hides them again: pause or play the adverts, the next one, Kitchen Display and Display Music. Customers can reach it, so it never changes an order or the music, adverts paused by touch carry on after five minutes, and **Lock the customer display** takes the other screens' buttons away.
 
 | Where | Touch | What happens |
 | --- | --- | --- |
@@ -64,6 +70,7 @@ Only the staff's screens (Kitchen Display and Now playing) have controls. A Cust
 | The cover | Tap, tap twice, swipe left or right | Play or pause, like the song, next or previous song |
 | The song line, the volume line | Tap or drag | Moves through the song, changes the volume |
 | The speaker's name | Tap | Lists the speakers; tap one to move the music there |
+| The adverts, a Customer Display | Tap | Brings up the bar and its buttons |
 | The adverts | Swipe | Turns to the next or previous one |
 | The buttons at the bottom | Tap | Music, playlists, up next, orders, the other screens |
 
@@ -120,7 +127,7 @@ Instead of steps 3 to 5, you can import the whole package with the ASK CLI: `ask
 
 ### 3. Give the back office the skill IDs
 
-The back office reads them as `ALEXA_SKILL_ID` in its `.env`: `id=screen`, with commas between and no spaces. The screen is `customer`, `kitchen` or `nowplaying`; an id with none is a test skill that asks what to show. The first is Vesopa Play, the one with account linking. Put them in `.github/workflows/go-server.yml` (the `ALEXA_SKILL_ID` line) and run **Go - server**, live: it writes the `.env` line, restarts the back office and checks it. Until this is set, the skill endpoint refuses every request ("not set up on this server").
+The back office reads them as `ALEXA_SKILL_ID` in its `.env`: `id=screen`, with commas between and no spaces. The screen is `customer`, `kitchen` or `nowplaying`; an id with none is a test skill that asks what to show. The first is Vesopa Play, the one with account linking. Since 2026-12-23 only it and the test skill are there: with no skill of its own, the kitchen or the music is asked for in Vesopa Play, and a six-digit code gives the Echo the screen it was made for. Put them in `.github/workflows/go-server.yml` (the `ALEXA_SKILL_ID` line) and run **Go - server**, live: it writes the `.env` line, restarts the back office and checks it. Until this is set, the skill endpoint refuses every request ("not set up on this server").
 
 The back-office code with the skill has to be deployed as well (**Go - server**, live). The owner gives the word for that deploy.
 

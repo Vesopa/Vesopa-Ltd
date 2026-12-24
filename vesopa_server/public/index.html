@@ -300,7 +300,7 @@
              is a manager believing they are practising while they are trading,
              or reading practice takings as the day's. See src/demo_venue.js. -->
         <div class="demo-banner" id="demo-banner" hidden role="status">
-          <strong>Practice venue</strong>
+          <strong>Test venue</strong>
           <span>Nothing here is real. These sales, customers and reports are training only.</span>
           <button type="button" class="btn small" id="demo-leave">Back to the live venue</button>
         </div>
@@ -370,6 +370,7 @@
           <button class="nav" data-view="devices">Devices</button>
           <button class="nav v2-only" data-view="settings_home">All settings</button>
           <button class="nav" data-view="modules">Modules</button>
+          <button class="nav" data-view="test_venue">Test venue</button>
           <button class="nav v2-only" data-view="guide">Guide</button>
           <button class="nav" data-view="activity_log">Activity Log</button>
 
@@ -1593,35 +1594,18 @@
           </table></div>
           <p class="muted small" style="margin-top:12px">
             <strong>Training accounts</strong> are for practising. While one is signed on the till shows
-            <em>TRAINING</em>: it works in this venue's <strong>practice copy</strong> instead of the real
+            <em>TRAINING</em>: it works in this venue's <strong>test venue</strong> instead of the real
             one, takes no card payment, opens no drawer, and its sales never count on the live venue's
             figures or X and Z. Needs Vesopa EPOS 1.7.3 or later — an older
             till does not offer a training account at all.
           </p>
 
-          <!-- The practice venue. Here rather than on a page of its own because
-               this is where training accounts are made, and the two are one
-               thought: who may practise, and what they practise on. -->
+          <!-- The test venue itself is a page of its own (public/test_venue.js):
+               at the bottom of this one nobody found it (owner, 2026-12-23). -->
           <div class="card panel" id="demo-venue-card">
-            <h3>Practice venue</h3>
-            <p class="muted small">
-              A copy of this venue for training: the same products, screens, prices and tables, with
-              none of the sales, customers or gift cards. A trainee's till works against it, so their
-              practice appears on <em>its</em> reports and never touches yours. Open it with
-              <strong>Open practice venue</strong> to see what they did.
-            </p>
-            <p class="muted small" id="demo-venue-state">Checking…</p>
-            <div class="row gap">
-              <button class="btn primary" id="demo-open" hidden
-                      title="Switch this session to the practice venue. The banner at the top brings you back.">
-                Open practice venue</button>
-              <button class="btn" id="demo-refresh"
-                      title="Copy this venue's current products, screens and prices into the practice venue">
-                Set up / refresh from live</button>
-              <button class="btn" id="demo-reset"
-                      title="Delete the practice sales, bills and customers. The products and screens stay.">
-                Clear practice data</button>
-            </div>
+            <h3>Test venue</h3>
+            <p class="muted small">A copy of this venue where training accounts practise. Nothing done there is real.</p>
+            <div class="row gap"><button type="button" class="btn" id="staff-test-venue">Open the Test venue page</button></div>
           </div>
           <p class="muted small" style="margin-top:12px">
             PINs must be exactly 4 digits and no two people can share one — the till pad signs
@@ -4275,6 +4259,17 @@
           <div id="v2-settings-home" class="v2-settings-home"></div>
         </section>
 
+        <!-- public/test_venue.js draws this. -->
+        <section id="view-test_venue" class="view" hidden>
+          <div class="page-head">
+            <div>
+              <h2>Test venue</h2>
+              <p class="muted small">A copy of your venue for staff to train in. Nothing done there is real.</p>
+            </div>
+          </div>
+          <div id="test-venue-body" class="tv-body"><div class="card panel"><p class="muted small">Loading…</p></div></div>
+        </section>
+
         <section id="view-guide" class="view" hidden>
           <div class="page-head">
             <div>
@@ -4490,6 +4485,12 @@
                     <option value="32">GPIO 32</option><option value="33">GPIO 33</option>
                   </select></label>
                   <span class="muted" id="readers-setup-note"></span>
+                </div>
+                <div id="readers-update" hidden class="dv-actions small" style="gap:8px;align-items:center">
+                  <button class="btn btn-small primary" id="readers-update-now">Update</button>
+                  <span id="readers-update-text" role="status"></span>
+                  <span style="flex:1"></span>
+                  <label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="readers-update-auto"> Update automatically when not in use</label>
                 </div>
                 <div class="small dv-result" id="readers-result"></div>
                 <div id="readers-recent"></div>
@@ -5693,6 +5694,7 @@
     <script src="/print_drive.js"></script>
     <script src="/xero.js"></script>
     <script src="/play.js"></script>
+    <script src="/test_venue.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

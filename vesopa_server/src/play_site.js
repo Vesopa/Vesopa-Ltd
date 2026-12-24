@@ -13,7 +13,7 @@
  * Served on PLAY_HOST (default play.vesopa.com), and on every host under
  * /vesopa-play so it works before the domain points here. Later this host
  * becomes the 3D "Vesopa Shop" walk-through; these paths stay. The home page is
- * play_home.js; every page in Welsh, under /cy/, is play_welsh.js.
+ * play_home.js, the instructions (/guide) play_guide.js; every page in Welsh, under /cy/, is play_welsh.js.
  *
  * Brand: the website palette (#0B0E0A, #A5C715, #5E7A0E, #F2EFE6) and Archivo.
  * Spotify and Apple Music marks are their owners' official files in
@@ -106,7 +106,9 @@ body{margin:0;font-family:Archivo,system-ui,sans-serif;background:var(--ink);col
 :focus-visible{outline:3px solid var(--paper);outline-offset:3px;border-radius:6px}
 .site{display:flex;align-items:center;gap:8px 28px;padding:18px var(--side);min-height:76px}
 .brand{display:inline-flex;align-items:flex-end;gap:9px;margin-right:auto;text-decoration:none;color:var(--lime);font-weight:800;letter-spacing:.02em;font-size:22px;line-height:.85;padding:11px 0}.brand img{height:21px;width:auto;display:block}
-.site nav{display:flex;align-items:center;gap:6px 26px}.site nav a{color:var(--paper);text-decoration:none;font-weight:600;font-size:16px;padding:10px 0;min-height:44px;display:inline-flex;align-items:center}.site nav a:hover{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}
+.site nav{display:flex;align-items:center;gap:6px 26px}.site nav a{color:var(--paper);text-decoration:none;font-weight:600;font-size:16px;padding:10px 0;min-height:44px;display:inline-flex;align-items:center}.site nav a:hover{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}.site nav .how{white-space:nowrap}
+@media(max-width:400px){.site{gap:8px 14px}.site nav{gap:6px 14px}.site nav a{font-size:15px}}
+@media(max-width:480px){.site .lang-switch .ls-full{display:none}.site .lang-switch .ls-short{display:inline}}
 main{max-width:600px;margin:0 auto;padding:12px 20px 60px}main.wide{max-width:none;padding:0}
 footer{max-width:600px;margin:0 auto;padding:0 20px 40px;color:#a5a298;font-size:14px;line-height:1.6}footer.wide{max-width:none;padding:36px var(--side) 44px}footer a{color:#d9d6cc}
 h1{font-size:32px;line-height:1.08;font-weight:800;font-stretch:110%;letter-spacing:-.015em;text-wrap:balance;margin:0 0 10px}p{line-height:1.5;color:#d9d6cc}
@@ -130,11 +132,11 @@ input{font:600 22px Archivo,system-ui,sans-serif;letter-spacing:.2em;text-transf
 .end{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:28px;padding-top:18px;border-top:1px solid #273021}.end form{margin:0}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>${head}</head><body>
-<header class="site"><a class="brand" href="/" aria-label="Vesopa Play home"><img src="/play-assets/brand/vesopa-wordmark-on-dark.svg" alt="Vesopa"><span data-no-tr>Play</span></a><nav aria-label="Vesopa Play">${nav}<!--lang-->${cta}</nav></header>
+<header class="site"><a class="brand" href="/" aria-label="Vesopa Play home"><img src="/play-assets/brand/vesopa-wordmark-on-dark.svg" alt="Vesopa"><span data-no-tr>Play</span></a><nav aria-label="Vesopa Play">${nav}<a class="how" href="/guide">How to use</a><!--lang-->${cta}</nav></header>
 <main${wide ? ' class="wide"' : ''}>
 ${body}
 </main>
-<footer${wide ? ' class="wide"' : ''}>Vesopa Play is made by <a href="https://vesopasoftware.com/">Vesopa Software</a>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. Google TV and Chromecast are trademarks of Google LLC. None of them endorses Vesopa.<br><a href="https://go.vesopa.com/">Vesopa Go</a> · <a href="https://vesopaepos.com/">Vesopa EPOS</a> · <a href="/alexa">Alexa</a> · <a href="https://vesopasoftware.com/privacy">Privacy</a> · <a href="https://vesopasoftware.com/terms">Terms</a></footer>
+<footer${wide ? ' class="wide"' : ''}>Vesopa Play is made by <a href="https://vesopasoftware.com/">Vesopa Software</a>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. Google TV and Chromecast are trademarks of Google LLC. The contactless symbol is a trademark of EMVCo, LLC. None of them endorses Vesopa.<br><a href="https://go.vesopa.com/">Vesopa Go</a> · <a href="https://vesopaepos.com/">Vesopa EPOS</a> · <a href="/guide">How to use Vesopa Play</a> · <a href="/alexa">Alexa</a> · <a href="https://vesopasoftware.com/privacy">Privacy</a> · <a href="https://vesopasoftware.com/terms">Terms</a></footer>
 ${script}</body></html>`;
 }
 
@@ -154,8 +156,8 @@ function connectPage(base, code, venue, only = null) {
 <p id="am-state" class="muted">Checking…</p>
 <button class="btn apple" id="am-go">Connect with Apple Music</button>
 <p class="muted">Apple Music plays on the device where you connect it. To play it on the till, open <a class="ok" href="${base}/player?code=${esc(code)}">the Vesopa Play player</a> on the till. On an iPhone or iPad, send it to speakers with AirPlay from Control Centre.</p><p class="muted">Apple Music is a trademark of Apple Inc. A subscription is needed.</p></div>
-<p id="msg" class="muted"></p>`, {
-    head: `<script src="${MUSICKIT_JS}" data-web-components async></script>`,
+<p id="msg" class="muted"></p>
+<p><a class="ok" href="/guide#sign-in">What happens on Spotify's or Apple's page</a></p>`, {
     script: `<script>
 const CODE=${js(cleanCode(code))}, BASE=${js(base)};
 const say=(t,bad)=>{const m=document.getElementById('msg');m.textContent=t||'';m.className=bad?'bad':'muted'};
@@ -164,14 +166,24 @@ function show(s){
   const sp=s.spotify||{},am=s.apple||{};
   const state=(id,ready,on,text,warn)=>{const e=document.getElementById(id);e.textContent=!ready?'Not set up yet.':on?text:'Not connected.';e.className=ready&&on?(warn?'bad':'ok'):'muted'};
   state('sp-state',s.configured.spotify,sp.connected,'Connected: '+(sp.account||'Spotify')+(sp.premium===false?' (not Premium)':''),sp.premium===false);
+  if(sp.refused){const e=document.getElementById('sp-state');e.textContent=sp.last_error;e.className='bad'}
   state('am-state',s.configured.apple,am.connected,'Connected');
-  document.getElementById('sp-go-text').textContent=sp.connected?'Connect a different account on':'Connect with';
+  document.getElementById('sp-go-text').textContent=sp.connected||sp.refused?'Connect a different account on':'Connect with';
+  if(s.configured.apple&&!am.connected)apple().catch(()=>{});
 }
+// Apple's MusicKit is a whole music player, so it is fetched only while Apple
+// Music is still to be connected, or when its button is touched, and is set up
+// only by the press. It has to be here before the press: a browser lets Apple's
+// sign-in window open only straight after one.
+let kit=null;
+function apple(){return kit||(kit=Promise.all([j('/connect/apple-token?code='+encodeURIComponent(CODE)),new Promise((yes,no)=>{
+  const t=document.createElement('script');t.src=${js(MUSICKIT_JS)};t.async=true;t.onload=yes;t.onerror=()=>no(new Error('Apple Music is still loading. Try again in a moment.'));document.head.appendChild(t)})]).then(r=>r[0]).catch(e=>{kit=null;throw e}))}
 j('/connect/status?code='+encodeURIComponent(CODE)).then(show).catch(e=>say(e.message,true));
 document.getElementById('sp-go').onclick=async()=>{try{const r=await j('/connect/spotify',{method:'POST',body:JSON.stringify({code:CODE})});location.href=r.url}catch(e){say(e.message,true)}};
+for(const n of ['pointerdown','focus'])document.getElementById('am-go').addEventListener(n,()=>apple().catch(()=>{}));
 document.getElementById('am-go').onclick=async()=>{
   try{
-    const d=await j('/connect/apple-token?code='+encodeURIComponent(CODE));
+    const d=await apple();
     if(!window.MusicKit){say('Apple Music is still loading. Try again in a moment.');return}
     const mk=await MusicKit.configure({developerToken:d.token,app:{name:d.app_name,build:d.build}});
     const userToken=await mk.authorize();
@@ -195,8 +207,9 @@ function playerPage(base, code) {
 <ul class="list" id="results"></ul></div>
 <p><a id="am-badge" href="https://music.apple.com/" target="_blank" rel="noopener"><img src="/play-assets/apple-music-badge.svg" alt="Listen on Apple Music" style="height:40px"></a></p>
 <p class="muted">To play on other speakers: AirPlay from Control Centre on an iPhone, iPad or Mac, or the computer's own sound output on the till. Apple Music is a trademark of Apple Inc.</p>
-<p id="msg" class="muted"></p>`, {
-    head: `<script src="${MUSICKIT_JS}" data-web-components async></script>`,
+<p id="msg" class="muted"></p>
+<p><a class="ok" href="/guide#speaker">How to choose a speaker</a></p>`, {
+    head: `<script src="${MUSICKIT_JS}" async></script>`,
     script: `<script>
 const CODE=${js(cleanCode(code))}, BASE=${js(base)}; let mk=null;
 const $=(id)=>document.getElementById(id); const say=(t,bad)=>{$('msg').textContent=t||'';$('msg').className=bad?'bad':'muted'};
@@ -205,15 +218,18 @@ async function start(){
   if(!window.MusicKit){setTimeout(start,300);return}
   try{const d=await j('/connect/apple-token?code='+encodeURIComponent(CODE));
     mk=await MusicKit.configure({developerToken:d.token,app:{name:d.app_name,build:d.build}});
+    mk.addEventListener('nowPlayingItemDidChange',np);mk.addEventListener('playbackStateDidChange',np);
     if(!mk.isAuthorized)await mk.authorize();
-    mk.addEventListener('nowPlayingItemDidChange',np);mk.addEventListener('playbackStateDidChange',np);np();
+    np();
   }catch(e){say(e.message,true)}
 }
 function np(){const it=mk&&mk.nowPlayingItem;$('np-title').textContent=it?it.title:'Nothing playing';$('np-artist').textContent=it?it.artistName:'';
   const a=it&&it.artwork?MusicKit.formatArtworkURL(it.artwork,144,144):'';$('np-art').style.display=a?'block':'none';if(a)$('np-art').src=a;
   $('toggle').textContent=mk&&mk.isPlaying?'Pause':'Play';
   const u=it&&it.attributes&&it.attributes.url;$('am-badge').href=u||'https://music.apple.com/'}
-$('toggle').onclick=()=>mk&&(mk.isPlaying?mk.pause():mk.play());$('next').onclick=()=>mk&&mk.skipToNextItem();$('prev').onclick=()=>mk&&mk.skipToPreviousItem();
+// A browser may stop the sign-in window that opened by itself: then this press opens it.
+$('toggle').onclick=async()=>{if(!mk)return;try{if(!mk.isAuthorized){await mk.authorize();say('');np()}else if(mk.isPlaying)mk.pause();else await mk.play()}catch(e){say(e.message,true)}};
+$('next').onclick=()=>mk&&mk.skipToNextItem();$('prev').onclick=()=>mk&&mk.skipToPreviousItem();
 $('vol').oninput=(e)=>{if(mk)mk.volume=Number(e.target.value)/100};
 $('search').onclick=async()=>{if(!mk)return;try{const sf=mk.storefrontId||'gb';
   const r=await mk.api.music('/v1/catalog/'+sf+'/search',{term:$('q').value,types:'songs,playlists,albums',limit:10});
@@ -230,11 +246,11 @@ start();
   });
 }
 
-/** The one page a search engine may list, in both languages. */
+/** The pages a search engine may list, in both languages. */
 const CHANGED = '2026-12-23'; // the public pages' words or pictures last changed
 function sitemap() {
   const site = `https://${PLAY_HOST}`;
-  const urls = [['/', ART.home], ['/alexa', ART.alexa]].flatMap(([en, art]) => {
+  const urls = [['/', ART.home], ['/guide', ART.home], ['/alexa', ART.alexa]].flatMap(([en, art]) => {
     const cy = en === '/' ? '/cy/' : `/cy${en}`;
     const both = [['en-GB', en], ['cy', cy], ['x-default', en]].map(([l, h]) => `<xhtml:link rel="alternate" hreflang="${l}" href="${site}${h}"/>`).join('');
     return [[en, art.url], [cy, art.url.replace('.jpg', '-cy.jpg')]].map(([u, image]) => `<url><loc>${site}${u}</loc><lastmod>${CHANGED}</lastmod>${both}<image:image><image:loc>${image}</image:loc></image:image></url>`);
@@ -250,6 +266,7 @@ function siteRoutes({ svc, canSignIn = false }) {
     const r = express.Router();
     const fail = (res, e) => res.status(e.status && e.status < 600 ? e.status : 500).json({ error: e.message || 'Something went wrong.' });
     r.get('/', (req, res) => res.type('html').set('Cache-Control', 'private, max-age=300').send(homePage(base, { canSignIn })));
+    r.get('/guide', (req, res) => res.type('html').set('Cache-Control', 'private, max-age=300').send(guidePage(base, { canSignIn })));
     r.get('/connect', async (req, res) => {
       const code = cleanCode(req.query.code);
       if (!code) return res.redirect(base || '/');
@@ -292,4 +309,6 @@ function siteRoutes({ svc, canSignIn = false }) {
 }
 
 module.exports = { siteRoutes, resultPage, PLAY_HOST, shell, hostOf, esc, ART, MARK, js };
-const { homePage } = require('./play_home'); // it needs shell(), above
+// They need shell(), above.
+const { homePage } = require('./play_home');
+const { guidePage } = require('./play_guide');

@@ -20,8 +20,8 @@
  *   - whatever is pressed gives under the finger.
  *
  * Touch (owner, 2026-12-22: "all the touch possible options, gesture possible
- * options"). Everything sent back is a UserEvent that play_alexa.js answers;
- * a customer's screen has none but swiping through the adverts.
+ * options"). Everything sent back is a UserEvent that play_alexa.js answers.
+ *   the customer's screen, or any advert     tap: the bar and its buttons
  *   an order     tap: open it; swipe right: ready; hold: Alexa reads it out
  *   the cover    tap: play or pause; swipe left: next song; double tap: like
  *   the heart    like
@@ -197,13 +197,14 @@ const header = (screen, look) => ({
  * screens only. A picture, with `text` beside it only when a picture cannot say
  * it (which order Undo brings back); a button with no picture is its label.
  */
-const pill = (n, look) => (n.icon && !n.text ? touchable(n.send, {
-  width: '10vh', height: '10vh', spacing: '1.2vw', accessibilityLabel: n.label,
+const round = (label, picture, colour, vh, extra) => ({
+  width: `${vh}vh`, height: `${vh}vh`, spacing: '1.2vw', accessibilityLabel: label, ...extra,
   items: [{
-    type: 'Frame', width: '100%', height: '100%', borderRadius: '5vh', backgroundColor: n.main ? look.accent : CARD,
-    items: [filled([icon(n.icon, '5.6vh', n.main ? GROUND : WHITE)], { alignItems: 'center' })],
+    type: 'Frame', width: '100%', height: '100%', borderRadius: `${vh / 2}vh`, backgroundColor: colour,
+    items: [filled(picture, { alignItems: 'center' })],
   }],
-}) : touchable(n.send, {
+});
+const pill = (n, look) => (n.icon && !n.text ? touchable(n.send, round(n.label, [icon(n.icon, '5.6vh', n.main ? GROUND : WHITE)], n.main ? look.accent : CARD, 10)) : touchable(n.send, {
   height: '10vh', spacing: '1.2vw', accessibilityLabel: n.label,
   items: [{
     type: 'Frame', height: '100%', borderRadius: '5vh', backgroundColor: n.main ? look.accent : CARD,
@@ -213,6 +214,37 @@ const pill = (n, look) => (n.icon && !n.text ? touchable(n.send, {
     }],
   }],
 }));
+
+/**
+ * The bar along the foot of a screen that is for looking at: the adverts, and
+ * the customer's (owner, 2026-12-23: "show for a while and vanish automatically
+ * without the adverts being stopped"). It lies over the picture, comes up when
+ * there is something to say or the screen is touched, and fades by itself. It
+ * has a sequencer of its own, so nothing else on the screen stops for it.
+ */
+const BAR_MS = 8000;
+const showBar = (ms = BAR_MS) => {
+  const set = (value) => ({ type: 'SetValue', componentId: 'bar', property: 'display', value });
+  const to = (opacity, duration) => ({ type: 'AnimateItem', componentId: 'bar', duration, value: [{ property: 'opacity', to: opacity }] });
+  // Out of the way as well as unseen: a hidden button must not be pressed.
+  return { type: 'Sequential', sequencer: 'bar', commands: [set('normal'), to(1, 300), { type: 'Idle', delay: ms }, to(0, 600), set('invisible')] };
+};
+/** `buttons`: [{ label, icon, send }], or `press` (commands) and `picture` for one that works on the Echo itself. */
+const bar = ({ words = [], buttons = [], up = false }) => ({
+  type: 'Frame', id: 'bar', position: 'absolute', bottom: 0, left: 0, width: '100vw', backgroundColor: '#111111E6',
+  height: `\${viewport.shape == 'round' ? '46vh' : '26vh'}`, opacity: up ? 1 : 0, display: up ? 'normal' : 'invisible',
+  items: [{
+    type: 'Container', width: '100%', height: '100%', paddingLeft: '4vw', paddingRight: '4vw', alignItems: 'center',
+    direction: `\${viewport.shape == 'round' ? 'column' : 'row'}`,
+    items: [
+      { type: 'Container', grow: `\${viewport.shape == 'round' ? 0 : 1}`, shrink: 1, paddingTop: `\${viewport.shape == 'round' ? '2vh' : 0}`, items: words },
+      {
+        type: 'Container', direction: 'row', paddingTop: `\${viewport.shape == 'round' ? '1vh' : 0}`,
+        items: buttons.map((b) => touchable(b.send, round(b.label, b.picture || [icon(b.icon, '8vh', WHITE)], '#3A3A35', 15, b.press ? { onPress: b.press } : {}))),
+      },
+    ],
+  }],
+});
 const footer = (screen, look) => ({
   type: 'Container', when: WIDE, direction: 'row', width: '92vw', height: '10vh', alignItems: 'center',
   items: [text('${payload.screen.hint}', '3.4vh', GREY, { grow: 1, shrink: 1 }), ...(screen.nav || []).map((n) => pill(n, look)), ...(look.own ? [mark('7vh', { spacing: '1vw' })] : [])],
@@ -490,6 +522,11 @@ function screenDocument({ role, screen, refreshMs = 0, idleMs, maxVersion, shown
     wait: opened && look.motion ? OPENING_MS - 300 : 0,
     fresh: (n) => Boolean(n) && look.motion && (opened || !same || !before.includes(String(n).replace(/\W/g, ''))),
   };
+  const whole = {
+    type: 'Container', width: '100vw', height: '100vh', paddingLeft: '4vw', paddingTop: '${viewport.shape == \'round\' ? \'6vh\' : \'4vh\'}',
+    items: [header(screen, look), ...(BODIES[role] || BODIES.nowplaying)(screen, look, how), footer(screen, look)],
+  };
+  const buttons = screen.bar || [];
   return {
     type: 'APL',
     version: aplVersion(maxVersion),
@@ -511,13 +548,13 @@ function screenDocument({ role, screen, refreshMs = 0, idleMs, maxVersion, shown
       parameters: ['payload'],
       items: [{
         type: 'Container', width: '100vw', height: '100vh',
-        items: [{
-          type: 'Container', width: '100vw', height: '100vh', paddingLeft: '4vw', paddingTop: '${viewport.shape == \'round\' ? \'6vh\' : \'4vh\'}',
-          items: [header(screen, look), ...(BODIES[role] || BODIES.nowplaying)(screen, look, how), footer(screen, look)],
-        }, ...(opened && look.motion ? [opening()] : [])],
+        items: [
+          ...(buttons.length ? [{ type: 'TouchWrapper', width: '100vw', height: '100vh', accessibilityLabel: 'Touch for the buttons', onPress: [showBar()], items: [whole] }, bar({ buttons })] : [whole]),
+          ...(opened && look.motion ? [opening()] : []),
+        ],
       }],
     },
   };
 }
 
-module.exports = { screenDocument, pill, GRAPHICS, screenToken, PER_PAGE, aplVersion, AMBER, LIME, REFRESH_FOR_MS };
+module.exports = { screenDocument, bar, showBar, icon, WHITE, GRAPHICS, screenToken, PER_PAGE, aplVersion, AMBER, LIME, REFRESH_FOR_MS };

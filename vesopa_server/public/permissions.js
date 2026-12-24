@@ -72,6 +72,8 @@ const NAV_PERMISSION = {
   users: 'people.users',
   user_roles: 'people.roles',
   staff: 'people.staff',
+  // Shows the training PINs, as Staff does (src/permission_gate.js).
+  test_venue: 'people.staff',
   permission_groups: 'people.permission_groups',
   customers: 'people.customers',
   // The gym is a view of the venue's members, so it rides on the key

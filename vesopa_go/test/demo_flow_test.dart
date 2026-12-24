@@ -72,7 +72,7 @@ void main() {
     }
     await tap(find.byTooltip('Open navigation menu'));
     await tap(find.text('Sales').last);
-    expect(find.textContaining('Receipt 1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('receipt-1')), findsOneWidget);
     await tap(find.byTooltip('Open navigation menu'));
     await tap(find.text('Reports').last);
     expect(find.text('£29.50'), findsWidgets);

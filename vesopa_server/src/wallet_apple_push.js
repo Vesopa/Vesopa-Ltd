@@ -3,6 +3,7 @@ const http2 = require('http2');
 const A = require('./wallet_apple');
 const G = require('./wallet_google');
 const walletLog = require('./wallet_log');
+const PassKit = require('./wallet_passkit');
 
 /**
  * Telling a phone that a pass has changed.
@@ -361,6 +362,9 @@ async function notifySerial({ pool, serial, config, host = APNS_HOST }) {
  * never installed one, and a till must not care.
  */
 async function notifyPassChanged({ pool, office, kind, subjectId, config, host }) {
+  // Their card from PassKit, for the few who have one. Not waited for.
+  PassKit.memberChanged({ office, kind, subjectId }).catch(() => {});
+
   const use = config || cachedPushConfig();
   if (!use.pushEnabled) return { pushed: 0, failed: 0, forgotten: 0, skipped: true };
 

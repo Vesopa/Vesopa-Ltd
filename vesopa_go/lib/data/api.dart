@@ -28,6 +28,9 @@ class TapApiError implements Exception {
   String toString() => message;
 }
 
+/// Stripe's own id for a payment, which its tenders keep as their reference.
+bool isStripePayment(String? reference) => RegExp(r'^pi_[A-Za-z0-9]{8,}$').hasMatch(reference ?? '');
+
 class TapApi {
   TapApi({this.base = apiBase, http.Client? client}) : _client = client ?? http.Client();
 
@@ -42,7 +45,7 @@ class TapApi {
   /// The venue's contact email: what the till endpoints are scoped by.
   String? office;
 
-  Future<Map<String, dynamic>> _send(String method, String path, [Object? body]) async {
+  Future<Map<String, dynamic>> _send(String method, String path, [Object? body, Duration timeout = const Duration(seconds: 20)]) async {
     final req = http.Request(method, Uri.parse('$base$path'))
       ..headers.addAll({
         'Accept': 'application/json',
@@ -52,7 +55,7 @@ class TapApi {
     if (body != null) req.body = jsonEncode(body);
     final http.Response res;
     try {
-      res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 20)));
+      res = await http.Response.fromStream(await _client.send(req).timeout(timeout));
     } catch (_) {
       throw TapApiError(0, tr('No connection to Vesopa. Check the wifi or mobile data.'));
     }
@@ -237,6 +240,15 @@ class TapApi {
         'device_name': device,
         'device_id': deviceId,
       });
+
+  /// Settings, Switch venue (vesopa_server/src/go_venues.js): a manager's PIN
+  /// for the venues on this device's Vesopa account, and a five-minute pass.
+  Future<Map<String, dynamic>> venueUnlock(String pin) => _send('POST', '/till/venues/unlock', {'pin': pin});
+
+  /// Move this device to [venue], or to its test venue: a new terminal token.
+  /// A test venue is copied the first time, which takes longer than most calls.
+  Future<Map<String, dynamic>> venueSwitch({required String pass, required int venue, required bool test, required String device, required String deviceId}) =>
+      _send('POST', '/till/venues/switch', {'pass': pass, 'venue': venue, 'test': test, 'device_name': device, 'device_id': deviceId}, const Duration(seconds: 90));
 
   /// Every Go licence in use: sign [seatId] out with the ten-minute pass that
   /// came with the refusal, and this device takes its seat.
@@ -465,10 +477,27 @@ class TapApi {
   }
 
   /// Customers by name, phone, email or card, as the till's Customer key.
-  Future<List<dynamic>> customers(String q) async {
+  /// [show] is the list's filter (CustomerShow.wire); a back office from
+  /// before it answers everybody.
+  Future<List<dynamic>> customers(String q, {String show = ''}) async {
     // A list, which _send hands back under `items`.
-    final r = await _send('GET', '/till/customers?office=$_o${q.trim().isEmpty ? '' : '&q=${Uri.encodeQueryComponent(q.trim())}'}');
+    final r = await _send('GET', '/till/customers?office=$_o${q.trim().isEmpty ? '' : '&q=${Uri.encodeQueryComponent(q.trim())}'}${show.isEmpty ? '' : '&show=$show'}');
     return r['items'] as List? ?? const [];
+  }
+
+  /// Emails a customer the link to their card for their phone's wallet
+  /// (vesopa_server customer_card_email.js), to the address the venue has.
+  Future<void> sendCustomerCard(String id) => _send('POST', '/till/customers/${Uri.encodeComponent(id)}/card', {'office': office});
+
+  /// A customer's last visits and what they usually have (vesopa_server
+  /// customer_visits.js); null from a back office without the route.
+  Future<Map<String, dynamic>?> customerVisits(String id) async {
+    try {
+      return await _send('GET', '/till/customers/${Uri.encodeComponent(id)}/visits?office=$_o');
+    } on TapApiError catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
   }
 
   /// A new customer, joined to the venue's loyalty scheme as the till does.
@@ -748,6 +777,12 @@ class TapApi {
   Future<List<Map<String, dynamic>>> readers() async =>
       [for (final r in ((await _send('GET', '/api/go/readers'))['readers'] as List? ?? const [])) if (r is Map) Map<String, dynamic>.from(r)];
 
+  /// Update a reader's firmware over the Wi-Fi (vesopa_server/src/reader_firmware.js); its update back.
+  Future<Object?> updateReader(String readerId) async =>
+      (await _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/update'))['update'];
+  Future<Object?> readerAutoUpdate(String readerId, bool on) async =>
+      (await _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/auto-update', {'on': on}))['update'];
+
   /// A job for a reader through the Vesopa server: `pay` (a TEST payment) or `read`.
   Future<Map<String, dynamic>> readerJob(String readerId, {required String id, required String kind, int amountMinor = 0, String? purpose, String? prompt}) =>
       _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs', {
@@ -854,7 +889,22 @@ class TapApi {
   /// that SDK (set by the session while it is in use, 2026-12-17).
   static Future<Map<String, dynamic>> Function(String gatewayPaymentId, int amountMinor)? teyaSdkRefund;
 
-  Future<Map<String, dynamic>> refund(String id, {int? amountMinor, required String approvedBy, required String reason}) async {
+  /// [attempt] names this refund (what had gone back before it, and how much):
+  /// asked again after a lost answer, Stripe then gives the money back once.
+  Future<Map<String, dynamic>> refund(String id, {int? amountMinor, required String approvedBy, required String reason, String attempt = ''}) async {
+    // A Stripe payment goes back through Stripe. It used to be sent to Dojo's
+    // route, which has never heard of it (2026-12-24).
+    if (isStripePayment(id)) {
+      final r = await _send('POST', '/api/till/stripe/refunds', {
+        'payment_intent': id,
+        'amount_minor': ?amountMinor,
+        'reference': attempt.isEmpty ? '$id-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}' : '$id-$attempt',
+        'approved_by': approvedBy,
+        'reason': reason,
+      });
+      if (const {'failed', 'canceled'}.contains(r['status'])) throw TapApiError(409, tr('Stripe could not send the refund.'), r);
+      return r;
+    }
     final viaSdk = teyaSdkRefund;
     if (id.startsWith('teya:') && viaSdk != null) {
       if (amountMinor == null || amountMinor <= 0) throw TapApiError(400, tr('Type the amount to refund.'));
@@ -932,6 +982,19 @@ class TapApi {
         'note': ?note,
         'sdk_version': ?sdkVersion,
       });
+
+  // ---- Receipts (the till's own history, vesopa_server src/server.js) ---------
+
+  static String _ymd(DateTime d) => '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+
+  /// Every till's sales between two dates, newest first, with what has gone
+  /// back. An older back office sends 200 at most, whatever [limit] says.
+  Future<List<dynamic>> receipts({required DateTime from, required DateTime to, int limit = 200}) async =>
+      (await _send('GET', '/till/receipts?office=$_o&from=${_ymd(from)}&to=${_ymd(to)}&limit=$limit'))['items'] as List? ?? const [];
+
+  /// One receipt: its lines, how it was paid and every refund against it.
+  Future<Map<String, dynamic>> receipt(String id) => _send('GET', '/till/receipts/${Uri.encodeComponent(id)}?office=$_o');
+
   Future<void> emailReceipt(String orderId, String email) => _send('POST', '/api/tap/receipts', {'order_id': orderId, 'email': email});
 
   // ---- Notifications (vesopa_server/src/bo_push.js) ---------------------------
@@ -945,4 +1008,14 @@ class TapApi {
 
   /// No more notifications to this phone (signing out of the venue).
   Future<void> pushDeviceRemove(String fcmToken) => _send('POST', '/api/push/device/remove', {'token': fcmToken});
+
+  /// The live boxes (vesopa_server/src/go_live.js, go_live.dart): this phone may
+  /// have them. [start] holds ActivityKit's push-to-start tokens by kind,
+  /// 'orders' and 'cast'.
+  Future<void> pushLive(String fcmToken, String platform, {Map<String, String>? start}) =>
+      _send('POST', '/api/push/live', {'token': fcmToken, 'platform': platform, 'start': ?start});
+
+  /// A running box's own token, or null when the person swiped it away.
+  Future<void> pushLiveActivity(String fcmToken, String kind, String? update) =>
+      _send('POST', '/api/push/live/activity', {'token': fcmToken, 'kind': kind, 'update': update});
 }

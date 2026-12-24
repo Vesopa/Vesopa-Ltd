@@ -51,6 +51,7 @@ const { partnerIds } = dojoClient;
 const connectClient = require('./connect_client');
 const { checkApproval, ApprovalError } = require('./go_approval');
 const { regionStore, checkAddress } = require('./region');
+const { joinUrl } = require('./loyalty_host');
 
 /**
  * A venue's Vesopa Tap settings (owner, 25 Oct 2026: tips are a venue
@@ -962,6 +963,9 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
         // sandbox, or a practice copy): Go may take a pretend Tap to Pay on a
         // device without it, such as an iPad (owner, 2026-11-02).
         test_venue: await isTestVenue(req.office),
+        // Where a customer joins the venue's loyalty scheme on their own phone
+        // (loyalty_host.js), or null: Go shows it as a code beside its card reader.
+        join_url: await joinUrl(pool, req.office),
         // Dojo's partner ids, shown on the card machine page as the till shows them.
         software_house_id: partnerIds('').softwareHouseId,
         reseller_id: partnerIds('').resellerId,

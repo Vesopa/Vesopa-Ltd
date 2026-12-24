@@ -13,8 +13,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/api.dart';
 import '../../play/play_notice.dart';
 import '../../play/play_state.dart';
+import '../../play/play_trouble.dart';
 import '../theme.dart';
 import 'play_bits.dart';
+import 'play_controls.dart';
 import 'play_library.dart';
 import 'play_page.dart';
 import 'play_speakers.dart';
@@ -211,7 +213,7 @@ class _PlayCardState extends ConsumerState<_PlayCard> {
     try {
       await f();
     } on TapApiError catch (e) {
-      if (mounted) playSay(context, e.message);
+      if (mounted) playSay(context, playWords(e));
     }
   }
 
@@ -226,7 +228,7 @@ class _PlayCardState extends ConsumerState<_PlayCard> {
       insetPadding: const EdgeInsets.all(24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
@@ -265,19 +267,20 @@ class _PlayCardState extends ConsumerState<_PlayCard> {
             ] else
               Padding(padding: EdgeInsets.all(24), child: Text(tr('Nothing playing.'))),
             const SizedBox(height: 8),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              IconButton(iconSize: 40, onPressed: () => _guard(n.previous), icon: const Icon(Icons.skip_previous_rounded)),
-              const SizedBox(width: 12),
-              IconButton.filled(iconSize: 52, onPressed: () => _guard(n.toggle), icon: Icon(now.playing ? Icons.pause_rounded : Icons.play_arrow_rounded)),
-              const SizedBox(width: 12),
-              IconButton(iconSize: 40, onPressed: () => _guard(n.next), icon: const Icon(Icons.skip_next_rounded)),
-            ]),
-            if (now.device != null && now.device!['supports_volume'] != false)
-              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                IconButton.filledTonal(onPressed: () => n.stepVolume(-10), icon: const Icon(Icons.volume_down_rounded)),
-                SizedBox(width: 60, child: Text('${now.volume ?? '–'}%', textAlign: TextAlign.center, style: const TextStyle(fontFeatures: Tp.tabular))),
-                IconButton.filledTonal(onPressed: () => n.stepVolume(10), icon: const Icon(Icons.volume_up_rounded)),
-              ]),
+            PlayButtons(
+              centred: true,
+              playing: now.playing,
+              onPlay: () => _guard(n.toggle),
+              onBack: () => _guard(n.previous),
+              onNext: () => _guard(n.next),
+              skipWhy: item == null ? tr('Play something first.') : null,
+              modeWhy: now.device == null ? tr('Choose a speaker first.') : null,
+              shuffle: now.shuffle,
+              onShuffle: (on) => _guard(() => n.setShuffle(on)),
+              repeat: now.repeat,
+              onRepeat: (to) => _guard(() => n.setRepeat(to)),
+            ),
+            const PlayVolume(),
             const SizedBox(height: 10),
             Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
               OutlinedButton.icon(

@@ -55,6 +55,8 @@ Future<void> setKitchenAutoPrint(bool on) async {
 List<PrintLine> kitchenTicketLines(Ticket t, KitchenSession s, ScreenProfile p, {Map<String, String> allergens = const {}}) {
   final lines = t.linesFor(p.stations);
   return [
+    // A trainee's order on paper must not be cooked.
+    if ((s.office ?? '').toLowerCase().endsWith('@vesopa.invalid')) PrintLine(tr('TEST VENUE: DO NOT MAKE'), '', true, true),
     PrintLine(t.destination.toUpperCase(), '', true, true),
     if (t.rushed) const PrintLine('*** RUSH ***', '', true, true),
     PrintLine([if (t.ticketNo != null) '#${t.ticketNo}', if (t.staffName != null) t.staffName!].join('  '),

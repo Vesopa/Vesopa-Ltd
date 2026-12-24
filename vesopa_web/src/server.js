@@ -12,7 +12,10 @@ const { welsh } = require('./welsh-site');
 const { pagesRouter } = require('./routes/pages');
 const { formsRouter } = require('./routes/forms');
 const { checkoutApiRouter } = require('./routes/checkout-api');
-const { blogPagesRouter } = require('./routes/blog-pages');
+const { blogPagesRouter, LIVE } = require('./routes/blog-pages');
+const { watchFeed } = require('./blog-feed');
+const blogImages = require('./blog-images');
+const { pool } = require('./db');
 const { subscriptionsRouter } = require('./routes/subscriptions');
 const { shopRouter } = require('./routes/shop');
 const { payRouter } = require('./routes/pay');
@@ -367,4 +370,10 @@ app.listen(PORT, () => {
   // load returns, the hardcoded table in config.js is what renders — so a slow
   // database at boot delays correct prices rather than serving none.
   plansStore.start();
+  blogImages.warm(pool, LIVE).catch((e) => console.error('[blog-images] warm-up:', e.message));
+  // Tells the RSS hub (and through it Google) when the blog changes. The live
+  // site only; BLOG_FEED_PING=0 switches it off.
+  if (process.env.NODE_ENV === 'production' && process.env.BLOG_FEED_PING !== '0') {
+    watchFeed({ pool, live: LIVE, site: CONFIGURED_ORIGIN || 'https://vesopaepos.com' });
+  }
 });

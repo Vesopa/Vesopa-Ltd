@@ -1,7 +1,7 @@
 # Vesopa Reader (ESP32 + PN532) firmware: the EMV reading tested on the
 # runner with recorded card replies, the sketch compiled for the ESP32, and
-# the firmware kept as a download (flash it with the Arduino IDE, or
-# esptool / the ESP Web Flasher at 0x0 with the merged file).
+# the firmware kept as a download: signed and released for updates over Wi-Fi
+# with tool/release_firmware.py, or flashed by USB (README, "Updates").
 # Runs on every pull request that changes vesopa_go/vesopa_reader/, and from
 # the Actions tab. Nothing is signed or uploaded anywhere else.
 
@@ -40,6 +40,17 @@ jobs:
           g++ -std=c++17 -Wall -Werror -fsanitize=address,undefined -I firmware/vesopa_reader test/emv_test.cpp -o /tmp/emv_test
           /tmp/emv_test
 
+      - name: Apple Wallet cards, on the runner
+        run: |
+          g++ -std=c++17 -Wall -Werror -fsanitize=address,undefined -I firmware/vesopa_reader test/vas_test.cpp -o /tmp/vas_test
+          /tmp/vas_test
+
+      - name: Updates - genuine and newer, on the runner
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libmbedtls-dev
+          g++ -std=c++17 -Wall -Werror -fsanitize=address,undefined -I firmware/vesopa_reader test/ota_test.cpp -lmbedcrypto -o /tmp/ota_test
+          /tmp/ota_test
+
       - uses: arduino/setup-arduino-cli@v2
 
       - uses: actions/cache@v4
@@ -61,12 +72,30 @@ jobs:
         run: |
           mkdir -p ../../build/reader
           arduino-cli compile \
-            --fqbn esp32:esp32:esp32:PartitionScheme=huge_app \
+            --fqbn esp32:esp32:esp32:PartitionScheme=custom \
             --warnings default \
             --export-binaries \
             --output-dir ../../build/reader \
             firmware/vesopa_reader
           ls -l ../../build/reader
+
+      # An update is written into one of two slots, and the ESP32 goes back to the old version when
+      # the new one does not prove itself: both only hold if these are so.
+      - name: Fits its slot, keeps the set-up, can go back
+        run: |
+          core=$(ls -d ~/.arduino15/packages/esp32/hardware/esp32/3.3.12)
+          size=$(stat -c %s ../../build/reader/vesopa_reader.ino.bin)
+          slot=$((0x1F0000))
+          echo "program $size bytes, slot $slot bytes, $((slot - size)) to spare"
+          test "$size" -le "$slot"
+          python3 "$core/tools/gen_esp32part.py" ../../build/reader/vesopa_reader.ino.partitions.bin | tee /tmp/parts.csv
+          grep -q '^app1,app,ota_1,0x200000,1984K' /tmp/parts.csv
+          grep -q '^nvs,data,nvs,0x9000,20K' /tmp/parts.csv
+          find ~/.arduino15/packages/esp32 -name 'sdkconfig*' -type f > /tmp/sdkconfigs; cat /tmp/sdkconfigs
+          xargs grep -lE '^(#define )?CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE[= ](y|1)' < /tmp/sdkconfigs | grep .
+          grep -aq 'vesopa-reader-fw:' ../../build/reader/vesopa_reader.ino.bin
+          # For moving a reader over by USB without losing its Wi-Fi and pairing (README, "Updates").
+          cp "$core/tools/partitions/boot_app0.bin" ../../build/reader/boot_app0.bin
 
       - uses: actions/upload-artifact@v4
         with:

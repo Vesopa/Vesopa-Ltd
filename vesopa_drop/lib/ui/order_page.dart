@@ -159,7 +159,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
                               backgroundColor: Drop.lime,
                               foregroundColor: Drop.ink,
                               minimumSize: const Size(double.infinity, 52),
-                              textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                              textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w800, fontSize: 16),
                             ),
                           ),
                         ],

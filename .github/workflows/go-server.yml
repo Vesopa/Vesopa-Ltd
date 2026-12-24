@@ -63,7 +63,7 @@ jobs:
           # test one). The first has account linking; another says :link after
           # its screen once it does (vesopa_server/src/alexa_skills.js). Ids,
           # not secrets.
-          ALEXA_SKILL_ID: amzn1.ask.skill.1933cee8-9861-4dfb-b281-a8762a7bf890=customer,amzn1.ask.skill.f6fa87db-679d-493d-849f-99de2ac833bf=kitchen,amzn1.ask.skill.daa9bf6b-208b-42f7-b6f1-00cee7f8db21=nowplaying,amzn1.ask.skill.afe36e09-0ae3-4f5c-b5dc-98a0854b5442
+          ALEXA_SKILL_ID: amzn1.ask.skill.1933cee8-9861-4dfb-b281-a8762a7bf890=customer,amzn1.ask.skill.afe36e09-0ae3-4f5c-b5dc-98a0854b5442
           # play.vesopa.com/alexa's Connect button (go_server.py alexa_site_keys).
           ALEXA_CLIENT_ID: ${{ secrets.ALEXA_CLIENT_ID }}
           ALEXA_CLIENT_SECRET: ${{ secrets.ALEXA_CLIENT_SECRET }}

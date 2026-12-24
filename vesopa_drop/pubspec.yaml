@@ -2,7 +2,7 @@ name: vesopa_drop
 description: "Vesopa Drop: order from Vesopa restaurants. Order It. Get It. Enjoy It."
 publish_to: 'none'
 
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
   sdk: ^3.13.4

@@ -47,10 +47,9 @@ and the pairing.
 ## Firmware
 
 `firmware/vesopa_reader/`: Arduino sketch. Board `esp32:esp32:esp32` (core
-3.3.x), Tools > Partition Scheme > **Huge APP**, library **ArduinoJson** 7.
+3.3.x), Tools > Partition Scheme > **Custom** (`partitions.csv` in the sketch), library **ArduinoJson** 7.
 The workflow "Vesopa Reader - firmware" compiles it on every pull request and
-keeps the `.bin` files as a download (flash `vesopa_reader.ino.merged.bin` at
-0x0 with esptool or the ESP Web Flasher).
+keeps the `.bin` files as a download.
 
 - `pn532.h`: a small PN532 I2C driver (replies up to 255 bytes; the usual
   libraries stop at 64, too short for card records).
@@ -59,6 +58,75 @@ keeps the `.bin` files as a download (flash `vesopa_reader.ino.merged.bin` at
   `g++ -std=c++17 -Wall -Werror -I firmware/vesopa_reader test/emv_test.cpp -o /tmp/emv_test && /tmp/emv_test`
 - `certs.h`: the Let's Encrypt roots the reader checks the Vesopa server
   against.
+
+- `vas.h`: reads a membership card from Apple Wallet. Tested by
+  `test/vas_test.cpp` with a recording of a real iPhone.
+- `ota_sign.h`: is an update genuine and newer? Tested by `test/ota_test.cpp`.
+
+## Updates (firmware 0.10.0)
+
+Owner, 2026-12-23: "build the Wi-Fi update with the Update button or update
+automatically". A reader is updated over its Wi-Fi from the back office
+(Devices > Vesopa Readers > **Update**) or Vesopa Go (Vesopa Reader Connect >
+**Update**). **Update automatically** is a switch per reader, off until
+someone turns it on: the reader then updates by itself once it has not been
+used for ten minutes.
+
+How it goes (`vesopa_server/src/reader_firmware.js`): the server offers the
+version (`{"t":"update","version","size","sha256","sig"}` on the live link, or
+`update` in the answer to a hello). The reader checks Vesopa's signature, waits
+until no card is awaited, closes the live link (only one TLS session fits in
+memory), downloads the file into its second program slot, checks its SHA-256
+and restarts: about a minute, the blue LED flashing very fast. The new version
+is kept once it has reached the Vesopa server. If it crashes, restarts or has
+not got there in 5 minutes, the ESP32 starts the old one again, which says so
+in its next hello. A download that stopped is tried three times; a version that
+was sent back is only tried again when someone presses Update.
+
+**Signing.** Every reader holds Vesopa's public key and installs nothing else.
+The private key is Vesopa's, outside this public repository
+(Documents/Vesopa-Keys/VesopaReaderFirmware). If it is lost, every reader needs
+a USB cable again.
+
+**Releasing a version:** raise `FW_VERSION`, merge, wait for the workflow, then
+
+    python vesopa_go/vesopa_reader/tool/release_firmware.py --run <run id> --notes "What is new"
+
+and put the two files it names on the server with the line it prints. A program
+may be up to 0x1F0000 bytes (0.10.0 is 95% of that; the workflow stops one that
+is bigger).
+
+**By USB, once, for a reader on 0.9.2 or older** (it has one slot). This keeps
+its Wi-Fi and pairing, because it leaves 0x9000 to 0xDFFF alone:
+
+    esptool --chip esp32 --baud 460800 write-flash 0x1000 vesopa_reader.ino.bootloader.bin 0x8000 vesopa_reader.ino.partitions.bin 0xe000 boot_app0.bin 0x10000 vesopa_reader.ino.bin
+
+A new board can take `vesopa_reader.ino.merged.bin` at 0x0 instead. On a reader
+that is set up, that file wipes the Wi-Fi and the pairing.
+
+## Membership cards in Apple Wallet (firmware 0.11.0)
+
+Owner, 2026-12-23: "a same way to read membership card" as an iPhone shows a
+bank card by itself near a reader. While a member's card is awaited (an
+identify job for a member, **Read a card** in the back office, the check-in and
+kiosk roles) the reader also sends the short frame that asks iPhones for a
+pass, so the membership card comes up. It then asks for our pass type
+(`vas.h`) and sends the answer on. The answer is encrypted to Vesopa's reader
+key: only the server can open it (`vesopa_server/src/reader_apple_pass.js`),
+and it finds the member by the card number, as the QR code does. An answer works
+once, for three minutes. Nothing changes for bank cards, tags or Android phones,
+or for a card read Go does straight over the Wi-Fi.
+
+Server `.env`: `APPLE_WALLET_NFC_READER_KEY` and `APPLE_WALLET_NFC_TYPE`;
+without both, readers are never told to ask. `READER_APPLE_PASS_TYPES` adds pass
+types for tests: `pass.io.passkit.dev` is PassKit's draft card, which an iPhone
+can hold today. It comes up and is read, but it was made with PassKit's key, so
+the answer is "made with a different reader key".
+
+Waiting on Apple: a card with tap must be signed with Apple's NFC pass
+certificate (case 24212344). Apple's programme also expects certified readers,
+which this one is not; ask Apple before using it with members. The protocol is
+written from public descriptions, not from Apple's own documents.
 
 ## Live log and set-up over USB
 

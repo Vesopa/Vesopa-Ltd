@@ -152,6 +152,7 @@ class TapConfig {
     this.fontSlug = '',
     this.qrPay = const QrPaySettings(),
     this.testVenue = false,
+    this.joinUrl = '',
     this.country = 'GB',
     this.currency = 'GBP',
     this.lockedPages,
@@ -197,6 +198,11 @@ class TapConfig {
   /// a practice copy): Go may take a pretend Tap to Pay where the device has
   /// none, such as an iPad (owner, 2026-11-02).
   final bool testVenue;
+
+  /// Where a customer joins the venue's loyalty scheme on their own phone (its
+  /// loyalty app), shown as a code beside the card reader. Empty when the back
+  /// office knows of nowhere to join: then no code is shown.
+  final String joinUrl;
   final bool tips;
   final List<double> tipPercents;
   final List<double> servicePercents;
@@ -330,6 +336,7 @@ class TapConfig {
       fontSlug: '${till['font_family'] ?? ''}'.trim(),
       qrPay: QrPaySettings.fromJson(j['qr_pay']),
       testVenue: j['test_venue'] == true,
+      joinUrl: '${j['join_url'] ?? ''}'.trim(),
       plan: j['plan'] is String ? j['plan'] as String : null,
       lockedModes: j['locked_modes'] is List ? {for (final m in j['locked_modes'] as List) '$m'} : const {},
       country: '${region['country'] ?? 'GB'}',
@@ -922,6 +929,52 @@ class TapSession extends Notifier<TapState> {
       if (c.pin == pin && pin.isNotEmpty && c.canApprove(permission)) return c;
     }
     return null;
+  }
+
+  /// Why this device cannot change venue just now, or null when it can.
+  Future<String?> cannotMove() async {
+    await _flushOutbox();
+    if (state.pendingSync > 0) {
+      // Never leave sales behind that the back office has not had yet.
+      return tr('{0} sales are still waiting to send. Switch once they have.', [state.pendingSync]);
+    }
+    // Beside tills, an open bill is in the back office for the others to
+    // finish. On its own, this device is the only place it is.
+    if (!_connected && state.bills.values.any((b) => b.heldBy == null && b.lines.isNotEmpty)) {
+      return tr('There is an unpaid bill on this device. Finish it first.');
+    }
+    return null;
+  }
+
+  /// Moved to another venue, or to a test venue, by a manager (Settings,
+  /// Switch venue): [answer] is the back office's, with the new token. Nothing
+  /// of the old venue stays: its bills, menu, staff, live connection and the
+  /// key to its local link all go before the new one's are read.
+  Future<void> moved(Map<String, dynamic> answer) async {
+    final token = answer['terminalToken'] as String?;
+    final user = Map<String, dynamic>.from(answer['user'] as Map? ?? const {});
+    final office = '${user['officeEmail'] ?? ''}';
+    if (token == null || office.isEmpty) throw TapApiError(0, tr('Vesopa did not sign this phone in.'));
+    final api = ref.read(apiProvider);
+    _stopTimers();
+    _menuSoon?.cancel();
+    await GoPush.signedOut(api); // with the old token, while it is still set
+    if (!lanHeldByDisplay) await LanService.instance.leaveVenue();
+    await leaveTerminalSettings();
+    final venue = Venue(name: '${user['officeName'] ?? tr('Your venue')}', office: office, mode: state.venue?.mode ?? VenueMode.connected);
+    try {
+      await _store.write(key: _tokenKey, value: token);
+      await _store.write(key: _venueKey, value: jsonEncode(venue.toJson()));
+      await (await SharedPreferences.getInstance()).remove(_cacheKey);
+    } catch (_) {}
+    api
+      ..token = token
+      ..office = office;
+    _cursor = 0;
+    _readyTickets.clear();
+    state = TapState(phase: Phase.locked, venue: venue);
+    startTerminalSettingsPush(apiBase: api.base);
+    await refresh();
   }
 
   Future<void> forgetPhone() async {

@@ -5,3 +5,5 @@ node_modules
 .DS_Store
 *.log
 backup
+# Resized blog pictures (src/blog-images.js): made again when missing.
+.cache

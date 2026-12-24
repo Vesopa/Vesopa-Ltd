@@ -15,20 +15,27 @@
  *   * A till or Go device starts a sign-in with a short link code: the
  *     manager opens play.vesopa.com/connect?code=… on any phone, so nobody
  *     types a Spotify or Apple password into a shared till.
+ *   * An account Spotify does not let use Vesopa Play yet (play_spotify.js
+ *     REFUSED) is kept as 'refused', not 'connected', and tried again now and
+ *     then; it never takes the place of one that works.
  *   * One switch per venue (enabled) turns Vesopa Play off everywhere.
  *
  * Routes, under /api (back office) unless marked:
  *   GET  /play/status                         both providers, settings
  *   PUT  /play/settings                       { enabled, favourites, default_provider, soloist_key }
- *   POST /play/spotify/connect                -> { url }
+ *   POST /play/spotify/connect                -> { url, app? }: app (asked with app: true) is what the
+ *                                             Spotify app on a phone needs to be asked instead
  *   POST /play/link                           -> { code, url, expires_at } for play.vesopa.com
  *   POST /play/apple/token                    { music_user_token }
  *   GET  /play/apple/developer-token
  *   POST /play/:provider/disconnect
  *   GET  /play/spotify/{player,devices,playlists,search,queue,recent}
+ *   GET  /play/spotify/home                   { recent, playlists, liked }: one call for a home screen
  *   PUT  /play/spotify/{play,pause,next,previous,volume,shuffle,repeat,seek,transfer}
  *   POST /play/spotify/queue                  { uri }
  *   GET  /play/apple/{search,playlists}
+ *   An error is { error, code? }: code is spotify_refused, spotify_premium,
+ *   spotify_no_speaker or spotify_not_connected, for an app to act on.
  *   The same set at /till/play/... (root, terminal token) for tills and Go.
  *   GET  /spotify/oauth/callback, /spotify/callback   (root) Spotify returns here
  *   play.vesopa.com (host PLAY_HOST): /, /connect, /player and their JSON;
@@ -50,7 +57,7 @@ const LINK_MINUTES = 15;
 const RECONNECT_WARN_DAYS = 14;
 const REFRESH_DAYS = 180; // the Spotify app's refresh-token lifetime
 
-const err = (message, status) => Object.assign(new Error(message), { status });
+const err = (message, status, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
 const hash = (s) => crypto.createHash('sha256').update(String(s || '')).digest('hex');
 // Codes a person reads off a till: no 0/O or 1/I/L.
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -132,11 +139,12 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
   }
 
   function providerView(c) {
-    if (!c || c.status === 'disconnected') return { connected: false, status: c ? c.status : 'none', last_error: null };
+    if (!c || c.status === 'disconnected') return { connected: false, refused: false, status: c ? c.status : 'none', last_error: null };
     const since = c.connected_at ? new Date(c.connected_at).getTime() : null;
     const days = since ? Math.floor((now().getTime() - since) / 86400000) : null;
     return {
       connected: c.status === 'connected',
+      refused: c.status === 'refused',
       status: c.status,
       account: c.account_name || c.account_id || null,
       product: c.product || null,
@@ -144,6 +152,8 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
       connected_by: c.connected_by || null,
       connected_at: c.connected_at || null,
       last_error: c.last_error || null,
+      // 'vesopa': Spotify stopped the whole app, not this account.
+      refused_why: c.status === 'refused' && c.last_error === spotify.OWNER ? 'vesopa' : null,
       // Spotify's refresh token ends 180 days after sign-in: ask in time.
       reconnect_soon: c.provider === 'spotify' && days != null && days >= REFRESH_DAYS - RECONNECT_WARN_DAYS,
     };
@@ -152,6 +162,7 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
   async function status(office) {
     const s = await settings(office);
     const [sp, am] = await Promise.all([connection(office, 'spotify'), connection(office, 'apple')]);
+    lookAgain(office, sp);
     return {
       configured: { spotify: spotify.configured(), apple: apple.configured() },
       enabled: s.enabled,
@@ -237,6 +248,20 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
     return spotify.authorizeUrl({ state, challenge, redirect });
   }
 
+  /**
+   * The same sign-in asked of the Spotify app on the phone or iPad (owner,
+   * 2026-12-23: "Spotify should be connected using the app"). Spotify's own SDK
+   * opens it and hands Go a code; the exchange stays here, with the secret.
+   */
+  async function beginSpotifyApp(office, userEmail) {
+    await ensure();
+    const state = crypto.randomBytes(24).toString('hex');
+    const redirect = spotify.redirectUri('app');
+    await pool.query('INSERT INTO epos_play_pending (state_hash, office, user_email, verifier_enc, redirect_uri, return_to) VALUES (?, ?, ?, ?, ?, ?)',
+      [hash(state), office, userEmail || null, '', redirect, null]);
+    return { client_id: process.env.SPOTIFY_CLIENT_ID, redirect_uri: redirect, scopes: spotify.SCOPES, state };
+  }
+
   // A browser may open the return page twice: Chrome on an iPad loaded it, put
   // its own warning over it, and loaded it again (2026-12-23). The code is only
   // good once, so the second was told "expired" though Spotify was connected.
@@ -253,28 +278,63 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
     return answer;
   }
 
+  const DEVICES = { path: '/me/player/devices' };
   async function exchangeSpotify(state, code) {
     await ensure();
     const h = hash(state);
     const [[p]] = await pool.query('SELECT * FROM epos_play_pending WHERE state_hash = ? AND created_at > NOW() - INTERVAL 30 MINUTE', [h]);
     if (!p) throw err('This Spotify sign-in has expired. Start again from the till, Vesopa Go or the back office.', 400);
     await pool.query('DELETE FROM epos_play_pending WHERE state_hash = ?', [h]);
-    const t = await spotify.exchangeCode(code, unseal(p.verifier_enc) || p.verifier_enc, p.redirect_uri, fetchImpl);
-    const me = await spotify.api({ accessToken: t.access_token, path: '/me', fetchImpl }).catch(() => ({}));
+    const t = await spotify.exchangeCode(code, p.verifier_enc ? unseal(p.verifier_enc) || p.verifier_enc : '', p.redirect_uri, fetchImpl);
+    // Signing in works for any account; using it does not (REFUSED). Asked now,
+    // so nobody is told "connected" and then finds that nothing plays.
+    let no = null;
+    const ask = (o) => spotify.api({ accessToken: t.access_token, fetchImpl, ...o }).catch((e) => { if (e.code === 'spotify_refused') no = e; return {}; });
+    const [me] = await Promise.all([ask({ path: '/me' }), ask(DEVICES)]);
+    const said = { office: p.office, returnTo: p.return_to, account: me.display_name || me.id || (no ? null : 'Spotify'), premium: me.product ? me.product === 'premium' : null };
+    if (no) {
+      const had = await connection(p.office, 'spotify');
+      // Another account that works stays as it is.
+      if (had && had.status === 'connected' && had.refresh_enc && !(me.id && me.id === had.account_id)) return { ...said, refused: no.message, why: no.why || null, kept: had.account_name || had.account_id || 'Spotify' };
+    }
     await pool.query(
       `INSERT INTO epos_play_connections (office, provider, account_id, account_name, product, country, access_enc, refresh_enc, access_until, connected_by, connected_at, status, last_error)
-       VALUES (?, 'spotify', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'connected', NULL)
+       VALUES (?, 'spotify', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE account_id = VALUES(account_id), account_name = VALUES(account_name), product = VALUES(product),
          country = VALUES(country), access_enc = VALUES(access_enc), refresh_enc = VALUES(refresh_enc), access_until = VALUES(access_until),
-         connected_by = VALUES(connected_by), connected_at = VALUES(connected_at), status = 'connected', last_error = NULL`,
+         connected_by = VALUES(connected_by), connected_at = VALUES(connected_at), status = VALUES(status), last_error = VALUES(last_error)`,
       [p.office, me.id || null, me.display_name || me.id || null, me.product || null, me.country || null,
         seal(t.access_token), seal(t.refresh_token), new Date(now().getTime() + (Number(t.expires_in) || 3600) * 1000),
-        p.user_email, now()]);
+        p.user_email, now(), no ? 'refused' : 'connected', no ? no.message : null]);
     notify(p.office, 'spotify');
-    return { office: p.office, returnTo: p.return_to, account: me.display_name || me.id || 'Spotify', premium: me.product ? me.product === 'premium' : null };
+    return { ...said, ...(no ? { refused: no.message, why: no.why || null, kept: null } : {}) };
+  }
+
+  /**
+   * In the background, once a minute at most while somebody is looking: a
+   * refused account, which works as soon as Vesopa has added it, and the name
+   * of one that did not give it when it was connected.
+   */
+  const looked = new Map(); // office -> { at, done }
+  function lookAgain(office, c) {
+    const nameless = c && c.status === 'connected' && !c.account_name;
+    if (!c || !(c.status === 'refused' || nameless)) return null;
+    const last = looked.get(office);
+    if (last && now().getTime() - last.at < 60000) return last.done;
+    const done = (async () => {
+      await spotifyCall(office, DEVICES);
+      if (c.account_name) return;
+      const me = await spotifyCall(office, { path: '/me' });
+      await pool.query("UPDATE epos_play_connections SET account_id = ?, account_name = ?, product = ?, country = ? WHERE office = ? AND provider = 'spotify'",
+        [me.id || null, me.display_name || me.id || null, me.product || null, me.country || null, office]);
+      notify(office, 'spotify');
+    })().catch(() => {});
+    looked.set(office, { at: now().getTime(), done });
+    return done;
   }
 
   const locks = new Map();
+  const wasStatus = new Map(); // office -> the status its last call began with
   async function spotifyAccess(office) {
     const prior = locks.get(office) || Promise.resolve();
     let release;
@@ -284,25 +344,28 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
     await prior;
     try {
       const c = await connection(office, 'spotify');
-      if (!c || c.status === 'disconnected' || !c.refresh_enc) throw err('Spotify is not connected for this venue.', 409);
+      if (!c || c.status === 'disconnected' || !c.refresh_enc) throw err('Spotify is not connected for this venue.', 409, 'spotify_not_connected');
+      wasStatus.set(office, c.status);
       const until = c.access_until ? new Date(c.access_until).getTime() : 0;
       const access = unseal(c.access_enc);
       if (access && until - now().getTime() > 120000) return access;
       const rt = unseal(c.refresh_enc);
-      if (!rt) throw err('The Spotify connection cannot be read: connect Spotify again.', 409);
+      if (!rt) throw err('The Spotify connection cannot be read: connect Spotify again.', 409, 'spotify_not_connected');
       let t;
       try {
         t = await spotify.refresh(rt, fetchImpl);
       } catch (e) {
         if (e.status === 400 || e.status === 401) {
-          await pool.query("UPDATE epos_play_connections SET status = 'expired', last_error = ? WHERE office = ? AND provider = 'spotify'",
+          await pool.query("UPDATE epos_play_connections SET status = 'expired', last_error = ? WHERE office = ? AND provider = 'spotify' AND status <> 'disconnected'",
             ['Spotify asked for the venue to sign in again.', office]);
-          throw err('Spotify asked for the venue to sign in again. Connect Spotify again.', 409);
+          throw err('Spotify asked for the venue to sign in again. Connect Spotify again.', 409, 'spotify_not_connected');
         }
         throw e;
       }
+      // Not after a Disconnect that came while Spotify was answering: that
+      // would connect the account again.
       await pool.query(
-        "UPDATE epos_play_connections SET access_enc = ?, refresh_enc = ?, access_until = ?, status = 'connected', last_error = NULL WHERE office = ? AND provider = 'spotify'",
+        "UPDATE epos_play_connections SET access_enc = ?, refresh_enc = ?, access_until = ? WHERE office = ? AND provider = 'spotify' AND status <> 'disconnected'",
         [seal(t.access_token), seal(t.refresh_token || rt), new Date(now().getTime() + (Number(t.expires_in) || 3600) * 1000), office]);
       return t.access_token;
     } finally {
@@ -314,15 +377,35 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
   async function spotifyCall(office, opts) {
     await assertEnabled(office);
     const token = await spotifyAccess(office);
+    const call = async (accessToken) => {
+      const r = await spotify.api({ accessToken, fetchImpl, ...opts });
+      await works(office);
+      return r;
+    };
     try {
-      return await spotify.api({ accessToken: token, fetchImpl, ...opts });
+      return await call(token);
     } catch (e) {
       if (e.status === 401) {
         await pool.query("UPDATE epos_play_connections SET access_until = NULL WHERE office = ? AND provider = 'spotify'", [office]);
-        return spotify.api({ accessToken: await spotifyAccess(office), fetchImpl, ...opts });
+        return call(await spotifyAccess(office));
       }
+      if (e.code === 'spotify_refused') await refusedNow(office, e.message);
       throw e;
     }
+  }
+  /** What Spotify last said about the venue's account, kept in its status. Written only when it changes. */
+  async function works(office) {
+    if (wasStatus.get(office) === 'connected') return;
+    await pool.query("UPDATE epos_play_connections SET status = 'connected', last_error = NULL WHERE office = ? AND provider = 'spotify' AND status <> 'disconnected'", [office]);
+    wasStatus.set(office, 'connected');
+    notify(office, 'spotify');
+  }
+  async function refusedNow(office, message) {
+    const c = await connection(office, 'spotify');
+    // Refused already, but for another reason now: the venue is told the new one.
+    if (!c || !(c.status === 'connected' || (c.status === 'refused' && c.last_error !== message))) return;
+    await pool.query("UPDATE epos_play_connections SET status = 'refused', last_error = ? WHERE office = ? AND provider = 'spotify' AND status IN ('connected', 'refused')", [message, office]);
+    notify(office, 'spotify');
   }
 
   // The player, trimmed to what the screens show (and the attribution needs:
@@ -398,9 +481,27 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
       const j = await spotifyCall(office, { path: '/me/player/queue' });
       return { current: trackView(j.currently_playing), queue: (j.queue || []).slice(0, 20).map(trackView) };
     },
-    async recent(office) {
-      const j = await spotifyCall(office, { path: '/me/player/recently-played', query: { limit: 20 } });
-      return { items: (j.items || []).map((i) => trackView(i.track)) };
+    /** Each song once, at the last time it was played. */
+    async recent(office, q = {}) {
+      const j = await spotifyCall(office, { path: '/me/player/recently-played', query: { limit: 50 } });
+      const had = new Set();
+      const items = [];
+      for (const i of j.items || []) {
+        const t = trackView(i.track);
+        if (!t || had.has(t.uri)) continue;
+        had.add(t.uri);
+        items.push({ ...t, played_at: i.played_at || null });
+      }
+      return { items: items.slice(0, Math.max(1, Math.min(Number(q.limit) || 20, 50))) };
+    },
+    /** For a home screen, in one call. Read from Spotify each time; nothing of it is kept here. */
+    async home(office) {
+      const parts = { recent: spotifyGet.recent, playlists: spotifyGet.playlists, liked: spotifyGet.liked };
+      const names = Object.keys(parts);
+      const got = await Promise.allSettled(names.map((k) => parts[k](office, { limit: 12 })));
+      if (got.every((r) => r.status === 'rejected')) throw got[0].reason;
+      const of = (k) => { const r = got[names.indexOf(k)]; return r.status === 'fulfilled' ? r.value : { items: [] }; };
+      return { recent: of('recent').items, playlists: of('playlists').items, liked: of('liked').items, liked_total: of('liked').total ?? null, failed: names.filter((k, i) => got[i].status === 'rejected') };
     },
     // The account's library (owner, 2026-12-20): liked songs, saved albums,
     // and whether given songs are liked (the heart on now playing).
@@ -585,7 +686,7 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
   async function disconnect(office, provider) {
     if (!PROVIDERS.includes(provider)) throw err('Unknown music service.', 404);
     await ensure();
-    await pool.query("UPDATE epos_play_connections SET status = 'disconnected', access_enc = NULL, refresh_enc = NULL, access_until = NULL WHERE office = ? AND provider = ?", [office, provider]);
+    await pool.query("UPDATE epos_play_connections SET status = 'disconnected', last_error = NULL, access_enc = NULL, refresh_enc = NULL, access_until = NULL WHERE office = ? AND provider = ?", [office, provider]);
     notify(office, provider);
     return status(office);
   }
@@ -604,7 +705,7 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
 
   return {
     ensure, status, settings, saveSettings, createLink, officeForLink, venueName,
-    beginSpotify, finishSpotify, spotifyGet, spotifyAction, appleDeveloperToken, saveApple, appleGet, appleAction, disconnect, soloist,
+    beginSpotify, beginSpotifyApp, finishSpotify, spotifyGet, spotifyAction, appleDeveloperToken, saveApple, appleGet, appleAction, disconnect, soloist,
   };
 }
 
@@ -617,7 +718,7 @@ function playerRouter(svc, officeOf, byOf, { admin = (req, res, next) => next(),
     } catch (e) {
       const status = e && e.status && e.status < 600 ? e.status : 500;
       if (status >= 500 && !(e && /^(Spotify|AppleMusic)Error$/.test(e.name))) console.error('[play]', e);
-      res.status(status === 500 && e && /^(Spotify|AppleMusic)Error$/.test(e.name) ? 502 : status).json({ error: (e && e.message) || 'Vesopa Play failed.' });
+      res.status(status === 500 && e && /^(Spotify|AppleMusic)Error$/.test(e.name) ? 502 : status).json({ error: (e && e.message) || 'Vesopa Play failed.', ...(e && /^spotify_[a-z_]+$/.test(e.code || '') ? { code: e.code } : {}), ...((e && e.more) || {}) });
     }
   };
   router.get('/play/status', view, wrap((req, o) => svc.status(o)));
@@ -627,13 +728,18 @@ function playerRouter(svc, officeOf, byOf, { admin = (req, res, next) => next(),
   // the app hands the code and state back here.
   router.post('/play/spotify/finish', admin, wrap(async (req) => {
     const r = await svc.finishSpotify(req.body && req.body.state, String((req.body && req.body.code) || ''));
+    if (r.refused) throw Object.assign(err(r.refused, 403, 'spotify_refused'), { more: { account: r.account, kept: r.kept, why: r.why } });
     return { ok: true, account: r.account, premium: r.premium };
   }));
-  router.post('/play/spotify/connect', admin, wrap(async (req, o) => ({ url: await svc.beginSpotify(o, byOf(req), { via: (req.body && req.body.via) || 'play', returnTo: req.body && req.body.return_to }) })));
+  router.post('/play/spotify/connect', admin, wrap(async (req, o) => {
+    const b = req.body || {};
+    const url = await svc.beginSpotify(o, byOf(req), { via: b.via || 'play', returnTo: b.return_to });
+    return { url, ...(b.app === true ? { app: await svc.beginSpotifyApp(o, byOf(req)) } : {}) };
+  }));
   router.get('/play/apple/developer-token', view, wrap(() => svc.appleDeveloperToken()));
   router.post('/play/apple/token', admin, wrap((req, o) => svc.saveApple(o, req.body && req.body.music_user_token, byOf(req))));
   router.post('/play/:provider/disconnect', admin, wrap((req, o) => svc.disconnect(o, req.params.provider)));
-  for (const name of ['player', 'devices', 'playlists', 'search', 'queue', 'recent', 'liked', 'albums', 'saved']) {
+  for (const name of ['player', 'devices', 'playlists', 'search', 'queue', 'recent', 'home', 'liked', 'albums', 'saved']) {
     router.get(`/play/spotify/${name}`, view, wrap((req, o) => svc.spotifyGet[name](o, req.query || {})));
   }
   router.put('/play/spotify/:action', view, wrap((req, o) => svc.spotifyAction(o, req.params.action, req.body || {})));
@@ -697,7 +803,7 @@ function playPublicRoutes({ svc, secret, pool, signIn = {} }) {
     }
     try {
       const r = await svc.finishSpotify(req.query.state, String(req.query.code || ''));
-      const q = new URLSearchParams({ ...(r.premium === false ? { free: '1' } : {}), ...(r.returnTo ? { back: r.returnTo } : {}) }).toString();
+      const q = new URLSearchParams({ ...(r.refused ? { refused: r.why === 'vesopa' ? 'vesopa' : r.kept ? 'kept' : '1' } : r.premium === false ? { free: '1' } : {}), ...(r.returnTo ? { back: r.returnTo } : {}) }).toString();
       res.redirect(303, `/spotify/done${q ? `?${q}` : ''}`);
     } catch (e) {
       res.status(400).type('html').send(site.resultPage({ ok: false, title: 'Spotify was not connected', text: e.message }));
@@ -705,7 +811,11 @@ function playPublicRoutes({ svc, secret, pool, signIn = {} }) {
   };
   router.get('/spotify/oauth/callback', done);
   router.get('/spotify/callback', done);
-  router.get('/spotify/done', (req, res) => res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).type('html').send(site.resultPage({
+  router.get('/spotify/done', (req, res) => res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).type('html').send(site.resultPage(req.query.refused ? {
+    ok: false, title: req.query.refused === 'vesopa' ? 'Spotify is paused for Vesopa Play' : "That Spotify account can't be used yet",
+    text: req.query.refused === 'vesopa' ? spotifyClient.OWNER : req.query.refused === 'kept' ? "This Spotify account can't be used with Vesopa Play yet. The account that was connected before still plays. Use another account, or ask Vesopa to add this one." : spotifyClient.REFUSED,
+    back: safeReturn(req.query.back),
+  } : {
     ok: true, title: 'Spotify connected',
     text: req.query.free === '1' ? 'This account is not Premium: Spotify only lets Premium accounts be controlled.' : 'Go back to the till or Vesopa Go and choose a speaker.',
     back: safeReturn(req.query.back),

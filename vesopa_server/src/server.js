@@ -74,6 +74,7 @@ const { reportRoutes, toPdf } = require('./reports');
 const receiptStatus = require('./receipt_status');
 // The open till routes: a terminal token is taken when sent (src/till_guard.js).
 const tillGuard = require('./till_guard');
+const customerVisits = require('./customer_visits');
 const { stockRoutes } = require('./stock');
 const {
   reportScheduleRoutes,
@@ -88,7 +89,8 @@ const { recordSale } = require('./sales');
 const training = require('./training');
 const tillSeats = require('./till_seats');
 const { siteRoutes, resolveTillSite } = require('./sites');
-const { demoRoutes } = require('./demo_venue');
+const { demoRoutes, startDemoSync } = require('./demo_venue');
+const { goVenueRoutes } = require('./go_venues');
 const { licenceRoutes, adminLicenceRoutes } = require('./licences');
 const { adminHoldRoutes } = require('./admin_holds');
 const { adminOverviewRoutes } = require('./admin_overview');
@@ -247,6 +249,14 @@ function broadcast(message, options = {}) {
     if (office && ws.office !== office) continue;
     ws.send(ws.trustedOffice && ws.trustedOffice === ws.office ? full : payload);
   }
+}
+
+/**
+ * A practice venue was copied from the live one again, or emptied: every
+ * device practising in it reads its menu, staff and settings afresh.
+ */
+function practiceVenueChanged(office) {
+  for (const type of ['catalogue.updated', 'staff.updated', 'till-settings']) broadcast({ type }, { office });
 }
 
 /**
@@ -510,16 +520,25 @@ app.use(require('./play').playPublicRoutes({ svc: play.service, secret: JWT_SECR
 // Vesopa Play for Alexa (src/play_alexa.js, 2026-12-20): the skill's endpoint
 // (POST /alexa/vesopa-play) and the linked Echo Shows for Go and the back office.
 const playAlexa = require('./play_alexa').createAlexa({ pool, play: play.service, broadcast, cacheMs: 3000 });
+// Live notifications (src/go_live.js, 2026-12-24): a TV cast to on the phone that
+// did it, and the iPhone's live box of orders. After playAlexa, whose board it reads.
+const goLive = require('./go_live').createGoLive({ pool, secret: JWT_SECRET, broadcast, tv: playAlexa });
+playAlexa.useLive(goLive);
 onPush = (message, office) => {
   if (/^kitchen\.|^play:changed/.test(message.type || '') && !['screens', 'bill'].includes(message.what)) playAlexa.touched(office);
+  if (message.type === 'kitchen.ticket') goLive.touched(office);
 };
+app.use(goLive.router);
 app.use(require('./play_alexa').alexaRoutes({ svc: playAlexa, secret: JWT_SECRET, pool }));
 // More than one site under one login: the list and the switch. See src/sites.js.
 app.use('/api', siteRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // Sites within a venue: tills grouped into sites, and the live takings board.
 app.use('/api', require('./till_sites').tillSitesRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // Its own paths (/api/demo and /till/demo/token), so mounted at the root.
-app.use(demoRoutes({ pool, secret: JWT_SECRET }));
+app.use(demoRoutes({ pool, secret: JWT_SECRET, changed: practiceVenueChanged }));
+// Changing a Vesopa Go device's venue from its Settings, behind a manager's
+// PIN (src/go_venues.js, 2026-12-23).
+app.use(goVenueRoutes({ pool, secret: JWT_SECRET }));
 app.use('/api', licenceRoutes({ pool, secret: JWT_SECRET }));
 // Loyalty's open version check (it has no venue credential), at /loyalty/v1/
 // so it also answers on loyalty.vesopa.com. src/app_updates.js.
@@ -786,6 +805,9 @@ app.use(dineinRouter);
 // dine-in, and beside it rather than inside it because it is a self-contained
 // piece with its own outside dependency.
 app.use(dineinOtpRoutes({ pool, secret: JWT_SECRET }));
+// Vesopa Drop: one customer account across every restaurant (src/drop_accounts.js,
+// schema/schema_drop_accounts.sql). It links orders, never places or changes them.
+app.use(require('./drop_accounts').dropAccountRoutes({ pool, secret: JWT_SECRET }));
 // Delivery, and Restaurant mode of the Scrum V Express app (src/delivery.js):
 // built on dine-in's own order, payment and status code.
 {
@@ -1022,6 +1044,11 @@ app.use(
  * Receipt history for the till, scoped to the venue and filterable by date.
  * Returns the header rows only; the full receipt (lines + tenders) is fetched
  * one at a time when the clerk opens or reprints it, to keep the list light.
+ *
+ * A signed terminal (Vesopa Go) also gets who served it, the customer's name,
+ * the till, how many items and whether it was paid online, and may ask for up to
+ * 1000 rows (?limit=). An unsigned call gets what it always has: names are not
+ * for whoever knows a venue's email.
  */
 app.get('/till/receipts', tillToken, async (req, res, next) => {
   const office = tillGuard.tillOffice(req, req.query.office);
@@ -1034,19 +1061,25 @@ app.get('/till/receipts', tillToken, async (req, res, next) => {
     if (from) { where.push('DATE(closed_at) >= ?'); params.push(from); }
     if (to) { where.push('DATE(closed_at) <= ?'); params.push(to); }
 
+    const signed = !!req.terminal;
     const [rows] = await pool.query(
       `SELECT id, table_number, total_minor, tax_minor, discount_minor,
-              closed_at
+              closed_at${signed ? ', clerk_name, customer_name, terminal' : ''}
        FROM epos_orders
        WHERE ${where.join(' AND ')}
        ORDER BY closed_at DESC
-       LIMIT 200`,
+       LIMIT ${receiptStatus.listLimit(signed ? req.query.limit : null)}`,
       params
     );
     // How each was paid and whether any of it has gone back, for the status
     // on the right of every receipt (EPOS 1.17). Older tills ignore it.
     const status = await receiptStatus.statusFor(pool, office, rows);
-    res.json(rows.map((r) => ({ ...r, ...receiptStatus.brief(status.get(r.id)) })));
+    const extras = signed ? await receiptStatus.rowExtras(pool, rows.map((r) => r.id)) : null;
+    res.json(rows.map((r) => ({
+      ...r,
+      ...receiptStatus.brief(status.get(r.id)),
+      ...(extras ? extras.get(r.id) : {}),
+    })));
   } catch (e) {
     next(e);
   }
@@ -1138,10 +1171,12 @@ app.get('/till/customers', tillToken, async (req, res, next) => {
     // so a typed run of digits is also matched against the end of the card.
     const digits = String(req.query.q || '').replace(/\s+/g, '');
     const tail = /^\d+$/.test(digits) ? `%${digits}` : null;
-    const where = `
+    // `show` is Vesopa Go's filter (members, no_card, ended); a till sends none.
+    const where = (memberNo) => `
        FROM epos_customers
        WHERE email_key = ?
        ${q ? `AND (name LIKE ? OR phone LIKE ? OR email LIKE ? OR card_number LIKE ?${tail ? ' OR card_number LIKE ?' : ''})` : ''}
+       ${customerVisits.showOnly(req.query.show, { memberNo })}
        ORDER BY name LIMIT 50`;
     const params = q ? [office, q, q, q, q, ...(tail ? [tail] : [])] : [office];
 
@@ -1149,6 +1184,7 @@ app.get('/till/customers', tillToken, async (req, res, next) => {
     // The scheme and the member number arrive with schema_loyalty_schemes.sql
     // and schema_swipe_cards.sql; narrowed one step at a time when missing.
     const selects = [
+      `${base}, photo_url, member_no, scheme_id, marketing_opt_in`,
       `${base}, photo_url, member_no, scheme_id`,
       `${base}, photo_url, member_no`,
       `${base}, photo_url`,
@@ -1156,7 +1192,7 @@ app.get('/till/customers', tillToken, async (req, res, next) => {
     ];
     for (const select of selects) {
       try {
-        [rows] = await pool.query(`SELECT ${select} ${where}`, params);
+        [rows] = await pool.query(`SELECT ${select} ${where(select.includes('member_no'))}`, params);
         break;
       } catch (e) {
         if (e.code !== 'ER_BAD_FIELD_ERROR' || select === base) throw e;
@@ -1169,6 +1205,12 @@ app.get('/till/customers', tillToken, async (req, res, next) => {
     next(e);
   }
 });
+
+/**
+ * One customer's last visits, for their page on Vesopa Go: the sales they were
+ * on, newest first, and what they usually have (src/customer_visits.js).
+ */
+app.get('/till/customers/:id/visits', tillToken, customerVisits.visitsRoute(pool));
 
 /** Add a customer from the till. Idempotent on the id the till mints. */
 app.post('/till/customers', tillToken, async (req, res, next) => {
@@ -2727,6 +2769,8 @@ app.post(['/till/orders', '/orders'], tillToken, async (req, res, next) => {
     res.status(201).json({ status: 'accepted', id: order.id });
     // Money in, to the venue's people who asked for it (src/bo_push.js).
     boPush.saleTaken(pool, order).catch(() => {});
+    // ... and Paid in the iPhone's live box, when it was the bill of an order (src/go_live.js).
+    goLive.paid(order);
   } catch (err) {
     await conn.rollback();
     next(err);
@@ -2840,6 +2884,10 @@ startLoyaltyScheduler({ pool });
 // full database dump beside it (src/venue_backup.js; admin Offices > Backups).
 require('./venue_backup').startBackupScheduler({ pool });
 
+// Test venues, brought back in step with their live venue at 04:00, after the
+// backups (src/demo_venue.js). A venue can switch it off on its Test venue page.
+startDemoSync({ pool, changed: practiceVenueChanged });
+
 // Membership renewal reminders: once an hour, each member is emailed once per
 // expiry date, a week before it. Unref'd like the others.
 setInterval(() => {
@@ -2850,6 +2898,8 @@ setInterval(() => {
 // day's takings late each evening (UK). Both minute ticks, unref'd.
 boPush.startOfflineSweep({ pool });
 boPush.startDailySummary({ pool });
+// The live notifications' clock: a TV gone quiet, a box going out of date.
+goLive.start();
 // Xero: yesterday's takings after 05:00 UK, catching up a week (src/xero.js).
 xero.service.start();
 

@@ -31,6 +31,7 @@ import 'package:vesopa_go/ui/theme.dart';
 
 import '../data/lite_demo.dart';
 import 'package:vesopa_go/data/demo_venue.dart';
+import 'package:vesopa_go/ui/pages/switch_venue.dart';
 import 'brand.dart';
 import 'intro_tour.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -361,7 +362,7 @@ class _LiteLockPageState extends ConsumerState<LiteLockPage> with SingleTickerPr
             // One dot per digit typed, no empty slots: PINs are 1 to 8 digits
             // (owner, 2026-12-17).
             child: _pin.isEmpty
-                ? SizedBox(height: 32, child: Center(child: Text(tr('1 to 8 digits'), style: t.bodySmall?.copyWith(color: dim))))
+                ? PinHint(style: t.bodySmall?.copyWith(color: dim))
                 : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               for (var i = 0; i < _pin.length; i++)
                 AnimatedContainer(
@@ -397,6 +398,7 @@ class _LiteLockPageState extends ConsumerState<LiteLockPage> with SingleTickerPr
           child: Text(tr('Cancel')),
         ),
         if (s.demo) Text(tr('Demo PINs: 1111 Sam (manager) · 2222 Alex · 3333 Priya'), style: t.bodySmall),
+        const TestVenueExit(),
       ]),
     );
 

@@ -15,9 +15,10 @@
  *     changed by touch, by voice or in Vesopa Go stays until the next "Alexa,
  *     open ...". A Customer Display that is locked stays one.
  *   * Amazon gives one Echo a different id in each skill, so an Echo used with
- *     two names is two rows in epos_play_alexa_devices, each linked once and
- *     unlinked by itself. `skill` says whose row it is: the screen that skill
- *     opens. NULL is a row from before there were three.
+ *     two names is two rows in epos_play_alexa_devices, each linked once.
+ *     `skill` says whose row it is: the screen that skill opens. NULL is a row
+ *     from before there were three. alexa_echos.js says which rows are one Echo,
+ *     and people are shown one.
  *   * Linking: an Echo is linked to a venue with a six-digit code made in
  *     Vesopa Go (Play > Kitchen Display / Customer Display > Link an Echo
  *     Show). The person says "Alexa, open Kitchen Display" and then the code (Amazon
@@ -60,7 +61,12 @@
  *     src/play_alexa_settings.js.
  *   * Adverts: the venue's customer display adverts play on the Customer
  *     Display, and on the Kitchen Display while no order is waiting
- *     (src/play_alexa_adverts.js).
+ *     (src/play_alexa_adverts.js). The words over them come up when there is
+ *     news and go by themselves (tell() below).
+ *   * One skill does every screen (owner, 2026-12-23): what is said while a
+ *     skill is open goes to that skill, whichever name it uses, so all three
+ *     know every screen, and the buttons on the Customer Display change it too
+ *     unless the venue has locked it.
  *   * Personal: the venue's name is on every screen, and a member of staff
  *     Alexa knows by voice is greeted by first name. Alexa says the name
  *     itself; the server never learns it and keeps nothing about the person.
@@ -73,9 +79,10 @@
  * Routes:
  *   POST /alexa/vesopa-play                   (root) Alexa's requests
  *   GET  /till/play/alexa, /api/play/alexa    linked Echos and their screens
- *   POST .../play/alexa/link                  { role } -> { code, expires_at }
- *   POST .../play/alexa/devices/:id           { role?, name?, till? }
- *   POST .../play/alexa/devices/:id/unlink
+ *   POST .../play/alexa/link                  { role, echo? } -> { code, expires_at, say }
+ *   POST .../play/alexa/devices/:id           { role?, name?, till?, echo? }: the
+ *        name and the till are the whole Echo's; echo is 'own', or another's key
+ *   POST .../play/alexa/devices/:id/unlink    the whole Echo; { only: true } one name
  *   POST .../play/alexa/accounts/:id/disconnect
  *   POST .../play/alexa/settings              { look?, motion?, adverts?, sounds?, locked? }
  *   GET  /play/alexa/sounds/:token/live.mp3   Order sounds, for the Echo itself
@@ -90,14 +97,15 @@
 const crypto = require('crypto');
 const tls = require('tls');
 const express = require('express');
-const { playable, advertToken, advertDocument, advertWords, pauseAdverts } = require('./play_alexa_adverts');
+const { playable, advertToken, advertDocument, advertWords, pauseAdverts, nextAdvert } = require('./play_alexa_adverts');
 const { createAccounts } = require('./alexa_link');
 const { createAmazon } = require('./alexa_amazon');
+const { echosOf, likelyEcho, skillOf: nameOf, shapeOf: sizeOf, seen: seenAt, starts, newKey } = require('./alexa_echos');
 const { parseSkills, spokenName, NAMES: SPOKEN } = require('./alexa_skills');
 const { createSettings } = require('./play_alexa_settings');
 const { createSounds } = require('./play_alexa_sounds');
 const { formatMoney, regionStore } = require('./region');
-const { screenDocument, screenToken, PER_PAGE, AMBER } = require('./play_alexa_screens');
+const { screenDocument, screenToken, showBar, PER_PAGE, AMBER } = require('./play_alexa_screens');
 
 const ROLES = ['kitchen', 'customer', 'nowplaying'];
 const SPEAKER_ROLES = ['nowplaying', 'sounds']; // what an Echo with no screen can do
@@ -105,6 +113,7 @@ const ROLE_NAMES = { kitchen: 'Kitchen Display', customer: 'Customer Display', n
 const LINK_MINUTES = 15;
 // How soon a change shows. An answer with nothing new in it draws nothing.
 const REFRESH_MS = { customer: 3000, kitchen: 4000, choose: 5000, nowplaying: 10000 };
+const AGAIN_MS = 60000; // a number nobody has collected is shown over the adverts again
 const PAGE_MS = 45000; // a page opened by touch goes back to the Echo's own screen by itself
 const IDLE_MS = 600000;
 const SKEW_MS = 150000;
@@ -205,29 +214,35 @@ const HINTS = {
 };
 const HELP = {
   kitchen: ['"what\'s next"', '"how many orders are waiting"', '"order 12 is ready"', '"bring back order 12"', '"what\'s in order 12"'],
-  customer: ['"which orders are ready"', '"pause the adverts"', '"resume the adverts"', '"what\'s playing"'],
+  customer: ['"kitchen display" or "display music"', '"which orders are ready"', '"pause the adverts" or "next advert"', '"resume the adverts"', '"what\'s playing"'],
   nowplaying: ['"play some jazz"', '"pause", "resume" or "next song"', '"volume up"', '"move the music to the bar"', '"show the speakers"'],
 };
 const HELP_SAID = {
   kitchen: 'You can say: what\'s next, how many orders are waiting, order 12 is ready, bring back order 12, or what\'s in order 12. For music, say play some jazz, pause, or next song.',
-  customer: 'You can say: which orders are ready, pause the adverts, or resume the adverts. For music, say play some jazz, or what\'s playing.',
+  customer: 'You can say: kitchen display, display music, which orders are ready, pause the adverts, next advert, or resume the adverts. For music, say play some jazz, or what\'s playing.',
   nowplaying: 'You can say: play some jazz, pause, next song, volume up, show the speakers, or move the music to, and a speaker\'s name.',
 };
 // Said instead while music by voice is off (spotifyVoice below).
-const HELP_TOUCH = { ...HELP, customer: HELP.customer.slice(0, 3), nowplaying: ['"show the kitchen display"', '"show the customer display"', '"how many orders are waiting"', 'Music: use the buttons on the screen, or Vesopa Go'] };
+const HELP_TOUCH = { ...HELP, customer: HELP.customer.slice(0, 4), nowplaying: ['"show the kitchen display"', '"show the customer display"', '"how many orders are waiting"', 'Music: use the buttons on the screen, or Vesopa Go'] };
 const HELP_SAID_TOUCH = {
   kitchen: HELP_SAID.kitchen.split(' For music')[0],
   customer: HELP_SAID.customer.split(' For music')[0],
   nowplaying: 'You can say: show the kitchen display, show the customer display, or how many orders are waiting. For the music, use the buttons on the screen, or Vesopa Go.',
 };
 const MUSIC_INTENTS = ['PlayMusicIntent', 'VolumeIntent', 'WhatsPlayingIntent', 'ShowSpeakersIntent', 'ChooseSpeakerIntent', 'AMAZON.PauseIntent', 'AMAZON.ResumeIntent', 'AMAZON.NextIntent', 'AMAZON.PreviousIntent'];
-const GO_CHOICE = { kitchen: 'Kitchen Display', customer: 'Customer Display', nowplaying: 'Now playing screen' }; // as Vesopa Go lists them
-const linkSteps = (role) => ['1. Open Vesopa Go and choose Vesopa Play', '2. Beside Screens, tap Add, then "Link an Echo with a code"', `3. Choose ${GO_CHOICE[role] || 'Kitchen Display or Customer Display'}`, '4. Say the six numbers it shows'];
+const GO_CHOICE = { kitchen: 'Kitchen Display', customer: 'Customer Display', nowplaying: 'Music (or Now playing screen)' }; // as Vesopa Go lists them, now and up to 1.3.12
+const linkSteps = (role) => ['1. Open Vesopa Go and choose Vesopa Play', '2. Beside Screens, tap + (Add), then "Link an Echo with a code"', `3. Choose ${GO_CHOICE[role] || 'Kitchen Display or Customer Display'}`, '4. Say the six numbers it shows'];
 
 // The same, once venues can connect from the Alexa app (src/alexa_link.js).
 const CONNECT_STEPS = ['1. In the Alexa app, open More, Skills & Games, Your Skills', '2. Choose Vesopa Play and link your account', '3. Sign in with Vesopa and choose your venue', 'Or say the six-digit code from Vesopa Go'];
 const CHOICES = [{ role: 'kitchen', label: 'Kitchen Display', icon: 'orders' }, { role: 'customer', label: 'Customer Display', icon: 'customers' }, { role: 'nowplaying', label: 'Now playing', icon: 'music' }];
-const spokenRole = (s) => (/sound|bell|chime/i.test(s || '') ? 'sounds' : /kitchen|order|chef/i.test(s || '') ? 'kitchen' : /customer|collect/i.test(s || '') ? 'customer' : /now|play|music|song/i.test(s || '') ? 'nowplaying' : null);
+/** A screen by any of its names: Amazon's own match first, then the words ("customer orders" is not the kitchen). */
+const heardScreen = (req) => {
+  const s = req.intent && req.intent.slots && req.intent.slots.screen;
+  const found = ((s && s.resolutions && s.resolutions.resolutionsPerAuthority) || []).flatMap((a) => a.values || []).map((v) => v.value && v.value.id);
+  return found.find((id) => ROLES.includes(id) || id === 'sounds') || spokenRole(s && s.value);
+};
+const spokenRole = (s) => (/sound|bell|chime/i.test(s || '') ? 'sounds' : /customer|collect/i.test(s || '') ? 'customer' : /kitchen|order|chef/i.test(s || '') ? 'kitchen' : /now|play|music|song/i.test(s || '') ? 'nowplaying' : null);
 
 /** What kind of Echo: its screen's size, 'none' with no screen, 'screen' when it does not say. Never which one. */
 function shapeOf(body) {
@@ -250,9 +265,14 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   const skills = parseSkills(skillId);
   /** The skill a request came through. One nobody named has no screen of its own. */
   const skillOf = (body) => skills.find((s) => s.id === appIdOf(body)) || { id: null, role: null, first: false, link: false };
+  /** The skill whose own screen that is; none, when one skill does them all. */
+  const servedBy = (role) => skills.find((s) => s.role === (role === 'sounds' ? 'kitchen' : role));
+  /** What to open for a screen: its own skill's name, or the one there is. */
+  const opening = (role) => spokenName((servedBy(role) || skills.find((s) => s.role) || { role }).role);
   const amazon = createAmazon({ accounts, skillId, fetchImpl, now: () => now().getTime(), log, linking: linkFromApp, ...amazonKeys });
   const settings = createSettings({ pool, mediaBase, log, ...(brandFor ? { brandFor } : {}) });
   let relay = null; // the tills' bills (display_link.js), once the server is up
+  let live = null; // the phones' live notifications of a TV (go_live.js)
   const regions = regionStore(pool);
   const money = moneyOf || (async (office) => { const { currency } = await regions.regionFor(office); return (minor) => formatMoney(minor, currency); });
 
@@ -325,25 +345,60 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`),
       pool.query(accounts.TABLE),
       pool.query(settings.TABLE),
-    ]).then(() => pool.query(accounts.UPGRADE)).then(() => pool.query('ALTER TABLE epos_play_alexa_devices ADD COLUMN IF NOT EXISTS link_id INT NULL, ADD COLUMN IF NOT EXISTS shape VARCHAR(24) NULL, ADD COLUMN IF NOT EXISTS till VARCHAR(64) NULL, ADD COLUMN IF NOT EXISTS skill VARCHAR(16) NULL')).then(() => pool.query(settings.UPGRADE)).catch((e) => { ready = null; throw e; });
+    ]).then(() => pool.query(accounts.UPGRADE)).then(() => pool.query('ALTER TABLE epos_play_alexa_devices ADD COLUMN IF NOT EXISTS link_id INT NULL, ADD COLUMN IF NOT EXISTS shape VARCHAR(24) NULL, ADD COLUMN IF NOT EXISTS till VARCHAR(64) NULL, ADD COLUMN IF NOT EXISTS skill VARCHAR(16) NULL, ADD COLUMN IF NOT EXISTS user_hash CHAR(64) NULL, ADD COLUMN IF NOT EXISTS echo VARCHAR(40) NULL'))
+      .then(() => pool.query('ALTER TABLE epos_play_alexa_links ADD COLUMN IF NOT EXISTS echo VARCHAR(40) NULL')).then(() => pool.query(settings.UPGRADE)).catch((e) => { ready = null; throw e; });
     return ready;
   }
 
-  async function devices(office) {
+  const rowsOf = async (office) => {
     await ensure();
-    const [rows] = await pool.query('SELECT id, role, name, linked_at, last_seen, shape, till, skill FROM epos_play_alexa_devices WHERE office = ? ORDER BY linked_at', [office]);
+    const [rows] = await pool.query('SELECT * FROM epos_play_alexa_devices WHERE office = ? ORDER BY linked_at, id', [office]);
+    // One playing the order sounds says nothing for hours, and is in use.
+    return rows.map((r) => (ringing(r) ? { ...r, last_seen: now() } : r));
+  };
+  const setOn = async (rows, column, value) => {
+    for (const r of rows) await pool.query(`UPDATE epos_play_alexa_devices SET ${column} = ? WHERE id = ?`, [value, r.id]);
+  };
+  const forget = async (rows) => {
+    for (const r of rows) { await pool.query('DELETE FROM epos_play_alexa_devices WHERE id = ?', [r.id]); sounds.stop(r.id); }
+  };
+  const ringing = (r) => r.role === 'sounds' && sounds.playing(r.id);
+
+  /**
+   * The venue's Echos: `echos`, with every name each is linked under;
+   * `devices`, the same Echos as an app from before that reads them, by the row
+   * in use; and `older_echos`, which are probably those same ones from before.
+   */
+  async function echoList(office) {
+    const { echos: found, older } = echosOf(await rowsOf(office), now().getTime());
     const alike = {};
-    return rows.map((r) => {
-      const kind = kindName(r.shape);
-      // One Echo is here once for each name it is opened with.
-      const known = SPOKEN[r.skill] ? `${kind} · ${SPOKEN[r.skill]}` : kind;
-      alike[known] = (alike[known] || 0) + 1;
-      const screen = r.shape !== 'none';
+    const devs = [];
+    const echos = found.map(({ key, rows }) => {
+      const shape = sizeOf({ rows });
+      const kind = kindName(shape);
+      alike[kind] = (alike[kind] || 0) + 1;
+      const own = rows.find((r) => r.name);
+      const screen = shape !== 'none';
+      const [top] = rows;
+      const about = { name: own ? own.name : `${kind}${alike[kind] > 1 ? ` (${alike[kind]})` : ''}`, named: Boolean(own), kind, screen, roles: screen ? ROLES : SPEAKER_ROLES, till: (rows.find((r) => r.till) || {}).till || null, linked_at: rows.map((r) => r.linked_at).sort((a, b) => new Date(a) - new Date(b))[0] };
+      devs.push({ id: top.id, role: top.role, skill: top.skill || null, echo: key, ...about, ringing: ringing(top), last_seen: top.last_seen });
       return {
-        id: r.id, role: r.role, named: Boolean(r.name), name: r.name || `${known}${alike[known] > 1 ? ` ${alike[known]}` : ''}`, kind, skill: r.skill || null, screen, roles: screen ? ROLES : SPEAKER_ROLES, till: r.till || null,
-        ringing: r.role === 'sounds' && sounds.playing(r.id), linked_at: r.linked_at, last_seen: r.last_seen,
+        key, ...about,
+        now: { id: top.id, role: top.role, skill: nameOf(top), last_seen: top.last_seen, ringing: ringing(top) },
+        names: rows.map((r) => ({ id: r.id, skill: nameOf(r), name: SPOKEN[nameOf(r)], role: r.role, last_seen: r.last_seen })),
       };
     });
+    return { echos, devices: devs, older_echos: older.map((r) => ({ id: r.id, name: r.name || kindName(r.shape), kind: kindName(r.shape), last_seen: r.last_seen })) };
+  }
+  const devices = async (office) => (await echoList(office)).devices;
+
+  /** One row and the Echo it is on, or null. An older one is by itself. */
+  async function echoWith(office, id) {
+    const rows = await rowsOf(office);
+    const row = rows.find((x) => x.id === Number(id));
+    if (!row) return null;
+    const { echos } = echosOf(rows, now().getTime());
+    return { row, echos, echo: echos.find((e) => e.rows.includes(row)) || { key: null, rows: [row] } };
   }
 
   /** A screen a customer sees is in use, so the tills send their bills here. */
@@ -355,7 +410,8 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   }
   const tvs = new Set(); // { office, role } for each TV connected now (attachCast)
 
-  async function createLink(office, role, by) {
+  /** `echo`: the Echo on the list it is for, which then gets this name too. */
+  async function createLink(office, role, by, echo = null) {
     if (!ROLES.includes(role)) throw err('Choose Kitchen Display, Customer Display or Now playing.', 400);
     await ensure();
     await pool.query('DELETE FROM epos_play_alexa_links WHERE expires_at < ?', [now()]);
@@ -366,33 +422,70 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
       if (!taken) break;
     }
     const expires = new Date(now().getTime() + LINK_MINUTES * 60000);
-    await pool.query('INSERT INTO epos_play_alexa_links (code_hash, office, role, created_by, expires_at) VALUES (?, ?, ?, ?, ?)', [hash(code), office, role, by || null, expires]);
-    return { code, role, expires_at: expires.toISOString() };
+    let key = null;
+    if (echo) {
+      const e = echosOf(await rowsOf(office), now().getTime()).echos.find((x) => x.key === String(echo));
+      if (!e) throw err('That Echo is not on the list any more.', 404);
+      key = e.key;
+      // Not settled yet: a key that stays the same until the code is used.
+      if (e.rows.some((r) => r.echo !== key)) { key = newKey('x'); await setOn(e.rows, 'echo', key); }
+    }
+    await pool.query('INSERT INTO epos_play_alexa_links (code_hash, office, role, created_by, expires_at, echo) VALUES (?, ?, ?, ?, ?, ?)', [hash(code), office, role, by || null, expires, key]);
+    return { code, role, expires_at: expires.toISOString(), say: opening(role), echo: key };
   }
 
-  async function unlink(office, id) {
-    await ensure();
-    await pool.query('DELETE FROM epos_play_alexa_devices WHERE office = ? AND id = ?', [office, Number(id)]);
-    sounds.stop(Number(id));
+  /** The whole Echo, or `only` the one name. */
+  async function unlink(office, id, only = false) {
+    const it = await echoWith(office, id);
+    if (it) await forget(only ? [it.row] : it.echo.rows);
     changed(office);
     return { ok: true };
   }
 
   /** "Bar", "Pass": told apart when a venue has several. Empty clears it. */
   async function rename(office, id, name) {
-    await ensure();
     const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-    await pool.query('UPDATE epos_play_alexa_devices SET name = ? WHERE office = ? AND id = ?', [clean || null, office, Number(id)]);
+    const it = await echoWith(office, id);
+    if (it) await setOn(it.echo.rows, 'name', clean || null);
     changed(office);
     return { ok: true };
   }
 
+  /** The owner knows which names are on one Echo: 'own' for one that is by itself, or the key of the Echo it is on. */
+  async function setEcho(office, id, to) {
+    const it = await echoWith(office, id);
+    if (!it) throw err('That Echo is not on the list any more.', 404);
+    if (to === 'own') await setOn([it.row], 'echo', newKey('own-'));
+    else {
+      const other = it.echos.find((e) => e.key === String(to || ''));
+      if (!other) throw err('That Echo is not on the list any more.', 404);
+      if (other.rows.includes(it.row)) return { ok: true };
+      if (other.rows.some((r) => nameOf(r) === nameOf(it.row))) throw err('That is another Echo: it is already linked with the same name.', 409);
+      if (it.row.shape && sizeOf(other) && it.row.shape !== sizeOf(other)) throw err('That is another Echo: its screen is a different size.', 409);
+      await tie(it.row, other.rows, newKey('t'));
+    }
+    changed(office);
+    return { ok: true };
+  }
+  /** `row` is on the Echo that has `rows`, and is called what it is called. */
+  async function tie(row, rows, key) {
+    await setOn([row, ...rows].filter((r) => r.echo !== key), 'echo', key);
+    row.echo = key;
+    await calledAs(row, rows);
+  }
+  async function calledAs(row, rows) {
+    for (const column of ['name', 'till']) {
+      const value = (rows.find((r) => r[column]) || {})[column];
+      if (value && row[column] !== value) { await setOn([row], column, value); row[column] = value; }
+    }
+  }
+
   /** What this Echo does, chosen in Go or the back office. A screen changes at its next request, in seconds. */
   async function setRole(office, id, role) {
-    await ensure();
-    const it = (await devices(office)).find((d) => d.id === Number(id));
-    if (it && !it.roles.includes(role)) throw err(it.screen ? 'Choose Kitchen Display, Customer Display or Now playing.' : 'This Echo has no screen. Choose Music or Order sounds.', 400);
-    if (!it && !ROLES.includes(role)) throw err('Choose Kitchen Display, Customer Display or Now playing.', 400);
+    const found = await echoWith(office, id);
+    const screen = !found || found.row.shape !== 'none';
+    if (found && !(screen ? ROLES : SPEAKER_ROLES).includes(role)) throw err(screen ? 'Choose Kitchen Display, Customer Display or Now playing.' : 'This Echo has no screen. Choose Music or Order sounds.', 400);
+    if (!found && !ROLES.includes(role)) throw err('Choose Kitchen Display, Customer Display or Now playing.', 400);
     await pool.query('UPDATE epos_play_alexa_devices SET role = ? WHERE office = ? AND id = ?', [role, office, Number(id)]);
     if (role !== 'sounds') sounds.stop(Number(id));
     changed(office);
@@ -401,8 +494,8 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
 
   /** Whose bill a Customer Display shows: one till's, or (null) the last one touched. */
   async function setTill(office, id, till) {
-    await ensure();
-    await pool.query('UPDATE epos_play_alexa_devices SET till = ? WHERE office = ? AND id = ?', [String(till || '').slice(0, 64) || null, office, Number(id)]);
+    const it = await echoWith(office, id);
+    if (it) await setOn(it.echo.rows, 'till', String(till || '').slice(0, 64) || null);
     changed(office);
     return { ok: true };
   }
@@ -507,21 +600,20 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
 
   async function view(office) {
     await ensure();
-    const [list, s, linked, chosen, venue] = await Promise.all([devices(office), screens(office), accounts.list(office), settings.get(office), settings.venueBrand(office)]);
+    const [{ devices: list, echos, older_echos }, s, linked, chosen, venue] = await Promise.all([echoList(office), screens(office), accounts.list(office), settings.get(office), settings.venueBrand(office)]);
     const tills = relay ? relay.tills(office) : [];
     // A Customer Display that follows one till shows that till's bill, not the last one touched.
     const own = new Map();
     for (const till of new Set(list.filter((d) => d.role === 'customer' && d.till).map((d) => d.till))) own.set(till, (await screens(office, { only: 'customer', till })).customer);
-    for (const d of list) if (d.role === 'customer' && own.has(d.till)) d.shows = own.get(d.till);
-    return { tills, configured: skills.length > 0, skill_name: 'Vesopa Play', devices: list, screens: s, accounts: linked, settings: chosen, venue_look: venue, can_connect: amazon.ready };
+    list.forEach((d, i) => { if (d.role === 'customer' && own.has(d.till)) { d.shows = own.get(d.till); echos[i].now.shows = d.shows; } });
+    return { tills, configured: skills.length > 0, skill_name: 'Vesopa Play', devices: list, echos, older_echos, screens: s, accounts: linked, settings: chosen, venue_look: venue, can_connect: amazon.ready };
   }
 
   /** "Disconnect" in Go or the back office: that Amazon account's Echos. */
   async function disconnect(office, id) {
-    await ensure();
-    const had = await devices(office);
+    const had = await rowsOf(office);
     await accounts.remove(office, id);
-    const left = new Set((await devices(office)).map((d) => d.id));
+    const left = new Set((await rowsOf(office)).map((d) => d.id));
     for (const d of had) if (!left.has(d.id)) sounds.stop(d.id);
     changed(office);
     return { ok: true };
@@ -539,14 +631,15 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     if (!text && ring) response.outputSpeech = { type: 'SSML', ssml: `<speak><audio src="${ORDER_SOUND}"/></speak>` };
     if (reprompt) response.reprompt = { outputSpeech: { type: 'PlainText', text: reprompt } };
     if (screen && apl && ads) {
-      const token = advertToken(ads.role, ads.list, screen.look);
+      const token = advertToken(ads.role, ads.list, screen.look, ads.nav);
       response.directives = [shown === token
-        // Already on this Echo: only the words change, the film plays on.
-        ? { type: 'Alexa.Presentation.APL.ExecuteCommands', token, commands: advertWords(screen) }
+        // Already on this Echo: only the words change, the film plays on. A
+        // command that does nothing when they have not, so Alexa keeps the screen.
+        ? { type: 'Alexa.Presentation.APL.ExecuteCommands', token, commands: ads.news ? [...advertWords(screen), ...(ads.news.show ? [showBar(ads.news.ms)] : [])] : [{ type: 'Idle', delay: 0 }] }
         : {
           type: 'Alexa.Presentation.APL.RenderDocument',
           token,
-          document: advertDocument({ role: ads.role, adverts: ads.list, look: screen.look, nav: screen.nav, refreshMs: REFRESH_MS[ads.role], idleMs: IDLE_MS, maxVersion }),
+          document: advertDocument({ role: ads.role, adverts: ads.list, look: screen.look, nav: ads.nav, refreshMs: REFRESH_MS[ads.role], idleMs: IDLE_MS, maxVersion }),
           datasources: { screen },
         }];
     } else if (screen && apl && quietly && shown === screenToken(role, screen)) {
@@ -620,7 +713,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   });
   const linkMenu = (card, role) => (card
     ? ['Welcome to Vesopa Play. To connect your venue, open the Alexa app on your phone, find Vesopa Play under your skills, and link your account. Or say the six-digit code from Vesopa Go.', CONNECT_STEPS, `Say "Alexa, open ${spokenName(role)}" when you have linked it`]
-    : [`Welcome to ${role ? spokenName(role) : 'Vesopa Play'}. To link this Echo to your venue, open Vesopa Go, go to Vesopa Play, tap Add beside Screens, then Link an Echo with a code. Then say the six-digit code.`, linkSteps(role), 'The code works for 15 minutes']);
+    : [`Welcome to ${role ? spokenName(role) : 'Vesopa Play'}. To link this Echo to your venue, open Vesopa Go, go to Vesopa Play, tap the plus sign beside Screens, then Link an Echo with a code. Then say the six-digit code.`, linkSteps(role), 'The code works for 15 minutes']);
   /** The account is connected, but this Echo has not been told its screen. */
   const choose = (body, said) => say(said, {
     // Asks again by itself, so a screen chosen in Vesopa Go comes up here too.
@@ -636,6 +729,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     if (row) {
       const away = !row.last_seen || now() - new Date(row.last_seen) > 60000;
       const kind = shape || row.shape || null;
+      if (starts(row, 'old-')) { await setOn([row], 'echo', null); row.echo = null; } // it is in use after all
       pool.query('UPDATE epos_play_alexa_devices SET last_seen = ?, shape = ? WHERE id = ?', [now(), kind, row.id])
         .then(() => { if (away || kind !== (row.shape || null)) changed(row.office); }).catch(() => {});
     }
@@ -646,7 +740,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   async function setScreen(key, acct, role, shape = null, skill = null) {
     await pool.query(
       `INSERT INTO epos_play_alexa_devices (office, device_hash, role, name, linked_by, linked_at, last_seen, link_id, shape, skill) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE office = VALUES(office), role = VALUES(role), linked_by = VALUES(linked_by), linked_at = VALUES(linked_at), link_id = VALUES(link_id), shape = VALUES(shape), skill = VALUES(skill)`,
+       ON DUPLICATE KEY UPDATE echo = IF(office = VALUES(office), echo, NULL), office = VALUES(office), role = VALUES(role), linked_by = VALUES(linked_by), linked_at = VALUES(linked_at), link_id = VALUES(link_id), shape = VALUES(shape), skill = VALUES(skill)`,
       [acct.office, key, role, null, acct.linked_by, now(), now(), acct.id, shape, skill]);
     const [[row]] = await pool.query('SELECT * FROM epos_play_alexa_devices WHERE device_hash = ?', [key]);
     changed(acct.office);
@@ -680,14 +774,55 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     // On the list from its first word, as what the skill's name says. A skill
     // with no screen of its own asks; with no screen there is nothing to
     // choose: it answers and plays music until it is given the order sounds.
-    if (!dev && acct && key) dev = await setScreen(key, acct, opensAs(skill, body) || (hasScreen(body) ? '' : 'nowplaying'), shape, skill.role);
+    if (!dev && acct && key) dev = { ...(await setScreen(key, acct, opensAs(skill, body) || (hasScreen(body) ? '' : 'nowplaying'), shape, skill.role)), arrived: true };
     return { acct, dev };
+  }
+
+  // ---- Which Echo it is (alexa_echos.js) ------------------------------------------
+  const userOf = (body) => { const u = body.context && body.context.System && body.context.System.user; return u && u.userId ? hash(u.userId) : null; };
+  const opened = new Map(); // echo -> { id, at }: the name it was last opened with
+
+  /** An Echo opens a skill, or is back after a while: rows it has left behind go, and it takes its place on the list. */
+  async function arrived(dev, body, skill, { quietFor = 0 } = {}) {
+    const at = now().getTime();
+    const user = userOf(body);
+    if (user && dev.user_hash !== user) await setOn([dev], 'user_hash', user);
+    Object.assign(dev, { user_hash: user || dev.user_hash || null, shape: shapeOf(body) || dev.shape });
+    let rows = (await rowsOf(dev.office)).filter((r) => r.id !== dev.id);
+    if (dev.link_id && skill.role && user) {
+      const dead = rows.filter((r) => r.link_id === dev.link_id && nameOf(r) === nameOf(dev) && r.user_hash && r.user_hash !== user);
+      if (dead.length) {
+        // The one Echo of this size there was: this is it, with its name.
+        const was = dead.filter((r) => r.shape === dev.shape);
+        await forget(dead);
+        rows = rows.filter((r) => !dead.includes(r));
+        if (was.length === 1 && !dev.echo) {
+          await calledAs(dev, was);
+          if (was[0].echo && !starts(was[0], 'old-')) { dev.echo = was[0].echo; await setOn([dev], 'echo', dev.echo); }
+        }
+        changed(dev.office);
+      }
+    }
+    if (!dev.echo) {
+      const e = likelyEcho(dev, [...rows, dev], at, quietFor);
+      if (e) { await tie(dev, e.rows, starts({ echo: e.key }, 'e') ? newKey('x') : e.key); changed(dev.office); }
+    }
+    return dev;
+  }
+  /** Still showing its page while the other name has been open for a while: two Echos, not one. */
+  async function twoAtOnce(dev) {
+    const o = opened.get(dev.echo);
+    if (!o || o.id === dev.id || !starts(dev, 'x') || now().getTime() - o.at < 20000) return;
+    opened.delete(dev.echo);
+    await setOn([{ id: o.id }], 'echo', newKey('own-'));
+    changed(dev.office);
   }
 
   /**
    * The code is for the venue. What the Echo then does is the skill's name, not
    * the screen the code was made for: somebody who said "open Kitchen Display"
-   * wants the kitchen. Only a skill with no screen of its own goes by the code.
+   * wants the kitchen. The code says it for a skill with no screen of its own,
+   * and for a screen that has no skill: then one skill does them all.
    */
   async function linkWithCode(key, spoken, body, skill) {
     const shape = shapeOf(body);
@@ -696,13 +831,25 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     const [[link]] = await pool.query('SELECT * FROM epos_play_alexa_links WHERE code_hash = ?', [hash(code)]);
     if (!link || new Date(link.expires_at).getTime() < now().getTime()) return null;
     await pool.query('DELETE FROM epos_play_alexa_links WHERE code_hash = ?', [hash(code)]);
-    const role = opensAs(skill, body) || link.role;
+    const role = (!servedBy(link.role) && opensAs({ role: link.role }, body)) || opensAs(skill, body) || link.role;
     await pool.query(
       `INSERT INTO epos_play_alexa_devices (office, device_hash, role, name, linked_by, linked_at, last_seen, shape, skill) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE office = VALUES(office), role = VALUES(role), linked_by = VALUES(linked_by), linked_at = VALUES(linked_at), link_id = NULL, shape = VALUES(shape), skill = VALUES(skill)`,
+       ON DUPLICATE KEY UPDATE echo = IF(office = VALUES(office), echo, NULL), office = VALUES(office), role = VALUES(role), linked_by = VALUES(linked_by), linked_at = VALUES(linked_at), link_id = NULL, shape = VALUES(shape), skill = VALUES(skill)`,
       [link.office, key, role, null, link.created_by, now(), now(), shape, skill.role]);
     const [[row]] = await pool.query('SELECT * FROM epos_play_alexa_devices WHERE device_hash = ?', [key]);
     if (role !== 'sounds') sounds.stop(row.id);
+    const at = now().getTime();
+    const on = link.echo ? (await rowsOf(link.office)).filter((r) => r.echo === link.echo && r.id !== row.id) : [];
+    // Its row with this name from before, unless that one is in use now: then
+    // the code was said to another Echo than the one it was made for.
+    const before = on.filter((r) => nameOf(r) === nameOf(row));
+    if (on.length && !before.some((r) => at - seenAt(r) < 60000) && (!shape || !sizeOf({ rows: on }) || sizeOf({ rows: on }) === shape)) {
+      await tie(row, on, newKey('t'));
+      await setOn(before, 'echo', newKey('old-'));
+    }
+    // Somebody has been saying numbers to this Echo: one that has just asked for news is another.
+    await arrived(row, body, skill, { quietFor: 5000 });
+    if (row.echo) opened.set(row.echo, { id: row.id, at });
     changed(link.office);
     return row;
   }
@@ -718,7 +865,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
       return canRing(body) ? ringOn(dev.id, `${before}Order sounds are on. A bell rings for each new order. Say, Alexa, stop, to end them.`) : say(`${before}Order sounds are not switched on for this skill yet.`, { end: true });
     }
     const text = before + (skill.role === 'customer'
-      ? 'The Customer Display needs an Echo with a screen, such as an Echo Show.'
+      ? 'The Customer Display needs an Echo with a screen, such as an Echo Show. For a bell at each new order, say, Alexa, ask Customer Display for order sounds.'
       : `Display Music shows the song on an Echo with a screen. For this Echo, ${spotifyVoice ? 'say, Alexa, ask Display Music to play some jazz' : 'choose the music in Vesopa Go'}.`);
     return canRing(body) ? ringOff(text) : say(text, { end: true }); // the bells end, if it had them
   }
@@ -764,16 +911,41 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   };
   const BACK = { label: 'Back', icon: 'back', send: ['show', 'home'] };
 
+  // On the Customer Display's bar, unless the venue has locked it: this Echo is
+  // that screen from then on, as it is by voice.
+  const SCREEN_KEYS = [{ label: 'Kitchen Display', icon: 'orders', send: ['choose', 'kitchen'] }, { label: 'Display Music', icon: 'music', send: ['choose', 'nowplaying'] }];
+
+  const told = new Map(); // echo -> { words, at }: what its bar last said
+  /**
+   * What the bar over the adverts should do on this Echo now: null for nothing.
+   * It comes up when its words change and there is an order in them, and again
+   * each minute while a number waits to be collected. After a restart of this
+   * server every Echo is told once more.
+   */
+  function tell(body, s, fresh) {
+    const key = deviceKey(body);
+    const at = now().getTime();
+    const words = JSON.stringify([s.title, s.line1, s.line2]);
+    const before = told.get(key);
+    const same = before && before.words === words;
+    const collect = (s.ready || []).length > 0;
+    if (!fresh && same && !(collect && at - before.at >= AGAIN_MS)) return null;
+    told.set(key, { words, at });
+    return { show: collect || (s.making || []).length > 0, ms: collect ? 15000 : 8000 };
+  }
+
   /**
    * `home` is the screen this Echo is; `role` may be another, looked at for a
    * moment. `patch` is laid over the screen's words: what was just done, which
    * Spotify takes a second to say itself.
    */
-  async function screenReply(office, role, body, text, { greet = false, opened = false, home = role, patch = {}, quietly = false, till = null } = {}) {
+  async function screenReply(office, role, body, text, { greet = false, opened = false, home = role, patch = {}, quietly = false, till = null, afresh = false } = {}) {
     const s = { ...(await screens(office, { only: role, till }))[role], ...patch };
     const apl = hasScreen(body);
-    if (home === 'customer') s.controls = false;
-    else {
+    if (home === 'customer') {
+      s.controls = false;
+      if (role === 'customer' && !(await settings.get(office)).locked) s.bar = SCREEN_KEYS;
+    } else {
       s.nav = [...(NAV[role] || [])];
       if (home !== role) s.nav = [...s.nav.filter((n) => n.send[1] !== home && n.send[1] !== 'screens'), BACK];
       if (role === 'kitchen' && s.cards.length > PER_PAGE) {
@@ -783,8 +955,9 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
       if (s.undo) s.nav.unshift({ label: `Undo ${s.undo.badge}`, icon: 'undo', text: s.undo.badge, send: ['recall', s.undo.id], main: true });
     }
     const list = apl && !s.undo ? await advertsOn(office, role, s) : [];
+    const nav = s.bar || s.nav || [];
     return say(text, {
-      end: true, screen: s, apl, role, opened, quietly, ring: quietly && role === 'kitchen' && isNewOrder(shownOn(body), s) && (await settings.get(office)).sounds, refreshMs: home === role && !s.from ? null : PAGE_MS, adverts: list.length ? { role, list } : null, shown: shownOn(body), maxVersion: maxVersion(body),
+      end: true, screen: s, apl, role, opened, quietly, ring: quietly && role === 'kitchen' && isNewOrder(shownOn(body), s) && (await settings.get(office)).sounds, refreshMs: home === role && !s.from ? null : PAGE_MS, adverts: list.length ? { role, list, nav, news: tell(body, s, shownOn(body) !== advertToken(role, list, s.look, nav)) } : null, shown: afresh ? null : shownOn(body), maxVersion: maxVersion(body),
       person: greet ? personOf(body) : null,
     });
   }
@@ -821,15 +994,18 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     return tilesReply(office, body, text, 'Speakers', '', list, { volume: d && d.supports_volume !== false && d.volume != null ? d.volume : null });
   }
 
+  /** The page of screens to choose from, on an Echo that has one already. */
+  async function screensPage(office, body, text = '') {
+    const look = await settings.lookOf(office);
+    return say(text, { role: 'choose', apl: hasScreen(body), maxVersion: maxVersion(body), refreshMs: PAGE_MS, end: !text, reprompt: text ? 'Say kitchen display, customer display, or display music.' : null, listen: text ? 'choose' : false, screen: { title: 'What should this Echo show?', venue: '', look, hint: '', choices: CHOICES, nav: [BACK] } });
+  }
+
   /** What was touched on a staff screen. `home` is the screen this Echo is. */
   async function touch(office, home, body, [what, a, b]) {
     const to = (role, text = '', o = {}) => screenReply(office, role, body, text, { home, ...o });
     const share = Math.max(0, Math.min(1, Number(b) || 0));
     if (what === 'show') {
-      if (a === 'screens') {
-        const look = await settings.lookOf(office);
-        return say('', { role: 'choose', apl: hasScreen(body), maxVersion: maxVersion(body), refreshMs: PAGE_MS, end: true, screen: { title: 'What should this Echo show?', venue: '', look, hint: '', choices: CHOICES, nav: [BACK] } });
-      }
+      if (a === 'screens') return screensPage(office, body);
       return to(a === 'kitchen' || a === 'nowplaying' ? a : home);
     }
     if (what === 'orders') return to('kitchen', '', { patch: { from: Math.max(0, Math.floor(Number(a)) || 0) } });
@@ -928,6 +1104,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     try {
       return await act();
     } catch (e) {
+      if (e.code === 'spotify_refused') return 'Spotify does not allow this account in Vesopa Play yet. Use another account in Vesopa Go.';
       if (e.status === 404) return 'No Spotify speaker is playing. Choose a speaker in Vesopa Go first, or say "Alexa, Spotify Connect" to wake this Echo.';
       if (e.status === 409) return 'Spotify is not connected for this venue. Connect it in Vesopa Go under Vesopa Play.';
       if (e.status === 403) return 'Vesopa Play is switched off for this venue.';
@@ -967,6 +1144,15 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     let intent = req.type === 'IntentRequest' ? req.intent && req.intent.name : null;
 
     note(body, dev, intent, acct, skill);
+    if (dev) {
+      const launch = req.type === 'LaunchRequest';
+      const user = userOf(body);
+      if (launch || dev.arrived || !dev.last_seen || now() - new Date(dev.last_seen) > 60000 || (user && dev.user_hash !== user)) {
+        try { dev = await arrived(dev, body, skill); } catch (e) { if (log.warn) log.warn('[alexa] which Echo', e.message); }
+        if (dev.echo && (launch || dev.arrived)) opened.set(dev.echo, { id: dev.id, at: now().getTime() });
+      }
+      if (req.type === 'Alexa.Presentation.APL.UserEvent') await twoAtOnce(dev);
+    }
 
     const nothing = { version: '1.0', response: {} };
     if (req.type === 'SessionEndedRequest' || req.type === 'System.ExceptionEncountered') return nothing;
@@ -988,7 +1174,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
 
     // Connected in the Alexa app: only the screen is left to choose, here or in Go.
     if (acct && !(dev && dev.role) && intent !== 'LinkIntent') {
-      const role = [touched, intent === 'ChooseScreenIntent' ? spokenRole(slot(req, 'screen')) : null].find((x) => ROLES.includes(x));
+      const role = [touched, intent === 'ChooseScreenIntent' ? heardScreen(req) : null].find((x) => ROLES.includes(x));
       if (!role || !key) {
         if (req.type === 'Alexa.Presentation.APL.UserEvent') return choose(body, '');
         const at = await venueName(acct.office);
@@ -1024,7 +1210,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
       changed(office);
       return screenReply(office, to, body, text, { till: dev.till });
     };
-    if (ROLES.includes(touched) && role !== 'customer') return become(touched, `Done. This Echo is now the ${ROLE_NAMES[touched]}.`);
+    if (ROLES.includes(touched) && (role !== 'customer' || !(await settings.get(office)).locked)) return become(touched, `Done. This Echo is now the ${ROLE_NAMES[touched]}.`);
     if (skill.role && req.type === 'LaunchRequest' && !hasScreen(body) && !(spotifyVoice && skill.role === 'nowplaying')) return openSpeaker(dev, body, skill);
     if (rings && (req.type === 'LaunchRequest' || intent === 'AMAZON.ResumeIntent')) {
       return canRing(body) ? ringOn(dev.id, 'Order sounds are on. A bell rings for each new order. Say, Alexa, stop, to end them.') : say('Order sounds are not switched on for this skill yet.', { end: true });
@@ -1032,7 +1218,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     if (req.type === 'LaunchRequest' || (req.type === 'Alexa.Presentation.APL.UserEvent')) {
       if (req.type !== 'LaunchRequest') {
         const args = req.arguments || [];
-        // Customers can reach their screen: it only refreshes.
+        // Customers can reach their screen: its buttons were answered above.
         return role === 'customer' || args[0] === 'refresh' ? screenReply(office, role, body, '', { quietly: args[0] === 'refresh', till: dev.till }) : touch(office, role, body, args);
       }
       // Opened as another screen, but the venue has locked this one.
@@ -1055,7 +1241,9 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         return linkedReply(linked, body, skill, 'Done');
       }
       case 'ChooseScreenIntent': {
-        const to = spokenRole(slot(req, 'screen'));
+        const heard = heardScreen(req);
+        // With no screen, the kitchen is its order sounds.
+        const to = heard === 'kitchen' && !hasScreen(body) ? 'sounds' : heard;
         if (!hasScreen(body)) {
           if (!SPEAKER_ROLES.includes(to)) return say('This Echo has no screen. It can play the music, or ring a bell for each new order. Say, order sounds, or, now playing.', { reprompt: 'Say, order sounds, or, now playing.' });
           await pool.query('UPDATE epos_play_alexa_devices SET role = ? WHERE device_hash = ?', [to, key]);
@@ -1066,7 +1254,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         }
         // Customers can talk to their screen, so a venue may lock it.
         if (role === 'customer' && to !== 'customer' && (await settings.get(office)).locked) return screenReply(office, role, body, 'This is the customer display, and it is locked. Change it in Vesopa Go.', { till: dev.till });
-        if (!ROLES.includes(to)) return choose(body, 'Which one? Kitchen display, customer display, or now playing?');
+        if (!ROLES.includes(to)) return screensPage(office, body, 'Which one? Kitchen display, customer display, or display music?');
         return become(to, `Here is the ${ROLE_NAMES[to]}.`);
       }
       case 'PlayMusicIntent': {
@@ -1156,22 +1344,22 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         moved(office, t.id);
         return screenReply(office, role, body, `Order ${n} is back on the screen.`);
       }
-      case 'PauseAdvertsIntent': {
-        const shown = shownOn(body);
-        const s = (await screens(office, { only: role }))[role];
-        const list = await advertsOn(office, role, s);
-        if (!list.length || shown !== advertToken(role, list, s.look)) return screenReply(office, role, body, 'No adverts are playing on this screen.');
-        const r = say('Adverts paused. Say resume the adverts to carry on.', { end: true });
+      case 'PauseAdvertsIntent':
+      case 'NextAdvertIntent': {
+        const token = shownOn(body);
+        const list = await advertsOn(office, role, (await screens(office, { only: role }))[role]);
+        if (!list.length || !String(token || '').startsWith(`vesopa-play-adverts-${role}-`)) return screenReply(office, role, body, 'No adverts are playing on this screen.', { till: dev.till });
+        const skip = intent === 'NextAdvertIntent';
+        const r = say(!skip ? 'Adverts paused. Say resume the adverts to carry on.' : list.length > 1 ? '' : 'There is only one advert.', { end: true });
         delete r.response.shouldEndSession; // the screen stays
-        r.response.directives = [{ type: 'Alexa.Presentation.APL.ExecuteCommands', token: shown, commands: pauseAdverts(list) }];
+        r.response.directives = [{ type: 'Alexa.Presentation.APL.ExecuteCommands', token, commands: skip ? [nextAdvert] : pauseAdverts(list) }];
         return r;
       }
       case 'ResumeAdvertsIntent': {
         const s = (await screens(office, { only: role }))[role];
         const list = hasScreen(body) ? await advertsOn(office, role, s) : [];
-        if (!list.length) return screenReply(office, role, body, role === 'kitchen' && s.waiting ? 'Adverts play here when no orders are waiting.' : 'There are no adverts for this screen.');
         // Drawn afresh, so they start again from the first.
-        return say('Adverts are on.', { screen: s, apl: true, role, adverts: { role, list }, maxVersion: maxVersion(body) });
+        return screenReply(office, role, body, list.length ? 'Adverts are on.' : role === 'kitchen' && s.waiting ? 'Adverts play here when no orders are waiting.' : 'There are no adverts for this screen.', { till: dev.till, afresh: true });
       }
       case 'OrderReadyIntent': {
         if (role === 'customer') return screenReply(office, role, body, 'Orders are marked ready on the Kitchen Display.');
@@ -1186,6 +1374,8 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         return steps(body, (spotifyVoice ? HELP_SAID : HELP_SAID_TOUCH)[role], 'You can say', (spotifyVoice ? HELP : HELP_TOUCH)[role], `From the home screen, start with "Alexa, ask ${spokenName(skill.role)}"`, 'What would you like?', await venueName(office));
       case 'AMAZON.FallbackIntent':
       default:
+        // Whatever it was, the way to every screen is the most useful thing to say.
+        if (hasScreen(body) && !(role === 'customer' && (await settings.get(office)).locked)) return say('Sorry, I did not catch that. Say kitchen display, customer display, or display music. Or touch the screen for the buttons.', { reprompt: 'Which screen would you like?' });
         return say('Sorry, Vesopa Play can\'t do that. Say help to hear what it can do.', { reprompt: 'What would you like?' });
     }
   }
@@ -1196,9 +1386,10 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   // that screen here, the same words the Echo Show and Go show.
   const CAST_HOURS = 24;
   const castSig = (secret, body) => crypto.createHmac('sha256', `cast:${secret}`).update(body).digest('base64url');
-  function castToken(secret, office, role, till = null) {
+  /** `id`: which cast it is, for the live notification of the phone that began it (go_live.js). */
+  function castToken(secret, office, role, till = null, id = null) {
     if (!ROLES.includes(role)) throw err('Choose Kitchen Display, Customer Display or Now playing.', 400);
-    const body = Buffer.from(JSON.stringify({ o: office, r: role, ...(till ? { t: String(till).slice(0, 64) } : {}), e: Math.floor(now().getTime() / 1000) + CAST_HOURS * 3600 })).toString('base64url');
+    const body = Buffer.from(JSON.stringify({ o: office, r: role, ...(till ? { t: String(till).slice(0, 64) } : {}), ...(id ? { c: id } : {}), e: Math.floor(now().getTime() / 1000) + CAST_HOURS * 3600 })).toString('base64url');
     return { token: `${body}.${castSig(secret, body)}`, role, expires_in: CAST_HOURS * 3600 };
   }
   function castClaims(secret, token) {
@@ -1213,15 +1404,25 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   /** What a TV shows, with a new token before its old one runs out: it is on for days. */
   async function castScreen(secret, token) {
     const t = castClaims(secret, token);
-    const screen = (await screens(t.o, { only: t.r, till: t.t || null }))[t.r];
+    // A button of that notification may have chosen another screen since.
+    const { role, till } = live && t.c ? await live.tvSeen(t) : { role: t.r, till: t.t || null };
+    const screen = (await screens(t.o, { only: role, till }))[role];
     const old = t.e - now().getTime() / 1000 < (CAST_HOURS / 2) * 3600;
-    return { role: t.r, screen, adverts: await advertsOn(t.o, t.r, screen), ...(old ? { token: castToken(secret, t.o, t.r, t.t).token } : {}) };
+    return { role, screen, adverts: await advertsOn(t.o, role, screen), ...(old || role !== t.r ? { token: castToken(secret, t.o, role, till, t.c).token } : {}) };
   }
+  /** Says something to the TVs of one cast; how many heard. */
+  function toTv(id, message) {
+    const to = [...tvs].filter((t) => t.cast === id && t.ws.readyState === t.ws.OPEN);
+    for (const t of to) t.ws.send(JSON.stringify(message));
+    return to.length;
+  }
+  const tvOn = (id) => [...tvs].some((t) => t.cast === id && t.ws.readyState === t.ws.OPEN);
 
   /**
    * The TVs' live link, on the back office's /ws. A TV says
    * {type:'cast.hello', token} and is told {type:'cast.changed'} when its screen
-   * should be read again; nothing about the venue is in either.
+   * should be read again; nothing about the venue is in either. go_live.js says
+   * {type:'cast.role', token} (show that screen) and {type:'cast.stop'} to it.
    */
   function attachCast(wss, secret) {
     const soon = new Map(); // office -> timer: a busy minute is one message
@@ -1240,19 +1441,22 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         let msg;
         try { msg = JSON.parse(raw.toString()); } catch { return; }
         if (!msg || msg.type !== 'cast.hello') return;
+        const before = tv && tv.cast;
         gone();
         let t;
         try { t = castClaims(secret, msg.token); } catch { ws.send('{"type":"cast.refused"}'); return; }
-        tv = { office: t.o, role: t.r, ws };
+        tv = { office: t.o, role: t.r, ws, cast: t.c || null };
         tvs.add(tv);
         ws.send('{"type":"cast.ready"}');
+        if (live && before && before !== t.c && !tvOn(before)) live.tvLeft(before);
+        if (live && t.c) live.tvSeen(t, { hello: true }).catch(() => {});
         if (relay) relay.refresh(t.o);
       });
       ws.on('close', gone);
     });
   }
 
-  return { touched, changed, wantsBills, useRelay: (r) => { relay = r; }, attachCast, openSounds, setTill, ensure, accounts, amazon, disconnect, devices, createLink, unlink, setRole, rename, saveSettings, looks, screens, view, handle, castToken, castScreen, verifyOn: verify, skillId, fetchImpl, now };
+  return { echoList, setEcho, touched, changed, wantsBills, useRelay: (r) => { relay = r; }, useLive: (l) => { live = l; }, live: () => live, board, venueName, money, toTv, tvOn, attachCast, openSounds, setTill, ensure, accounts, amazon, disconnect, devices, createLink, unlink, setRole, rename, saveSettings, looks, screens, view, handle, castToken, castScreen, verifyOn: verify, skillId, fetchImpl, now };
 }
 
 /** Routes: the skill endpoint (root) plus the till and back-office views. */
@@ -1295,16 +1499,17 @@ function alexaRoutes({ svc, secret, pool }) {
   };
   const mount = (r, officeOf, byOf, view, admin) => {
     r.get('/play/alexa', view, wrap(officeOf, byOf, (req, o) => svc.view(o)));
-    r.post('/play/alexa/link', admin, wrap(officeOf, byOf, (req, o, by) => svc.createLink(o, String((req.body && req.body.role) || ''), by)));
+    r.post('/play/alexa/link', admin, wrap(officeOf, byOf, (req, o, by) => svc.createLink(o, String((req.body && req.body.role) || ''), by, req.body && req.body.echo)));
     r.post('/play/alexa/devices/:id', admin, wrap(officeOf, byOf, async (req, o) => {
       const b = req.body || {};
       if (b.role != null) await svc.setRole(o, req.params.id, String(b.role));
       if (b.name != null) await svc.rename(o, req.params.id, b.name);
       if (b.till !== undefined) await svc.setTill(o, req.params.id, b.till);
+      if (b.echo) await svc.setEcho(o, req.params.id, String(b.echo));
       return { ok: true };
     }));
     r.post('/play/alexa/settings', admin, wrap(officeOf, byOf, (req, o) => svc.saveSettings(o, req.body || {})));
-    r.post('/play/alexa/devices/:id/unlink', admin, wrap(officeOf, byOf, (req, o) => svc.unlink(o, req.params.id)));
+    r.post('/play/alexa/devices/:id/unlink', admin, wrap(officeOf, byOf, (req, o) => svc.unlink(o, req.params.id, Boolean(req.body && req.body.only === true))));
     r.post('/play/alexa/accounts/:id/disconnect', admin, wrap(officeOf, byOf, (req, o) => svc.disconnect(o, req.params.id)));
   };
 
@@ -1328,7 +1533,16 @@ function alexaRoutes({ svc, secret, pool }) {
   const tills = express.Router();
   const terminal = requireTerminal(secret);
   const tillName = (req) => `till ${(req.terminal && (req.terminal.name || req.terminal.terminal)) || ''}`.trim();
-  tills.post('/play/cast/token', terminal, wrap(async (req) => req.office, () => '', (req, o) => svc.castToken(secret, o, String((req.body && req.body.role) || ''), req.body && req.body.till)));
+  tills.post('/play/cast/token', terminal, wrap(async (req) => req.office, () => '', (req, o) => {
+    const b = req.body || {};
+    const role = String(b.role || '');
+    if (b.fcm) req.body = { ...b, fcm: '[a phone]' }; // not in the activity log
+    const plain = svc.castToken(secret, o, role, b.till); // refuses a screen that does not exist
+    // Vesopa Go from before 2026-12-24 names no TV and no phone: its answer is the one it always had.
+    if (!svc.live() || !(b.tv || b.fcm || b.platform)) return plain;
+    const { id, act } = svc.live().begin(o, { role, till: b.till ? String(b.till).slice(0, 64) : null, tv: b.tv, fcm: b.fcm, platform: b.platform });
+    return { ...svc.castToken(secret, o, role, b.till, id), id, act };
+  }));
   // The Alexa app opened Go to link an account, and Allow was pressed there.
   tills.post('/play/alexa/authorize', terminal, wrap(async (req) => req.office, (req) => tillName(req), (req, o, by) => require('./alexa_link').authorizeInGo(svc, o, by, req.body)));
   // Connect Alexa, pressed in Go: Amazon asks, and Go brings back the answer.

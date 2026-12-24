@@ -196,12 +196,7 @@ class BillPage extends ConsumerWidget {
             child: OutlinedButton.icon(
               icon: const Icon(Icons.card_membership_rounded),
               label: Text(bill.member == null ? tr('Member') : tr('Change member')),
-              onPressed: () => showModalBottomSheet<bool>(
-                context: context,
-                isScrollControlled: true,
-                showDragHandle: true,
-                builder: (_) => MemberSheet(billId: bill.id),
-              ),
+              onPressed: () => MemberSheet.open(context, billId: bill.id),
             ),
           ),
           const SizedBox(width: 10),

@@ -96,7 +96,7 @@ A custom role that could see a page but had no change key could save there befor
 
 ## Every route, by module
 
-1175 routes in 85 modules. 474 are called by back office pages.
+1371 routes in 102 modules. 495 are called by back office pages.
 
 Columns:
 
@@ -186,6 +186,30 @@ Columns:
 | POST | `/api/ai/invite/:token/accept` | public | yes |  |
 | POST | `/api/tap/ai/session` | device |  |  |
 
+### alexa_link
+
+`vesopa_server/src/alexa_link.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/alexa/link` | public |  |  |
+| GET | `/alexa/callback` | public |  |  |
+| POST | `/alexa/link/allow` | public |  |  |
+| POST | `/alexa/token` | public |  |  |
+
+### alexa_site
+
+`vesopa_server/src/alexa_site.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/alexa` | public |  |  |
+| GET | `/alexa/app` | public |  |  |
+| GET | `/alexa/start` | public |  |  |
+| GET | `/alexa/callback` | public |  |  |
+| POST | `/alexa/do` | public |  |  |
+| GET | `/alexa/return` | public |  |  |
+
 ### analytics
 
 `vesopa_server/src/analytics.js`, mounted at `/api`.
@@ -226,6 +250,8 @@ Columns:
 | GET | `/api/allergens` | public | yes |  |
 | GET | `/api/branding/public` | public |  | open |
 | PUT | `/api/branding` | session | yes | programming.edit |
+| GET | `/api/venue-currency` | session | yes | open |
+| PUT | `/api/venue-currency` | session | yes | programming.edit |
 | GET | `/api/till-settings` | session | yes | open |
 | GET | `/api/till-settings/public` | public |  | open |
 | PUT | `/api/till-settings` | session | yes | programming.edit |
@@ -242,6 +268,7 @@ Columns:
 | GET | `/api/live` | session | yes | reports.* or dashboard.view |
 | GET | `/api/reports` | session | yes | reports.* or dashboard.view |
 | GET | `/api/customers` | session | yes | people.customers or commerce.loyalty or commerce.gift_cards or commerce.cards or commerce.wallet or commerce.deposits |
+| GET | `/api/customers/:id/insights` | session | yes | people.customers or commerce.loyalty or commerce.gift_cards or commerce.cards or commerce.wallet or commerce.deposits |
 | POST | `/api/customers` | session | yes | people.edit |
 | POST | `/api/customers/member-numbers/backfill` | session |  | people.edit |
 | PATCH | `/api/customers/bulk` | session | yes | people.edit |
@@ -296,6 +323,7 @@ Columns:
 | GET | `/admin/bd/merchants` | admin |  |  |
 | GET | `/admin/bd/merchants/:office` | admin |  |  |
 | POST | `/admin/bd/merchants/:office/test-payment` | admin |  |  |
+| GET | `/admin/bd/merchants/:office/sticker` | admin |  |  |
 | POST | `/admin/bd/merchants/:office/approve` | admin |  |  |
 | POST | `/admin/bd/merchants/:office/reject` | admin |  |  |
 | GET | `/admin/bd/ledger` | admin |  |  |
@@ -312,6 +340,15 @@ Columns:
 | GET | `/admin/bd/payouts/:id` | admin |  |  |
 | POST | `/admin/bd/payouts/:id/paid` | admin |  |  |
 
+### bo_cookie
+
+`vesopa_server/src/bo_cookie.js`, mounted at `/api`.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| POST | `/api/session/adopt` | public | yes |  |
+| POST | `/api/session/end` | public | yes |  |
+
 ### bo_push
 
 `vesopa_server/src/bo_push.js`, mounted at `/api`.
@@ -322,6 +359,8 @@ Columns:
 | POST | `/api/push/subscribe` | session | yes |  |
 | PUT | `/api/push/prefs` | session | yes |  |
 | GET | `/api/push/prefs` | session | yes |  |
+| POST | `/api/push/device` | public |  |  |
+| POST | `/api/push/device/remove` | public |  |  |
 | POST | `/api/push/unsubscribe` | session | yes |  |
 | POST | `/api/push/test` | session | yes |  |
 
@@ -423,6 +462,47 @@ Columns:
 |---|---|---|---|---|
 | GET | `/api/dashboard/layout` | session | yes |  |
 | PUT | `/api/dashboard/layout` | session | yes |  |
+| GET | `/api/dashboard/tours` | session | yes |  |
+| PUT | `/api/dashboard/tours` | session | yes |  |
+
+### delivery
+
+`vesopa_server/src/delivery.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/api/public/dinein/venue/:slug/delivery` | public |  |  |
+| POST | `/api/public/dinein/venue/:slug/delivery/check` | public |  |  |
+| POST | `/api/public/dinein/venue/:slug/delivery/order` | public |  |  |
+| GET | `/api/public/dinein/account/addresses` | public |  |  |
+| POST | `/api/public/dinein/account/addresses` | public |  |  |
+| DELETE | `/api/public/dinein/account/addresses/:id` | public |  |  |
+| POST | `/api/public/dinein/account/delete` | public |  |  |
+| GET | `/api/delivery/vesopa/enabled` | public |  |  |
+| POST | `/api/delivery/staff/signin` | public |  |  |
+| POST | `/api/delivery/staff/signin/site` | public |  |  |
+| GET | `/api/delivery/staff/me` | public |  |  |
+| POST | `/api/delivery/staff/session` | public |  |  |
+| POST | `/api/delivery/staff/push` | public |  |  |
+| GET | `/api/delivery/staff/orders` | public |  |  |
+| POST | `accepted` | public |  |  |
+| POST | `ready` | public |  |  |
+| POST | `served` | public |  |  |
+| POST | `rejected` | public |  |  |
+| POST | `/api/delivery/staff/orders/:id/` | public |  |  |
+| POST | `/api/delivery/staff/orders/:id/refund` | public |  |  |
+| GET | `/api/delivery/staff/drivers` | public |  |  |
+| POST | `/api/delivery/staff/orders/:id/assign` | public |  |  |
+| POST | `/api/delivery/staff/orders/:id/pickup` | public |  |  |
+| POST | `/api/delivery/staff/orders/:id/delivered` | public |  |  |
+| POST | `/api/delivery/staff/orders/:id/failed` | public |  |  |
+| GET | `/api/delivery/staff/settings` | public |  |  |
+| PUT | `/api/delivery/staff/settings` | public |  |  |
+| GET | `/api/delivery/staff/products` | public |  |  |
+| GET | `/api/delivery/staff/menu` | public |  |  |
+| POST | `/api/delivery/staff/menu/items/:id/available` | public |  |  |
+| PUT | `/api/delivery/staff/menu/items/:id/price` | public |  |  |
+| GET | `/api/delivery/staff/team` | public |  |  |
 
 ### demo_venue
 
@@ -431,9 +511,11 @@ Columns:
 | Method | Path | Who | Page | Server checks |
 |---|---|---|---|---|
 | POST | `/till/demo/token` | device |  |  |
-| GET | `/api/demo` | session | yes |  |
-| POST | `/api/demo/refresh` | session | yes |  |
-| POST | `/api/demo/reset` | session | yes |  |
+| GET | `/api/demo` | session | yes | open |
+| GET | `/api/demo/setup` | session | yes | people.staff |
+| POST | `/api/demo/refresh` | session | yes | people.edit |
+| PUT | `/api/demo/settings` | session | yes | people.edit |
+| POST | `/api/demo/reset` | session | yes | people.edit |
 
 ### denominations
 
@@ -535,6 +617,22 @@ Columns:
 | GET | `/auth/callback` | public |  |  |
 | POST | `/api/public/dinein/auth/claim` | public |  |  |
 
+### dinein_groups
+
+`vesopa_server/src/dinein_groups.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| POST | `/api/public/dinein/venue/:slug/group` | public |  |  |
+| POST | `/api/public/dinein/group/:code/join` | public |  |  |
+| GET | `/api/public/dinein/group/:code` | public |  |  |
+| PUT | `/api/public/dinein/group/:code/lines` | public |  |  |
+| POST | `lock` | public |  |  |
+| POST | `unlock` | public |  |  |
+| POST | `close` | public |  |  |
+| POST | `/api/public/dinein/group/:code/` | public |  |  |
+| POST | `/api/public/dinein/group/:code/leave` | public |  |  |
+
 ### dinein_otp
 
 `vesopa_server/src/dinein_otp.js`, mounted at `/`.
@@ -606,6 +704,24 @@ Columns:
 | GET | `/api/card-transactions` | session + `commerce.tender` | yes | commerce.tender (route) |
 | GET | `/api/till/dojo-settings` | public |  |  |
 | POST | `/api/till/card-transactions` | public |  |  |
+
+### drop_accounts
+
+`vesopa_server/src/drop_accounts.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| POST | `/api/public/drop/otp/send` | public |  |  |
+| POST | `/api/public/drop/otp/verify` | public |  |  |
+| GET | `/api/public/drop/me` | public |  |  |
+| POST | `/api/public/drop/me` | public |  |  |
+| POST | `/api/public/drop/signout` | public |  |  |
+| POST | `/api/public/drop/delete` | public |  |  |
+| GET | `/api/public/drop/addresses` | public |  |  |
+| POST | `/api/public/drop/addresses` | public |  |  |
+| DELETE | `/api/public/drop/addresses/:id` | public |  |  |
+| POST | `/api/public/drop/orders/link` | public |  |  |
+| GET | `/api/public/drop/orders` | public |  |  |
 
 ### events
 
@@ -732,6 +848,7 @@ Columns:
 | Method | Path | Who | Page | Server checks |
 |---|---|---|---|---|
 | GET | `/api/go/mode` | device |  |  |
+| GET | `/api/go/licence` | device |  |  |
 | POST | `/api/go/mode/report` | device |  |  |
 | POST | `/api/go/mode-token` | device |  |  |
 | GET | `/api/go/device-modes` | session | yes |  |
@@ -772,6 +889,14 @@ Columns:
 | GET | `/api/go/screens` | device |  |  |
 | POST | `/api/go/screens/:id/key` | device |  |  |
 
+### go_smart_tap
+
+`vesopa_server/src/go_smart_tap.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/api/go/smart-tap` | device |  |  |
+
 ### go_terminal
 
 `vesopa_server/src/go_terminal.js`, mounted at its own paths.
@@ -784,6 +909,19 @@ Columns:
 | POST | `/api/go/terminal/pay` | device |  |  |
 | GET | `/api/go/terminal/requests/:id` | device |  |  |
 | POST | `/api/go/terminal/requests/:id/cancel` | device |  |  |
+| GET | `/api/go/terminal/links` | device |  |  |
+| PUT | `/api/go/terminal/links/:device/till` | device |  |  |
+| GET | `/api/go/terminal-links` | session | yes |  |
+| PUT | `/api/go/terminal-links/:device` | session | yes |  |
+
+### go_venues
+
+`vesopa_server/src/go_venues.js`, mounted at `/`.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| POST | `/till/venues/unlock` | device |  |  |
+| POST | `/till/venues/switch` | device |  |  |
 
 ### gym
 
@@ -1177,6 +1315,92 @@ Columns:
 | POST | `/api/user-roles/standard` | session + key | yes | people.edit |
 | GET | `/api/me/access` | session | yes |  |
 
+### play
+
+`vesopa_server/src/play.js`, mounted at `/api`.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/api/play/status` | public | yes |  |
+| PUT | `/api/play/settings` | admin | yes |  |
+| POST | `/api/play/link` | admin | yes |  |
+| POST | `/api/play/spotify/finish` | admin |  |  |
+| POST | `/api/play/spotify/connect` | admin | yes |  |
+| GET | `/api/play/apple/developer-token` | public | yes |  |
+| POST | `/api/play/apple/token` | admin | yes |  |
+| POST | `/api/play/:provider/disconnect` | admin | yes |  |
+| GET | `/api/play/spotify/player` | public | yes |  |
+| GET | `/api/play/spotify/devices` | public | yes |  |
+| GET | `/api/play/spotify/playlists` | public |  |  |
+| GET | `/api/play/spotify/search` | public |  |  |
+| GET | `/api/play/spotify/queue` | public |  |  |
+| GET | `/api/play/spotify/recent` | public |  |  |
+| GET | `/api/play/spotify/home` | public |  |  |
+| GET | `/api/play/spotify/liked` | public |  |  |
+| GET | `/api/play/spotify/albums` | public |  |  |
+| GET | `/api/play/spotify/saved` | public |  |  |
+| PUT | `/api/play/spotify/:action` | public | yes |  |
+| POST | `/api/play/spotify/queue` | public |  |  |
+| GET | `/api/play/apple/player` | public |  |  |
+| GET | `/api/play/apple/devices` | public |  |  |
+| GET | `/api/play/apple/playlists` | public |  |  |
+| GET | `/api/play/apple/search` | public |  |  |
+| GET | `/api/play/apple/queue` | public |  |  |
+| GET | `/api/play/apple/recent` | public |  |  |
+| GET | `/api/play/apple/home` | public |  |  |
+| GET | `/api/play/apple/liked` | public |  |  |
+| GET | `/api/play/apple/albums` | public |  |  |
+| GET | `/api/play/apple/saved` | public |  |  |
+| POST | `/api/play/apple/:action` | public | yes |  |
+| GET | `/api/spotify/oauth/callback` | public |  |  |
+| GET | `/api/spotify/callback` | public |  |  |
+| GET | `/api/spotify/done` | public |  |  |
+
+### play_alexa
+
+`vesopa_server/src/play_alexa.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| POST | `/alexa/vesopa-play` | public |  |  |
+| GET | `/play/alexa/sounds/:token/live.mp3` | public |  |  |
+| GET | `/play/alexa` | public |  |  |
+| POST | `/play/alexa/link` | admin |  |  |
+| POST | `/play/alexa/devices/:id` | admin |  |  |
+| POST | `/play/alexa/settings` | admin |  |  |
+| POST | `/play/alexa/devices/:id/unlink` | admin |  |  |
+| POST | `/play/alexa/accounts/:id/disconnect` | admin |  |  |
+| GET | `/play/cast/screen` | public |  |  |
+
+### play_connect
+
+`vesopa_server/src/play_connect.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/connect/vesopa` | public |  |  |
+| GET | `/connect/callback` | public |  |  |
+| GET | `/connect/venue` | public |  |  |
+| POST | `/connect/venue` | public |  |  |
+
+### play_site
+
+`vesopa_server/src/play_site.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/` | public |  |  |
+| GET | `/guide` | public |  |  |
+| GET | `/connect` | public |  |  |
+| GET | `/favicon.ico` | public |  |  |
+| GET | `/robots.txt` | public |  |  |
+| GET | `/sitemap.xml` | public |  |  |
+| GET | `/player` | public |  |  |
+| GET | `/connect/status` | public |  |  |
+| POST | `/connect/spotify` | public |  |  |
+| GET | `/connect/apple-token` | public |  |  |
+| POST | `/connect/apple` | public |  |  |
+
 ### price_levels
 
 `vesopa_server/src/price_levels.js`, mounted at `/api`.
@@ -1295,6 +1519,21 @@ Columns:
 | GET | `/api/till-report` | session | yes | reports.till_report |
 | GET | `/api/bill-report` | session | yes | reports.bill_report |
 
+### public_limits
+
+`vesopa_server/src/public_limits.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| POST | `/api/public/dinein/account/login` | public |  |  |
+| POST | `/api/public/dinein/account/register` | public |  |  |
+| POST | `/api/public/dinein/account/delete` | public |  |  |
+| POST | `/api/public/dinein/venue/:slug/order` | public |  |  |
+| POST | `/api/public/dinein/table/:publicId/order` | public |  |  |
+| POST | `/api/public/dinein/venue/:slug/delivery/order` | public |  |  |
+| POST | `/api/public/dinein/venue/:slug/group` | public |  |  |
+| POST | `/api/public/dinein/group/:code/join` | public |  |  |
+
 ### public_receipt
 
 `vesopa_server/src/public_receipt.js`, mounted at its own paths.
@@ -1310,6 +1549,12 @@ Columns:
 
 | Method | Path | Who | Page | Server checks |
 |---|---|---|---|---|
+| GET | `/m-assets/logos/:file` | public |  |  |
+| GET | `/m-assets/font/taka.ttf` | public |  |  |
+| GET | `/m/:code` | public |  |  |
+| POST | `/m/:code` | public |  |  |
+| POST | `/m/:code/intent` | public |  |  |
+| GET | `/pay/:code/cancel` | public |  |  |
 | POST | `/api/tap/qr` | device |  |  |
 | GET | `/api/tap/qr/:id` | device |  |  |
 | POST | `/api/tap/qr/:id/cancel` | device |  |  |
@@ -1400,6 +1645,7 @@ Columns:
 | GET | `/till/receipts/:id` | device if sent |  |  |
 | GET | `/till/customers` | device if sent |  |  |
 | POST | `/till/customers` | device if sent |  |  |
+| GET | `/till/customers/:id/visits` | device if sent |  |  |
 | GET | `/till/error-reasons` | public |  |  |
 | GET | `/till/void-reasons` | public |  |  |
 | POST | `/till/voids` | device if sent |  |  |
@@ -1602,6 +1848,7 @@ Columns:
 | GET | `/api/tap/pocket-config` | device |  |  |
 | POST | `/api/tap/client-log` | device |  |  |
 | GET | `/api/tap/terminals` | device |  |  |
+| PUT | `/api/tap/go-options/look` | device |  |  |
 | GET | `/api/tap/layouts` | device |  |  |
 | PUT | `/api/tap/layouts/:form/:screenId` | device |  |  |
 | GET | `/api/tap/photos` | device |  |  |
@@ -1611,6 +1858,7 @@ Columns:
 | GET | `/api/tap/today` | device |  |  |
 | PUT | `/api/tap/menu-photo/:plu` | device |  |  |
 | GET | `/api/tap/staff-photos` | device |  |  |
+| PUT | `/api/tap/card-provider` | device |  |  |
 | GET | `/api/tap/config` | device |  |  |
 | POST | `/api/tap/secret` | device |  |  |
 | POST | `/api/tap/payments` | device | yes |  |
@@ -1719,37 +1967,58 @@ Columns:
 
 ### teya
 
-`vesopa_server/src/teya.js`, mounted at `/api`.
+`vesopa_server/src/teya.js`, mounted at `/api`, `/`.
 
 | Method | Path | Who | Page | Server checks |
 |---|---|---|---|---|
-| GET | `/api/teya-settings` | session + `commerce.tender` | yes | commerce.tender (route) |
-| PUT | `/api/teya-settings` | session + `commerce.edit` | yes | commerce.edit (route) |
-| POST | `/api/teya/connect/start` | session + `commerce.edit` | yes | commerce.edit (route) |
-| POST | `/api/teya/connect/poll` | session + `commerce.edit` | yes | commerce.edit (route) |
-| GET | `/api/teya/stores` | session + `commerce.tender` | yes | commerce.tender (route) |
-| POST | `/api/teya/store` | session + `commerce.edit` | yes | commerce.edit (route) |
-| GET | `/api/teya/terminals` | session + `commerce.tender` | yes | commerce.tender (route) |
-| PUT | `/api/teya/default-terminal` | session + `commerce.edit` | yes | commerce.edit (route) |
-| POST | `/api/teya/disconnect` | session + `commerce.edit` | yes | commerce.edit (route) |
-| PUT | `/api/teya/app` | session + `commerce.edit` | yes | commerce.edit (route) |
-| GET | `/api/teya/tills` | session + `commerce.tender` | yes | commerce.tender (route) |
-| PUT | `/api/teya/tills/:deviceId` | session + `commerce.edit` | yes | commerce.edit (route) |
-| POST | `/api/teya/online/connect` | session + `commerce.edit` | yes | commerce.edit (route) |
-| POST | `/api/teya/test-payment` | session + `commerce.edit` | yes | commerce.edit (route) |
-| GET | `/api/teya/test-payment/:id` | session + `commerce.tender` | yes | commerce.tender (route) |
-| POST | `/api/teya/test-payment/:id/cancel` | session + `commerce.edit` | yes | commerce.edit (route) |
-| GET | `/api/teya/payments` | session + `commerce.tender` | yes | commerce.tender (route) |
-| POST | `/api/teya/online/registration` | public |  |  |
-| POST | `/api/teya/online/payments` | public |  |  |
-| GET | `/api/teya/oauth/callback` | public |  |  |
-| ALL | `/api/teya/oauth/logout` | public |  |  |
-| GET | `/api/till/teya/config` | public |  |  |
-| PUT | `/api/till/teya/terminal` | public |  |  |
-| POST | `/api/till/teya/payments` | public |  |  |
-| GET | `/api/till/teya/payments/:id` | public |  |  |
-| POST | `/api/till/teya/payments/:id/cancel` | public |  |  |
-| POST | `/api/till/teya/refunds` | public |  |  |
+| GET | `/teya-settings` | session + `commerce.tender` |  | commerce.tender (route) |
+| PUT | `/teya-settings` | session + `commerce.edit` |  | commerce.edit (route) |
+| POST | `/teya/connect/start` | session + `commerce.edit` |  | commerce.edit (route) |
+| POST | `/teya/connect/poll` | session + `commerce.edit` |  | commerce.edit (route) |
+| POST | `/teya/connect/web/start` | session + `commerce.edit` |  | commerce.edit (route) |
+| GET | `/teya/stores` | session + `commerce.tender` |  | commerce.tender (route) |
+| POST | `/teya/store` | session + `commerce.edit` |  | commerce.edit (route) |
+| GET | `/teya/terminals` | session + `commerce.tender` |  | commerce.tender (route) |
+| PUT | `/teya/default-terminal` | session + `commerce.edit` |  | commerce.edit (route) |
+| POST | `/teya/disconnect` | session + `commerce.edit` |  | commerce.edit (route) |
+| PUT | `/teya/app` | session + `commerce.edit` |  | commerce.edit (route) |
+| GET | `/teya/tills` | session + `commerce.tender` |  | commerce.tender (route) |
+| POST | `/teya/tills/:deviceId/pair` | session + `commerce.edit` |  | commerce.edit (route) |
+| POST | `/teya/tills/:deviceId/unpair` | session + `commerce.edit` |  | commerce.edit (route) |
+| PUT | `/teya/tills/:deviceId` | session + `commerce.edit` |  | commerce.edit (route) |
+| POST | `/teya/online/connect` | session + `commerce.edit` |  | commerce.edit (route) |
+| POST | `/teya/test-payment` | session + `commerce.edit` |  | commerce.edit (route) |
+| GET | `/teya/test-payment/:id` | session + `commerce.tender` |  | commerce.tender (route) |
+| POST | `/teya/test-payment/:id/cancel` | session + `commerce.edit` |  | commerce.edit (route) |
+| GET | `/teya/payments` | session + `commerce.tender` |  | commerce.tender (route) |
+| POST | `/teya/online/registration` | public |  |  |
+| POST | `/teya/online/payments` | public |  |  |
+| GET | `/teya/oauth/callback` | public |  |  |
+| ALL | `/teya/oauth/logout` | public |  |  |
+| GET | `/till/teya/config` | public |  |  |
+| PUT | `/till/teya/sdk-link` | public |  |  |
+| PUT | `/till/card-provider` | public |  |  |
+| PUT | `/till/teya/terminal` | public |  |  |
+| POST | `/till/teya/payments` | public |  |  |
+| GET | `/till/teya/payments/:id` | public |  |  |
+| POST | `/till/teya/payments/:id/cancel` | public |  |  |
+| POST | `/till/teya/refunds` | public |  |  |
+| GET | `/auth/teya` | public |  |  |
+| POST | `/v2/card-payments` | public |  |  |
+
+### till_reader
+
+`vesopa_server/src/till_reader.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/api/till/vesopa-reader` | device |  |  |
+| POST | `/api/till/vesopa-reader/pair` | device |  |  |
+| POST | `/api/till/vesopa-reader/pair/confirm` | device |  |  |
+| GET | `/api/till/vesopa-reader/pair/status` | device |  |  |
+| DELETE | `/api/till/vesopa-reader` | device |  |  |
+| GET | `/api/backoffice/vesopa-readers` | session | yes |  |
+| DELETE | `/api/backoffice/vesopa-readers/:till` | session | yes |  |
 
 ### till_sites
 
@@ -1778,6 +2047,25 @@ Columns:
 | POST | `/api/admin/bd/feature-requests/:id/approve` | admin |  |  |
 | POST | `/api/admin/bd/feature-requests/:id/decline` | admin |  |  |
 
+### venue_language
+
+`vesopa_server/src/venue_language.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/api/venue/language` | session + `dashboard.view` | yes | dashboard.view (route) |
+| PUT | `/api/venue/language` | session + `commerce.edit` | yes | commerce.edit (route) |
+| GET | `/api/tap/language` | device |  |  |
+| GET | `/api/device/language` | device |  |  |
+
+### venue_provision
+
+`vesopa_server/src/venue_provision.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| POST | `/api/web-subscriptions/:publicId/provision` | public |  |  |
+
 ### vesopa_reader
 
 `vesopa_server/src/vesopa_reader.js`, mounted at its own paths.
@@ -1787,6 +2075,8 @@ Columns:
 | POST | `/api/go/readers/pair` | device |  |  |
 | GET | `/api/go/readers` | device |  |  |
 | POST | `/api/go/readers/:id/jobs` | device |  |  |
+| POST | `/api/go/readers/:id/update` | device |  |  |
+| POST | `/api/go/readers/:id/auto-update` | device |  |  |
 | GET | `/api/go/readers/:id/jobs/:job` | device |  |  |
 | POST | `/api/go/readers/:id/jobs/:job/cancel` | device |  |  |
 | POST | `/api/go/readers/:id/stripe-test` | device |  |  |
@@ -1798,12 +2088,15 @@ Columns:
 | GET | `/api/go/credentials` | device |  |  |
 | POST | `/api/go/credentials/:ref/status` | device |  |  |
 | POST | `/api/reader/hello` | device |  |  |
+| GET | `/api/reader/firmware/:version` | device |  |  |
 | GET | `/api/reader/jobs` | device |  |  |
 | POST | `/api/reader/jobs/:job/result` | device |  |  |
+| GET | `/api/reader/test-cards` | device |  |  |
 | POST | `/api/reader/logs` | device |  |  |
 | POST | `/api/reader/claim` | public |  |  |
 | GET | `/api/backoffice/readers` | session | yes |  |
 | PATCH | `/api/backoffice/readers/:id` | session | yes |  |
+| POST | `/api/backoffice/readers/:id/update` | session | yes |  |
 | DELETE | `/api/backoffice/readers/:id` | session | yes |  |
 | POST | `/api/backoffice/readers/:id/jobs/:job/cancel` | session | yes |  |
 | GET | `/api/backoffice/readers/:id/logs` | session | yes |  |
@@ -1840,6 +2133,7 @@ Columns:
 | GET | `/wallet/passes` | session |  |  |
 | POST | `/wallet/diagnose` | session |  |  |
 | POST | `/wallet/google/callback` | public |  |  |
+| ALL | `/wallet/google/update` | public |  |  |
 | GET | `/wallet/s/:token` | public |  |  |
 | GET | `/wallet/join/:office` | public |  |  |
 | POST | `/wallet/join/:office` | public |  |  |
@@ -1881,4 +2175,26 @@ Columns:
 | GET | `/wallet/member/:token` | public |  |  |
 | GET | `/wallet/balance/:token` | public |  |  |
 | GET | `/wallet/offers/:token` | public |  |  |
+
+### xero
+
+`vesopa_server/src/xero.js`, mounted at `/api`.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/api/xero/status` | public | yes | accounting.xero or accounting.xero.connect |
+| POST | `/api/xero/connect` | public | yes | accounting.xero or accounting.xero.connect |
+| POST | `/api/xero/tenant` | public | yes | accounting.xero or accounting.xero.connect |
+| POST | `/api/xero/disconnect` | public | yes | accounting.xero or accounting.xero.connect |
+| PUT | `/api/xero/settings` | public | yes | accounting.xero or accounting.xero.connect |
+| GET | `/api/xero/accounts` | public | yes | accounting.xero or accounting.xero.connect |
+| GET | `/api/xero/mapping` | public | yes | accounting.xero or accounting.xero.connect |
+| PUT | `/api/xero/mapping` | public | yes | accounting.xero or accounting.xero.connect |
+| GET | `/api/xero/days` | public | yes | accounting.xero or accounting.xero.connect |
+| GET | `/api/xero/days/:day/preview` | public | yes | accounting.xero or accounting.xero.connect |
+| POST | `/api/xero/days/:day/send` | public | yes | accounting.xero or accounting.xero.connect |
+| GET | `/api/xero/oauth/callback` | public |  | accounting.xero or accounting.xero.connect |
+| POST | `/api/webhooks/xero` | public |  |  |
+| GET | `/api/till/xero/status` | device |  |  |
+| POST | `/api/till/xero/send` | device |  |  |
 

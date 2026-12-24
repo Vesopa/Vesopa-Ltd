@@ -81,4 +81,20 @@ void main() {
     expect(stopped.status, 'cancelled');
     expect(calls, 0);
   });
+
+  test('a reader update: when it can start, and what it says', () {
+    expect(ReaderUpdate.fromJson(null), isNull);
+    expect(ReaderUpdate.fromJson({'latest': null}), isNull, reason: 'no release on the server');
+    final ready = ReaderUpdate.fromJson({'latest': '0.10.1', 'available': true, 'over_wifi': true})!;
+    expect(ready.canStart, isTrue);
+    expect(ready.text, contains('0.10.1'));
+    final cable = ReaderUpdate.fromJson({'latest': '0.10.1', 'available': true, 'over_wifi': false})!;
+    expect(cable.canStart, isFalse);
+    expect(cable.text, contains('USB'));
+    for (final s in ['wanted', 'sent']) {
+      expect(ReaderUpdate.fromJson({'latest': '0.10.1', 'available': true, 'over_wifi': true, 'state': s})!.canStart, isFalse);
+    }
+    expect(ReaderUpdate.fromJson({'latest': '0.10.1', 'available': true, 'over_wifi': true, 'state': 'failed'})!.canStart, isTrue, reason: 'may be tried again');
+    expect(ReaderUpdate.fromJson({'latest': '0.10.1', 'state': 'done'})!.text, contains('newest'));
+  });
 }

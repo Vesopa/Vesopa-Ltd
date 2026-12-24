@@ -18,7 +18,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../payments/go_terminal.dart';
 import '../../ui/pages/link_screen_page.dart';
 import 'package:vesopa_go/data/models.dart';
-import 'package:vesopa_go/data/recent_venues.dart';
 import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/ui/pages/bill.dart';
 import 'package:vesopa_go/ui/pages/tables.dart';
@@ -32,6 +31,7 @@ import 'package:vesopa_go/ui/theme.dart';
 import 'package:vesopa_go/ui/pages/cards_page.dart';
 import 'package:vesopa_go/ui/pages/card_machine_page.dart' show CardMachinePage, TeyaMachinesPage;
 import 'package:vesopa_go/ui/pages/licences_page.dart';
+import 'package:vesopa_go/ui/pages/switch_venue.dart';
 import 'package:vesopa_go/ui/pages/customers_page.dart';
 import 'package:vesopa_go/ui/pages/module_gates.dart';
 import 'package:vesopa_go/ui/product_photo.dart';
@@ -52,7 +52,9 @@ import 'receipt_print.dart';
 import 'reports_page.dart';
 import 'sales_page.dart';
 import 'sell_page.dart';
+import '../../ui/apple_tap_guide.dart';
 import '../../ui/tap_to_pay_intro.dart';
+import '../../ui/tap_to_pay_mark.dart';
 import '../../ui/app_version.dart';
 import '../../ui/gateway_mark.dart';
 import 'package:vesopa_go/remote/remote_page.dart';
@@ -178,7 +180,8 @@ class _ShellState extends ConsumerState<Shell> {
           ? null
           : AppBar(
         titleSpacing: 0,
-        title: i == 0 ? const GoLockup(size: 22) : Text(pages[i].$2),
+        // Customers has its name as its own large heading (design, 2026-12-24).
+        title: i == 0 ? const GoLockup(size: 22) : page is CustomersPage ? null : Text(pages[i].$2),
         actions: [
           if (s.demo) Padding(padding: EdgeInsets.only(right: 4), child: Chip(label: Text(tr('Demo')), visualDensity: VisualDensity.compact)),
           // Quick sale on the sale screen itself (owner, 2026-10-28).
@@ -399,14 +402,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             title: Text(tr('Vesopa Pay · {0}', [stripeStatus == null ? 'checking' : stripeStatus.live ? tr('Live') : tr('Test mode')])),
             subtitle: Text(stripeStatus == null ? tr('Chosen by the venue in the back office') : (stripeStatus.ready ? tr('Account ready to take cards') : tr('Account not ready to take cards'))),
           ),
+        if (stripe && tapToPayHere(context) && defaultTargetPlatform == TargetPlatform.iOS)
+          ListTile(
+            leading: const TapToPayMark(size: 24),
+            title: Text(tr('How to use Tap to Pay on iPhone')),
+            subtitle: Text(tr('Apple\'s own introduction')),
+            onTap: () => showAppleTapGuide(context),
+          ),
         // Owner, 2026-12-17: start Tap to Pay again from nothing when it is stuck.
-        // Only where it can work: elsewhere the tab below says why not.
-        if (stripe && tapToPayWhyNot(s.config, tablet: tablet) == null)
+        // Never on an iPad, which has none (2026-12-24), and only where it can
+        // work: elsewhere the tab below says why not.
+        if (stripe && tapToPayHere(context) && tapToPayWhyNot(s.config, tablet: tablet) == null)
           ListTile(
             leading: const Icon(Icons.restart_alt_rounded),
             title: Text(tr('Reset Tap to Pay')),
             subtitle: Text(tr('Sets Vesopa Tap to Pay up again on this device, if it keeps failing')),
             onTap: () async {
+              // On an iPhone with its introduction, Apple's own screens and a timer.
+              if (defaultTargetPlatform == TargetPlatform.iOS) return showTapToPayIntro(context, reset: true);
               final messenger = ScaffoldMessenger.of(context);
               messenger.showSnackBar(SnackBar(content: Text(tr('Resetting Tap to Pay…'))));
               final why = await StripeTapToPay(ref.read(apiProvider)).reset();
@@ -690,7 +703,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ListTile(
           leading: const SizedBox(width: 48, height: 48, child: Center(child: VenueMark(height: 44, maxWidth: 48))),
           title: Text(s.venue?.name ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(s.demo ? tr('Demo: nothing is real') : tr('Signed in on this device')),
+          subtitle: Text(s.demo ? tr('Demo: nothing is real') : (s.venue?.test ?? false) ? tr('For training. Nothing done there is real.') : tr('Signed in on this device')),
         ),
         ListTile(
           leading: const Icon(Icons.sync_rounded),
@@ -699,33 +712,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ),
         if (!s.demo)
           ListTile(
-            leading: const Icon(Icons.switch_account_rounded),
-            title: Text(tr('Switch venue or account')),
-            subtitle: Text(tr('Sign in to another venue or with another Vesopa account')),
-            onTap: () async {
-              if (s.pendingSync > 0) {
-                // Never switch away from sales the back office has not had yet.
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text(tr('{0} sales are still waiting to send. Switch once they have.', [s.pendingSync])),
-                ));
-                return;
-              }
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (c) => AlertDialog(
-                  title: Text(tr('Switch venue or account?')),
-                  content: Text('This device signs out of ${s.venue?.name ?? 'this venue'} and gives its licence back. '
-                      'Then choose the Vesopa account and venue to sign in to.'),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
-                    FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Switch'))),
-                  ],
-                ),
-              );
-              if (ok != true) return;
-              RecentVenues.switchOnOpen = true;
-              await ref.read(tapProvider.notifier).forgetPhone();
-            },
+            leading: const Icon(Icons.swap_horiz_rounded),
+            title: Text(tr('Switch venue')),
+            subtitle: Text(tr('Another venue on this Vesopa account, or a test venue for training. Needs a manager\'s PIN')),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openSwitchVenue(context, ref),
           ),
         ListTile(
           leading: const Icon(Icons.logout_rounded, color: Tp.danger),

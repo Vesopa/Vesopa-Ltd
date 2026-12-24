@@ -695,7 +695,7 @@
                 <a class="bl-card-link" href="/blog/<%= p.slug %>">
 <% if (p.cover_url) { %>
                     <div class="bl-card-media">
-                        <img src="<%= p.cover_url %>" alt="" loading="lazy">
+                        <%- picture(p.cover_url, { ratio: '16 / 9', sizes: '(max-width: 700px) calc(100vw - 32px), (max-width: 1040px) 50vw, 380px' }) %>
                     </div>
 <% } %>
                     <div class="bl-card-body">
@@ -714,6 +714,7 @@
         </div>
     </div>
 </div>
+<script src="/library/blog.js" defer></script>
 <% } %>
 
 

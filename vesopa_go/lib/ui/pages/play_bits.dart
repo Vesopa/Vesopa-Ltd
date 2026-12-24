@@ -12,6 +12,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../data/api.dart';
 import '../../data/session.dart';
 import '../theme.dart';
+import '../tv.dart' show GoDevice;
 import 'package:vesopa_go/l10n/tr.dart';
 
 List<Map<String, dynamic>> playList(Object? v) => [for (final x in (v as List?) ?? const []) if (x is Map) Map<String, dynamic>.from(x)];
@@ -40,6 +41,55 @@ extension PlayColours on BuildContext {
   /// How much larger than usual the person reads (1 is usual).
   double get playText => MediaQuery.textScalerOf(this).scale(16) / 16;
 }
+
+/// Vesopa Play's letters are written in a phone's sizes. On a tablet they were
+/// far larger than the rest of Go (owner, 2026-12-24: "in iPad there are
+/// problems with the fonts. It's too big"), so there they are drawn smaller,
+/// the person's own text size still on top. What is touched keeps its size, and
+/// a TV, read from across the room, keeps the large letters.
+class PlaySized extends StatelessWidget {
+  const PlaySized({super.key, required this.child});
+  final Widget child;
+
+  static const _tablet = 0.8;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = MediaQuery.textScalerOf(context);
+    if (now is _Smaller || GoDevice.isTv || MediaQuery.sizeOf(context).shortestSide < 600) return child;
+    return MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: _Smaller(now, _tablet)), child: child);
+  }
+}
+
+class _Smaller extends TextScaler {
+  const _Smaller(this.own, this.by);
+  final TextScaler own;
+  final double by;
+
+  @override
+  double scale(double fontSize) => own.scale(fontSize) * by;
+
+  @override
+  // ignore: deprecated_member_use
+  double get textScaleFactor => own.textScaleFactor * by;
+
+  @override
+  bool operator ==(Object other) => other is _Smaller && other.own == own && other.by == by;
+
+  @override
+  int get hashCode => Object.hash(own, by);
+}
+
+/// A sheet of Vesopa Play's, in its letters: a sheet is not inside the page.
+Future<T?> playSheet<T>({required BuildContext context, required WidgetBuilder builder, bool showDragHandle = false, bool isScrollControlled = false, bool useSafeArea = false, BoxConstraints? constraints, Color? backgroundColor}) => showModalBottomSheet<T>(
+      context: context,
+      showDragHandle: showDragHandle,
+      isScrollControlled: isScrollControlled,
+      useSafeArea: useSafeArea,
+      constraints: constraints,
+      backgroundColor: backgroundColor,
+      builder: (_) => PlaySized(child: Builder(builder: builder)),
+    );
 
 /// Artwork with rounded corners: a soft tile with a note while it loads or
 /// when there is none, never an empty gap or a broken-image icon.
@@ -190,8 +240,9 @@ List<Widget> playRows(BuildContext context, List<Widget> rows) => [
 /// right move it, and up and down go on to the next thing (a plain [Slider]
 /// takes all four).
 class PlaySlider extends StatelessWidget {
-  const PlaySlider({super.key, required this.label, required this.words, required this.value, required this.max, required this.onChanged, this.onChangeEnd});
+  const PlaySlider({super.key, required this.label, required this.words, required this.value, required this.max, required this.onChanged, this.onChangeEnd, this.thick = false});
   final String label;
+  final bool thick;
 
   /// The value as a screen reader says it.
   final String Function(double v) words;
@@ -210,13 +261,13 @@ class PlaySlider extends StatelessWidget {
               data: MediaQuery.of(context).copyWith(navigationMode: NavigationMode.directional),
               child: SliderTheme(
                 data: SliderThemeData(
-                  trackHeight: 6,
+                  trackHeight: thick ? 12 : 6,
                   padding: EdgeInsets.zero,
                   activeTrackColor: Tp.lime,
                   inactiveTrackColor: context.goDark ? const Color(0xFF44443F) : context.playLine,
                   thumbColor: context.goDark ? Colors.white : context.playInk,
                   overlayColor: Tp.lime.withValues(alpha: 0.2),
-                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8, elevation: 0, pressedElevation: 0),
+                  thumbShape: RoundSliderThumbShape(enabledThumbRadius: thick ? 13 : 9, disabledThumbRadius: thick ? 10 : 7, elevation: 0, pressedElevation: 0),
                   overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
                 ),
                 child: Slider(value: value.clamp(0, max).toDouble(), max: max, onChanged: onChanged, onChangeEnd: onChangeEnd, semanticFormatterCallback: words),

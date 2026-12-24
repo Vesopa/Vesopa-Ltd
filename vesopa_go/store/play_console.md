@@ -111,7 +111,8 @@ processors, and Stripe as Vesopa's identity checker.
 | Financial info: Other financial info | Yes (the payout bank account and expected takings, at sign-up) | No | Optional | App functionality; Fraud prevention, security and compliance |
 | Photos and videos: Photos | Yes (the owner's photo ID and selfie, in Stripe's identity check; staff photos set in the back office) | No | Optional | Fraud prevention, security and compliance; App functionality |
 | Device or other IDs | Yes (the device's id for its till seat) | No | Required | App functionality |
-| App activity, app info and performance, web browsing, contacts, messages, audio, files, calendar, health | No | | | |
+| App activity: App interactions | Yes (from 1.3.15: Google's Cast framework tells Google, anonymously, that TVs were looked for or cast to; developers.google.com/cast/docs/android_sender/data_disclosure) | No | Required | Analytics |
+| Other app activity, app info and performance, web browsing, contacts, messages, audio, files, calendar, health | No | | | |
 
 - The camera scans QR codes and barcodes; no picture is kept or sent, except
   the photo ID and selfie that the owner takes in Stripe's identity check.

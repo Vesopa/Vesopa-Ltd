@@ -4,6 +4,7 @@
  * and the kiosk.
  *
  *     node scripts/grant-venue-apps.js m.hammond@metricgroup.co.uk
+ *     node scripts/grant-venue-apps.js support@vesopa.com vesopa-backoffice   (that one only)
  *
  * FIRST USED 2026-10-05, when the owner set up Metric Group UK as a venue on
  * Matt Hammond's account: "grant the applications for Metric Group".
@@ -27,7 +28,10 @@ const ROLES = ['backoffice.admin', 'till.manager'];
 
 async function main() {
   const email = normaliseEmail(String(process.argv[2] || ''));
-  if (!email) throw new Error('usage: node scripts/grant-venue-apps.js <email>');
+  if (!email) throw new Error('usage: node scripts/grant-venue-apps.js <email> [application ...]');
+  const only = process.argv.slice(3);
+  const unknown = only.filter((slug) => !VENUE_APPLICATIONS.has(slug));
+  if (unknown.length) throw new Error(`${unknown.join(', ')} is not a venue application. Nothing was changed.`);
 
   const user = await db.one(
     `SELECT u.id, u.display_name FROM users u
@@ -39,7 +43,7 @@ async function main() {
   if (!user) throw new Error(`${email} has no Vesopa account. Nothing was changed.`);
   console.log(`${user.display_name || email} (user ${user.id})`);
 
-  for (const slug of VENUE_APPLICATIONS) {
+  for (const slug of only.length ? only : VENUE_APPLICATIONS) {
     const app = await db.one('SELECT id FROM applications WHERE slug = ? AND deleted_at IS NULL', [slug]);
     if (!app) {
       console.log(`  - ${slug.padEnd(18)} not on this server, skipped`);

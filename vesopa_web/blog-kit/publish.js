@@ -20,11 +20,13 @@ const { pool } = require(path.join(APP, 'src/db'));
           [p.title, p.excerpt, p.body, p.cover_url, p.tags, p.seo_title || null, p.seo_description, p.slug]);
         console.log('rewritten', p.slug); continue;
       }
-      const [y, m, d] = p.date.split('-').map(Number);
+      // A post with no date goes out as of now, with a second between two of one run so their order holds.
+      const [y, m, d] = p.date ? p.date.split('-').map(Number) : [];
+      const at = p.date ? new Date(Math.min(new Date(y, m - 1, d, 12), Date.now())) : new Date(Date.now() - 1000 * (posts.length - posts.indexOf(p)));
       const [r] = await c.query(`INSERT INTO blog_posts (slug,title,kind,version,excerpt,body,cover_url,author,tags,seo_title,seo_description,layout,is_featured,status,published_at,owner_admin_id)
         VALUES (?,?,'post',NULL,?,?,?,'Vesopa Software Ltd',?,?,?,'standard',0,'published',?,?)`,
-      [p.slug, p.title, p.excerpt, p.body, p.cover_url, p.tags, p.seo_title || null, p.seo_description, new Date(Math.min(new Date(y, m - 1, d, 12), Date.now())), owner]);
-      console.log('added', r.insertId, p.date, p.slug);
+      [p.slug, p.title, p.excerpt, p.body, p.cover_url, p.tags, p.seo_title || null, p.seo_description, at, owner]);
+      console.log('added', r.insertId, p.date || at.toISOString(), p.slug);
     }
     await c.commit();
   } catch (e) { await c.rollback(); console.error('ROLLED BACK', e.message); process.exitCode = 1; }

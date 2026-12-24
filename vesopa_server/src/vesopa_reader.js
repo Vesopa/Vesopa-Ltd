@@ -36,6 +36,7 @@
  *                                            server -> {t:hello, cancel:[...]}
  *                                                      {t:job, id, kind, amount_minor, currency, test}
  *                                                      {t:cancel, id}
+ *                                                      {t:update, version, size, sha256, sig}
  *                                                      {t:ack, id} / {t:error, id, error}
  *                                          The token goes in the Authorization
  *                                          header of the upgrade. The routes
@@ -44,6 +45,8 @@
  *     GET  /api/reader/jobs                its next job; waits up to 20 s
  *     POST /api/reader/jobs/:job/result    what the card said
  *     POST /api/reader/logs                its log lines, for the back office
+ *     GET  /api/reader/firmware/:version   the newest firmware, for a reader
+ *                                          told to update (reader_firmware.js)
  *     POST /api/reader/claim               (no token yet) a pairing code from
  *                                          the back office in, its token out
  *
@@ -57,6 +60,11 @@
  *                                                  into the reader over USB
  *     POST /api/backoffice/readers/:id/jobs        a test read or payment
  *     GET  /api/backoffice/readers/:id/jobs/:job
+ *     POST /api/backoffice/readers/:id/update      update its firmware over the
+ *                                                  Wi-Fi (Go: /api/go/readers/:id/update);
+ *                                                  "Update automatically" is
+ *                                                  auto_update in the PATCH
+ *                                                  (Go: .../auto-update)
  *
  * Payments are TESTS only: no money moves and nothing is sent to a bank. A
  * PN532 on an ESP32 is not a certified payment terminal (EMV L1/L2, PCI PTS),
@@ -80,6 +88,8 @@ const creds = require('./reader_credentials');
 const staffCards = require('./reader_staff');
 const roles = require('./reader_roles');
 const { sunStore } = require('./reader_sun');
+const { readerUpdates } = require('./reader_firmware');
+const { applePasses, PASS_TEXT } = require('./reader_apple_pass');
 const testCardList = require('./reader_test_cards');
 
 const ALIVE_MS = 30 * 1000;
@@ -152,6 +162,7 @@ function readerRateLimit({ max = 240, windowMs = 60 * 1000 } = {}) {
 function readerStore(pool) {
   const rows = new Map();  // "office|id" -> { office, id, name, pairedAt, revokedAt }
   const key = (office, id) => `${office}|${id}`;
+  let saving = Promise.resolve();
   const q = (sql, args) => (pool ? pool.query(sql, args) : Promise.resolve([[]]));
   const ready = !pool ? Promise.resolve() : (async () => {
     await q(`CREATE TABLE IF NOT EXISTS bo_vesopa_readers (
@@ -164,17 +175,32 @@ function readerStore(pool) {
       revoked_by VARCHAR(191) NULL,
       role VARCHAR(8) NOT NULL DEFAULT 'till',
       buzzer TINYINT NULL,
+      auto_update TINYINT NOT NULL DEFAULT 0,
+      update_to VARCHAR(24) NULL,
+      update_state VARCHAR(8) NULL,
+      update_note VARCHAR(160) NULL,
+      update_at DATETIME(3) NULL,
+      update_tries TINYINT NOT NULL DEFAULT 0,
       PRIMARY KEY (office, reader_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`);
     // Reader roles (phase 4, reader_roles.js): a table from before them gains the columns.
     for (const sql of ["ALTER TABLE bo_vesopa_readers ADD COLUMN role VARCHAR(8) NOT NULL DEFAULT 'till'",
-      'ALTER TABLE bo_vesopa_readers ADD COLUMN buzzer TINYINT NULL']) await q(sql).catch(() => {});
-    const [all] = await q('SELECT office, reader_id, name, paired_at, revoked_at, role, buzzer FROM bo_vesopa_readers');
+      'ALTER TABLE bo_vesopa_readers ADD COLUMN buzzer TINYINT NULL',
+      // Updates over the Wi-Fi (reader_firmware.js).
+      'ALTER TABLE bo_vesopa_readers ADD COLUMN auto_update TINYINT NOT NULL DEFAULT 0',
+      'ALTER TABLE bo_vesopa_readers ADD COLUMN update_to VARCHAR(24) NULL',
+      'ALTER TABLE bo_vesopa_readers ADD COLUMN update_state VARCHAR(8) NULL',
+      'ALTER TABLE bo_vesopa_readers ADD COLUMN update_note VARCHAR(160) NULL',
+      'ALTER TABLE bo_vesopa_readers ADD COLUMN update_at DATETIME(3) NULL',
+      'ALTER TABLE bo_vesopa_readers ADD COLUMN update_tries TINYINT NOT NULL DEFAULT 0']) await q(sql).catch(() => {});
+    const [all] = await q('SELECT office, reader_id, name, paired_at, revoked_at, role, buzzer, auto_update, update_to, update_state, update_note, update_at, update_tries FROM bo_vesopa_readers');
     for (const r of all) {
       rows.set(key(r.office, r.reader_id), {
         office: r.office, id: r.reader_id, name: r.name,
         pairedAt: new Date(r.paired_at).getTime(), revokedAt: r.revoked_at ? new Date(r.revoked_at).getTime() : null,
         role: roles.roleOf(r.role), buzzer: r.buzzer == null ? null : Number(r.buzzer),
+        autoUpdate: !!Number(r.auto_update), updateTo: r.update_to || null, updateState: r.update_state || null, updateNote: r.update_note || null,
+        updateAt: r.update_at ? new Date(r.update_at).getTime() : null, updateTries: Number(r.update_tries) || 0,
       });
     }
   })().catch((e) => console.warn('[vesopa_reader] could not read the readers table:', e.message));
@@ -197,7 +223,7 @@ function readerStore(pool) {
     /** Paired (again): its name, the time from which its tokens count, not removed. */
     async pair(office, id, name, by, at) {
       const was = rows.get(key(office, id)) || {};
-      rows.set(key(office, id), { office, id, name: name || 'Vesopa Reader', pairedAt: at, revokedAt: null, role: roles.roleOf(was.role), buzzer: was.buzzer ?? null });
+      rows.set(key(office, id), { ...was, office, id, name: name || 'Vesopa Reader', pairedAt: at, revokedAt: null, role: roles.roleOf(was.role), buzzer: was.buzzer ?? null });
       await q(`INSERT INTO bo_vesopa_readers (office, reader_id, name, paired_at, paired_by) VALUES (?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE name = VALUES(name), paired_at = VALUES(paired_at), paired_by = VALUES(paired_by),
         revoked_at = NULL, revoked_by = NULL`, [office, id, name || 'Vesopa Reader', new Date(at), by || null]);
@@ -217,6 +243,15 @@ function readerStore(pool) {
       if (buzzer !== undefined) row.buzzer = buzzer;
       await q('UPDATE bo_vesopa_readers SET role = ?, buzzer = ? WHERE office = ? AND reader_id = ?', [row.role || 'till', row.buzzer ?? null, office, id]);
       return true;
+    },
+    /** Its firmware update (reader_firmware.js): any of autoUpdate, updateTo, updateState, updateNote, updateAt, updateTries. */
+    setUpdate(office, id, u) {
+      const row = rows.get(key(office, id));
+      if (!row) return;
+      Object.assign(row, u);
+      // One after another: an update's steps can follow each other faster than the database answers.
+      const v = [row.autoUpdate ? 1 : 0, row.updateTo || null, row.updateState || null, row.updateNote || null, row.updateAt ? new Date(row.updateAt) : null, row.updateTries || 0, office, id];
+      saving = saving.then(() => write(q('UPDATE bo_vesopa_readers SET auto_update = ?, update_to = ?, update_state = ?, update_note = ?, update_at = ?, update_tries = ? WHERE office = ? AND reader_id = ?', v)));
     },
     async revoke(office, id, by, at) {
       const row = rows.get(key(office, id));
@@ -246,7 +281,8 @@ async function customerOf(pool, office, id) {
   return !!row;
 }
 
-function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }), testCards = pool ? testCardList.testCardsFrom(pool) : async () => ({ prefixes: {}, cards: [] }), isTestOffice = testCardList.isTestOffice }) {
+function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }), testCards = pool ? testCardList.testCardsFrom(pool) : async () => ({ prefixes: {}, cards: [] }), isTestOffice = testCardList.isTestOffice, firmware, passes = applePasses({ pool, now }) }) {
+  const updates = readerUpdates({ store, firmware, now });
   const router = express.Router();
   router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers', '/api/go/credentials', '/api/backoffice/credentials', '/api/go/audit', '/api/backoffice/reader-audit', '/api/backoffice/reader-checkins', '/api/backoffice/reader-sun-keys'], readerRateLimit(limit));
   const terminal = requireTerminal(secret);
@@ -333,10 +369,32 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     next();
   }
 
+  /** "Update automatically" on or off, for one of the venue's readers. */
+  function setAuto(office, id, on) {
+    const row = store.get(office, id);
+    if (!row || row.revokedAt) return false;
+    store.setUpdate(office, id, { autoUpdate: on === true });
+    return true;
+  }
+
+  /** Update pressed (the back office or Vesopa Go): answers like a route. */
+  function startUpdate(office, id, res) {
+    const reader = readersOf(office).get(id);
+    const bad = updates.request(reader, !!reader && now() - reader.seen <= ALIVE_MS);
+    if (bad) return res.status(bad[0]).json({ error: bad[1] });
+    // On the live link it starts now; a reader without it asks at its next hello.
+    if (socketOpen(reader)) {
+      const offer = updates.take(reader);
+      if (offer) sendTo(reader, { t: 'update', ...offer });
+    }
+    return res.json({ ok: true, update: updates.view(store.get(office, id), reader) });
+  }
+
   /** Hello from a reader: firmware and address. The jobs the clerk cancelled while it had them. */
   function takeHello(reader, b) {
     reader.seen = now();
     reader.fw = clamp(b.fw, 24) || reader.fw;
+    reader.passes = !!b.passes;
     const ip = clamp(b.ip, 15);
     const port = Number(b.port);
     reader.local = IPV4.test(ip) && Number.isInteger(port) && port > 0 && port < 65536 ? { ip, port } : null;
@@ -345,6 +403,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
 
   /** A finished job, kept for the back office's list of recent results. */
   function remember(reader, job) {
+    reader.usedAt = now();
     reader.history.unshift({ id: job.id, kind: job.kind, purpose: job.purpose, amount_minor: job.amount_minor, at: new Date(now()).toISOString(), result: job.result });
     if (reader.history.length > 20) reader.history.length = 20;
   }
@@ -409,6 +468,24 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       reader.seen = now();
       return null;
     }
+    // "Read a card" and an iPhone's membership card came up: say whose it is, not a number.
+    const pass = job.kind === 'read' && status === 'read' ? creds.credentialOf(b.credential) : null;
+    if (pass && pass.type === 'vas') {
+      job.state = 'resolving';
+      job.result.credential = { type: 'vas', tech: 'applepass' };
+      passes.check(reader.office, pass.value)
+        .catch((e) => { console.warn('[vesopa_reader] Wallet card:', e.message); return { outcome: 'unknown', reason: 'pass_damaged' }; })
+        .then((who) => {
+          job.result.outcome = who.outcome;
+          if (who.reason) job.result.reason = who.reason;
+          if (who.holder) job.result.holder = { kind: who.holder.holder_kind, id: who.holder.holder_id, status: 'active', ref: null };
+          job.result.message = who.outcome === 'ok' ? 'Membership card in Apple Wallet: a member of this venue.' : PASS_TEXT[who.reason] || null;
+          job.state = 'done';
+          remember(reader, job);
+        });
+      reader.seen = now();
+      return null;
+    }
     job.state = 'done';
     remember(reader, job);
     reader.seen = now();
@@ -439,7 +516,13 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     cred = checked.cred;
     job.credential = cred;
     if (r.status !== 'read' || !cred) return;
-    let who = credentials.resolve(reader.office, cred);
+    let who;
+    if (cred.type === 'vas') {
+      // A member's card in Apple Wallet (reader_apple_pass.js): opened here, the member found by its number.
+      who = await passes.check(reader.office, cred.value);
+      cred = { ...cred, identity: who.identity };
+      if (who.outcome !== 'ok') r.message = PASS_TEXT[who.reason] || null;
+    } else who = credentials.resolve(reader.office, cred);
     // Not linked here: a staff card the back office already keeps (bo_clarks.swipe_card).
     if (who.outcome === 'unknown' && cred.type === 'uid' && ['staff', 'any'].includes(job.purpose)) {
       const s = await staff.byCard(reader.office, cred.value);
@@ -461,7 +544,11 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   /** The reader's role and buzzer, as the live link pushes them ({"t":"config"}); buzzer -1: none. */
   const configOf = (office, id) => {
     const row = store.get(office, id) || {};
-    return { t: 'config', role: roles.roleOf(row.role), buzzer: row.buzzer == null ? -1 : row.buzzer };
+    const c = { t: 'config', role: roles.roleOf(row.role), buzzer: row.buzzer == null ? -1 : row.buzzer };
+    // Apple Wallet cards (firmware 0.11.0 on): what to ask an iPhone for.
+    const live = readersOf(office).get(id);
+    if (passes.enabled && live && live.passes) c.passes = passes.hashes;
+    return c;
   };
 
   /**
@@ -480,13 +567,14 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     const queued = m.queued === true;
     let r;
     if (role === 'till') r = { outcome: 'refused', reason: 'till', message: 'This reader takes taps from Vesopa Go only.' };
-    else r = await roles.roleTap({ office: reader.office, readerId: reader.id, role, credential: m.credential, at, queued, credentials, staff, checkins, sun, now });
+    else r = await roles.roleTap({ office: reader.office, readerId: reader.id, role, credential: m.credential, at, queued, credentials, staff, checkins, sun, passes, now });
     const out = { t: 'tap_result', id, outcome: r.outcome, message: r.message };
     if (r.reason) out.reason = r.reason;
     if (id) {
       reader.tapIds.set(id, { t: 'tap_result', outcome: r.outcome, message: r.message });
       while (reader.tapIds.size > 500) reader.tapIds.delete(reader.tapIds.keys().next().value);
     }
+    reader.usedAt = now();
     reader.taps = reader.taps || [];
     reader.taps.unshift({ at: new Date(at).toISOString(), role, outcome: r.outcome, message: r.message, queued, holder: r.holder || null });
     if (reader.taps.length > 20) reader.taps.length = 20;
@@ -572,6 +660,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
         reader_id: id, name: r.name, device_id: r.device || null, fw: r.fw || null, local: r.local || null,
         online: t - r.seen <= ALIVE_MS, polling: r.polledAt != null && t - r.polledAt <= ALIVE_MS,
         live: socketOpen(r),
+        update: updates.view(store.get(req.office, id) || {}, r),
       })),
     });
   });
@@ -591,6 +680,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     if (!reader || now() - reader.seen > ALIVE_MS) {
       return res.status(404).json({ error: 'That reader is not online. Is it plugged in and on the Wi-Fi?' });
     }
+    if (updates.busy(reader)) return res.status(409).json({ error: 'The reader is updating. Try again in a minute.' });
     prune(reader);
     if (!reader.jobs.has(jid)) {
       reader.jobs.set(jid, {
@@ -605,6 +695,14 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   }
 
   router.post('/api/go/readers/:id/jobs', terminal, json, (req, res) => addJob(req.office, clamp(req.params.id, 40), req.body || {}, res));
+
+  router.post('/api/go/readers/:id/update', terminal, (req, res) => startUpdate(req.office, clamp(req.params.id, 40), res));
+
+  router.post('/api/go/readers/:id/auto-update', terminal, json, (req, res) => {
+    const id = clamp(req.params.id, 40);
+    if (!setAuto(req.office, id, (req.body || {}).on)) return res.status(404).json({ error: 'No such reader.' });
+    res.json({ ok: true, update: updates.view(store.get(req.office, id), readersOf(req.office).get(id)) });
+  });
 
   router.get('/api/go/readers/:id/jobs/:job', terminal, (req, res) => {
     const reader = readersOf(req.office).get(clamp(req.params.id, 40));
@@ -730,8 +828,19 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   router.post('/api/go/credentials/:ref/status', terminal, json, (req, res, next) => credentialStatus(req, res).catch(next));
 
   router.post('/api/reader/hello', requireReader, json, (req, res) => {
-    const cancel = takeHello(readerFor(req.office, req.readerId), req.body || {});
-    res.json({ ok: true, cancel, config: configOf(req.office, req.readerId) });
+    const reader = readerFor(req.office, req.readerId);
+    const cancel = takeHello(reader, req.body || {});
+    const update = updates.hello(reader, req.body || {}, { fresh: true });
+    res.json({ ok: true, cancel, config: configOf(req.office, req.readerId), ...(update ? { update } : {}) });
+  });
+
+  // Only the newest release, only to a paired reader; the reader checks Vesopa's signature itself.
+  router.get('/api/reader/firmware/:version', requireReader, (req, res) => {
+    const l = updates.latest();
+    if (!l || l.version !== req.params.version) return res.status(404).json({ error: 'No such version.' });
+    readerFor(req.office, req.readerId).seen = now();
+    res.set({ 'Content-Type': 'application/octet-stream', 'Content-Length': String(l.size), 'Cache-Control': 'no-store, no-transform' });
+    res.end(l.data);
   });
 
   router.get('/api/reader/jobs', requireReader, (req, res) => {
@@ -836,7 +945,9 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
             recent: (r.history || []).slice(0, 10),
             live: socketOpen(r),
             role: roles.roleOf(row.role), buzzer: row.buzzer ?? null,
+            wallet: passes.enabled && !!r.passes,
             taps: (r.taps || []).slice(0, 10),
+            update: updates.view(row, r),
           };
         }).sort((a, b) => a.name.localeCompare(b.name)),
       });
@@ -859,20 +970,24 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
         if (setup.buzzer === undefined) return res.status(400).json({ error: `A buzzer goes on GPIO ${roles.BUZZER_PINS.join(', ')} (or none).` });
       }
       const name = 'name' in b ? clamp(b.name, 60) : null;
-      if (name === '' || (name === null && !Object.keys(setup).length)) return res.status(400).json({ error: 'What should it be called?' });
+      const auto = typeof b.auto_update === 'boolean';
+      if (name === '' || (name === null && !auto && !Object.keys(setup).length)) return res.status(400).json({ error: 'What should it be called?' });
       if (!store.get(req.office, id) || store.get(req.office, id).revokedAt) return res.status(404).json({ error: 'No such reader.' });
       if (name) await store.rename(req.office, id, name);
       if (Object.keys(setup).length) await store.setup(req.office, id, setup);
+      if (auto) setAuto(req.office, id, b.auto_update);
       const live = readersOf(req.office).get(id);
       if (live && name) live.name = name;
       // On the live link the reader takes its new role at once; otherwise on its next hello.
       if (live && live.roles && Object.keys(setup).length) sendTo(live, configOf(req.office, id));
       const row = store.get(req.office, id);
-      res.json({ ok: true, name: row.name, role: roles.roleOf(row.role), buzzer: row.buzzer ?? null });
+      res.json({ ok: true, name: row.name, role: roles.roleOf(row.role), buzzer: row.buzzer ?? null, ...(auto ? { auto_update: !!row.autoUpdate } : {}) });
     } catch (e) {
       next(e);
     }
   });
+
+  router.post('/api/backoffice/readers/:id/update', signedIn, backOffice, (req, res) => startUpdate(req.office, clamp(req.params.id, 40), res));
 
   /** Remove a reader from the venue: its token is refused from now on, and its live link closed. */
   router.delete('/api/backoffice/readers/:id', signedIn, backOffice, async (req, res, next) => {
@@ -1018,6 +1133,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     reader.socket = ws;
     reader.seen = now();
     ws.isAlive = true;
+    let greeted = false;
     let window = Date.now();
     let count = 0;
     const reply = (msg) => { try { ws.send(JSON.stringify(msg)); } catch { /* going away */ } };
@@ -1037,6 +1153,9 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
         reply({ t: 'hello', cancel: takeHello(reader, m) });
         // A reader that knows roles (0.8.0 on) says so; an older one is left as it was.
         if (m.roles) { reader.roles = true; reply(configOf(reader.office, reader.id)); }
+        const offer = updates.hello(reader, m, { fresh: !greeted });
+        greeted = true;
+        if (offer) return reply({ t: 'update', ...offer });
         prune(reader);
         wake(reader);
       } else if (m.t === 'tap') {
@@ -1115,7 +1234,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     /** A `read` job (tap any card): the job id, or null when the reader is not online. */
     startRead(office, id) {
       const reader = readersOf(office).get(id);
-      if (!reader || now() - reader.seen > ALIVE_MS) return null;
+      if (!reader || now() - reader.seen > ALIVE_MS || updates.busy(reader)) return null;
       prune(reader);
       const jid = crypto.randomUUID().replace(/-/g, '').slice(0, 24);
       reader.jobs.set(jid, { id: jid, kind: 'read', amount_minor: 0, currency: 'GBP', state: 'pending', at: now() });

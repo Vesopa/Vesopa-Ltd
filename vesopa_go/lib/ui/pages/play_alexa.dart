@@ -231,7 +231,7 @@ class _LinePainter extends CustomPainter {
 // ---------------------------------------------------------------------------
 
 /// The Alexa settings, from Vesopa Play's settings or its screens.
-Future<void> showAlexa(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AlexaPage()));
+Future<void> showAlexa(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlaySized(child: AlexaPage())));
 
 class AlexaPage extends ConsumerStatefulWidget {
   const AlexaPage({super.key});
@@ -301,7 +301,7 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
 
   static Set<String> _ids(Map<String, dynamic>? a) => {
         for (final x in playList(a?['accounts'])) 'account ${x['id']}',
-        for (final x in playList(a?['devices'])) 'echo ${x['id']}',
+        for (final x in playEchos(a)) 'echo ${echoKey(x)}',
       };
 
   void _stepped() {
@@ -403,7 +403,8 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
       return ListView(padding: widget.padding, children: [Card(child: ListTile(leading: const Icon(Icons.cloud_off_rounded), title: Text(tr('Needs the newest back office.'))))]);
     }
     final accounts = playList(a['accounts']);
-    final devices = playList(a['devices']);
+    final devices = playEchos(a);
+    final older = playList(a['older_echos']);
     final settings = a['settings'] is Map ? {...Map<String, dynamic>.from(a['settings'] as Map), ..._pending} : null;
     final on = accounts.isNotEmpty || devices.isNotEmpty;
     return ListView(padding: widget.padding, children: [
@@ -431,6 +432,23 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
           Card(child: ListTile(leading: const Icon(Icons.tv_off_rounded), title: Text(tr('No Echo yet')), subtitle: Text(tr('Say "Alexa, open Customer Display" to each Echo once. It appears here, and you choose what it shows.'))))
         else
           Card(child: Column(children: [for (final d in devices) _echo(d, playList(a['tills']))])),
+        if (older.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(tr('Older Echos'), style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 2),
+          Text(tr('Probably an Echo above, from before its skill was switched off and on.'), style: TextStyle(fontSize: 15, color: context.playQuiet)),
+          const SizedBox(height: 8),
+          Card(child: Column(children: [
+            for (final d in older)
+              ListTile(
+                key: ValueKey('alexa-older-${d['id']}'),
+                leading: const Icon(Icons.history_rounded),
+                title: Text('${d['name'] ?? 'Echo'}'),
+                subtitle: '${d['last_seen'] ?? ''}'.isEmpty ? null : Text(tr('Last seen {0}', ['${d['last_seen']}'.split('T').first])),
+                trailing: TextButton(style: TextButton.styleFrom(minimumSize: const Size(48, 48)), onPressed: () => _unlink(d), child: Text(tr('Unlink'))),
+              ),
+          ])),
+        ],
         if (settings != null) ...[
           const SizedBox(height: 24),
           Text(tr('How the screens look'), style: titles),
@@ -500,7 +518,7 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
             Text(busy ? tr('Connecting Alexa…') : on ? tr('Alexa is connected') : tr('Vesopa Play on Alexa'), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFF5F5F0), fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
             const SizedBox(height: 6),
             Text(
-              busy ? tr('Say yes in the Alexa app. It brings you back here.') : on ? tr('Say "Alexa, open Customer Display", "Alexa, open Kitchen Display" or "Alexa, open Display Music".') : tr('Kitchen orders, a collection screen or the music on an Echo Show, by voice or touch.'),
+              busy ? tr('Say yes in the Alexa app. It brings you back here.') : on ? tr('Say "Alexa, open Customer Display". Then say "kitchen display" or "display music", or touch the screen.') : tr('Kitchen orders, a collection screen or the music on an Echo Show, by voice or touch.'),
               textAlign: TextAlign.center,
               style: const TextStyle(color: Color(0xFFB8B8AE), fontSize: 15),
             ),
@@ -670,11 +688,11 @@ class _WhatToSay extends StatelessWidget {
 
   static const _words = [
     '"Alexa, open Customer Display"',
-    '"Alexa, open Kitchen Display"',
-    '"Alexa, open Display Music"',
-    '"Alexa, ask Kitchen Display what\'s next"',
-    '"Alexa, tell Kitchen Display order 12 is ready"',
-    '"Alexa, ask Kitchen Display how many orders are waiting"',
+    '"Alexa, kitchen display"',
+    '"Alexa, display music"',
+    '"Alexa, what\'s next"',
+    '"Alexa, order 12 is ready"',
+    '"Alexa, how many orders are waiting"',
   ];
 
   @override
@@ -684,7 +702,7 @@ class _WhatToSay extends StatelessWidget {
         subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           for (final w in _words) Padding(padding: const EdgeInsets.only(top: 6), child: Text(w, style: TextStyle(fontSize: 16, color: context.goText))),
           const SizedBox(height: 10),
-          Text(tr('Each name is linked to an Echo once, and is in the list once. Kitchen Display and Display Music ask for a code.'), style: const TextStyle(fontSize: 15)),
+          Text(tr('Each name is linked to an Echo once. Kitchen Display and Display Music ask for a code.'), style: const TextStyle(fontSize: 15)),
           Text(tr('The bill shows as the till rings it up, with its total'), style: const TextStyle(fontSize: 15)),
           Text(tr('Orders ready for collection appear by themselves'), style: const TextStyle(fontSize: 15)),
           const SizedBox(height: 8),

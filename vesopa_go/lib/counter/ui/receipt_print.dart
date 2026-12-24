@@ -83,6 +83,7 @@ List<PrintLine> receiptLines(SaleRecord sale, TapState s) {
   final venue = str('venue_name').isNotEmpty ? str('venue_name') : (s.venue?.name ?? '');
   const rule = PrintLine('------------------------------------------');
   final out = <PrintLine>[
+    if (s.venue?.test ?? false) PrintLine(tr('TEST VENUE: NOT A RECEIPT'), '', true, true),
     PrintLine(venue, '', true, true),
     for (final a in [str('address_line1'), str('address_line2'), [str('city'), str('postcode')].where((x) => x.isNotEmpty).join(' ')])
       if (a.isNotEmpty) PrintLine(a, '', true),
@@ -90,7 +91,7 @@ List<PrintLine> receiptLines(SaleRecord sale, TapState s) {
     if (str('vat_number').isNotEmpty) PrintLine(tr('VAT No. {0}', [str('vat_number')]), '', true),
     if (str('header_note').isNotEmpty) PrintLine(str('header_note'), '', true),
     rule,
-    PrintLine(tr('Receipt {0}', [sale.number]), '${ddmmyy(sale.at)} ${hhmm(sale.at)}'),
+    PrintLine(tr('Receipt {0}', [sale.label]), '${ddmmyy(sale.at)} ${hhmm(sale.at)}'),
     if (sale.place.isNotEmpty) PrintLine(sale.place),
     if (on('show_served_by', byDefault: true) && sale.clerk.isNotEmpty) PrintLine(tr('Served by {0}', [sale.clerk])),
     rule,
@@ -100,10 +101,14 @@ List<PrintLine> receiptLines(SaleRecord sale, TapState s) {
     ],
     rule,
     if (sale.discountMinor > 0) ...[PrintLine(tr('Subtotal'), money(sale.subtotalMinor)), PrintLine(tr('Discount'), '-${money(sale.discountMinor)}')],
+    if (sale.serviceMinor > 0) PrintLine(tr('Service'), money(sale.serviceMinor)),
     PrintLine('TOTAL', money(sale.totalMinor), false, true),
     for (final p in sale.payments) PrintLine(payKind(p.kind), money(p.amountMinor + p.tipMinor)),
     if (sale.tipsMinor > 0) PrintLine('  of which tip', money(sale.tipsMinor)),
     if (sale.changeMinor > 0) PrintLine(tr('Change'), money(sale.changeMinor), false, true),
+    // What has gone back since, as the screen's copy says.
+    for (final r in sale.refunds) PrintLine(tr('Refund {0} {1}', [hhmm(r.at), r.reason.replaceAll('×', 'x')]), '-${money(r.amountMinor)}'),
+    if (sale.refundedElsewhereMinor > 0) PrintLine(tr('Refunded'), '-${money(sale.refundedElsewhereMinor)}'),
     rule,
     PrintLine(str('footer_message').isNotEmpty ? str('footer_message') : tr('Thank you for your custom'), '', true, true),
     if (str('footer_note').isNotEmpty) PrintLine(str('footer_note'), '', true),
@@ -239,7 +244,26 @@ Future<void> printReport(BuildContext context, WidgetRef ref, DayReport r, {requ
 
 /// Prints [sale]'s receipt, saying how it went.
 Future<void> printReceipt(BuildContext context, WidgetRef ref, SaleRecord sale) =>
-    _print(context, ref, receiptLines(sale, ref.read(tapProvider)), 'Receipt ${sale.number}');
+    _print(context, ref, receiptLines(sale, ref.read(tapProvider)), 'Receipt ${sale.label}');
+
+/// A slip for a refund given with no receipt: the customer's proof of it.
+Future<void> printRefund(BuildContext context, WidgetRef ref, Refund r, {required bool machine}) {
+  const rule = PrintLine('------------------------------------------');
+  return _print(
+    context,
+    ref,
+    [
+      PrintLine(ref.read(tapProvider).venue?.name ?? '', '', true, true),
+      PrintLine(tr('Refund'), '', true, true),
+      rule,
+      PrintLine('${ddmmyy(r.at)} ${hhmm(r.at)}', r.by),
+      PrintLine(r.reason.replaceAll('×', 'x')),
+      PrintLine(machine ? tr('On the card machine') : tr('Cash'), '-${money(r.amountMinor)}', false, true),
+      rule,
+    ],
+    tr('Refund'),
+  );
+}
 
 /// The bill before it is paid, as the till's Print bill key prints it: the
 /// lines, the subtotal, deals and discounts, service and the total.

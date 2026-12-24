@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:go_notice/go_notice.dart';
+import 'package:vesopa_go/data/live_cast.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 /// Google TVs and Chromecasts on the venue's Wi-Fi, and Vesopa's screens on
@@ -18,13 +20,29 @@ import 'package:vesopa_go/l10n/tr.dart';
 /// Cast's own protocol (Cast v2: TLS to port 8009, length-prefixed protobuf
 /// CastMessages): launch Vesopa's receiver (Cast app [appId],
 /// go.vesopa.com/app/cast/google) and hand it the screen to show.
+///
+/// On Android, Google's own Cast framework is asked first (CastBridge.kt; owner,
+/// 2026-12-24), and tells of a TV joined from outside Go (Intent to Join).
+/// Either way, a TV with Vesopa Go from the Play Store opens the app itself
+/// (Cast Connect, CastScreenActivity.kt), and any other the web page.
 class CastTv {
-  const CastTv({required this.id, required this.name, required this.host, required this.port, this.model});
+  const CastTv({required this.id, required this.name, required this.host, required this.port, this.model, this.video = true, this.group = false});
   final String id;
   final String name;
   final String host;
   final int port;
   final String? model;
+
+  /// It has a screen: a speaker (Nest Mini, Chromecast Audio) and a group of
+  /// speakers are found the same way, and cannot be given one of ours.
+  final bool video;
+
+  /// Several speakers made into one in Google Home.
+  final bool group;
+
+  /// It may have a Play Store. A Nest Hub and a Chromecast Ultra have none; plain
+  /// "Chromecast" is said by old ones and by some with Google TV alike.
+  bool get takesApps => video && !RegExp(r'^(google )?(nest|home) hub|^chromecast ultra$', caseSensitive: false).hasMatch((model ?? '').trim());
 
   @override
   bool operator ==(Object other) => other is CastTv && other.id == id;
@@ -40,19 +58,24 @@ class VesopaCast {
 
   /// What the cast button shows (ui/pages/play_cast_button.dart). It moves while a TV is being
   /// found or opened, and while a connection is lost (owner, 2026-12-22).
-  static final phase = ValueNotifier<CastPhase>(CastPhase.idle);
+  static final phase = _Phase();
   static CastTv? _on;
 
   /// The TV showing Vesopa now, and which of its screens this device put there
   /// (null when another device did).
   static CastTv? get on => _on;
   static String? role;
+
+  /// This device's cast on [on], as the server knows it: its live notification's
+  /// buttons may change the screen with Go closed (data/live_cast.dart).
+  static LiveCast? live;
   static Timer? _watch;
   static int _misses = 0;
 
   /// This device put [as] on [tv], for tests.
   @visibleForTesting
   static void debugOn(CastTv? tv, String? as) {
+    live = null;
     _on = tv;
     role = as;
     phase.value = tv == null ? CastPhase.idle : CastPhase.connected;
@@ -85,6 +108,35 @@ class VesopaCast {
     }
     _looking = false;
     if (_on == tv && phase.value != CastPhase.connecting) seen(showing);
+    // A button of the notification may have chosen another screen meanwhile.
+    final cast = live;
+    if (showing != true || cast == null) return;
+    final now = await GoNoticeChannel.role(cast.id);
+    if (now != null && live == cast && _on == tv) _shows(now);
+  }
+
+  static void _shows(String now) {
+    if (role == now) return;
+    role = now;
+    phase.again();
+  }
+
+  /// [cast] has just been put on [on] by this device: its notification shows at
+  /// once, and the server keeps it right from here.
+  static void begun(LiveCast cast) {
+    live = cast;
+    unawaited(cast.tell());
+  }
+
+  /// The server said something of a TV while Go is open.
+  static void heard(LiveCast cast) {
+    final tv = _on;
+    if (live?.id != cast.id || tv == null) return;
+    if (cast.on) {
+      _shows(cast.role);
+    } else {
+      unawaited(_look(tv));
+    }
   }
 
   /// One look at the TV: true it shows Vesopa, false it shows something else,
@@ -96,6 +148,10 @@ class VesopaCast {
     if (showing == true) {
       phase.value = CastPhase.connected;
     } else if (showing == false || _misses >= 9) {
+      // It shows something else now. One that only stopped answering may still
+      // be on: the server, which it talks to by itself, says when it is not.
+      if (showing == false && _on != null) unawaited(GoNoticeChannel.over(tv: _on!.name));
+      live = null;
       _watch?.cancel();
       _on = null;
       role = null;
@@ -109,11 +165,54 @@ class VesopaCast {
   static const appId = 'A4D52737';
   static const namespace = 'urn:x-cast:com.vesopa.go';
 
+  /// A pretend TV, in tests.
+  @visibleForTesting
+  static Future<Socket> Function(CastTv tv)? debugConnect;
+
+  /// Google's Cast framework on Android (CastBridge.kt).
+  static const _sdk = MethodChannel('com.vesopa.go/castsdk');
+
+  /// What Google's framework says from outside: a TV joined from Google's own
+  /// notification or Google Home, or its session over.
+  static void listen() {
+    if (defaultTargetPlatform != TargetPlatform.android || kIsWeb) return;
+    _sdk.setMethodCallHandler((call) async {
+      final tv = _on;
+      if (call.method == 'ended' && tv != null) unawaited(_look(tv));
+      if (call.method == 'joined' && call.arguments is Map) {
+        final a = call.arguments as Map;
+        final id = '${a['id'] ?? ''}', host = '${a['host'] ?? ''}', port = a['port'] is num ? (a['port'] as num).toInt() : 8009;
+        // Under the name and id it was found by, or it would be listed twice.
+        final known = tvs.value.where((t) => t.id == id || t.host == host && t.port == port).firstOrNull;
+        if (known == null && (id.isEmpty || host.isEmpty)) return null;
+        final joined = known ?? CastTv(id: id, name: '${a['name'] ?? ''}', host: host, port: port, model: '${a['model'] ?? ''}');
+        if (known == null) tvs.value = [...tvs.value, joined];
+        if (_on != joined) {
+          role = null; // another device put it there
+          _follow(joined);
+        }
+      }
+      return null;
+    });
+  }
+
+  /// Through Google's framework. False when it is not there (iPhone, no Google
+  /// Play services) or did not open the TV: Go then speaks to the TV itself.
+  static Future<bool> _bySdk(CastTv tv, Map<String, Object?> message) async {
+    if (defaultTargetPlatform != TargetPlatform.android || kIsWeb) return false;
+    try {
+      return await _sdk.invokeMethod<bool>('show', {'id': tv.id.replaceAll('-', '').toLowerCase(), 'host': tv.host, 'port': tv.port, 'message': jsonEncode(message)}).timeout(const Duration(seconds: 24)) == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static bool get supported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
   static const _finder = MethodChannel('com.vesopa.go/castfind');
 
-  /// The TVs the last search found, so a page opens with them already there.
+  /// The TVs and cast speakers the last search found, so a page opens with them
+  /// already there.
   static final tvs = ValueNotifier<List<CastTv>>(const []);
 
   static Future<List<CastTv>>? _search;
@@ -175,7 +274,20 @@ class VesopaCast {
     final v4 = addresses.where((a) => InternetAddress.tryParse(a)?.type == InternetAddressType.IPv4);
     final host = v4.isNotEmpty ? v4.first : addresses.first;
     final name = (txt['fn'] ?? '').trim().isNotEmpty ? txt['fn']!.trim() : service;
-    return CastTv(id: (txt['id'] ?? '').isNotEmpty ? txt['id']! : service, name: name, host: host, port: port, model: txt['md']);
+    final model = txt['md'] ?? '';
+    // `ca`, what it can do: bit 0 is video out, bit 5 a group of speakers.
+    final can = int.tryParse(txt['ca'] ?? '');
+    final group = can != null && can & 32 != 0 || model == 'Google Cast Group';
+    final soundOnly = RegExp(r'^(google home( mini)?|google nest (mini|audio|wifi)|nest (mini|audio)|chromecast audio)$', caseSensitive: false);
+    return CastTv(
+      id: (txt['id'] ?? '').isNotEmpty ? txt['id']! : service,
+      name: name,
+      host: host,
+      port: port,
+      model: txt['md'],
+      video: !group && (can != null ? can & 1 != 0 : !soundOnly.hasMatch(model.trim())),
+      group: group,
+    );
   }
 
   /// Whether [tv] shows Vesopa now, for one another device or an earlier run of
@@ -203,8 +315,10 @@ class VesopaCast {
     } finally {
       await link.close();
     }
+    unawaited(GoNoticeChannel.over(tv: tv.name));
     if (_on == tv) {
       _watch?.cancel();
+      live = null;
       _on = null;
       role = null;
       phase.value = CastPhase.idle;
@@ -218,13 +332,16 @@ class VesopaCast {
     phase.value = CastPhase.connecting;
     var opened = false;
     try {
-      final link = await _CastLink.open(tv);
-      try {
-        await link.launch(appId, namespace, message).timeout(timeout, onTimeout: () => throw CastFailure(tr('The TV did not answer in time. Check it is on and on the same Wi-Fi.')));
-      } finally {
-        await link.close();
+      if (!await _bySdk(tv, message)) {
+        final link = await _CastLink.open(tv);
+        try {
+          await link.launch(appId, namespace, message).timeout(timeout, onTimeout: () => throw CastFailure(tr('The TV did not answer in time. Check it is on and on the same Wi-Fi.')));
+        } finally {
+          await link.close();
+        }
       }
       opened = true;
+      live = null; // [begun] says which cast this is, when the server knows of it
       role = message['role'] as String?;
     } finally {
       if (opened) {
@@ -237,8 +354,19 @@ class VesopaCast {
   }
 }
 
+/// [VesopaCast.phase]: it also tells when only the screen on the TV changed.
+class _Phase extends ValueNotifier<CastPhase> {
+  _Phase() : super(CastPhase.idle);
+  void again() => notifyListeners();
+}
+
 class CastFailure implements Exception {
-  const CastFailure(this.message);
+  const CastFailure(this.message, {this.refused = false});
+
+  /// The TV was reached and would not open Vesopa's screen: Google lets a TV do
+  /// that only once Cast app [VesopaCast.appId] is published (cast.google.com/publish),
+  /// or for a TV whose serial number is registered there.
+  final bool refused;
   final String message;
   @override
   String toString() => message;
@@ -255,7 +383,7 @@ class _CastLink {
   static const _nsHeartbeat = 'urn:x-cast:com.google.cast.tp.heartbeat';
   static const _nsReceiver = 'urn:x-cast:com.google.cast.receiver';
 
-  final SecureSocket _socket;
+  final Socket _socket;
   late final StreamSubscription<Uint8List> _sub;
   final _buffer = BytesBuilder(copy: false);
   final _inbox = StreamController<CastFrame>.broadcast();
@@ -265,8 +393,7 @@ class _CastLink {
     try {
       // A Cast device's certificate is its own, signed by Google's device CA,
       // not a web one; the connection is on the venue's own Wi-Fi.
-      final s = await SecureSocket.connect(tv.host, tv.port, timeout: const Duration(seconds: 8), onBadCertificate: (_) => true);
-      return _CastLink(s);
+      return _CastLink(await (VesopaCast.debugConnect?.call(tv) ?? SecureSocket.connect(tv.host, tv.port, timeout: const Duration(seconds: 8), onBadCertificate: (_) => true)));
     } on SocketException {
       throw CastFailure(tr('Could not reach {0}. Check it is on and on the same Wi-Fi as this device.', [tv.name]));
     } on HandshakeException {
@@ -303,22 +430,46 @@ class _CastLink {
   }
 
   Future<void> launch(String appId, String ns, Map<String, Object?> message) async {
-    final status = _inbox.stream.firstWhere((f) {
-      final j = f.json;
-      if (j == null || f.namespace != _nsReceiver) return false;
-      if (j['type'] == 'LAUNCH_ERROR') throw CastFailure(tr('The TV would not open Vesopa Play. A TV in the venue must be added in the Google Cast console until Vesopa Play is published.'));
-      final apps = (j['status'] is Map ? (j['status'] as Map)['applications'] : null);
-      return apps is List && apps.any((a) => a is Map && a['appId'] == appId && a['transportId'] != null);
-    });
     _send('receiver-0', _nsConnection, const {'type': 'CONNECT'});
-    _send('receiver-0', _nsReceiver, {'type': 'LAUNCH', 'appId': appId, 'requestId': ++_request});
-    final j = (await status).json!;
-    final app = ((j['status'] as Map)['applications'] as List).cast<Map>().firstWhere((a) => a['appId'] == appId);
+    Map app;
+    try {
+      app = await _open(appId, ns, const ['WEB', 'ANDROID_TV']);
+    } on CastFailure catch (e) {
+      if (!e.refused) rethrow;
+      // Vesopa Go is on the TV and would not open (an old one): the web page.
+      app = await _open(appId, ns, const ['WEB']);
+    }
     final transport = '${app['transportId']}';
     _send(transport, _nsConnection, const {'type': 'CONNECT'});
     _send(transport, ns, message);
     // Give the message a moment on the wire before the socket closes.
     await Future<void>.delayed(const Duration(milliseconds: 600));
+  }
+
+  /// Opens [appId] as one of [types]: the web page, or the app on the TV. Done
+  /// when it listens on [ns]; a TV that never says so is spoken to anyway.
+  Future<Map> _open(String appId, String ns, List<String> types) async {
+    final opened = Completer<Map>();
+    Timer? late;
+    final sub = _inbox.stream.listen((f) {
+      final j = f.json;
+      if (j == null || f.namespace != _nsReceiver || opened.isCompleted) return;
+      if (j['type'] == 'LAUNCH_ERROR') return opened.completeError(CastFailure(tr('This TV does not open Vesopa by casting yet.'), refused: true));
+      final apps = j['status'] is Map ? (j['status'] as Map)['applications'] : null;
+      final app = apps is List ? apps.whereType<Map>().where((a) => a['appId'] == appId && a['transportId'] != null).firstOrNull : null;
+      if (app == null) return;
+      final heard = app['namespaces'];
+      if (heard is! List || heard.any((n) => n is Map && n['name'] == ns)) return opened.complete(app);
+      late?.cancel();
+      late = Timer(const Duration(seconds: 6), () => opened.isCompleted ? null : opened.complete(app));
+    }, onError: (Object e) => opened.isCompleted ? null : opened.completeError(e));
+    _send('receiver-0', _nsReceiver, {'type': 'LAUNCH', 'appId': appId, 'supportedAppTypes': types, 'requestId': ++_request});
+    try {
+      return await opened.future;
+    } finally {
+      late?.cancel();
+      await sub.cancel();
+    }
   }
 
   /// Whether the TV has [appId] open now.

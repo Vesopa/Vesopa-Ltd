@@ -96,7 +96,20 @@
             "for the {screen}",
             "for {screen}",
             "{screen} please",
-            "choose {screen}"
+            "choose {screen}",
+            "vesopa play",
+            "open vesopa play",
+            "open the displays",
+            "show the displays",
+            "show me the displays",
+            "change display",
+            "change the display",
+            "switch display",
+            "switch the display",
+            "show the buttons",
+            "show me the buttons",
+            "show the menu",
+            "open the menu"
           ]
         },
         {
@@ -221,6 +234,23 @@
           ]
         },
         {
+          "name": "NextAdvertIntent",
+          "slots": [],
+          "samples": [
+            "next advert",
+            "next ad",
+            "the next advert",
+            "skip the advert",
+            "skip this advert",
+            "skip the ad",
+            "skip advert",
+            "show the next advert",
+            "change the advert",
+            "next video",
+            "next picture"
+          ]
+        },
+        {
           "name": "AMAZON.NextIntent",
           "samples": []
         },
@@ -333,7 +363,11 @@
                   "order display",
                   "chef screen",
                   "kitchen monitor",
-                  "the kitchen"
+                  "the kitchen",
+                  "vesopa kitchen display",
+                  "vesopa kitchen",
+                  "chef display",
+                  "orders display"
                 ]
               }
             },
@@ -353,7 +387,9 @@
                   "collection screen",
                   "order numbers",
                   "till display",
-                  "customer monitor"
+                  "customer monitor",
+                  "vesopa customer display",
+                  "vesopa customer"
                 ]
               }
             },
@@ -368,7 +404,12 @@
                   "music display",
                   "display music",
                   "song screen",
-                  "player"
+                  "player",
+                  "music",
+                  "vesopa music",
+                  "vesopa display music",
+                  "music player",
+                  "now playing display"
                 ]
               }
             },

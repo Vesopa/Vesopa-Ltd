@@ -292,6 +292,9 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
       title: tr('Tap your card'),
       hint: tr('Hold your member, loyalty or gift card against the back of this screen'),
       cameraHint: tr('Show the code on your card or pass to the camera'),
+      scanTitle: tr('Scan your member pass'),
+      // The customer is reading this page, and "New here?" is written to staff.
+      join: false,
     );
     if (code != null) _passToTill(code);
   }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawables asked for by name, by Dart and by plugins: the release build would
+     otherwise leave out what it finds no code using. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_go,@drawable/ic_tv_off,@drawable/audio_service_*" />
