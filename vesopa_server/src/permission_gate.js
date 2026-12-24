@@ -99,7 +99,8 @@ const RULES = [
   // Commerce.
   { path: /^\/vouchers(\/|$)/, write: ['commerce.edit', 'people.edit'] },
   // Putting a customer's card on their phone is a front-desk job (Customers page).
-  { path: /^\/wallet\/(apple\/[^/]+\/[^/]+|passes\/[^/]+\/[^/]+)$/, write: ['commerce.edit', 'people.customers'] },
+  // And so is untying it from an old Apple Account (/lock).
+  { path: /^\/wallet\/(apple\/[^/]+\/[^/]+(\/lock)?|passes\/[^/]+\/[^/]+)$/, write: ['commerce.edit', 'people.customers'] },
   { path: /^\/wallet\/diagnose$/, write: ['commerce.edit'], reads: ['POST:/wallet/diagnose'] },
   { path: /^\/loyalty-app\/audience$/, write: ['commerce.edit'], reads: ['POST:/loyalty-app/audience'] },
   { path: /^\/(promotions|gift-cards|deposits|loyalty|loyalty-app|rules|cards|wallet|staff-drinks)(\/|$)/, write: ['commerce.edit'] },
