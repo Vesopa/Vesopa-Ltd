@@ -890,3 +890,14 @@ to TestFlight and Google Play (closed testing, as the standing rule says).
   notices that say pounds for a Bangladesh venue are left as they are.
 - **Owner, Google Search Console:** vesopa.com is flagged for phishing. The
   wording that led to it is changed; once that is live, ask for a review there.
+
+## Open Banking Directory (sandbox) certificates, 2026-12-25
+
+Vesopa Software Ltd is on the Open Banking Directory Sandbox
+(manager.openbankingtest.org.uk, PSD2). No keys or IDs in git.
+
+| Request | Status |
+| --- | --- |
+| "how can I generate one ... generate and save to the One Drive Document folder and give me back the pem or csr" (Add Certificate, OB Seal) | **done 2026-12-25**: Signing (OB Seal) and Transport (OB WAC) both accepted by the sandbox Directory, issuer Keyfactor, valid to 2027-12-25, roles PISP, AISP and CBPII. Keys, PEMs and README.txt are in OneDrive, Documents, Vesopa-Keys, OpenBanking-Sandbox; each PEM checked against its key |
+| "I want to test direct payment with the Vesopa Reader" | set-up done, the payment itself not started. Next: the server part that asks the Model Bank for a test payment. Real payments need FCA permission for payment initiation, or a provider that has it |
+| "We'll use Vesopa as the main software but for now Vesopa Demo as the client and use the domain openbankingdemo.vesopa.com for testing and openbanking.vesopa.com for live" (2026-12-25) | **Demo site live 2026-12-25** (`openbanking_demo/`: home, logo, `/callback`; the default page is kept in the site's `private/default-page`). openbanking.vesopa.com untouched until live. Software Statement "Vesopa Demo" (PISP) **created 2026-12-25** with both certificates associated; an access token and the signed statement were fetched by command. **Registered with Open Banking's Model Bank 2026-12-25** (Ozone; test accounts only) and a payments token received. Next: the server part, then the Reader |
