@@ -26,6 +26,7 @@ import '../../ui/pages/vesopa_reader_page.dart' show showReaderRun;
 import '../../ui/tv.dart' show GoDevice;
 import 'package:pay/pay.dart' show Pay;
 import 'package:vesopa_go/data/api.dart';
+import 'package:vesopa_go/data/connection.dart' show whenBack;
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/payments/google_pay.dart';
 import 'package:vesopa_go/payments/payment_check.dart';
@@ -1162,6 +1163,10 @@ class _PayPageState extends ConsumerState<PayPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Not known yet, for want of a connection: asked again once it is back.
+    whenBack(ref, () {
+      if (_result?.result == PayResult.uncertain) unawaited(_checkResult());
+    });
     if (_done != null) return _Approved(sale: _done!);
     // The customer's screens stay dark whatever the appearance.
     if (_step != null || _cardStep != null || _result != null) {

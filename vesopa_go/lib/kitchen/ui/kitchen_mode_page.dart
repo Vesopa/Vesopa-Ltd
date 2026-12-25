@@ -995,7 +995,7 @@ Future<void> showFullTicket(BuildContext context, {required Ticket ticket, requi
                 const SizedBox(height: 12),
                 Text(
                   [
-                    if (live.terminal != null) 'From ${live.terminal}',
+                    if (live.terminal != null) tr('From {0}', [live.terminalLabel ?? live.terminal]),
                     if (live.siteId != null)
                       session.sites.where((s) => s.id == live.siteId).map((s) => s.name).firstOrNull ?? 'site ${live.siteId}',
                   ].join(' · '),

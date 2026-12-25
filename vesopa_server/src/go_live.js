@@ -305,7 +305,8 @@ function createGoLive({
   // ---- The orders --------------------------------------------------------------------------
 
   async function ordersOf(office, say) {
-    const tickets = await tv.board(office);
+    // A void goes to the kitchen on paper: it is nothing to make or carry.
+    const tickets = (await tv.board(office)).filter((t) => t.kind !== 'void');
     if (!tickets.length) return [];
     const at = now();
     const [marks, modes] = await Promise.all([

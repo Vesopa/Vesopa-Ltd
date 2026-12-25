@@ -39,6 +39,7 @@ const tillSeats = require('./till_seats');
 const { parsePermissions } = require('./permissions');
 const push = require('./loyalty_push');
 const notices = require('./go_notices');
+const { goDeviceNames } = require('./go_device_names');
 const { languageOf } = require('./venue_language');
 
 const KINDS = { sales: 'reports.sales', refunds: 'reports.voids', offline: 'programming.devices', orders: 'dashboard.view', daily: 'reports.sales' };
@@ -143,7 +144,7 @@ const shortName = (name) => {
   return `${parts[0][0].toUpperCase()}. ${parts[parts.length - 1]}`;
 };
 const tillName = (t, say = SAY.en) => {
-  const s = String(t || '').trim();
+  const s = String((say.names ? say.names.of(t) : t) || '').trim();
   if (!s) return '';
   return /^\d+$/.test(s) ? `${say.till} ${s}` : s;
 };
@@ -157,7 +158,7 @@ const SAY = {
     in: 'in', refund: 'Refund', void: 'Void', voids: 'voids', small: 'small voids',
     earlier: { sales: 'earlier sales', refunds: 'earlier refunds' },
     online: 'Online order', kiosk: 'Kiosk order', items: (n) => (n === 1 ? 'item' : 'items'),
-    offline: 'offline', reader: 'Card reader offline', since: 'Not heard from since it was last in use.',
+    offline: 'offline', reader: 'Vesopa Reader offline', since: 'Not heard from since it was last in use.',
     display: 'Customer display not connected',
     today: 'Today', sales: 'sales', last: 'vs last', days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
   },
@@ -167,7 +168,7 @@ const SAY = {
     in: 'i mewn', refund: 'Ad-daliad', void: 'Dilead', voids: 'dilead', small: 'dileadau bach',
     earlier: { sales: 'gwerthiant cynharach', refunds: 'ad-daliad cynharach' },
     online: 'Archeb ar-lein', kiosk: 'Archeb ciosg', items: () => 'eitem',
-    offline: 'all-lein', reader: 'Darllenydd cardiau all-lein', since: 'Heb glywed ganddo ers iddo gael ei ddefnyddio ddiwethaf.',
+    offline: 'all-lein', reader: 'Vesopa Reader all-lein', since: 'Heb glywed ganddo ers iddo gael ei ddefnyddio ddiwethaf.',
     display: 'Dangosydd cwsmer heb ei gysylltu',
     today: 'Heddiw', sales: 'gwerthiant', last: 'o gymharu â dydd', days: ['Sul diwethaf', 'Llun diwethaf', 'Mawrth diwethaf', 'Mercher diwethaf', 'Iau diwethaf', 'Gwener diwethaf', 'Sadwrn diwethaf'],
   },
@@ -202,7 +203,10 @@ async function allowed(pool, sub, kind, cache) {
  */
 async function notifyVenue(pool, office, kind, msg, { send = push.sendWebPush, sendFcm = push.sendFcm } = {}) {
   if (!pool || !office || !KINDS[kind]) return 0;
-  const said = typeof msg === 'function' ? msg(await wordsFor(pool, office)) : msg;
+  // With what its Go devices are called now: an old iPad's sales say "iPhone".
+  const said = typeof msg === 'function'
+    ? msg({ ...(await wordsFor(pool, office)), names: await goDeviceNames(pool, office) })
+    : msg;
   const [web, apps] = await Promise.all([
     notifyBrowsers(pool, office, kind, said, send),
     notifyDevices(pool, office, kind, said, sendFcm),

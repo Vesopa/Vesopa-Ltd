@@ -25,7 +25,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A pool that keeps subscriptions, roles, devices, orders and the daily marks in memory. */
 function fakePool() {
-  const db = { subs: [], roles: { 7: ['dashboard.view'], 8: ['reports.voids', 'programming.devices', 'dashboard.view', 'reports.sales'] }, seats: [], closed: new Set(), language: 'en', failing: [], daily: new Set(), sales: { today: 3, gross: 128450, before: 114690 } };
+  const db = { subs: [], roles: { 7: ['dashboard.view'], 8: ['reports.voids', 'programming.devices', 'dashboard.view', 'reports.sales'] }, seats: [], closed: new Set(), language: 'en', go: [], failing: [], daily: new Set(), sales: { today: 3, gross: 128450, before: 114690 } };
   let nextId = 1;
   const pool = {
     db,
@@ -43,6 +43,7 @@ function fakePool() {
       if (/UPDATE bo_push_subscriptions SET fail_count/.test(sql)) { db.failing.push(sql.replace(/\s+/g, ' ')); return [{}]; }
       if (/FROM bo_till_seats/.test(sql)) return [db.seats.filter((s) => s.quiet < args[0] * 60)];
       if (/FROM bo_devices/.test(sql)) return [db.closed.has(args[1]) ? [{ 1: 1 }] : []];
+      if (/FROM epos_go_devices/.test(sql)) return [db.go];
       if (/FROM bo_venue_language/.test(sql)) return [[{ language: db.language }]];
       if (/UPDATE bo_push_subscriptions SET disabled_at = NULL/.test(sql)) { for (const x of db.subs) if (x.disabled_at && x.fail_count >= 9) Object.assign(x, { disabled_at: null, fail_count: 0 }); return [{}]; }
       if (/INSERT IGNORE INTO bo_push_daily/.test(sql)) { const k = args.join('|'); const had = db.daily.has(k); db.daily.add(k); return [{ affectedRows: had ? 0 : 1 }]; }
@@ -236,6 +237,15 @@ async function main() {
   assert.strictEqual(await back(), 'again', 'once, however often this server starts');
   ok('an outage switches nobody off, and those one switched off before are put back, once');
 
+  // An iPad that was set up as an "iPhone": its sales keep that name, people read iPad.
+  one.disabled_at = null;
+  pool.db.go = [{ device_id: 'go-a', name: 'iPhone (Vesopa Go) 0B63', platform: 'ios', form: 'tablet' }];
+  sent.length = 0;
+  await bo.saleTaken(pool, sale('pad', { terminal: 'iPhone (Vesopa Go) 0B63' }), { send });
+  await bo.saleTaken(pool, sale('phone', { terminal: 'iPhone (Vesopa Go) 51B0' }), { send });
+  assert.deepStrictEqual(sent.map((m) => /iP\w+ \(Vesopa Go\) \w+/.exec(m.body)[0]), ['iPad (Vesopa Go) 0B63', 'iPhone (Vesopa Go) 51B0']);
+  ok('an iPad is called an iPad');
+
   // A Welsh venue.
   one.disabled_at = null;
   pool.db.language = 'cy';
@@ -254,7 +264,7 @@ async function main() {
     ['Dilead £2.50', 'Til 2 · Dropped'],
     ['Bwrdd 4 · £12.50', '3 eitem'],
     ['Archeb ar-lein · £12.50', '1 eitem'],
-    ['Darllenydd cardiau all-lein · 6 mun', 'VR-1'],
+    ['Vesopa Reader all-lein · 6 mun', 'VR-1'],
     ['Heddiw £1,284.50', '3 gwerthiant · ▲12% o gymharu â dydd Iau diwethaf'],
   ]);
   ok('a Welsh venue is told in Welsh');

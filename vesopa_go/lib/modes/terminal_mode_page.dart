@@ -472,6 +472,15 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
 
   Future<void> _take(TerminalAsk ask) async {
     final control = PayControl();
+    // The till can look the payment up from here on, should this device go.
+    final api = ref.read(apiProvider);
+    final device = ref.read(tapProvider.notifier).deviceId;
+    control.onRef = (id, {required known}) async {
+      if (!id.startsWith('pi_')) return;
+      unawaited(api
+          .terminalUpdate(ask.id, deviceId: device, status: 'started', paymentId: id, gateway: 'stripe')
+          .then((_) {}, onError: (Object _) {}));
+    };
     setState(() {
       _ask = ask;
       _step = PayStep.preparing;
@@ -649,7 +658,11 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                   TextButton.icon(
                     onPressed: _resetting ? null : _resetTap,
                     icon: const Icon(Icons.restart_alt_rounded),
-                    label: Text(_resetting ? tr('Resetting Tap to Pay…') : tr('Reset Tap to Pay')),
+                    label: Text(_resetting
+                        ? tr('Resetting Tap to Pay…')
+                        : _tillWhy == tapNeedsManager
+                            ? tr('Set up Tap to Pay on iPhone')
+                            : tr('Reset Tap to Pay')),
                   ),
                 ],
                 if (ready && keypadOk) ...[

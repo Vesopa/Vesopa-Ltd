@@ -111,6 +111,9 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
     }
   }
   Timer? _tick;
+
+  /// Put away by somebody is not a display that stopped (display_link.js).
+  AppLifecycleListener? _life;
   Timer? _status;
 
   // The remote (owner, 2026-11-18): a TV has no touch, so the arrows turn the
@@ -134,6 +137,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
+    _life = AppLifecycleListener(onHide: () => _link?.setAway(true), onShow: () => _link?.setAway(false));
     GoRemote.listen(_remoteKey);
   // The phone's remote finds this screen, and its keys arrive here (lib/remote/go_remote.dart).
     _beacon = ScreenBeacon(() {
@@ -200,6 +204,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
   @override
   void dispose() {
     GoRemote.forget(_remoteKey);
+    _life?.dispose();
     _beacon?.stop();
     _mirror?.stop();
     _tick?.cancel();
@@ -313,6 +318,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
       appVersion: 'go',
       cloudBase: apiBase,
     )
+      ..away = false
       ..onBasket = ((raw) => run == _run ? _onBasket(raw) : null)
       ..onControl = ((raw) => run == _run ? _onControl(raw) : null)
       ..onPaired = (terminal, name) async {

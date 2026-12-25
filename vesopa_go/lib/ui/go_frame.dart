@@ -16,6 +16,7 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsBinding;
@@ -33,6 +34,7 @@ import '../counter/ui/settings_page.dart' show SettingsPage;
 import '../data/connection.dart';
 import '../data/lan/lan_service.dart';
 import '../data/session.dart';
+import '../payments/payment_service.dart' show tapName;
 import '../payments/teya_machine.dart';
 import 'device_prefs.dart';
 import 'fit_text.dart';
@@ -72,7 +74,7 @@ class StatusChips extends ConsumerWidget {
     final sandbox = stripe ? stripeStatus?.live != true : (teya ? s.config.teya.environment : s.config.environment) != 'live';
     final cardName = teya
         ? tr('Teya card machine')
-        : (via == 'tap' ? tr('Tap to Pay on this device') : (stripe ? tr('Vesopa card machine') : tr('Dojo card machine')));
+        : (via == 'tap' ? (defaultTargetPlatform == TargetPlatform.iOS ? tapName() : tr('Tap to Pay on this device')) : (stripe ? tr('Vesopa card machine') : tr('Dojo card machine')));
     final lan = LanService.instance;
     // A phone's bar has room for one light: the link to the back office.
     final phone = MediaQuery.sizeOf(context).width < 600;
@@ -95,9 +97,9 @@ class StatusChips extends ConsumerWidget {
           _info(context, tr('Card payments'), Icons.credit_card_rounded, [
             (tr('Takes cards'), cardName),
             (tr('Provider'), stripe ? tr('Stripe') : (teya ? tr('Teya') : tr('Dojo'))),
-            (tr('Mode'), stripe && sandbox ? tr('Sandbox (simulated reader)') : (sandbox ? tr('Sandbox (test cards)') : tr('Live'))),
+            (tr('Mode'), stripe && sandbox ? tr('Sandbox (simulated card machine)') : (sandbox ? tr('Sandbox (test cards)') : tr('Live'))),
             if (stripe && stripeStatus != null) (tr('Account'), stripeStatus.ready ? tr('Ready to take cards') : tr('Not ready to take cards')),
-            if (via == 'machine') (stripe ? tr('Reader') : tr('Machine'), machine ?? tr('The venue\'s default')),
+            if (via == 'machine') (tr('Machine'), machine ?? tr('The venue\'s default')),
             if (!teya && !stripe && s.config.softwareHouseId.isNotEmpty) (tr('Software house ID'), s.config.softwareHouseId),
             if (nfc != null) ('NFC', nfc),
           ]);

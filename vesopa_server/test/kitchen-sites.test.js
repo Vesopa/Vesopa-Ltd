@@ -134,6 +134,7 @@ const SITES = [['FROM bo_till_sites', [{ id: 1, name: 'Bar', colour: '#123456' }
     server.close();
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.body.tickets[0].terminal, 'TILL-1');
+    assert.ok(!('terminalLabel' in res.body.tickets[0]), 'only where it is not its name');
     assert.strictEqual(res.body.tickets[0].siteId, 1);
   });
 

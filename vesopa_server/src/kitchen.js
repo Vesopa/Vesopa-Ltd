@@ -43,6 +43,7 @@ const tillGuard = require('./till_guard');
 const training = require('./training');
 const licences = require('./licences');
 const { cleanAllergens, readAllergens } = require('./allergens');
+const { goDeviceNames } = require('./go_device_names');
 
 /**
  * The stations a screen may watch.
@@ -512,6 +513,10 @@ async function loadBoard(pool, office, recallMinutes) {
   purgeOldTickets(pool);
 
   const tickets = await loadTickets(pool, rows.map((r) => r.id));
+  if (tickets.some((t) => t.terminal)) {
+    const names = await goDeviceNames(pool, office);
+    for (const t of tickets) if (names.of(t.terminal) !== t.terminal) t.terminalLabel = names.of(t.terminal);
+  }
 
   // The ORDER BY above is lost to the IN () lookup, so it is restated here.
   const rank = new Map(rows.map((r, i) => [r.id, i]));

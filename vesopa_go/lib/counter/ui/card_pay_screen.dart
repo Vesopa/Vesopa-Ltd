@@ -23,6 +23,7 @@ import 'package:flutter/services.dart';
 
 import '../../data/models.dart';
 import '../../payments/payment_service.dart';
+import '../../ui/connection_bar.dart' show ConnectionHush;
 import '../../ui/theme.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
@@ -135,7 +136,7 @@ class CardPayScreen extends StatefulWidget {
   State<CardPayScreen> createState() => _CardPayScreenState();
 }
 
-class _CardPayScreenState extends State<CardPayScreen> {
+class _CardPayScreenState extends State<CardPayScreen> with ConnectionHush {
   @override
   void didUpdateWidget(CardPayScreen old) {
     super.didUpdateWidget(old);
