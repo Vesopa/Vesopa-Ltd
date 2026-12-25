@@ -359,7 +359,7 @@ class VesopaReaders {
       cloud: cloud,
     );
     // Renamed in the back office, or moved on the Wi-Fi: this device follows.
-    final name = '${cloud?['name'] ?? ''}'.trim();
+    final name = PairedReader._named('${cloud?['name'] ?? ''}'.trim());
     final renamed = name.isNotEmpty && name != now!.name;
     final local = cloud?['local'];
     final moved = heard == null && local is Map && local['ip'] is String && local['ip'] != now!.host;
