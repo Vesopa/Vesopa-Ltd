@@ -21,10 +21,10 @@ for l in lines: print(*l)
 M=read(H+'music/go2.wav')[:N]; M=np.vstack([M,np.zeros((max(0,N-len(M)),2))]); V=V*db(-17-lufs(V)); V=space(V,.05,.5)
 M=duck(M*db(-19.5-lufs(M)),V,7.5); M[-int(.5*R):]*=np.linspace(1,0,int(.5*R))[:,None]
 fx=np.zeros((N,2)); s=start; ph=lambda n,j:S[names.index(n)]+T[n]['phrases'][j][1]
-for j in range(5): put(fx,pop([659.3,740,830.6,987.8,1108.7][j]),ph('arc',j)+.06,.10,-.5+.25*j)
-put(fx,tap(),ph('d_sale',1)-.05+.605,.42); put(fx,tap(),s['d_pay']+T['d_pay']['dur']-1.45+.605,.42); put(fx,pop(1318.5),s['d_qr']+2.2,.13)
-put(fx,bell([987.8,1318.5,1661.2]),s['d_paid']+.12,.16)
-for j in range(4): put(fx,pop([830.6,987.8,1108.7,1318.5][j]),ph('benefits',j)+.06,.08)
+for j in range(5): put(fx,pop([587.3,659.3,740,880,987.8][j]),ph('arc',j)+.06,.10,-.5+.25*j)
+put(fx,tap(),ph('d_sale',1)-.05+.605,.42); put(fx,tap(),s['d_pay']+T['d_pay']['dur']-1.45+.605,.42); put(fx,pop(1174.7),s['d_qr']+2.2,.13)
+put(fx,bell([880,1174.7,1480]),s['d_paid']+.12,.16)
+for j in range(4): put(fx,pop([880,987.8,1174.7,1480][j]),ph('benefits',j)+.06,.08)
 fx=space(fx,.35); X=finish(V+M+fx); X[-int(.25*R):]*=np.linspace(1,0,int(.25*R))[:,None]
 print('voice',round(lufs(V),1),'music',round(lufs(M),1),'whole',round(lufs(X),1),'peak',round(20*np.log10(np.abs(X).max()),1))
 w=wave.open(H+'look/go-mix.wav','wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(R); w.writeframes((X*32767).astype(np.int16).tobytes()); w.close()
