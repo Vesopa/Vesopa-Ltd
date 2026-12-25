@@ -94,9 +94,13 @@ The private key is Vesopa's, outside this public repository
 for the signing workflow. If it is lost, every reader needs a USB cable
 again.
 
-**Releasing a version:** raise `FW_VERSION`, merge, wait for the workflow, then run
-Actions > **Vesopa Reader - sign a release**: it signs the newest build from main and
-keeps the two files as a download. Or on the PC with the key:
+**Releasing a version:** raise `FW_VERSION` and merge. The workflow **Vesopa Reader -
+release** signs the build from main, keeps it as the GitHub release
+`reader-v<version>` and puts it on the server. An older build, or by hand:
+
+    gh workflow run vesopa-reader-release.yml -R Vesopa/Vesopa-Ltd -f build=<run id> -f notes="What is new"
+
+Or on the PC with the key:
 
     python vesopa_go/vesopa_reader/tool/release_firmware.py --run <run id> --notes "What is new"
 

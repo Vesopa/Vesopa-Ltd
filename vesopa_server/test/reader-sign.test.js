@@ -24,7 +24,7 @@ test('a signed release is one the server offers, whichever way the key was paste
   for (const key of [pem, pair.privateKey.export({ type: 'sec1', format: 'pem' }), pem.replace(/\n/g, '\r\n'), pem.replace(/\n/g, '\\n'), `\n${pem}\n`]) {
     const out = folder(t);
     const r = signRelease({ data: program('0.12.0'), key, notes: 'Google Wallet', out, publicKey: pair.publicKey });
-    assert.deepEqual([r.version, r.file, fs.readdirSync(out).sort()], ['0.12.0', 'vesopa-reader-0.12.0.bin', ['latest.json', 'vesopa-reader-0.12.0.bin']]);
+    assert.deepEqual([r.version, r.file, fs.readdirSync(out).sort()], ['0.12.0', 'vesopa-reader-0.12.0.bin', ['latest.json', 'vesopa-reader-0.12.0.bin', 'vesopa-reader-0.12.0.json']]);
     const latest = firmwareStore({ dir: out, publicKey: pair.publicKey }).latest();
     assert.deepEqual([latest.version, latest.notes, latest.sha256], ['0.12.0', 'Google Wallet', r.sha256]);
   }

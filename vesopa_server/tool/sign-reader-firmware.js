@@ -5,7 +5,7 @@
  *
  *   node vesopa_server/tool/sign-reader-firmware.js <vesopa_reader.ino.bin> <folder for the two files> ["What is new"]
  *
- * The key comes from READER_FIRMWARE_SIGNING_KEY (the "Vesopa Reader - sign a
+ * The key comes from READER_FIRMWARE_SIGNING_KEY (the "Vesopa Reader -
  * release" workflow: a secret of the "App Store Connect API" environment) or from the
  * file READER_FIRMWARE_KEY_FILE names. It is never printed. The same release as
  * vesopa_go/vesopa_reader/tool/release_firmware.py makes, with nothing but

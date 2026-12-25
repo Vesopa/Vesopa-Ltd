@@ -107,8 +107,9 @@ function firmwareStore({ dir = process.env.READER_FIRMWARE_DIR || path.join(__di
       const file = `vesopa-reader-${m.version}.bin`;
       const manifest = { version: m.version, size: m.size, sha256: m.sha256, sig: String(m.sig), file, notes: String(m.notes || '').slice(0, 300), released_at: String(m.released_at || '').slice(0, 30) || new Date(now()).toISOString() };
       fs.mkdirSync(dir, { recursive: true });
-      // The program first and whole, then the list that names it: a reader is never offered half a file.
-      for (const [name, body] of [[file, data], ['latest.json', `${JSON.stringify(manifest, null, 1)}\n`]]) {
+      // The program first and whole, then what names it: a reader is never offered half a file.
+      const said = `${JSON.stringify(manifest, null, 1)}\n`;
+      for (const [name, body] of [[file, data], [file.replace(/bin$/, 'json'), said], ['latest.json', said]]) {
         fs.writeFileSync(path.join(dir, `${name}.part`), body);
         fs.renameSync(path.join(dir, `${name}.part`), path.join(dir, name));
       }

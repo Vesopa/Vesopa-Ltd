@@ -202,7 +202,7 @@ test('a signed release goes up from admin, is offered over the Wi-Fi, and nothin
   assert.match((await send({ m: null, data: good.data })).body.error, /latest\.json/);
   assert.deepEqual(fs.readdirSync(dir), [], 'nothing kept');
 
-  assert.deepEqual([(await send(good)).body.firmware.version, fs.readdirSync(dir).sort()], ['0.13.0', ['latest.json', 'vesopa-reader-0.13.0.bin']]);
+  assert.deepEqual([(await send(good)).body.firmware.version, fs.readdirSync(dir).sort()], ['0.13.0', ['latest.json', 'vesopa-reader-0.13.0.bin', 'vesopa-reader-0.13.0.json']]);
   assert.equal((await send(release('0.12.5'))).status, 409, 'never an older one');
 
   const started = (await call(ADMIN, 'POST', '/api/admin/readers-update')).body;
