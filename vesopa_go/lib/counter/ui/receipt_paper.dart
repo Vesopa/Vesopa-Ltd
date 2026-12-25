@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 import 'package:vesopa_go/data/api.dart';
+import 'package:vesopa_go/data/connection.dart';
 import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 import 'package:vesopa_go/ui/theme.dart';
@@ -268,6 +269,7 @@ class _ReceiptPaperState extends ConsumerState<ReceiptPaper> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, _askIfMissing);
     final sale = widget.sale;
     final paper = ref.watch(receiptPaperProvider(_of));
     // The outbox has sent something: it may have been this.

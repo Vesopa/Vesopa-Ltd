@@ -31,11 +31,13 @@ import '../counter/ui/card_pay_screen.dart';
 import '../counter/ui/quick_sale_page.dart';
 import '../counter/ui/sales_page.dart';
 import '../data/api.dart';
+import '../data/connection.dart';
 import '../data/lan/lan_service.dart';
 import '../data/session.dart';
 import '../payments/payment_service.dart';
 import '../payments/stripe_tap.dart';
 import '../ui/apple_tap_guide.dart';
+import '../ui/connection_bar.dart';
 import '../ui/tap_to_pay_intro.dart';
 import '../ui/theme.dart';
 import 'mode_settings.dart';
@@ -167,7 +169,10 @@ class TerminalModePage extends ConsumerStatefulWidget {
 class _TerminalModePageState extends ConsumerState<TerminalModePage> {
   Timer? _beat;
   bool _calling = false;
-  bool _online = true;
+
+  /// The back office has answered this page once; and it turns it away now.
+  bool _heard = false;
+  bool _refused = false;
 
   /// Why the terminal's own keypad cannot take a card (the venue's setting).
   String? _why;
@@ -392,7 +397,12 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
             why: refuse,
           );
       if (!mounted) return;
-      if (!_online) setState(() => _online = true);
+      if (!_heard || _refused) {
+        setState(() {
+          _heard = true;
+          _refused = false;
+        });
+      }
       final config = TerminalConfig.fromJson(r['config']);
       if (config.mode != _config.mode || config.tips != _config.tips) setState(() => _config = config);
       _showPairing(TerminalPairing.fromJson(r['pairing']));
@@ -417,8 +427,9 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
         _control?.cancel();
         setState(() => _cancelling = true);
       }
-    } on TapApiError {
-      if (mounted && _online) setState(() => _online = false);
+    } on TapApiError catch (e) {
+      // A lost connection says itself, in the bar at the bottom.
+      if (mounted && !_refused && !unreached(e.status)) setState(() => _refused = true);
     } finally {
       _calling = false;
     }
@@ -575,11 +586,14 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
         ),
       );
     }
+    final down = ref.watch(connectionProvider.select((c) => c.down));
+    whenBack(ref, () => unawaited(_ready()));
+    final online = !down && !_refused;
     final t = Theme.of(context).textTheme;
     // Tills' amounts need Vesopa Tap to Pay here; the keypad the venue's setting.
     final tillsOk = _config.takesTills && _tillWhy == null;
     final keypadOk = _config.keypad && _why == null;
-    final ready = _online && (tillsOk || keypadOk);
+    final ready = online && (tillsOk || keypadOk);
     final notReady = switch (_config.mode) {
       'standalone' => _why,
       'both' => _tillWhy ?? _why,
@@ -598,11 +612,13 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                       pairing: pairing,
                       secondsLeft: _pairingUntil?.difference(DateTime.now()).inSeconds.clamp(0, 9999),
                     )
-                  : Column(mainAxisSize: MainAxisSize.min, children: [
+                  : down && !_heard
+                      ? const ConnectionWait()
+                      : Column(mainAxisSize: MainAxisSize.min, children: [
                 _ReadyMark(live: ready),
                 const SizedBox(height: 28),
                 Text(
-                  ready ? tr('Ready for a payment') : (!_online ? tr('No connection') : tr('Not ready')),
+                  ready ? tr('Ready for a payment') : (!online ? tr('Waiting for the connection') : tr('Not ready')),
                   textAlign: TextAlign.center,
                   style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.6),
                 ),
@@ -618,17 +634,17 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                             'both' => tr('Send the amount from a till, or tap New payment here.'),
                             _ => tr('Send the amount from a till. On the till, choose {0} as the Vesopa Reader.', [name]),
                           }
-                        : (!_online ? tr('Reaching the back office. Check the Wi-Fi or mobile data.') : (notReady ?? tr('Checking this device.'))),
+                        : (!online ? tr('Card payments carry on when it is back.') : (notReady ?? tr('Checking this device.'))),
                     textAlign: TextAlign.center,
                     style: t.titleMedium?.copyWith(color: context.goMuted, height: 1.35),
                   ),
                 ),
-                if (_online && (!ready || (_config.takesTills && !tillsOk))) ...[
+                if (online && (!ready || (_config.takesTills && !tillsOk))) ...[
                   const SizedBox(height: 18),
                   OutlinedButton.icon(onPressed: _ready, icon: const Icon(Icons.refresh_rounded), label: Text(tr('Check again'))),
                 ],
                 // Owner, 2026-12-17: a way to start Tap to Pay again from nothing.
-                if (_online && _config.takesTills && _tillPay is StripeTapToPay && tapToPayHere(context)) ...[
+                if (online && _config.takesTills && _tillPay is StripeTapToPay && tapToPayHere(context)) ...[
                   const SizedBox(height: 10),
                   TextButton.icon(
                     onPressed: _resetting ? null : _resetTap,

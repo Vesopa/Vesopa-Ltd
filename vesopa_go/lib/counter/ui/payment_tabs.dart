@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/models.dart' show VenueMode;
 import '../../data/session.dart';
 import '../../payments/go_terminal.dart';
@@ -204,6 +205,7 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () => unawaited(_look()));
     final s = ref.watch(tapProvider);
     final c = s.config;
     final settings = ref.watch(liteSettingsProvider);

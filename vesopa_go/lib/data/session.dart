@@ -51,6 +51,7 @@ import 'screen_set.dart';
 export 'go_options.dart';
 export 'screen_set.dart';
 import 'api.dart';
+import 'connection.dart';
 import 'demo_venue.dart';
 import 'go_push.dart';
 import 'models.dart';
@@ -654,6 +655,9 @@ class TapSession extends Notifier<TapState> {
       _stopTimers();
       _life?.dispose();
     });
+    // Whether the back office answers is known in one place (connection.dart).
+    ref.listen(connectionProvider.select((c) => c.down), (_, down) => state = state.copyWith(online: !down, message: state.message));
+    ref.listen(connectionProvider.select((c) => c.backs), (_, _) => unawaited(_readAgain()));
     unawaited(_boot());
     return const TapState(phase: Phase.booting);
   }
@@ -864,16 +868,29 @@ class TapSession extends Notifier<TapState> {
         'config': {...results[5] as Map<String, dynamic>, 'till': results[6], 'branding': results[7], 'photos': (results[8] as Map)['photos'], 'layouts': {'tablet': (results[9] as Map)['layouts'], 'phone': (results[10] as Map)['layouts']}, 'menu_photos': results[12], 'teya': results[13], 'modules': (results[14] as Map)['on'], 'notes': results[15], 'device_idle': results[16]},
       };
       _apply(raw);
-      state = state.copyWith(online: true);
       try {
         await (await SharedPreferences.getInstance()).setString(_cacheKey, jsonEncode(raw));
       } catch (_) {}
     } on TapApiError catch (e) {
-      state = state.copyWith(online: e.status != 0, message: e.message);
+      state = state.copyWith(message: e.message);
     } finally {
       syncing.value = false;
     }
     await _flushOutbox();
+  }
+
+  /// The connection is back: what waited goes first, then the bills, the menu
+  /// and the live connection, without a button (connection.dart).
+  Future<void> _readAgain() async {
+    if (state.demo || ref.read(apiProvider).token == null) return;
+    await _flushOutbox();
+    if (!ref.mounted) return;
+    if (_billTimer != null) {
+      _dropLive();
+      _connectLive();
+      unawaited(pullBills());
+    }
+    await refresh();
   }
 
   Future<void> _loadCache() async {
@@ -1248,9 +1265,9 @@ class TapSession extends Notifier<TapState> {
         if (id != null && bills[id]?.heldBy != null) bills.remove(id);
       }
       _cursor = (feed['rev'] as num?)?.toInt() ?? _cursor;
-      state = state.copyWith(bills: bills, sharing: true, online: true);
-    } on TapApiError catch (e) {
-      state = state.copyWith(online: e.status != 0);
+      state = state.copyWith(bills: bills, sharing: true);
+    } on TapApiError {
+      // the next pull has it
     }
   }
 

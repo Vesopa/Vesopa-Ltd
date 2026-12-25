@@ -26,8 +26,10 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../ui/go_frame.dart';
 import '../../ui/tv.dart';
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/session.dart';
 import '../../modes/mode_settings.dart';
+import '../../ui/connection_bar.dart';
 import '../../ui/pages/connection_page.dart';
 import '../../ui/sounds.dart';
 import '../../ui/theme.dart';
@@ -56,6 +58,9 @@ class KitchenModePage extends ConsumerStatefulWidget {
 class _KitchenModePageState extends ConsumerState<KitchenModePage> {
   _Tab _tab = _Tab.open;
   String? _problem;
+
+  /// That problem is only the connection: it is tried again by itself.
+  bool _waits = false;
   bool _starting = false;
   String? _boardFor;
   final Set<String> _flash = {};
@@ -220,7 +225,7 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
   Future<void> _start() async {
     if (_starting) return;
     _starting = true;
-    setState(() => _problem = null);
+    if (!_waits) setState(() => _problem = null);
     try {
       var session = await ref.read(kitchenSessionProvider.future);
       final venue = ref.read(tapProvider).venue;
@@ -234,6 +239,8 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
         session = ref.read(kitchenSessionProvider).value ?? session;
       }
       if (!mounted) return;
+      if (_waits) setState(() => _problem = null);
+      _waits = false;
       final board = ref.read(ticketBoardProvider.notifier)..onNewTicket = _announce;
       ref.read(dineInInboxProvider.notifier).onNewOrder = (_) => _chime();
       if (_boardFor != session.office) {
@@ -244,12 +251,19 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
       // A venue with named boards: which this device shows, asked once.
       if (mounted && session.screenId == null && session.screens.isNotEmpty) await _pickBoard();
     } on TapApiError catch (e) {
+      _waits = unreached(e.status);
       if (mounted) setState(() => _problem = e.message);
     } catch (e) {
+      _waits = false;
       if (mounted) setState(() => _problem = 'The kitchen could not start: $e');
     } finally {
       _starting = false;
     }
+  }
+
+  /// Asked by the waiting page, which is still there for a moment once it began.
+  void _tryAgain() {
+    if (_waits) unawaited(_start());
   }
 
   void _closePopup() {
@@ -628,6 +642,9 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
     final session = ref.watch(kitchenSessionProvider).value;
     final board = ref.watch(ticketBoardProvider);
     final inbox = ref.watch(dineInInboxProvider);
+    whenBack(ref, () {
+      if (_boardFor != null) unawaited(ref.read(ticketBoardProvider.notifier).refresh());
+    });
     // The credential went bad (signed out at the server): ask for another.
     ref.listen(kitchenSessionProvider, (was, now) {
       if (was?.value?.signedIn == true && now.value?.signedIn == false) {
@@ -646,7 +663,15 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
     final phone = MediaQuery.sizeOf(context).shortestSide < 600 && !GoDevice.isTv && !GoDevice.remote.value;
 
     Widget body;
-    if (_problem != null && board.tickets.isEmpty) {
+    if (_problem != null && _waits && board.tickets.isEmpty) {
+      body = ConnectionWait(words: tr('Orders appear here when it is back.'), again: _tryAgain);
+    } else if (board.error != null && board.lastUpdated == null && board.tickets.isEmpty) {
+      // Signed in before, and the board has not been read once since it opened.
+      body = ConnectionWait(
+        words: tr('Orders appear here when it is back.'),
+        again: () => unawaited(ref.read(ticketBoardProvider.notifier).refresh()),
+      );
+    } else if (_problem != null && board.tickets.isEmpty) {
       body = _Message(
         icon: Icons.cloud_off_rounded,
         title: tr('The kitchen board could not start'),
