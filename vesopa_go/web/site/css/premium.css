@@ -346,6 +346,7 @@ header.top .get-app { background: transparent; color: inherit; box-shadow: inset
   background: rgba(11,13,10,.72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .film-frame.playing .film-play { visibility: hidden; }
 .film-frame iframe { border: 0; }
+.film-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0b0d0a; display: block; }
 .film-alt { text-align: center; margin: 14px 0 0; font-size: 14px; }
 .film-alt a { color: var(--muted); }
 .film-alt a:hover { color: var(--lime); }
@@ -369,3 +370,7 @@ header.top .get-app { background: transparent; color: inherit; box-shadow: inset
   .brand img { width: 26px; height: 26px; }
   .sound-btn { padding: 0 8px; }
 }
+/* The film's play button stands in the corner, clear of the words in the still. */
+.film-frame[data-film] .film-btn { left: 4.6%; top: auto; bottom: 8%; margin: 0; }
+.film-frame[data-film] .film-len { left: calc(4.6% + 92px); bottom: calc(8% + 38px); transform: translateY(50%); font-size: 17px; background: none; padding: 0; }
+@media (max-width: 600px) { .film-frame[data-film] .film-btn { width: 52px; height: 52px; } .film-frame[data-film] .film-len { left: calc(4.6% + 64px); bottom: calc(8% + 26px); font-size: 15px; } }

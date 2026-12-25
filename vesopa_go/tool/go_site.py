@@ -30,7 +30,7 @@ PAGES = ["/"] + sorted(f"/{p.parent.relative_to(SITE).as_posix()}/" for p in [*S
     "/js/welsh.js",
     "/.well-known/apple-app-site-association", "/robots.txt", "/sitemap.xml",
     "/js/signup.js", "/js/signup-config.js", "/style.css", "/css/premium.css",
-    "/js/go.js", "/js/premium.js", "/js/extras.js", "/js/three.min.js", "/media/pay-iphone.mp4",
+    "/js/go.js", "/js/premium.js", "/js/extras.js", "/js/three.min.js", "/media/pay-iphone.mp4", "/media/vesopa-go-film.mp4",
     "/img/og.jpg", "/img/shots/tv-02-kitchen.webp",
     "/blog/vesopa-go/", "/js/switches.js", "/js/blog.js", "/css/blog.css", "/img/qr-android.svg",
 ]

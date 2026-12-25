@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/style.css?v=8">
 <script src="/js/switches.js?v=1"></script>
 <script src="/js/accent.js?v=2"></script>
-<link rel="stylesheet" href="/css/premium.css?v=9">
+<link rel="stylesheet" href="/css/premium.css?v=10">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Vesopa Go","operatingSystem":"iOS, iPadOS, Android, Android TV","applicationCategory":"BusinessApplication","offers":{"@type":"Offer","price":"29.00","priceCurrency":"GBP","description":"Vesopa Go licence: 14 days free, then £29 a month","url":"https://go.vesopa.com/signup/"},"publisher":{"@type":"Organization","name":"Vesopa Software Ltd","url":"https://vesopasoftware.com"}}
 </script>
@@ -85,6 +85,26 @@
     <a class="scroll-cue" href="#film" aria-label="Scroll to see it"><span></span></a>
   </section>
 
+  <!-- The film, on the page itself and straight under the opening (owner, 2026-12-25):
+       vesopa_go/tool/make_android_film.py makes it. A still until it is tapped, then an
+       ordinary player with its own sound (js/film.js); without the script the link opens the file. -->
+  <section class="film" id="film">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">Watch the film</p>
+        <h2>See Vesopa Go <em>in action.</em></h2>
+        <p>Orders, payments and receipts, from the first tap to the last.</p>
+      </div>
+      <div class="film-frame reveal" data-film="/media/vesopa-go-film.mp4?v=2" data-captions="/media/vesopa-go-film.vtt?v=2">
+        <a class="film-play" href="/media/vesopa-go-film.mp4?v=2" aria-label="Play the film: Vesopa Go, the till in your hand">
+          <img src="/img/film-poster-2.jpg" alt="" width="1280" height="720" loading="lazy" decoding="async">
+          <span class="film-btn" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></span>
+          <span class="film-len">Watch the film</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
   <!-- Live on Google Play (owner, 2026-12-18): the phone and the TV, each its own way in. -->
   <section class="launch" id="launch">
     <div class="wrap">
@@ -122,28 +142,6 @@
         </article>
       </div>
       <p class="centre reveal"><a class="btn ghost" href="/blog/vesopa-go/">How Vesopa Go works, step by step &rarr;</a></p>
-    </div>
-  </section>
-
-  <!-- The promo film on YouTube (2026-11-05): the same one on the Play listing. -->
-  <section class="film" id="film">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <p class="eyebrow">Watch the film</p>
-        <h2>See Vesopa Go <em>in action.</em></h2>
-        <p>Orders, payments and receipts, from the first tap to the last.</p>
-      </div>
-      <!-- A still and a play button until tapped (2026-12-20): some Android phones
-           showed a broken frame where the YouTube player sat, so the player only
-           loads on a tap, and the film always opens on YouTube if it cannot. -->
-      <div class="film-frame reveal" data-yt="RDr_LfkNrxw">
-        <a class="film-play" href="https://www.youtube.com/watch?v=RDr_LfkNrxw" rel="noopener" aria-label="Play the film: Vesopa Go, the till in your hand">
-          <img src="/img/film-poster.jpg" alt="" width="1280" height="720" loading="lazy" decoding="async">
-          <span class="film-btn" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></span>
-          <span class="film-len">Watch the film</span>
-        </a>
-      </div>
-      <p class="film-alt reveal"><a href="https://www.youtube.com/watch?v=RDr_LfkNrxw" rel="noopener">Open the film on YouTube &rarr;</a></p>
     </div>
   </section>
 
@@ -450,6 +448,6 @@
 <script src="/js/sound.js?v=7" defer></script>
 <script src="/js/extras.js?v=1" defer></script>
 <script src="/js/ask.js?v=1" defer></script>
-<script src="/js/film.js?v=1" defer></script>
+<script src="/js/film.js?v=2" defer></script>
 </body>
 </html>
