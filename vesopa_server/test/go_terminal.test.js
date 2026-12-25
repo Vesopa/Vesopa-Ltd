@@ -290,3 +290,25 @@ test('a payment sent over the local link is registered by its terminal, and only
     assert.equal(other.status, 404);
   });
 });
+
+test('an iPad set up as an iPhone is called an iPad in the pairings, on the till and in the back office', async () => {
+  const pool = {
+    query: async (sql) => {
+      if (sql.includes('FROM epos_go_devices')) return [[{ device_id: 'go-pad', name: 'iPhone (Vesopa Go) 0B63', platform: 'ios', form: 'tablet' }]];
+      if (sql.includes('FROM epos_go_terminal_links')) return [[{ device_id: 'pad', mode: 'integrated', tills: '[]', tips: 0, receipt: 'ask' }]];
+      if (sql.includes('FROM bo_till_seats')) return [[{ device_id: 'pad', device_name: 'iPhone (Vesopa Go) 0B63', kind: 'go' }, { device_id: 'phone', device_name: 'iPhone (Vesopa Go) 51B0', kind: 'go' }]];
+      return [[]];
+    },
+  };
+  const app = express();
+  app.use(goTerminalRoutes({ secret: SECRET, pool, auth: (req, _res, next) => { req.user = { email: 'kitchen@x' }; next(); } }));
+  const server = http.createServer(app);
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const get = async (path) => (await fetch(`http://127.0.0.1:${server.address().port}${path}`, { headers: { Authorization: `Bearer ${tokenFor('kitchen@x')}` } })).json();
+  try {
+    assert.deepEqual((await get('/api/go/terminal/links')).links.map((l) => l.name), ['iPad (Vesopa Go) 0B63']);
+    assert.deepEqual((await get('/api/go/terminal-links')).tills.map((t) => t.name), ['iPad (Vesopa Go) 0B63', 'iPhone (Vesopa Go) 51B0']);
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});

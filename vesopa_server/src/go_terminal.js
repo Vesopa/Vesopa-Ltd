@@ -56,6 +56,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { requireTerminal } = require('./auth');
+const { goDeviceNames } = require('./go_device_names');
 
 const ALIVE_MS = 20 * 1000;
 const UNANSWERED_MS = 45 * 1000;
@@ -504,7 +505,8 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
         try {
           const [rows] = await pool.query(
             'SELECT device_id, device_name FROM bo_till_seats WHERE office = ? AND device_id IS NOT NULL', [req.office]);
-          for (const r of rows) if (!names.has(String(r.device_id)) && r.device_name) names.set(String(r.device_id), r.device_name);
+          const go = await goDeviceNames(pool, req.office);
+          for (const r of rows) if (!names.has(String(r.device_id)) && r.device_name) names.set(String(r.device_id), go.of(r.device_name));
         } catch (e) {
           if (e.code !== 'ER_NO_SUCH_TABLE' && e.code !== 'ER_BAD_FIELD_ERROR') throw e;
         }
@@ -554,7 +556,8 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
             const [rows] = await pool.query(
               `SELECT device_id, device_name, kind FROM bo_till_seats
                 WHERE office = ? AND released_at IS NULL AND device_id IS NOT NULL ORDER BY device_name`, [office]);
-            tills = rows.map((r) => ({ device_id: String(r.device_id), name: r.device_name || 'Till', kind: r.kind || null }));
+            const go = await goDeviceNames(pool, office);
+            tills = rows.map((r) => ({ device_id: String(r.device_id), name: go.of(r.device_name) || 'Till', kind: r.kind || null }));
           } catch (e) {
             if (e.code !== 'ER_NO_SUCH_TABLE' && e.code !== 'ER_BAD_FIELD_ERROR') throw e;
           }
