@@ -117,7 +117,7 @@ class StatusChips extends ConsumerWidget {
           (tr('Back office'), s.online ? tr('Connected') : tr('Offline')),
           (tr('Waiting to send'), s.pendingSync == 0 ? tr('Nothing') : '${s.pendingSync}'),
           (tr('Venue network'), lan.linked ? (lan.isHub ? tr('Linked, leading the tills') : tr('Linked to the tills')) : tr('Not linked')),
-          (tr('This device'), ref.read(tapProvider.notifier).terminalName),
+          (tr('This device'), ref.read(tapProvider.notifier).terminalLabel),
         ], more: () => goNavigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const ConnectionPage()))),
       ),
     ]);

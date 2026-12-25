@@ -258,7 +258,7 @@ class _GoTerminalPickPageState extends ConsumerState<GoTerminalPickPage> {
     final name = '${f['name'] ?? 'Vesopa Go'}';
     setState(() => _pairing = true);
     try {
-      await api.tillReaderPair(tillId: session.deviceId, tillName: session.terminalName, deviceId: device);
+      await api.tillReaderPair(tillId: session.deviceId, tillName: session.terminalLabel, deviceId: device);
     } on TapApiError catch (e) {
       if (mounted) {
         setState(() => _pairing = false);
@@ -275,7 +275,7 @@ class _GoTerminalPickPageState extends ConsumerState<GoTerminalPickPage> {
         name: name,
         confirm: (code) async {
           try {
-            final r = await api.tillReaderConfirm(tillId: session.deviceId, tillName: session.terminalName, deviceId: device, code: code);
+            final r = await api.tillReaderConfirm(tillId: session.deviceId, tillName: session.terminalLabel, deviceId: device, code: code);
             return (choice: pairedChoiceOf(r['paired']) ?? GoTerminalChoice(device, name), error: null, ended: false);
           } on TapApiError catch (e) {
             return (choice: null, error: e.message, ended: e.status == 410);

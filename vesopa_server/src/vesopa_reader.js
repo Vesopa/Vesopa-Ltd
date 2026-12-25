@@ -106,6 +106,7 @@ const { deviceStore, masked } = require('./reader_devices');
 const { newToken, urlOf, memberCardPage } = require('./reader_tags');
 const { readerAdminRoutes } = require('./reader_admin');
 const testCardList = require('./reader_test_cards');
+const { goDeviceNames } = require('./go_device_names');
 
 const ALIVE_MS = 30 * 1000;
 const JOB_MS = 5 * 60 * 1000;
@@ -345,6 +346,11 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     } catch (e) {
       next(e);
     }
+  };
+  /** The venue's Go devices as people read them: a reader is named after the one it was paired with. */
+  const named = async (req, res, next) => {
+    req.goNames = await goDeviceNames(pool, req.office);
+    next();
   };
   /** code -> { office, until } */
   const codes = new Map();
@@ -891,12 +897,12 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     }
   });
 
-  router.get('/api/go/readers', terminal, (req, res) => {
+  router.get('/api/go/readers', terminal, named, (req, res) => {
     const t = now();
     res.set('Cache-Control', 'no-store');
     res.json({
       readers: [...readersOf(req.office)].map(([id, r]) => ({
-        reader_id: id, name: r.name, device_id: r.device || null, fw: r.fw || null, local: r.local || null,
+        reader_id: id, name: req.goNames.of(r.name), device_id: r.device || null, fw: r.fw || null, local: r.local || null,
         online: t - r.seen <= ALIVE_MS, polling: r.polledAt != null && t - r.polledAt <= ALIVE_MS,
         live: socketOpen(r),
         update: updates.view(store.get(req.office, id) || {}, r),
@@ -1179,7 +1185,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
 
   // ---- The back office -----------------------------------------------------
 
-  router.get('/api/backoffice/readers', signedIn, backOffice, async (req, res, next) => {
+  router.get('/api/backoffice/readers', signedIn, backOffice, named, async (req, res, next) => {
     try {
       await store.ready;
       const t = now();
@@ -1188,7 +1194,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
         readers: store.list(req.office).map((row) => {
           const r = readersOf(req.office).get(row.id) || { jobs: new Map(), history: [], seen: 0 };
           return {
-            reader_id: row.id, name: row.name, fw: r.fw || null, local: r.local || null,
+            reader_id: row.id, name: req.goNames.of(row.name), fw: r.fw || null, local: r.local || null,
             paired_at: new Date(row.pairedAt).toISOString(),
             online: t - r.seen <= ALIVE_MS, seen_at: r.seen ? new Date(r.seen).toISOString() : null,
             busy: [...r.jobs.values()].some((j) => j.state !== 'done'),

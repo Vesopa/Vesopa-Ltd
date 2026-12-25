@@ -113,7 +113,7 @@ class _GoDisplayFeedState extends ConsumerState<GoDisplayFeed> {
       apiBase: apiBase,
       token: ref.read(apiProvider).token,
       device: 'go-${session.deviceId}',
-      name: session.terminalName,
+      name: session.terminalLabel,
     );
     GoDisplayHub.instance.sendControl({
       'format': 1,

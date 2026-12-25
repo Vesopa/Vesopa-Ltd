@@ -1654,7 +1654,8 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
       const [rows] = await pool.query(
         'SELECT * FROM epos_go_devices WHERE office = ? ORDER BY last_seen_at DESC', [office])
         .catch((e) => (e.code === 'ER_NO_SUCH_TABLE' ? [[]] : Promise.reject(e)));
-      res.json({ devices: rows });
+      const names = require('./go_device_names').namesFrom(rows);
+      res.json({ devices: rows.map((d) => ({ ...d, name: names.of(d.name) })) });
     } catch (e) { send(res, e, next); }
   });
 

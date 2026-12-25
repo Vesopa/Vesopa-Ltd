@@ -272,7 +272,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     if (_done.containsKey(ask.id) || _ask?.id == ask.id) return _stateOf(ask.id);
     final no = _refusal;
     if (no != null) return {'error': no, 'busy': _ownSale};
-    if (_ask != null) return {'error': tr('{0} is taking another payment.', [ref.read(tapProvider.notifier).terminalName]), 'busy': true};
+    if (_ask != null) return {'error': tr('{0} is taking another payment.', [ref.read(tapProvider.notifier).terminalLabel]), 'busy': true};
     unawaited(_take(ask));
     return {'id': ask.id, 'status': 'started', 'step': PayStep.preparing.name};
   }
@@ -384,7 +384,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
       final refuse = _refusal;
       final r = await ref.read(apiProvider).terminalHello(
             deviceId: session.deviceId,
-            name: session.terminalName,
+            name: session.terminalLabel,
             // Tills' amounts go through Vesopa Tap to Pay; a standalone
             // terminal's own keypad through the venue's card setting.
             gateway: _config.takesTills ? 'stripe' : ref.read(tapProvider).config.tapProvider,
@@ -585,7 +585,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
       'both' => _tillWhy ?? _why,
       _ => _tillWhy,
     };
-    final name = ref.read(tapProvider.notifier).terminalName;
+    final name = ref.read(tapProvider.notifier).terminalLabel;
     final pairing = _pairing;
     return Scaffold(
       body: SafeArea(

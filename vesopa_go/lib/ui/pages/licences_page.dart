@@ -241,7 +241,7 @@ class _ThisDeviceState extends ConsumerState<_ThisDevice> {
         if (lic?['key_prefix'] != null) _Row(tr('Licence key'), '${lic!['key_prefix']}… (the full key is never shown on a device)'),
         const Divider(height: 28),
         Text(tr('This device'), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
-        _Row(tr('Name'), '${seat['device_name'] ?? ref.read(tapProvider.notifier).terminalName}'),
+        _Row(tr('Name'), seat['device_name'] == null ? ref.read(tapProvider.notifier).terminalLabel : ref.read(tapProvider.notifier).labelOf('${seat['device_name']}')),
         _Row(tr('Device id'), '${lic?['device_id'] ?? ref.read(tapProvider.notifier).deviceId}'),
         if (seat['signed_in_at'] != null) _Row(tr('Signed in'), '${_date(seat['signed_in_at'])}${seat['signed_in_by'] == null ? '' : ' by ${seat['signed_in_by']}'}'),
         _Row(tr('App version'), goAppVersion),
