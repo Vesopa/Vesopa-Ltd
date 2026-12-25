@@ -189,6 +189,7 @@ Widget _drawer(DayReport r, {required bool full}) => Column(children: [
       ],
       if (r.refundCashMinor > 0) _Line(tr('Cash refunded'), -r.refundCashMinor),
       if (r.refundCardMinor > 0) _Line(tr('Card refunded'), -r.refundCardMinor),
+      if (r.testMinor > 0) _Line(tr('Test payments (not counted)'), r.testMinor),
       if (full) ...[const Divider(height: 18), _Line(tr('Cash in the drawer'), r.cashInDrawerMinor, bold: true)],
     ]);
 

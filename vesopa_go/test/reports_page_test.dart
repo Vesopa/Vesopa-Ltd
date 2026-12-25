@@ -680,6 +680,21 @@ void main() {
     expect(find.text('£34.20'), findsWidgets);
   });
 
+  testWidgets('a test card on this device is said apart, and is in no figure', (tester) async {
+    _size(tester, const Size(1080, 810));
+    SaleRecord test(int number, int minor) => SaleRecord.fromJson({
+          ..._sale(number, minor).toJson(),
+          'pay': [Paid(kind: 'machine', amountMinor: minor, reference: 'test:pi_1', test: true).toJson()],
+        });
+    await pumpReports(tester, ReportsApi(down: true), sales: [test(3, 1180), _sale(2, 960), _sale(1, 2460)]);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'This device'));
+    await tester.pumpAndSettle();
+    expect(find.text('Test payments (not counted)'), findsOneWidget);
+    expect(find.text('£11.80'), findsOneWidget);
+    expect(find.text('£34.20'), findsWidgets);
+    expect(find.text('£46.00'), findsNothing);
+  });
+
   testWidgets("a clerk the back office turns away: a manager's PIN, kept for the visit", (tester) async {
     _size(tester, const Size(1080, 810));
     final api = ReportsApi(refuse: {'9999'});

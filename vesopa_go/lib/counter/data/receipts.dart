@@ -212,7 +212,11 @@ SaleRecord withGiven(SaleRecord s, List<Refund> given) {
 }
 
 /// Where it was sold, as people say it: the table, the name, or the counter.
-String receiptTitle(SaleRecord s) => s.place.isNotEmpty ? s.place : (s.customer.isNotEmpty ? s.customer : tr('Counter'));
+/// One paid with a test card says so first.
+String receiptTitle(SaleRecord s) => [
+      if (s.isTest) tr('Test') else if (s.testMinor > 0) tr('Part test'),
+      s.place.isNotEmpty ? s.place : (s.customer.isNotEmpty ? s.customer : tr('Counter')),
+    ].join(' · ');
 
 enum ReceiptFilter { all, card, cash, refunded }
 
@@ -243,10 +247,11 @@ bool receiptMatches(SaleRecord s, String query) {
   return q.contains('.') ? amount.startsWith(q) : amount.split('.').first == q;
 }
 
-/// The day at a glance. Refunds are beside the takings, never inside them.
+/// The day at a glance. Refunds are beside the takings, never inside them, and
+/// what a test card paid is not takings.
 ({int count, int takenMinor, int backMinor}) dayFigures(List<SaleRecord> sales) => (
-      count: sales.length,
-      takenMinor: sales.fold(0, (n, s) => n + s.totalMinor),
+      count: sales.where((s) => !s.isTest).length,
+      takenMinor: sales.fold(0, (n, s) => n + s.takenMinor),
       backMinor: sales.fold(0, (n, s) => n + s.refundedMinor),
     );
 

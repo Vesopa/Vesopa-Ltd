@@ -267,6 +267,12 @@ async function lineIds(conn, ticketId, lines) {
  */
 async function recordTicket(conn, ticket) {
   const lines = Array.isArray(ticket.lines) ? ticket.lines : [];
+  // An item taken off after the kitchen had it. It was filed as a new order,
+  // with the void only in the small note. A kitchen screen or a till's printer
+  // from before this knows no such kind and heads it as an order, so VOID is in
+  // front of each item and in the line under the table as well: they show both.
+  const off = ticket.kind === 'void';
+  const said = (name) => (/^void\b/i.test(name) ? name : `VOID ${name}`);
 
   // Which stations this ticket is waiting on: the union of its lines'.
   const stations = new Set();
@@ -287,11 +293,11 @@ async function recordTicket(conn, ticket) {
       ticket.office,
       ticket.order_id || ticket.id,
       ticket.ticket_no ?? null,
-      ['sale', 'table', 'reprint'].includes(ticket.kind)
+      ['sale', 'table', 'reprint', 'void'].includes(ticket.kind)
         ? ticket.kind
         : 'sale',
       ticket.table_number ?? null,
-      ticket.room_name ?? null,
+      (off ? (ticket.room_name ? said(String(ticket.room_name)).slice(0, 120) : 'VOID') : ticket.room_name) ?? null,
       ticket.staff_name ?? null,
       ticket.covers ?? null,
       ticket.note ?? null,
@@ -347,7 +353,7 @@ async function recordTicket(conn, ticket) {
         ticket.id,
         seq++,
         Number(line.quantity) || 1,
-        String(line.name || '').slice(0, 255),
+        (off && !line.is_modifier ? said(String(line.name || '')) : String(line.name || '')).slice(0, 255),
         line.note ? String(line.note).slice(0, 500) : null,
         formatStations(line.stations),
         // A till on the previous version sends nothing here, and every one of

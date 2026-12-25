@@ -18,8 +18,30 @@
  * -- and the caller should roll back and say so.
  */
 const { stockTargets } = require('./stock_effects');
+const { isPracticeOffice, isTestPayment } = require('./training');
+
+/**
+ * A sale part paid with a test card: that part never came in, so it comes off
+ * the total like a discount and its payment is left out. Every report, and what
+ * the caller tells the venue's phones and screens from this same order, then
+ * says the money that did. A sale that test cards paid the whole of never gets
+ * here (training.js), and a practice venue keeps its own as they are.
+ */
+function leaveOutTestCards(order) {
+  const paid = order.payments || [];
+  const test = paid.filter(isTestPayment);
+  if (!test.length || test.length === paid.length || isPracticeOffice(order.email)) return;
+  const sum = (key) => test.reduce((s, p) => s + (Number(p[key]) || 0), 0);
+  const off = sum('amount_minor');
+  order.payments = paid.filter((p) => !isTestPayment(p));
+  order.total_minor = (Number(order.total_minor) || 0) - off;
+  order.discount_minor = (Number(order.discount_minor) || 0) + off;
+  if (order.gratuity_minor) order.gratuity_minor = Math.max(0, order.gratuity_minor - sum('gratuity_minor'));
+  order.notes = [`Test card payment ${(off / 100).toFixed(2)}: no money was taken`, order.notes].filter(Boolean).join('\n').slice(0, 500);
+}
 
 async function recordSale(conn, order) {
+  leaveOutTestCards(order);
   const [result] = await conn.execute(
     `INSERT IGNORE INTO epos_orders
        (id, email, table_number, clerk_pin, subtotal_minor, discount_minor,

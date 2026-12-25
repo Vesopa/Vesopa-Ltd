@@ -5,6 +5,7 @@
 ///   net        what the customers paid (gross less discounts); tips are
 ///              on top and counted apart, as they are the staff's
 ///   refunds    money handed back, beside the takings and never inside them
+///   test       what test cards paid: no money, so in none of the others
 ///   cash in drawer   cash taken less cash refunded: what a count should find
 library;
 
@@ -44,7 +45,11 @@ class DayReport {
     this.machineMinor = 0,
     this.tipsByClerk = const {},
     this.refundsByClerk = const {},
+    this.testMinor = 0,
   });
+
+  /// What test cards paid (a sale part paid with one: that part of it).
+  final int testMinor;
 
   /// Card money by where it was read: on this device (Tap to Pay, a Dojo
   /// Pocket) or on the venue's Dojo card machine.
@@ -81,7 +86,7 @@ class DayReport {
   int get cashInDrawerMinor => cashMinor - refundCashMinor;
 
   factory DayReport.of(List<SaleRecord> sales) {
-    var gross = 0, discount = 0, net = 0, cash = 0, card = 0, tips = 0, rCash = 0, rCard = 0, rCount = 0, tap = 0, machine = 0;
+    var gross = 0, discount = 0, net = 0, cash = 0, card = 0, tips = 0, rCash = 0, rCard = 0, rCount = 0, tap = 0, machine = 0, count = 0, test = 0;
     final tipsBy = <String, int>{};
     final refundsBy = <String, int>{};
     final cat = <String, (int, int)>{};
@@ -90,10 +95,22 @@ class DayReport {
     final hour = <int, int>{};
     DateTime? from, to;
     for (final s in sales) {
+      test += s.testMinor;
+      // Cash handed back for a test sale did leave the drawer.
+      if (s.isTest) {
+        for (final r in s.refunds.where((r) => r.kind == 'cash')) {
+          rCount++;
+          rCash += r.amountMinor;
+          refundsBy.update(s.clerk.isEmpty ? 'Unknown' : s.clerk, (v) => v + r.amountMinor, ifAbsent: () => r.amountMinor);
+        }
+        continue;
+      }
+      count++;
       gross += s.subtotalMinor;
-      discount += s.discountMinor;
-      net += s.totalMinor;
-      for (final p in s.payments) {
+      // The part a test card paid comes off, as in the back office.
+      discount += s.discountMinor + s.testMinor;
+      net += s.takenMinor;
+      for (final p in s.payments.where((p) => !p.test)) {
         if (p.isCard) {
           card += p.amountMinor;
           if (p.kind == 'machine') {
@@ -125,15 +142,15 @@ class DayReport {
       }
       final who = s.clerk.isEmpty ? tr('Unknown') : s.clerk;
       final k = clerk[who] ?? (0, 0);
-      clerk[who] = (k.$1 + s.totalMinor, k.$2 + 1);
-      hour[s.at.hour] = (hour[s.at.hour] ?? 0) + s.totalMinor;
+      clerk[who] = (k.$1 + s.takenMinor, k.$2 + 1);
+      hour[s.at.hour] = (hour[s.at.hour] ?? 0) + s.takenMinor;
       if (from == null || s.at.isBefore(from)) from = s.at;
       if (to == null || s.at.isAfter(to)) to = s.at;
     }
     List<Slice> sorted(Map<String, (int, int)> m) =>
         [for (final e in m.entries) Slice(e.key, e.value.$1, count: e.value.$2)]..sort((a, b) => b.minor.compareTo(a.minor));
     return DayReport(
-      sales: sales.length,
+      sales: count,
       grossMinor: gross,
       discountMinor: discount,
       netMinor: net,
@@ -153,6 +170,7 @@ class DayReport {
       machineMinor: machine,
       tipsByClerk: tipsBy,
       refundsByClerk: refundsBy,
+      testMinor: test,
     );
   }
 }

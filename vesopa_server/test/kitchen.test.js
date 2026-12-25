@@ -535,11 +535,13 @@ async function check(name, fn) {
   /** Keeps the tickets and lines, and refuses a key used twice as MariaDB does. */
   function keepingPool() {
     const tickets = new Set();
+    const heads = [];
     const lines = new Map(); // id -> [id, ticket_id, seq, quantity, name, note]
     const run = async (sql, params = []) => {
       if (sql.includes('INSERT IGNORE INTO epos_kitchen_tickets')) {
         if (tickets.has(params[0])) return [{ affectedRows: 0 }, []];
         tickets.add(params[0]);
+        heads.push(params);
         return [{ affectedRows: 1 }, []];
       }
       if (sql.includes('INSERT INTO epos_kitchen_ticket_lines')) {
@@ -553,7 +555,7 @@ async function check(name, fn) {
       return sql.trim().startsWith('SELECT') ? [[], []] : [{ affectedRows: 1 }, []];
     };
     const conn = { query: run, execute: run, beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release: () => {} };
-    return { query: run, execute: run, getConnection: async () => conn, of: (t) => [...lines.values()].filter((l) => l[1] === t) };
+    return { heads, query: run, execute: run, getConnection: async () => conn, of: (t) => [...lines.values()].filter((l) => l[1] === t) };
   }
   const steak = { id: '0b0f0b9c-6d9e-4c43-9a51-7c1f9f1e0a01', name: 'Sirloin', quantity: 2, stations: 'kp1' };
   const rare = { id: '0b0f0b9c-6d9e-4c43-9a51-7c1f9f1e0a02', name: 'Rare', quantity: 2, stations: 'kp1', is_modifier: true };
@@ -572,7 +574,9 @@ async function check(name, fn) {
     assert.strictEqual(again.body.status, 'duplicate', 'sent twice is still one ticket');
     assert.deepStrictEqual(pool.of('ticket-1').map((l) => l[0]), ['0b0f0b9c-6d9e-4c43-9a51-7c1f9f1e0a01', '0b0f0b9c-6d9e-4c43-9a51-7c1f9f1e0a02'], 'the first keeps its own ids');
     const lines = pool.of('5d1c2a52-3f0e-4b7e-8d57-0e3f6c9b1a02');
-    assert.deepStrictEqual(lines.map((l) => [l[2], l[4], l[5]]), [[0, 'Sirloin', 'VOID: changed mind'], [1, 'Rare', null]]);
+    assert.deepStrictEqual(lines.map((l) => [l[2], l[4], l[5]]), [[0, 'VOID Sirloin', 'VOID: changed mind'], [1, 'Rare', null]]);
+    // Filed as a void, and said where a screen or a printer from before shows it.
+    assert.deepStrictEqual(pool.heads.map((h) => [h[4], h[6]]), [['sale', null], ['void', 'VOID']]);
     assert.ok(lines.every((l) => l[0].length <= 36), 'the ids fit the column');
   });
 
