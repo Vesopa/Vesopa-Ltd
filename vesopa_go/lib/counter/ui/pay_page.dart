@@ -23,6 +23,7 @@ import '../../payments/stripe_machines.dart';
 import '../../reader/tap_to_earn.dart';
 import '../../reader/vesopa_reader.dart';
 import '../../ui/pages/vesopa_reader_page.dart' show showReaderRun;
+import '../../ui/apple_tap_guide.dart' show tapToPayHere;
 import '../../ui/tv.dart' show GoDevice;
 import 'package:pay/pay.dart' show Pay;
 import 'package:vesopa_go/data/api.dart';
@@ -41,6 +42,7 @@ import 'package:vesopa_go/ui/pages/member_sheet.dart';
 
 import 'card_pay_screen.dart';
 import 'check_view.dart';
+import 'payment_tabs.dart' show tapToPayWhyNot;
 import 'qr_pay_page.dart';
 import 'receipt_print.dart';
 import 'receipt_paper.dart';
@@ -171,7 +173,7 @@ class _PayPageState extends ConsumerState<PayPage> {
       'detail': ?detail,
       if (st == PayStep.done) 'outcome': 'approved',
       'amount_minor': amount,
-      'heading': machine ? 'Card machine' : 'Tap to Pay',
+      'heading': machine ? tr('Card machine') : tapName(),
     });
   }
 
@@ -382,29 +384,36 @@ class _PayPageState extends ConsumerState<PayPage> {
       if (!mounted) return;
       if (_noMachine(ref.read(tapProvider).config)) {
         if (_readerSaleReady(ref.read(tapProvider).config)) return _readerSale(amount ?? bill.dueMinor);
-        setState(() => _problem = VesopaReaders.current != null && StripeMachines.environment == 'live'
-            ? "The Vesopa Reader takes test payments only: it is not a certified card machine, so it can't take real money. Use Tap to Pay, QR Pay or cash."
-            : "This venue's Stripe reader can't take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can). Use Tap to Pay, QR Pay or cash.");
+        setState(() => _problem = '${VesopaReaders.current != null && StripeMachines.environment == 'live'
+            ? tr('The Vesopa Reader takes test payments only: it is not a certified card machine, so it can\'t take real money.')
+            : tr('This venue has no card reader Vesopa Go can send a payment to (a WisePOS E, S700 or S710).')} ${_otherWays(ref.read(tapProvider).config)}');
         return;
       }
     }
     _via = via;
     final payments = ref.read(paymentsProvider);
     if (via == 'tap') {
-      final why = await payments.whyUnavailable();
+      final manager = ref.read(tapProvider).clerk?.can(TillPermission.isManager) ?? false;
+      final why = payments is StripeTapToPay ? await payments.whyUnavailable(manager: manager) : await payments.whyUnavailable();
       if (why != null) {
         // A Stripe venue never pretends (owner, 2026-11-07: the sales were
         // test:… tenders that never reached Stripe). Stripe's sandbox is the
         // real test: on a device without Tap to Pay (an iPad), the payment
         // goes to the venue's Stripe reader instead, simulated or real.
         if (payments is StripeTapToPay) {
+          // Nobody has set this iPhone up yet, or there is no reader to take it
+          // instead: said here, with the bill still open.
+          if (why == tapNeedsManager || _noMachine(ref.read(tapProvider).config)) {
+            if (mounted) setState(() => _problem = why);
+            return;
+          }
           if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} Taking it on the Stripe card reader.', [why]))));
           return _card('machine', amount: amount);
         }
         // A test venue (the Kitchen, a practice copy) may pretend, so the
         // whole sale can be tried on an iPad (owner, 2026-11-02).
         if (ref.read(tapProvider).config.testVenue) return _testTap(why, amount ?? bill.dueMinor);
-        if (mounted) setState(() => _problem = '$why Use the card machine or cash.');
+        if (mounted) setState(() => _problem = tr('{0} Use the card machine or cash.', [why]));
         return;
       }
     }
@@ -540,7 +549,7 @@ class _PayPageState extends ConsumerState<PayPage> {
   /// What the clerk can do after a payment that did not go through.
   List<CardResultAction> _resultActions(Bill bill) {
     final r = _result?.result;
-    final other = _via == 'tap' ? 'machine' : 'tap';
+    final other = _otherCard(_via, ref.read(tapProvider).config);
     final again = _cardAmount.clamp(1, bill.dueMinor);
     void then(VoidCallback f) {
       _closeResult();
@@ -552,13 +561,13 @@ class _PayPageState extends ConsumerState<PayPage> {
         (icon: Icons.manage_search_rounded, label: tr('Check payment status'), onPressed: _checkResult, primary: true),
       if (r != PayResult.uncertain) ...[
         (icon: Icons.refresh_rounded, label: tr('Try again'), onPressed: () => then(() => _card(_via, amount: again)), primary: true),
-        if (!(other == 'tap' && _isIpad(context) && !ref.read(tapProvider).config.testVenue))
-        (
-          icon: other == 'machine' ? Icons.point_of_sale_rounded : Icons.contactless_rounded,
-          label: other == 'machine' ? tr('Use the card machine') : tr('Use Tap to Pay'),
-          onPressed: () => then(() => _card(other, amount: again)),
-          primary: false,
-        ),
+        if (other != null)
+          (
+            icon: _via == 'tap' ? Icons.point_of_sale_rounded : Icons.contactless_rounded,
+            label: _via == 'tap' ? tr('Use the card machine') : _canTap ? tr('Use {0}', [tapName()]) : other.label,
+            onPressed: () => then(() => other.take(again)),
+            primary: false,
+          ),
         (icon: Icons.qr_code_2_rounded, label: tr('QR Pay'), onPressed: () => then(() => _qr(again)), primary: false),
       ],
       // Apple 5.10: a receipt for the customer whether or not it went through.
@@ -587,7 +596,34 @@ class _PayPageState extends ConsumerState<PayPage> {
     await SharePlus.instance.share(ShareParams(text: text, subject: '${s.venue?.name ?? 'Vesopa'}: payment not taken'));
   }
 
-  bool _isIpad(BuildContext context) => defaultTargetPlatform == TargetPlatform.iOS && MediaQuery.sizeOf(context).shortestSide >= 600;
+  /// Whether Tap to Pay can take a card here: this device, this copy of Go and
+  /// this venue. Settings says the same ([tapToPayWhyNot]), so neither offers
+  /// what the other refuses. The demo has no venue to ask.
+  bool get _canTap {
+    final s = ref.read(tapProvider);
+    return !s.config.teya.any && tapToPayHere(context) && (s.demo || tapToPayWhyNot(s.config) == null);
+  }
+
+  /// What is left when a card cannot be taken, naming only what this device has.
+  String _otherWays(TapConfig config) => otherWaysToPay(tap: _canTap, qr: !config.qrPay.known || config.qrPay.available);
+
+  /// The other way this device can take a card, beside [via]; null where there
+  /// is none, so no key leads nowhere. A test venue may pretend on a device
+  /// without Tap to Pay (owner, 2026-11-02), but never one on Vesopa Pay: the
+  /// key marked as a test sent the bill to its real reader (2026-12-25).
+  ({String label, void Function(int amount) take})? _otherCard(String via, TapConfig config) {
+    if (config.bdQrOnly || config.teya.any) return null;
+    if (via == 'tap') {
+      final test = _readerSaleReady(config);
+      if (_noMachine(config) && !test) return null;
+      return (label: test ? tr('Vesopa Reader (test)') : tr('Card machine'), take: (amount) => _card('machine', amount: amount));
+    }
+    if (_canTap) return (label: tapName(), take: (amount) => _card('tap', amount: amount));
+    if (config.testVenue && config.tapProvider != 'stripe') {
+      return (label: tr('Test payment'), take: (amount) => _testTap(tapToPayWhyNot(config) ?? '', amount));
+    }
+    return null;
+  }
 
   /// A pretend Tap to Pay on a device without it, at a test venue only: the
   /// customer's screens as for a real one, and the tender marked as a test.
@@ -642,6 +678,11 @@ class _PayPageState extends ConsumerState<PayPage> {
       CardStep.pin => tr('The customer is entering their PIN'),
       CardStep.processing => tr('Authorising with the bank'),
       CardStep.done => tr('Payment approved'),
+      // An iPhone being set up: how far it has got (Apple 3.9.1).
+      null when _step == PayStep.activating => switch (StripeTapToPay.setUpProgress.value) {
+          final done? => tr('Getting {0} ready on this device: {1}%', [tapName(), (done * 100).round()]),
+          null => tr('Getting {0} ready on this device', [tapName()]),
+        },
       null => mapped?.detail,
     };
     final bill = ref.read(tapProvider).bills[widget.billId];
@@ -662,7 +703,7 @@ class _PayPageState extends ConsumerState<PayPage> {
       topInset: _facing ? 84 : 0,
       facing: _facing,
       amountMinor: _cardAmount + _tip,
-      heading: _facing ? (ref.read(tapProvider).venue?.name ?? tr('Pay by card')) : (machine ? tr('Card machine') : tr('Tap to Pay')),
+      heading: _facing ? (ref.read(tapProvider).venue?.name ?? tr('Pay by card')) : (machine ? tr('Card machine') : tapName()),
       step: step,
       detail: _facing && step == CardStep.present ? tr('Hold your card or phone flat against the top of this device') : words,
       device: _facing ? null : (machine ? "The venue's card machine" : ref.read(tapProvider.notifier).terminalName),
@@ -947,7 +988,9 @@ class _PayPageState extends ConsumerState<PayPage> {
   Widget build(BuildContext context) {
     if (_done != null) return _Approved(sale: _done!);
     // The customer's screens stay dark whatever the appearance.
-    if (_step != null || _cardStep != null || _result != null) return _cardScreen(context);
+    if (_step != null || _cardStep != null || _result != null) {
+      return ValueListenableBuilder<double?>(valueListenable: StripeTapToPay.setUpProgress, builder: (context, _, _) => _cardScreen(context));
+    }
 
     ref.listen(qrBillPaymentsProvider.select((m) => m[widget.billId]), (_, paid) => _takeQrBill(paid));
     final bill = ref.watch(tapProvider.select((s) => s.bills[widget.billId]));
@@ -956,24 +999,32 @@ class _PayPageState extends ConsumerState<PayPage> {
     if (bill == null) {
       return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('This sale is closed.'))));
     }
-    final teya = config.teya.any;
     // Apple (review 5.1, 5.2; HIG): on an iPhone, Tap to Pay on iPhone is the
     // first payment option, named so, whether or not it is set up yet (the
     // button sets it up); the card machine is the second.
-    // Without Apple's Tap to Pay entitlement in this build, an iPhone offers
-    // the card machine and QR Pay instead (tapToPayOnThisPlatform).
-    final iPhoneTap = defaultTargetPlatform == TargetPlatform.iOS && !_isIpad(context) && !teya && tapToPayOnThisPlatform;
-    final chosen = cardVia(settings, config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600);
+    // Where it cannot work (an iPad, a copy without Apple's permission, an
+    // iPhone too old for it, a venue without Vesopa Pay) it is not a key at all.
+    final canTap = _canTap;
+    final iPhoneTap = defaultTargetPlatform == TargetPlatform.iOS && canTap && (config.tapProvider == 'stripe' || ref.read(tapProvider).demo);
+    final chosen = cardVia(settings, config, tablet: GoDevice.isIpad);
     // QR Pay chosen for this device: the Card key is QR Pay (Apple's rule
     // keeps Tap to Pay on iPhone first on an iPhone; QR Pay is then second).
     final qrFirst = chosen == 'qr' && !iPhoneTap && !config.bdQrOnly;
-    var via = iPhoneTap ? 'tap' : (chosen == 'qr' ? cardVia(settings.copyWith(cardVia: ''), config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600) : chosen);
+    var via = iPhoneTap ? 'tap' : (chosen == 'qr' ? cardVia(settings.copyWith(cardVia: ''), config, tablet: GoDevice.isIpad) : chosen);
     // A Stripe venue whose readers Go cannot drive (an M2, a phone listed as a reader): the Card key
     // is never the card machine, even when this device's setting says so (owner's £0.66, 2026-12-08).
     // In Stripe's sandbox a paired Vesopa Reader stands in for the card machine (_readerSale).
-    final readerSale = _readerSaleReady(config);
-    if (via == 'machine' && _noMachine(config) && !readerSale && !GoDevice.isTv && tapToPayOnThisPlatform && !_isIpad(context) && !teya) via = 'tap';
-    final other = via == 'tap' ? 'machine' : 'tap';
+    // With no Tap to Pay here either, the Card key is QR Pay (2026-12-25: it sent
+    // the clerk to Tap to Pay, and Tap to Pay sent them back).
+    final noReader = _noMachine(config) && !_readerSaleReady(config);
+    if (via == 'machine' && noReader && canTap) via = 'tap';
+    final qrKey = config.bdQrOnly || qrFirst || (via == 'machine' && noReader && config.qrPay.available);
+    // QR Pay first: the card route this device would otherwise use is second.
+    final other = !qrFirst
+        ? _otherCard(via, config)
+        : via == 'machine' && noReader
+            ? null
+            : (label: via == 'tap' ? tapName() : tr('Card machine'), take: (int amount) => _card(via, amount: amount));
     final notes = CashNote.listFrom(config.cashNotes);
     final board = TillPayBoard(
       bill: bill,
@@ -986,19 +1037,11 @@ class _PayPageState extends ConsumerState<PayPage> {
         // Bangladesh (2026-12-09): QR Pay through BosheBoshe is how customers
         // pay (bKash, Nagad, Rocket or card on their own phone); no Tap to
         // Pay, card machine or Google Pay there.
-        card: config.bdQrOnly || qrFirst ? _qr : (amount) => _card(via, amount: amount),
-        cardLabel: config.bdQrOnly || qrFirst ? tr('QR Pay') : iPhoneTap ? tr('Tap to Pay on iPhone') : config.bangladesh ? tr('Tap to Pay') : tr('Card'),
-        // Tap to Pay on iPhone is not in iPadOS (Apple's guidelines): an
-        // iPad offers it only as a test venue's pretend payment.
-        // QR Pay first: the card route this device would otherwise use is second.
-        otherCard: qrFirst
-            ? (amount) => _card(via, amount: amount)
-            : config.bdQrOnly || teya || (other == 'tap' && (_isIpad(context) || !tapToPayOnThisPlatform) && !config.testVenue) ||
-                (other == 'machine' && config.tapProvider == 'stripe' && StripeMachines.usable.value == false && !readerSale)
-            ? null
-            : (amount) => _card(other, amount: amount),
-        otherCardLabel: qrFirst ? (via == 'tap' ? tr('Tap to Pay') : tr('Card machine')) : other == 'machine' ? (readerSale ? tr('Vesopa Reader (test)') : tr('Card machine')) : (_isIpad(context) ? tr('Test payment') : tr('Tap to Pay')),
-        qrPay: config.bdQrOnly || qrFirst ? null : _qr,
+        card: qrKey ? _qr : (amount) => _card(via, amount: amount),
+        cardLabel: qrKey ? tr('QR Pay') : iPhoneTap || config.bangladesh ? tapName() : tr('Card'),
+        otherCard: other?.take,
+        otherCardLabel: other?.label,
+        qrPay: qrKey ? null : _qr,
         training: VesopaReaders.current == null || config.bangladesh ? null : _training,
         googlePay: !config.bangladesh && (_googlePay != null || _debugShowGooglePay) ? _takeGooglePay : null,
         manualCard: config.bangladesh ? _qr : _manualCard,

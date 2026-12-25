@@ -106,7 +106,7 @@ class TeyaCardMachine implements PaymentService {
 
   @override
   Future<String?> whyUnavailable() async =>
-      await _machine() == null ? tr('No Teya card machine is chosen. Pick one on the Card machine page or in the back office.') : null;
+      await _machine() == null ? tr('No Teya card machine is chosen. Pick one in Settings, Teya card machine, or in the back office.') : null;
 
   @override
   Future<PaymentOutcome> take({
@@ -121,7 +121,7 @@ class TeyaCardMachine implements PaymentService {
     onStep?.call(PayStep.preparing);
     final machine = await _machine();
     if (machine == null) {
-      return PaymentOutcome(PayResult.unavailable, message: tr('No Teya card machine is chosen. Pick one on the Card machine page.'));
+      return PaymentOutcome(PayResult.unavailable, message: tr('No Teya card machine is chosen. Pick one in Settings, Teya card machine.'));
     }
     final reference = 'vesopa-${billRef ?? 'go'}-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'
         .replaceAll(RegExp(r'[^A-Za-z0-9_.:-]'), '');

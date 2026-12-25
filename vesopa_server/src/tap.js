@@ -292,11 +292,29 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
     }
   }
 
-  /** A practice venue, or one whose own card machine is on Dojo's sandbox. */
+  /** Whether the venue takes real cards through Stripe, whatever its Dojo row says. */
+  async function onLiveStripe(office) {
+    try {
+      const [[row]] = await pool.query(
+        'SELECT enabled, use_tap, environment FROM epos_stripe_settings WHERE office = ?', [office]);
+      return !!row && !!Number(row.enabled) && !!Number(row.use_tap) && row.environment === 'live';
+    } catch (e) {
+      if (e.code === 'ER_BAD_FIELD_ERROR' || e.code === 'ER_NO_SUCH_TABLE') return false;
+      throw e;
+    }
+  }
+
+  /**
+   * A practice venue, or one whose own card machine is on Dojo's sandbox.
+   * Never one that takes real cards through Stripe (2026-12-25): a venue can
+   * keep an old sandbox Dojo row, and Go's "Test payment" key there could
+   * charge a real card on its Stripe reader.
+   */
   async function isTestVenue(office) {
     try {
       const [[o]] = await pool.query('SELECT demo_of FROM offices WHERE contact_email = ?', [office]);
       if (o && o.demo_of != null) return true;
+      if (await onLiveStripe(office)) return false;
       const [[d]] = await pool.query('SELECT environment FROM epos_dojo_settings WHERE office = ?', [office]);
       return !!d && d.environment !== 'live';
     } catch (e) {

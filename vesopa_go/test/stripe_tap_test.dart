@@ -5,12 +5,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mek_stripe_terminal/mek_stripe_terminal.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_go/config/constants.dart';
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/payments/payment_service.dart';
+import 'package:vesopa_go/payments/stripe_machines.dart';
 import 'package:vesopa_go/payments/stripe_tap.dart';
+import 'package:vesopa_go/ui/tv.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('only the server saying succeeded is a sale', () {
     expect(stripeResult('succeeded'), PayResult.paid);
     expect(stripeResult('canceled'), PayResult.cancelled);
@@ -92,15 +96,21 @@ void main() {
   // 2026-12-23: what iPhones really sent, from the live log. The plugin writes
   // its name twice on iOS, so its own Dart side let the error through raw.
   group('an iPhone\'s Stripe errors', () {
+    setUp(() => debugTapGranted = false);
+    tearDown(() {
+      debugTapGranted = null;
+      debugDefaultTargetPlatformOverride = null;
+    });
     PlatformException ios(TerminalExceptionCode code, String message) => PlatformException(
         code: 'mek_stripe_terminalmek_stripe_terminal', details: <Object?>[code, message, null, null, null]);
 
     test('are read as Stripe\'s errors, not shown raw', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       final e = stripeError(ios(TerminalExceptionCode.commandNotAllowed,
           'Operation not permitted. Verify the app has the necessary entitlements and that the application bundle is valid.'));
       expect(e, isA<TerminalException>());
       final words = tapProblemWords(e as TerminalException);
-      expect(words, contains('Apple has not switched on Tap to Pay for this version'));
+      expect(words, noTapInThisBuild);
       for (final raw in ['PlatformException', 'mek_stripe', 'entitlements', 'bundle']) {
         expect(words, isNot(contains(raw)));
       }
@@ -130,7 +140,11 @@ void main() {
 
   test('a build Apple has not allowed never asks iOS, and says so', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    GoDevice.debugIpad = false;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      GoDevice.debugIpad = null;
+    });
     // No --dart-define=IOS_TAP_TO_PAY here, as in a TestFlight build today. A
     // call to Stripe's plugin or the server would throw in a test.
     final pay = StripeTapToPay(TapApi());
@@ -139,6 +153,90 @@ void main() {
     }
     expect(unsupportedPhone, contains('iPhone XS'));
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  // 2026-12-25: an iPad was told it waits for Apple's approval, which will
+  // never bring Tap to Pay to it.
+  test('an iPad is told it is an iPad, whatever Apple has allowed', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    GoDevice.debugIpad = true;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      GoDevice.debugIpad = null;
+      debugTapGranted = null;
+    });
+    final pay = StripeTapToPay(TapApi());
+    for (final granted in [false, true]) {
+      debugTapGranted = granted;
+      expect(tapToPayOnThisPlatform, isFalse);
+      expect(await pay.whyUnavailable(manager: true), noTapOnIpad);
+      expect(await pay.prepare(manager: true), noTapOnIpad);
+      expect(tapName(), 'Tap to Pay');
+      expect(tapCopyNote, isNull);
+      expect(otherWaysToPay(), 'Use QR Pay or cash.');
+    }
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  // Apple 3.8: any clerk who opened Go first was shown Apple's terms.
+  test('an iPhone nobody has set up is only set up by a manager', () async {
+    SharedPreferences.setMockInitialValues({});
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    GoDevice.debugIpad = false;
+    debugTapGranted = true;
+    StripeMachines.environment = 'live';
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      GoDevice.debugIpad = null;
+      debugTapGranted = null;
+      StripeMachines.environment = null;
+    });
+    final pay = StripeTapToPay(TapApi()..office = 'kitchen@venue.test');
+    expect(await pay.isSetUp(), isFalse);
+    // Neither the server nor Stripe is asked: a call to them would not say this.
+    expect(await pay.prepare(), tapNeedsManager);
+    expect(await pay.reset(), tapNeedsManager);
+    // Set up here once: from then on it readies itself for everyone.
+    SharedPreferences.setMockInitialValues({'go_ttp_ready_kitchen@venue.test': true});
+    expect(await pay.isSetUp(), isTrue);
+    expect(await (StripeTapToPay(TapApi()..office = 'other@venue.test')).isSetUp(), isFalse, reason: 'the terms are the venue\'s');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('Tap to Pay is called what Apple asks on an iPhone, and the copy says which it is', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    GoDevice.debugIpad = false;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      GoDevice.debugIpad = null;
+      debugTapGranted = null;
+      tapSupported.value = null;
+    });
+    debugTapGranted = true;
+    expect(tapName(vesopa: true), 'Tap to Pay on iPhone');
+    expect(tapCopyNote, 'This copy has Tap to Pay on iPhone');
+    expect(otherWaysToPay(), 'Use Tap to Pay on iPhone, QR Pay or cash.');
+    tapSupported.value = false; // an iPhone too old for it
+    expect(tapToPayOnThisPlatform, isFalse);
+    expect(otherWaysToPay(), 'Use QR Pay or cash.');
+    debugTapGranted = false;
+    expect(tapCopyNote, 'This copy does not have Tap to Pay on iPhone yet');
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(tapName(vesopa: true), 'Vesopa Tap to Pay');
+    expect(tapCopyNote, isNull);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('a payment goes to the reader chosen here, else one that is on, else the first', () {
+    final all = [
+      {'id': 'm2', 'device_type': 'stripe_m2', 'status': 'online'},
+      {'id': 'a', 'device_type': 'stripe_s700', 'status': 'offline'},
+      {'id': 'b', 'device_type': 'bbpos_wisepos_e', 'status': 'online'},
+    ];
+    expect(readerFor(all, 'a')?['id'], 'a');
+    expect(readerFor(all, null)?['id'], 'b');
+    expect(readerFor(all.take(2), null)?['id'], 'a');
+    expect(readerFor(all.take(1), 'm2'), isNull, reason: 'Go cannot send a payment to an M2');
   });
 
   test('one set-up at a time: whoever asks meanwhile gets the same one', () async {

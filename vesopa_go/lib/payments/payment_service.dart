@@ -12,12 +12,13 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform, ValueNotifier, visibleForTesting;
 import 'package:uuid/uuid.dart';
 
 import '../config/constants.dart' show iosTapToPayGranted;
 import '../data/api.dart';
 import '../ui/pages/card_machine_page.dart' show deviceMachine;
+import '../ui/tv.dart' show GoDevice;
 import 'package:vesopa_go/l10n/tr.dart';
 
 enum PayResult { paid, declined, cancelled, uncertain, unavailable }
@@ -30,11 +31,49 @@ class PaymentOutcome {
   bool get paid => result == PayResult.paid;
 }
 
-/// Whether Tap to Pay may be offered on this device at all: everywhere but an
-/// iPhone or iPad built without Apple's Tap to Pay entitlement
-/// ([iosTapToPayGranted]). Where it is false, Go shows no Tap to Pay button,
-/// card or set-up screen (App Review 2.1: nothing that cannot work).
-bool get tapToPayOnThisPlatform => kIsWeb || defaultTargetPlatform != TargetPlatform.iOS || iosTapToPayGranted;
+bool get _apple => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+/// Whether this copy of Vesopa Go may take Tap to Pay: every one but an iPhone
+/// or iPad copy built without Apple's permission ([iosTapToPayGranted]).
+bool get tapInThisBuild => !_apple || (debugTapGranted ?? iosTapToPayGranted);
+
+/// Set by tests: a copy built with Apple's permission, or without. Null asks
+/// the build itself.
+@visibleForTesting
+bool? debugTapGranted;
+
+/// What Stripe last said of this iPhone: false for one too old for Tap to Pay,
+/// out of date or with no passcode. Null until it is asked (stripe_tap.dart).
+final tapSupported = ValueNotifier<bool?>(null);
+
+/// Whether Tap to Pay may be offered on this device at all: not on an iPad, an
+/// iPhone copy without Apple's permission, or an iPhone that cannot do it.
+/// Where it is false, Go shows no Tap to Pay button, card or set-up screen
+/// (App Review 2.1: nothing that cannot work).
+bool get tapToPayOnThisPlatform => tapInThisBuild && !GoDevice.isIpad && !(_apple && tapSupported.value == false);
+
+/// What Tap to Pay is called on this device. Apple's rule: on an iPhone its
+/// full name every time, never shortened and never with ours in front of it.
+/// [vesopa] puts ours in front everywhere else.
+String tapName({bool vesopa = false}) => _apple && !GoDevice.isIpad
+    ? tr('Tap to Pay on iPhone')
+    : vesopa
+        ? tr('Vesopa Tap to Pay')
+        : tr('Tap to Pay');
+
+/// What a clerk can do when a card cannot be taken: only ways this device has.
+String otherWaysToPay({bool? tap, bool qr = true}) => (tap ?? (tapToPayOnThisPlatform && !GoDevice.isTv))
+    ? (qr ? tr('Use {0}, QR Pay or cash.', [tapName()]) : tr('Use {0} or cash.', [tapName()]))
+    : (qr ? tr('Use QR Pay or cash.') : tr('Take cash, or let another phone take the card: Settings, Send card payments to a card terminal.'));
+
+/// Which copy of Vesopa Go an iPhone has, for the version line in Settings:
+/// the test copy and TestFlight's look the same and only one takes Tap to Pay.
+/// Null everywhere else.
+String? get tapCopyNote => !_apple || GoDevice.isIpad
+    ? null
+    : tapInThisBuild
+        ? tr('This copy has Tap to Pay on iPhone')
+        : tr('This copy does not have Tap to Pay on iPhone yet');
 
 /// Where a step of the payment has got to, for the screen.
 enum PayStep { preparing, activating, linking, waitingForCard, onMachine, pin, signature, cancelling, confirming, done }
