@@ -1416,7 +1416,8 @@ class TapSession extends Notifier<TapState> {
       if (!there.contains(id) && (removed.contains(id) || mark?.rev != null)) {
         bills.remove(id);
         if (bill.paidMinor > 0) {
-          state = state.copyWith(message: tr('{0} was closed on another device. {1} had been paid on it here.', [bill.name, money(bill.paidMinor)]));
+          final said = tr('{0} was closed on another device. {1} had been paid on it here.', [bill.name, money(bill.paidMinor)]);
+          state = state.copyWith(alerts: [said, ...state.alerts]); // stays up until somebody presses OK
         }
       } else if (mark?.unsent ?? true) {
         again.add(id);

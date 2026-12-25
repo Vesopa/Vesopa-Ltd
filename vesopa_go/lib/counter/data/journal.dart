@@ -429,6 +429,7 @@ class Journal extends Notifier<JournalState> {
         },
       );
     } catch (_) {
+      if (!ref.mounted) return;
       state = JournalState(sales: state.sales, dayStarted: state.dayStarted, loaded: true, given: state.given);
     }
   }
@@ -459,9 +460,11 @@ class Journal extends Notifier<JournalState> {
       } catch (_) {
         // a full or locked store: the back office still has every sale
       }
+      if (!ref.mounted) return;
       state = JournalState(sales: state.sales, dayStarted: state.dayStarted);
     } else {
       await _save();
+      if (!ref.mounted) return;
       state = const JournalState();
     }
     _venue = office;
