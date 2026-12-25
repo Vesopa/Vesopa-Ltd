@@ -202,6 +202,9 @@ const whatsNewByVersion = <String, List<String>>{
     'Welsh in more places: the side menu, the sale keys, card payments, reasons, allergens and printer choices.',
     'The language is the first thing in Settings: the venue\'s, English or Cymraeg.',
   ],
+  '1.16.85': [
+    'Vesopa Play: album covers are shown whole, with Spotify beside them.',
+  ],
 };
 
 /// The notes to show once after an update to [VesopaBrand.appVersion], or
