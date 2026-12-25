@@ -203,8 +203,8 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
                     title: Text('${r['label']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(
                       '${r['simulated'] == true ? tr('Stripe test card machine') : _deviceName('${r['device_type']}')} · '
-                      '${r['status'] == 'online' ? 'Online' : 'Offline'}'
-                      '${StripeMachines.serverDriven(r) ? '' : "\nCan't take payments sent from Vesopa Go: use a WisePOS E, S700 or S710"}',
+                      '${r['status'] == 'online' ? tr('Online') : tr('Offline')}'
+                      '${StripeMachines.serverDriven(r) ? '' : '\n${tr("Can't take payments sent from Vesopa Go: use a WisePOS E, S700 or S710")}'}',
                     ),
                   ),
                 ),

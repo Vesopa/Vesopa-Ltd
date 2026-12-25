@@ -2967,5 +2967,7 @@
  "Looking for the main till": "Yn chwilio am y prif dil",
  "Found on the Wi-Fi by UDP 47820, then a direct TCP link on 47821 to the main till. The back office carries everything when the venue network cannot.": "Wedi'i ganfod ar y Wi-Fi drwy UDP 47820, yna cyswllt TCP uniongyrchol ar 47821 â'r prif dil. Y swyddfa gefn sy'n cario popeth pan na all rhwydwaith y lleoliad.",
  "{0}s ago": "{0} eiliad yn ôl",
- "{0} min ago": "{0} munud yn ôl"
+ "{0} min ago": "{0} munud yn ôl",
+ "Can't take payments sent from Vesopa Go: use a WisePOS E, S700 or S710": "Ni all gymryd taliadau a anfonir o Vesopa Go: defnyddiwch WisePOS E, S700 neu S710",
+ "{0} is paired to another Vesopa Go device. Hold its BOOT button for 5 seconds until the light flashes slowly, then add it again.": "Mae {0} wedi'i baru â dyfais Vesopa Go arall. Daliwch ei fotwm BOOT am 5 eiliad nes bod y golau'n fflachio'n araf, yna ychwanegwch ef eto."
 }
