@@ -191,8 +191,10 @@ Cancel has their answer at once; the reader is told until it has heard:
   says it again, and a new job waits for the reader to let go.
 - The server ends the job itself, tells the reader down the live link and at every
   hello until it answers, and holds the next job back until then (2.5 s at most).
-- The reader answers the Wi-Fi from a task of its own, so it hears a Cancel while it
-  is reading a card, and what was cancelled stays cancelled.
+- The reader answers the Wi-Fi from a task of its own, and its Wi-Fi no longer dozes
+  between packets, so it hears a Cancel while it is reading a card; what was cancelled
+  stays cancelled. Bench, a request every 60 ms for a minute: 0.12.0 lost 5 of 265 and
+  took up to 0.9 s with a card on it; 0.12.1 lost none of 904, at most 23 ms with a card.
 
 An update whose connection breaks off goes on from where it stopped (0.12.1), up to
 fifteen times: 300 ms from the server the file takes about three minutes.

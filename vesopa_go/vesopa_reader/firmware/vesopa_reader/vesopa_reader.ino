@@ -1677,6 +1677,9 @@ static void connectWifi() {
   wifiState = "connecting";
   WiFi.setHostname(("vesopa-reader-" + readerId.substring(3)).c_str());
   WiFi.mode(WIFI_STA);
+  // The Wi-Fi does not doze between packets (0.12.1): a reader is plugged in, and dozing made every answer
+  // to Vesopa Go wait 80 ms or more and lost some. With Bluetooth on it must doze: the two share the radio.
+  WiFi.setSleep(bleOn ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
   WiFi.begin(ssid.c_str(), wifiPass.c_str());
 }
 
