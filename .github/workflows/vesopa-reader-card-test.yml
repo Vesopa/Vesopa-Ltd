@@ -3,6 +3,9 @@
 #
 #   gh workflow run vesopa-reader-card-test.yml -R Vesopa/Vesopa-Ltd -f reader=VR-68B340 -f steps=write,read
 #
+# steps=check looks at Google Wallet and Apple Wallet instead (tool/wallet-tap-check.js):
+# are the club's cards set up so that a reader can read them? It changes nothing.
+#
 # It runs vesopa_server/tool/reader-card-test.js on the server, which asks the
 # running back office for what admin.vesopa.com > Readers does, so it all shows
 # there too. Nothing is copied to the server or restarted, and the member is
@@ -18,9 +21,9 @@ on:
         required: true
         default: VR-68B340
       steps:
-        description: write = put the test member on the card (replace = also over something else), read = read it back, wipe = clear it
+        description: write = put the test member on the card (replace = also over something else), read = read it back, wipe = clear it, check = look at the Google and Apple Wallet set-up
         type: choice
-        options: ['write,read', read, 'replace,read', wipe, 'write,read,wipe']
+        options: ['write,read', read, 'replace,read', wipe, 'write,read,wipe', check]
         default: 'write,read'
 
 permissions:
@@ -59,4 +62,6 @@ jobs:
           chmod 700 "$RUNNER_TEMP/ssh/askpass"
           export SSH_ASKPASS="$RUNNER_TEMP/ssh/askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=:0
           app="/home/$APP_USER/web/backoffice.vesopaepos.com/private/nodeapp"
-          { echo '```'; ssh "$SERVER" "su - $APP_USER -c \"cd '$app' && node - '$READER' '$STEPS'\"" < vesopa_server/tool/reader-card-test.js 2>&1; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          tool=vesopa_server/tool/reader-card-test.js
+          [ "$STEPS" = check ] && tool=vesopa_server/tool/wallet-tap-check.js
+          { echo '```'; ssh "$SERVER" "su - $APP_USER -c \"cd '$app' && node - '$READER' '$STEPS'\"" < "$tool" 2>&1; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
