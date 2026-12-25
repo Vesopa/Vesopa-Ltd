@@ -291,19 +291,25 @@ async function sendFcm(channel, payload, { which = '' } = {}) {
 /**
  * Send one message exactly as it is given (FCM HTTP v1's Message): a data
  * message for Go on Android, a Live Activity for the iPhone (go_live.js).
- * Resolves to 'ok', 'gone' or 'failed'; 'gone' is the token it was sent to, which
- * for a Live Activity is that activity's own, not the phone's.
+ * Resolves to 'ok', 'gone', 'failed' or 'unsure'; 'gone' is the token it was sent
+ * to, which for a Live Activity is that activity's own, not the phone's; 'unsure'
+ * is a message Firebase was given and did not answer in time: it may have gone out.
  */
 async function sendFcmMessage(message, { which = '' } = {}) {
   const creds = fcmCreds(which);
   if (!creds) return 'failed';
-  const post = async (token) =>
-    fetch(`https://fcm.googleapis.com/v1/projects/${creds.projectId}/messages:send`, {
+  let given = false;
+  const post = async (token) => {
+    given = true;
+    const res = await fetch(`https://fcm.googleapis.com/v1/projects/${creds.projectId}/messages:send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ message }),
       signal: AbortSignal.timeout(10_000),
     });
+    given = false; // answered
+    return res;
+  };
   try {
     let res = await post(await fcmAccessToken(creds));
     if (res.status === 401) res = await post(await fcmAccessToken(creds, { fresh: true }));
@@ -313,8 +319,8 @@ async function sendFcmMessage(message, { which = '' } = {}) {
     if (await fcmTokenGone(res)) return 'gone';
     console.warn(`[loyalty push] FCM ${res.status}`);
     return 'failed';
-  } catch {
-    return 'failed';
+  } catch (e) {
+    return given && e.name === 'TimeoutError' ? 'unsure' : 'failed';
   }
 }
 

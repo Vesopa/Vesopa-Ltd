@@ -33,6 +33,7 @@ const { checkApproval, ApprovalError } = require('./go_approval');
 const { attachAccess, requirePermission } = require('./permissions');
 const goPlan = require('./go_plan');
 const { goDeviceNames } = require('./go_device_names');
+const notices = require('./go_notices');
 
 // 'terminal' since 2026-11-16: a card terminal for the venue's tills (src/go_terminal.js).
 const MODES = ['ask', 'epos', 'kitchen', 'display', 'terminal'];
@@ -192,6 +193,7 @@ function goModeRoutes({ pool, secret, auth }) {
          VALUES (?, ?, 'ask', ?, UTC_TIMESTAMP())
          ON DUPLICATE KEY UPDATE running = VALUES(running), running_at = VALUES(running_at)`,
         [req.office, device.id, running]);
+      notices.changed(req.office); // what it is told follows its mode (go_notices.js)
       res.json({ ok: true });
     } catch (e) { next(e); }
   });
@@ -313,6 +315,7 @@ function goModeRoutes({ pool, secret, auth }) {
        VALUES (?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE mode = VALUES(mode), updated_by = VALUES(updated_by)`,
       [office, deviceId, mode, clamp(by, 191)]);
+    notices.changed(office);
   }
 
   router.get('/api/go/device-modes', auth, async (req, res, next) => {

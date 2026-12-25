@@ -27,12 +27,13 @@ function fakePool() {
   const pool = {
     db,
     async query(sql, args = []) {
-      if (/CREATE TABLE/.test(sql)) return [[]];
+      if (/CREATE TABLE|ALTER TABLE/.test(sql)) return [[]];
       if (/FROM offices/.test(sql)) return [[{ contact_email: 'venue@x.test' }]];
       if (/FROM bo_push_subscriptions WHERE office = \? AND disabled_at IS NULL/.test(sql)) return [db.subs.filter((s) => s.office === args[0] && !s.disabled_at)];
       if (/SELECT prefs FROM bo_push_subscriptions/.test(sql)) { const s = db.subs.find((x) => x.endpoint_hash === args[0] && !x.disabled_at); return [[s ? { prefs: s.prefs } : undefined]]; }
       if (/SELECT \* FROM bo_push_subscriptions WHERE endpoint_hash/.test(sql)) return [[db.subs.find((x) => x.endpoint_hash === args[0] && !x.disabled_at)]];
       if (/SELECT DISTINCT office FROM bo_push_subscriptions/.test(sql)) return [[...new Set(db.subs.filter((s) => !s.disabled_at).map((s) => s.office))].map((office) => ({ office }))];
+      if (/SELECT DISTINCT office FROM bo_push_devices/.test(sql)) return [[]];
       if (/FROM backoffice_users u JOIN bo_user_roles/.test(sql)) { const p = db.roles[args[0]]; return [[p ? { permissions: JSON.stringify(p) } : undefined]]; }
       if (/UPDATE bo_push_subscriptions SET last_ok_at/.test(sql)) return [{}];
       if (/UPDATE bo_push_subscriptions SET disabled_at = NOW\(\) WHERE id/.test(sql)) { db.subs.find((s) => s.id === args[0]).disabled_at = 'now'; return [{}]; }

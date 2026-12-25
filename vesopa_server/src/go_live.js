@@ -7,8 +7,8 @@
  * The phone is asleep, or Vesopa Go is closed, when these are looked at. So this
  * server keeps them right, and their buttons come straight back here:
  *
- *   POST /api/push/live           <- { token, platform, start?: { orders?, cast? } }
- *   POST /api/push/live/activity  <- { token, kind: 'orders'|'cast', update: hex | null }
+ *   POST /api/push/live           <- { token, platform, start?: { orders?, cast? }, boxes?: { orders?, cast? } }
+ *   POST /api/push/live/activity  <- { token, kind: 'orders'|'cast', update: hex | null, was?: hex }
  *   POST /live/act                <- { t }   a button: signed, one venue, one action
  *   POST /till/play/cast/token    (play_alexa.js) a TV cast to by a named phone
  *
@@ -27,6 +27,18 @@
  * only. An order is live until it is served, paid once it was ready, or has left
  * the board; one nobody ever ticks (a kitchen that works from paper) is let go.
  *
+ * WHO GETS WHAT (go_notices.js, 2026-12-25): the orders are for a device that runs
+ * as a kitchen screen, the TV's box for the one that put it there, and each has its
+ * switch. A device that stops being one of them has its box taken away at once.
+ *
+ * ONE BOX (2026-12-25: three of them for one order). A box can be changed or ended
+ * only with its own token, and an iPhone whose Go was swiped away never sends that.
+ * So no second box is started while one without a token may still stand; Go is asked
+ * for the token, and meanwhile a new order is an ordinary notification, as it is on
+ * Android and on an iPhone with no boxes:
+ *   { kind: 'kitchen', id }      a new order, or one that is ready
+ *   { kind: 'live.tokens' }      silent: Go reports the boxes that stand there
+ *
  * Nothing here may hold up or break what caused it: every call from another
  * module returns at once, and a missing table or Firebase is no box, no error.
  */
@@ -36,6 +48,7 @@ const crypto = require('crypto');
 const express = require('express');
 const push = require('./loyalty_push');
 const bo = require('./bo_push');
+const notices = require('./go_notices');
 const { limiter } = require('./public_limits');
 
 const MIN = 60 * 1000;
@@ -51,6 +64,12 @@ const STALE = 30 * MIN;
 const FRESH = 25 * MIN;
 /** Apple ends a Live Activity after eight hours: a new one takes over before. */
 const RENEW = 7.5 * HOUR;
+/** And leaves an ended one on the Lock Screen for up to four more: no box is older. */
+const ENDS = 8 * HOUR;
+const STANDS = 12 * HOUR;
+/** A box whose token has not come: when Go is asked for it, and from when new orders are told in the ordinary way. */
+const NUDGES = [1 * MIN, 5 * MIN, 15 * MIN];
+const STUCK = 2 * MIN;
 /** A box swiped away stays away until there have been no orders for this long. */
 const QUIET = 10 * MIN;
 /** The box goes this long after the last order. */
@@ -115,6 +134,25 @@ function activityMessage(token, live, { event, state, type, attributes, alert, l
   };
   return { token, apns: { live_activity_token: live, headers: { 'apns-priority': loud ? '10' : '5' }, payload: { aps } } };
 }
+
+/** An order as an ordinary notification, where there is no box to say it in. */
+function kitchenMessage(token, { id, title, body }) {
+  return {
+    token,
+    notification: { title, body },
+    data: { kind: 'kitchen', id: String(id) },
+    // One for each order: Ready takes the place of New order.
+    android: { priority: 'HIGH', notification: { channel_id: 'vesopa_kitchen', color: '#536D08', tag: `kitchen-${id}` } },
+    apns: { payload: { aps: { sound: 'default' } } },
+  };
+}
+
+/** Wakes Go on an iPhone, unseen, to say which boxes stand there. */
+const tokensMessage = (token) => ({
+  token,
+  data: { kind: 'live.tokens' },
+  apns: { headers: { 'apns-push-type': 'background', 'apns-priority': '5' }, payload: { aps: { 'content-available': 1 } } },
+});
 
 // ---- The words this server writes ---------------------------------------------------
 
@@ -227,7 +265,7 @@ function createGoLive({
 
   const venues = new Map();
   const venueOf = (office) => {
-    if (!venues.has(office)) venues.set(office, { timer: null, running: false, again: false, last: 0, known: null, shown: null, flash: null, final: null, by: new Map(), say: null });
+    if (!venues.has(office)) venues.set(office, { timer: null, running: false, again: false, last: 0, known: null, rang: new Map(), shown: null, flash: null, final: null, by: new Map(), say: null });
     return venues.get(office);
   };
   function touched(office) {
@@ -248,17 +286,19 @@ function createGoLive({
 
   async function look(office, v) {
     const mine = [...casts.values()].filter((c) => c.office === office && (c.on || c.over));
-    const iphones = await phonesOf(office);
-    const boxes = iphones.filter((p) => p.orders);
-    if (!mine.length && !boxes.length) return;
+    const phones = await phonesOf(office);
+    const kitchens = phones.filter((p) => p.kitchen && (p.box || p.said));
+    await Promise.all(phones.filter((p) => p.box && !p.kitchen).map((p) => takeAway(p, v)));
+    if (!kitchens.length) v.known = false; // whoever is next is not told of what came meanwhile
+    if (!mine.length && !kitchens.length) return;
     if (!v.say || now() - v.say.at > MIN) v.say = { at: now(), words: SAY[await languageOf(pool, office)] || SAY.en };
     const say = v.say.words;
     const orders = await ordersOf(office, say);
     const count = { ready: orders.filter((o) => o.live && o.stage === 2).length, making: orders.filter((o) => o.live && o.stage < 2).length };
     await Promise.all([
-      ...mine.filter((c) => c.platform !== 'ios').map((c) => tellAndroid(c, count)),
-      tellIphoneTvs(mine.filter((c) => c.platform === 'ios'), iphones, count, say),
-      boxes.length ? tellOrders(office, v, boxes, orders, say) : null,
+      ...mine.filter((c) => c.platform !== 'ios').map((c) => tellAndroid(c, phones, count)),
+      tellIphoneTvs(mine.filter((c) => c.platform === 'ios'), phones, count, say),
+      kitchens.length ? tellOrders(office, v, kitchens, orders, say) : null,
     ]);
   }
 
@@ -316,7 +356,7 @@ function createGoLive({
       if (!office || !order.id || !firebase()) return;
       const v = venueOf(office);
       const hasCast = [...casts.values()].some((c) => c.office === office);
-      if (!hasCast && !(await phonesOf(office)).some((p) => p.orders)) return;
+      if (!hasCast && !(await phonesOf(office)).some((p) => p.box && p.kitchen)) return;
       const rows = await quiet('SELECT id FROM epos_kitchen_tickets WHERE order_id = ? AND office = ?', [String(order.id), office]);
       if (!rows.length) return;
       const [tickets, modes, say] = await Promise.all([
@@ -339,18 +379,20 @@ function createGoLive({
     } catch (e) { log.warn && log.warn('[live] paid', e.message); }
   }
 
-  // ---- The iPhone's box of orders ----------------------------------------------------------
+  // ---- The kitchen's orders: a box on the iPhone and iPad, ordinary notifications elsewhere ----------------------------------------------------------
 
   async function tellOrders(office, v, phones, orders, say) {
     const at = now();
     const live = orders.filter((o) => o.live);
     // The first look since the server started: only what has just happened is news.
-    const isNew = (o) => (v.known ? !v.known.has(o.id) : at - o.changed < MIN);
+    // The first since there was no kitchen screen: nothing is, it is on its board.
+    const isNew = (o) => (v.known ? !v.known.has(o.id) : v.known === null && at - o.changed < MIN);
     const moved = live.filter((o) => (v.known && v.known.has(o.id) ? v.known.get(o.id) !== o.stage : isNew(o)));
     const rings = (o) => o.stage === 2 || (o.stage === 0 && isNew(o));
     moved.sort((a, b) => Number(rings(b)) - Number(rings(a)) || b.changed - a.changed);
     const [news] = moved;
     const loud = Boolean(news && rings(news));
+    v.rang = new Map(live.map((o) => [o.id, moved.includes(o) ? (rings(o) ? at : 0) : v.rang.get(o.id) || 0]));
     v.known = new Map(live.map((o) => [o.id, o.stage]));
     if (news) v.shown = news.id;
     if (loud) v.flash = null;
@@ -365,21 +407,42 @@ function createGoLive({
       const last = orders.find((o) => o.id === v.shown);
       const state = flash ? content(flash.order, flash.amount) : last ? content(last) : v.final || { stage: 2, number: '', place: say.counter, items: 1, since: Math.floor(at / 1000), live: 0, amount: '' };
       v.flash = null;
-      await Promise.all(phones.map((p) => endBox(p, 'orders', { ...state, live: 0, act: '' }, at + LINGER)));
+      await Promise.all(phones.filter((p) => p.box).map((p) => endBox(p, 'orders', { ...state, live: 0, act: '' }, at + LINGER)));
       return;
     }
     const shown = flash ? flash.order : live.find((o) => o.id === v.shown);
     const state = content(shown, flash ? flash.amount : '');
     v.final = state;
-    const words = { title: say.stages[shown.stage], body: [shown.number ? `${say.order} ${shown.number}` : '', shown.place].filter(Boolean).join(' · ') };
+    const wordsOf = (o) => ({ title: say.stages[o.stage], body: [o.number ? `${say.order} ${o.number}` : '', o.place].filter(Boolean).join(' · ') });
     const venue = clean(await tv.venueName(office), 60);
-    await Promise.all(phones.map((p) => {
+    await Promise.all(phones.map(async (p) => {
       const mineToo = by.get(shown.id) === p.id;
-      return tellBox(p, 'orders', {
-        office, state, words, ring: loud && !flash && !mineToo, type: 'OrdersAttributes', attributes: { venue },
+      const box = p.box ? await tellBox(p, 'orders', {
+        office, state, words: wordsOf(shown), ring: loud && !flash && !mineToo, type: 'OrdersAttributes', attributes: { venue },
         act: ACTS.order[shown.stage] ? signAct(secret, { office, kind: 'order', id: shown.id, act: ACTS.order[shown.stage], by: p.id }, at) : '',
-      });
+      }) : 'none';
+      // Only what rings: in this look, or since the box that cannot say it was started.
+      const stuck = box === 'stuck' && await rowOf(p.hash, 'orders');
+      const since = stuck ? stuck.started_ms : box === 'none' && p.said ? at - 1 : Infinity;
+      await tellPlain(p, office, live.filter((o) => v.rang.get(o.id) > since && by.get(o.id) !== p.id), wordsOf);
     }));
+  }
+
+  const heard = new Set(); // `${hash}|${order}|${stage}`: said there in the ordinary way
+  async function tellPlain(phone, office, orders, wordsOf) {
+    for (const o of orders) {
+      const key = `${phone.hash}|${o.id}|${o.stage}`;
+      if (heard.has(key)) continue;
+      heard.add(key);
+      if (heard.size > 5000) heard.delete(heard.values().next().value);
+      const result = await send(kitchenMessage(phone.token, { id: o.id, ...wordsOf(o) }), { which: 'go' });
+      if (result === 'failed') heard.delete(key);
+      if (result === 'gone') { // Vesopa Go is not on that phone any more
+        await quiet('UPDATE bo_push_devices SET disabled_at = NOW() WHERE token_hash = ?', [phone.hash]);
+        phones.delete(office);
+        return;
+      }
+    }
   }
   const later = (office, wait) => { const t = setTimeout(() => touched(office), wait); if (t.unref) t.unref(); };
 
@@ -392,7 +455,8 @@ function createGoLive({
     const k = keyOf(hash, kind);
     if (!rows.has(k)) {
       const [row] = await quiet('SELECT * FROM bo_push_live_boxes WHERE token_hash = ? AND kind = ?', [hash, kind]);
-      rows.set(k, row ? { ...row, started_ms: Number(row.started_ms), until_ms: row.until_ms == null ? null : Number(row.until_ms), told: null, sent: 0 } : null);
+      // Somebody else may have read it, and changed it, meanwhile.
+      if (!rows.has(k)) rows.set(k, row ? { ...row, started_ms: Number(row.started_ms), until_ms: row.until_ms == null ? null : Number(row.until_ms), told: null, sent: 0 } : null);
     }
     return rows.get(k);
   }
@@ -409,46 +473,73 @@ function createGoLive({
     return quiet('DELETE FROM bo_push_live_boxes WHERE token_hash = ? AND kind = ?', [row.token_hash, row.kind]);
   }
 
-  /** Starts the box, or puts `state` in it. `ref`: which TV it is about; '' for the orders. */
+  /** Still what is kept. Its token may have come, or another one, while Firebase was asked. */
+  const current = (row) => rows.get(keyOf(row.token_hash, row.kind)) === row;
+
+  /** Its box started and no token came: Go, when it only sleeps, is asked for it again. */
+  async function nudge(phone, row, at) {
+    const due = NUDGES.filter((wait) => at - row.started_ms >= wait).length;
+    if (due <= (row.nudged || 0)) return;
+    row.nudged = due;
+    await send(tokensMessage(phone.token), { which: 'go' });
+  }
+
+  /**
+   * Starts the box, or puts `state` in it. `ref`: which TV it is about; '' for the orders.
+   * Answers 'box' when the phone has the news in one, 'away' when the person took it
+   * away, 'stuck' when one stands that cannot be changed, and 'none' without one.
+   */
   async function tellBox(phone, kind, { office, ref = '', state, act, words, ring = false, type, attributes }) {
     const at = now();
     const told = JSON.stringify([ref, state]);
     let row = await rowOf(phone.hash, kind);
+    if (row && !notices.sameVenue(row.office, office)) { await drop(row); row = null; } // from the venue it was in before
     if (row && row.state === 'gone') {
       const again = row.ref !== ref || (row.until_ms != null && at >= row.until_ms);
-      if (!again) { if (row.until_ms != null) { row.until_ms = null; await keep(row); } return; }
+      if (!again) { if (row.until_ms != null) { row.until_ms = null; await keep(row); } return 'away'; }
       row = null;
     }
     // Started, and its token has not come yet: it is given the news when it does.
     if (row && row.state === 'starting') {
       if (row.ref !== ref) { row.ref = ref; await keep(row); }
-      if (at - row.started_ms < STALE) return;
+      if (at - row.started_ms < STANDS) {
+        await nudge(phone, row, at);
+        return at - row.started_ms < STUCK ? 'box' : 'stuck';
+      }
       row = null;
     }
     const message = (event, live, extra = {}) => activityMessage(phone.token, live, { event, state: { ...state, act }, at, stale: at + STALE, ...extra });
     if (row && at - row.started_ms > RENEW) {
-      await send(message('end', row.update_token, { dismiss: at }), { which: 'go' });
+      const over = await send(message('end', row.update_token, { dismiss: at }), { which: 'go' });
+      // It still stands: tried again.
+      if (!current(row) || (!['ok', 'gone'].includes(over) && at - row.started_ms < ENDS)) return 'box';
       await drop(row);
       row = null;
     }
     if (row) {
-      if (row.told === told && at - row.sent < FRESH) return;
+      if (row.told === told && at - row.sent < FRESH) return 'box';
       const result = await send(message('update', row.update_token, { loud: ring, alert: ring ? { ...words, sound: 'default' } : null }), { which: 'go' });
+      if (!current(row)) return 'box';
       if (result === 'ok') { row.told = told; row.sent = at; if (row.ref !== ref) { row.ref = ref; await keep(row); } }
       // Its token is dead: the person, or iOS, took the box away.
       if (result === 'gone') await keep({ ...row, ref, state: 'gone', update_token: null, until_ms: null });
-      return;
+      return 'box';
     }
     const start = phone.start[kind];
-    if (!start) return;
+    if (!start) return 'none';
+    // Kept before it is sent: its token may be here before Firebase's answer is.
+    row = { token_hash: phone.hash, kind, office, ref, state: 'starting', update_token: null, started_ms: at, until_ms: null, told, sent: at };
+    await keep(row);
     // Apple starts no box without an alert, and priority 5 may wait for the
     // phone to be picked up. It makes a sound only for what is news.
     const result = await send(message('start', start, { type, attributes, loud: true, alert: ring ? { ...words, sound: 'default' } : words }), { which: 'go' });
-    if (result === 'ok') await keep({ token_hash: phone.hash, kind, office, ref, state: 'starting', update_token: null, started_ms: at, until_ms: null, told, sent: at });
+    if (result === 'ok' || result === 'unsure' || !current(row)) return 'box';
+    await drop(row);
     if (result === 'gone') {
       phone.start[kind] = null;
       await quiet(`UPDATE bo_push_live SET start_${kind === 'cast' ? 'cast' : 'orders'} = NULL WHERE token_hash = ?`, [phone.hash]);
     }
+    return 'none';
   }
 
   /** Takes the box away. False when it is still there: not reached, or not to be spoken to yet. */
@@ -462,36 +553,85 @@ function createGoLive({
       return true;
     }
     // It is ended when its token comes.
-    if (row.state === 'starting' && at - row.started_ms < STALE) return false;
+    if (row.state === 'starting' && at - row.started_ms < STANDS) { await nudge(phone, row, at); return false; }
     if (row.state === 'starting') { await drop(row); return true; }
     const result = await send(activityMessage(phone.token, row.update_token, { event: 'end', state, at, dismiss }), { which: 'go' });
-    if (result !== 'failed') await drop(row);
-    return result !== 'failed';
+    const over = ['ok', 'gone'].includes(result) && current(row);
+    if (over) await drop(row);
+    return over;
   }
+
+  /** Not a device for the kitchen's orders, or not any more: the box it has goes now. */
+  async function takeAway(phone, v) {
+    const row = await rowOf(phone.hash, 'orders');
+    if (!row) return;
+    if (row.state === 'gone') { await drop(row); return; }
+    const at = now();
+    const last = v.final || { stage: 0, number: '', place: '', items: 1, since: Math.floor(at / 1000), amount: '' };
+    await endBox(phone, 'orders', { ...last, live: 0, act: '' }, at);
+  }
+
+  /** Signed out of this venue: its boxes went from the phone with it, and nothing of them is kept. */
+  async function forget(hash, office) {
+    for (const kind of ['orders', 'cast']) {
+      const row = await rowOf(hash, kind);
+      if (row && notices.sameVenue(row.office, office)) await drop(row);
+      ended.delete(keyOf(hash, kind));
+    }
+    await quiet('DELETE FROM bo_push_live WHERE token_hash = ? AND office = ?', [hash, office]);
+  }
+  /** The same phone under a new token of Firebase's: its boxes go with it. */
+  async function moveTo(from, to) {
+    const [live] = await quiet('SELECT * FROM bo_push_live WHERE token_hash = ?', [from]);
+    for (const kind of ['orders', 'cast']) {
+      const row = await rowOf(from, kind);
+      if (!row) continue;
+      await drop(row);
+      if (!(await rowOf(to, kind))) await keep({ ...row, token_hash: to, began: live ? live[`start_${kind}`] : null });
+    }
+    await quiet('DELETE FROM bo_push_live WHERE token_hash = ?', [from]);
+  }
+  notices.onChange(async (office, { left, moved }) => {
+    phones.delete(office);
+    if (left) await forget(left, office);
+    if (moved) await moveTo(...moved);
+    phones.delete(office);
+    touched(office);
+  });
 
   // ---- The phones ----------------------------------------------------------------------------------
 
-  /** The venue's iPhones and iPads that take live boxes, read once a minute. */
+  /** The venue's devices with Vesopa Go, and what each is to be told, read once a minute. */
   const phones = new Map();
   async function phonesOf(office) {
     const kept = phones.get(office);
     if (kept && now() - kept.at < MIN) return kept.list;
+    // Whatever changes while this reads (a switch, a sign-out) is read again.
+    const reading = { at: 0, list: [] };
+    phones.set(office, reading);
+    const [devices, tokens] = await Promise.all([
+      quiet('SELECT * FROM bo_push_devices WHERE office = ?', [office]),
+      quiet('SELECT * FROM bo_push_live WHERE office = ? AND platform = ?', [office, 'ios']),
+    ]);
+    const mine = devices.filter((d) => !d.app || d.app === 'go');
+    const here = new Set(await notices.signedIn(pool, office, mine.filter((d) => !d.disabled_at)));
+    const modes = mine.length ? await notices.modesOf(pool, office) : null;
+    const roles = new Map();
     const list = [];
-    const found = await quiet('SELECT * FROM bo_push_live WHERE office = ? AND platform = ?', [office, 'ios']);
-    if (found.length) {
-      const devices = await quiet('SELECT * FROM bo_push_devices WHERE office = ? AND disabled_at IS NULL', [office]);
-      const roles = new Map();
-      for (const p of found) {
-        const d = devices.find((x) => x.token_hash === p.token_hash);
-        if (!d) continue;
-        list.push({
-          hash: p.token_hash, id: p.token_hash.slice(0, 10), token: p.token, start: { orders: p.start_orders, cast: p.start_cast },
-          // The same choice and the same permission as the notification of a new order.
-          orders: bo.readPrefs(d.prefs).orders && await bo.allowed(pool, d, 'orders', roles),
-        });
-      }
+    for (const d of mine) {
+      const live = tokens.find((x) => x.token_hash === d.token_hash);
+      const on = here.has(d); // else signed out, or gone: told nothing, and what stands there goes
+      list.push({
+        hash: d.token_hash, id: d.token_hash.slice(0, 10), token: d.token,
+        box: Boolean(live), start: live ? { orders: live.start_orders, cast: live.start_cast } : {},
+        // Its Go says what it runs as, so it knows an ordinary notification of the kitchen's.
+        said: Boolean(d.mode),
+        // The same permission as the notification of a new order.
+        kitchen: on && notices.wants(d, 'kitchen', modes) && await bo.allowed(pool, d, 'orders', roles),
+        tv: on && notices.wants(d, 'tv', modes),
+      });
     }
-    phones.set(office, { at: now(), list });
+    if (phones.get(office) === reading) phones.set(office, { at: now(), list });
     return list;
   }
 
@@ -564,16 +704,19 @@ function createGoLive({
   }
   const showing = (c) => c.on && !c.over && now() - c.since * 1000 < LONGEST;
 
-  async function tellAndroid(c, count) {
-    const on = showing(c);
+  async function tellAndroid(c, phones, count) {
+    // Its switch is off, or it was signed out: the TV goes on, the phone says nothing of it.
+    const phone = phones.find((p) => p.hash === c.hash);
+    const wanted = !phone || phone.tv;
+    const on = showing(c) && wanted;
     const forget = () => { if (c.over && casts.get(c.id) === c) casts.delete(c.id); };
     if (!c.token) return forget();
     const told = JSON.stringify([on, c.role, count.ready, count.making]);
-    if (c.told === told || (!on && c.told && JSON.parse(c.told)[0] === false)) return forget();
+    if (c.told === told || (!on && (c.told ? JSON.parse(c.told)[0] === false : !wanted))) return forget();
     const before = c.told ? JSON.parse(c.told) : [null, null, 0];
     const high = before[0] !== on || before[1] !== c.role || count.ready > before[2];
     const result = await send(castMessage(c.token, { id: c.id, on, tv: c.tv, role: c.role, since: c.since, ...count, act: on ? actsOf(c) : {} }, { high }), { which: 'go' });
-    if (result === 'failed' && c.tries < 3) { c.tries++; later(c.office, everyMs); return undefined; }
+    if (['failed', 'unsure'].includes(result) && c.tries < 3) { c.tries++; later(c.office, everyMs); return undefined; }
     c.tries = 0;
     c.told = told;
     if (result === 'gone') c.token = null;
@@ -581,7 +724,7 @@ function createGoLive({
   }
 
   /** One box for a TV on each iPhone: the one it put on last. */
-  async function tellIphoneTvs(mine, iphones, count, say) {
+  async function tellIphoneTvs(mine, phones, count, say) {
     const each = new Map();
     for (const c of mine) {
       const best = each.get(c.hash);
@@ -590,9 +733,12 @@ function createGoLive({
     const at = now();
     const left = new Set(); // boxes still to be taken away: their TV is kept until they are
     await Promise.all([...each.values()].filter((c) => c.token).map(async (c) => {
-      const phone = iphones.find((p) => p.hash === c.hash) || { hash: c.hash, id: c.hash.slice(0, 10), token: c.token, start: {} };
+      const known = phones.find((p) => p.hash === c.hash);
+      const row = known ? null : await rowOf(c.hash, 'cast');
+      if (!known && !(row && notices.sameVenue(row.office, c.office))) return; // the phone is another venue's now
+      const phone = known || { hash: c.hash, id: c.hash.slice(0, 10), token: c.token, start: {}, tv: true };
       const state = { role: c.role, tv: c.tv, since: c.since, ...count };
-      if (!showing(c)) {
+      if (!showing(c) || !phone.tv) {
         if (!(await endBox(phone, 'cast', { ...state, act: Object.fromEntries(ACTS.tv.map((a) => [a, ''])) }, at))) left.add(c.hash);
         return;
       }
@@ -601,7 +747,7 @@ function createGoLive({
         words: { title: say.roles[c.role], body: `${say.on} ${c.tv}` },
       });
     }));
-    for (const c of mine) if (c.over && (!left.has(c.hash) || at - c.over > STALE)) casts.delete(c.id);
+    for (const c of mine) if (c.over && (!left.has(c.hash) || at - c.over > STANDS)) casts.delete(c.id);
   }
 
   // ---- A button was pressed ----------------------------------------------------------------------------
@@ -650,6 +796,20 @@ function createGoLive({
   /** The body, taken out of the request first of all: the activity log keeps what is left there, and never a token. */
   const take = [express.json(), (req, _res, next) => { req.taken = req.body || {}; req.body = {}; next(); }];
 
+  /** This phone has a box of this kind, and this is the token it changes with. */
+  async function stands(hash, kind, update, office) {
+    const had = await rowOf(hash, kind);
+    const row = had && notices.sameVenue(had.office, office) ? had : null;
+    if (row && row.state === 'on' && row.update_token === update) return;
+    const of = [...casts.values()].filter((c) => c.hash === hash && !c.over).sort((x, y) => y.since - x.since)[0];
+    await keep({ ...(row || { token_hash: hash, kind, ref: kind === 'cast' && of ? of.id : '', started_ms: now() }), office, state: 'on', update_token: update, until_ms: null, told: null, sent: 0 });
+  }
+  /** An older Go signs up only when it opens: which device it is, for its mode, from whatever it sends. */
+  async function learn(req, hash, office) {
+    const { seat, device } = await notices.seatOf(pool, req);
+    if (seat) await quiet('UPDATE bo_push_devices SET device_id = COALESCE(device_id, ?), seat_id = COALESCE(seat_id, ?) WHERE token_hash = ? AND office = ?', [device, seat, hash, office]);
+  }
+
   router.post('/api/push/live', take, sessionOrTill, async (req, res, next) => {
     try {
       const b = req.taken;
@@ -658,15 +818,36 @@ function createGoLive({
       if (!bo.FCM_TOKEN.test(token)) return problem(res, 'That is not a notification token.');
       if (!['android', 'ios'].includes(platform)) return problem(res, 'Platform must be android or ios.');
       const start = b.start || {};
-      if (['orders', 'cast'].some((k) => start[k] != null && !HEX.test(String(start[k])))) return problem(res, 'That is not a Live Activity token.');
+      const boxes = b.boxes || {};
+      if (['orders', 'cast'].some((k) => [start[k], boxes[k]].some((t) => t != null && !HEX.test(String(t))))) return problem(res, 'That is not a Live Activity token.');
       const office = await deviceOffice(req);
       if (!office) return res.status(401).json({ error: 'Not signed in' });
       await ensure();
+      const hash = bo.hash(token);
+      // A start token is one phone's: whoever else has it is this one, before Firebase gave it a new token.
+      for (const k of ['orders', 'cast'].filter((x) => start[x])) {
+        for (const old of await quiet(`SELECT token_hash FROM bo_push_live WHERE start_${k} = ? AND token_hash <> ?`, [start[k], hash])) {
+          await quiet('UPDATE bo_push_devices SET disabled_at = NOW() WHERE token_hash = ?', [old.token_hash]);
+          await moveTo(old.token_hash, hash);
+        }
+      }
       await pool.query(
         `INSERT INTO bo_push_live (token_hash, office, platform, token, start_orders, start_cast) VALUES (?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE office = VALUES(office), platform = VALUES(platform),
            start_orders = COALESCE(VALUES(start_orders), start_orders), start_cast = COALESCE(VALUES(start_cast), start_cast)`,
-        [bo.hash(token), office, platform, token, start.orders || null, start.cast || null]);
+        [hash, office, platform, token, start.orders || null, start.cast || null]);
+      for (const kind of ['orders', 'cast']) {
+        const came = start[kind] ? await rowOf(hash, kind) : null;
+        // It came with this phone (moveTo), which starts its boxes with another token
+        // now: Go was deleted and put back, and its boxes were deleted with it.
+        if (came && came.began && came.began !== start[kind]) await drop(came);
+        else if (came) came.began = null;
+        if (boxes[kind]) await stands(hash, kind, String(boxes[kind]), office);
+        // None stands there, though one was started: the next may be. One of the last minute may be on its way.
+        const row = boxes[kind] === null ? await rowOf(hash, kind) : null;
+        if (row && row.state === 'starting' && now() - row.started_ms > MIN) await drop(row);
+      }
+      await learn(req, hash, office);
       phones.delete(office);
       touched(office);
       return res.status(201).json({ ok: true });
@@ -679,18 +860,20 @@ function createGoLive({
       const token = String(b.token || '').trim();
       if (!bo.FCM_TOKEN.test(token)) return problem(res, 'That is not a notification token.');
       if (!['orders', 'cast'].includes(b.kind)) return problem(res, 'Kind must be orders or cast.');
-      if (b.update != null && !HEX.test(String(b.update))) return problem(res, 'That is not a Live Activity token.');
+      if ([b.update, b.was].some((t) => t != null && !HEX.test(String(t)))) return problem(res, 'That is not a Live Activity token.');
       const office = await deviceOffice(req);
       if (!office) return res.status(401).json({ error: 'Not signed in' });
       await ensure();
       const hash = bo.hash(token);
+      await learn(req, hash, office);
       const had = await rowOf(hash, b.kind);
-      const row = had && had.office === office ? had : null;
+      const row = had && notices.sameVenue(had.office, office) ? had : null;
       if (b.update) {
-        const of = [...casts.values()].filter((c) => c.hash === hash && !c.over).sort((x, y) => y.since - x.since)[0];
-        await keep({ ...(row || { token_hash: hash, kind: b.kind, ref: b.kind === 'cast' && of ? of.id : '', started_ms: now() }), office, state: 'on', update_token: String(b.update), until_ms: null, told: null, sent: 0 });
+        await stands(hash, b.kind, String(b.update), office);
         phones.delete(office);
         touched(office);
+      } else if (row && b.was && b.was !== row.update_token) {
+        // An old copy was swiped away, not the box that stands.
       } else if (row && row.state !== 'gone') {
         // The box this server ended a moment ago leaves the screen by itself,
         // which is nobody's wish about the one that followed it.
@@ -754,4 +937,4 @@ function createGoLive({
   return { router, touched, paid, begin, tvSeen, tvLeft, act, sweep, resume, start, ensure, casts };
 }
 
-module.exports = { createGoLive, signAct, readAct, castMessage, activityMessage, placeOf };
+module.exports = { createGoLive, signAct, readAct, castMessage, activityMessage, kitchenMessage, placeOf };

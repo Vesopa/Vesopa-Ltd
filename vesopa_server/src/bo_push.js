@@ -14,8 +14,12 @@
  * "get the FCM configuration running"), and gets the same messages through
  * Firebase Cloud Messaging (loyalty_push.js sendFcm).
  *
- *   POST   /api/push/device        <- { token, platform, app }   (Vesopa Go)
+ *   POST   /api/push/device        <- { token, platform, app, app_version, device_id, mode, prefs }
+ *                                  -> { ok, ready, prefs, mode, sends }   (Vesopa Go)
  *   POST   /api/push/device/remove <- { token }
+ * What a Go device is told follows what it runs as and its own switches
+ * (go_notices.js); an older Go sends only the first three.
+ *
  * Web Push itself is loyalty_push.js's: the same VAPID keys, the same sender.
  * A person gets a kind only while their role has its key, checked when it is
  * sent, so a role changed today stops tonight's message.
@@ -31,14 +35,33 @@ const express = require('express');
 const { requireAuth, requireTerminal } = require('./auth');
 const { parsePermissions } = require('./permissions');
 const push = require('./loyalty_push');
+const notices = require('./go_notices');
 
 const KINDS = { sales: 'reports.sales', refunds: 'reports.voids', offline: 'programming.devices', orders: 'dashboard.view', daily: 'reports.sales' };
 const ALL_ON = Object.fromEntries(Object.keys(KINDS).map((k) => [k, true]));
 const isMissing = (e) => e && (e.code === 'ER_NO_SUCH_TABLE' || e.errno === 1146);
 
+/**
+ * What go_notices.js needs to know of a device, added in place (2026-12-25). A
+ * database that refuses has them all as tills, as they were, and is asked again
+ * in ten minutes and not at every sale.
+ */
+let widened = null;
+const widen = (pool) => (widened ||= (async () => {
+  try {
+    for (const column of ['device_id VARCHAR(64)', 'seat_id CHAR(36)', 'mode VARCHAR(12)', 'app_version VARCHAR(20)']) {
+      await pool.query(`ALTER TABLE bo_push_devices ADD COLUMN ${column} NULL`)
+        .catch((e) => { if (e.code !== 'ER_DUP_FIELDNAME') throw e; });
+    }
+  } catch (e) {
+    console.warn('[bo_push] columns:', e.message);
+    setTimeout(() => { widened = null; }, 10 * 60 * 1000).unref?.();
+  }
+})());
+
 let ensured = false;
 async function ensureTables(pool) {
-  if (ensured) return;
+  if (ensured) return widen(pool);
   await pool.query(`CREATE TABLE IF NOT EXISTS bo_push_subscriptions (
     id            INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     office        VARCHAR(190) NOT NULL,
@@ -79,8 +102,10 @@ async function ensureTables(pool) {
     PRIMARY KEY (office, day)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   ensured = true;
+  return widen(pool);
 }
 
+const clamp = (s, n) => String(s ?? '').trim().slice(0, n);
 const hash = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const cleanPrefs = (p) => {
   const out = {};
@@ -145,12 +170,16 @@ async function notifyDevices(pool, office, kind, msg, sendFcm) {
   try {
     if (!push.fcmReady('go')) return 0;
     await ensureTables(pool);
-    const [devs] = await pool.query(
+    const [found] = await pool.query(
       'SELECT * FROM bo_push_devices WHERE office = ? AND disabled_at IS NULL', [office]);
+    if (!found.length) return 0;
+    const devs = await notices.signedIn(pool, office, found);
+    if (devs.length < found.length) notices.changed(office);
+    const modes = await notices.modesOf(pool, office);
     const roles = new Map();
     let sent = 0;
     for (const d of devs) {
-      if (!readPrefs(d.prefs)[kind]) continue;
+      if (!notices.wants(d, kind, modes)) continue;
       if (!(await allowed(pool, d, kind, roles))) continue;
       const result = await sendFcm({ endpoint: d.token }, { title: msg.title, body: msg.body || '', url: msg.url || '/v2/', id: msg.tag || kind, kind }, { which: 'go' });
       if (result === 'ok') {
@@ -348,10 +377,13 @@ async function dailySummary({ pool, at = new Date(), opts } = {}) {
   if (minutes < DAILY_AT) return 0;
   try {
     await ensureTables(pool);
-    const [venues] = await pool.query(
+    // Two reads: a venue may have only browsers, or only Vesopa Go.
+    const [browsers] = await pool.query(
       'SELECT DISTINCT office FROM bo_push_subscriptions WHERE disabled_at IS NULL');
+    const [devices] = await pool.query(
+      "SELECT DISTINCT office FROM bo_push_devices WHERE disabled_at IS NULL AND app = 'go'");
     let told = 0;
-    for (const { office } of venues) {
+    for (const office of new Set([...browsers, ...devices].map((r) => r.office))) {
       const [[today]] = await pool.query(
         `SELECT COUNT(*) AS sales, COALESCE(SUM(total_minor), 0) AS gross FROM epos_orders
           WHERE email = ? AND closed_at IS NOT NULL AND closed_at >= CURDATE()`, [office]);
@@ -474,20 +506,49 @@ function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
     } catch (e) { next(e); }
   });
 
-  // Vesopa Go: its FCM token, under the signed-in person or the device's venue.
+  /**
+   * What this device is, on its row: never a reason to refuse its token. Any other
+   * token of the same device is one Firebase has replaced. Answers what was kept.
+   */
+  async function remember(office, tokenHash, d) {
+    try {
+      await pool.query('UPDATE bo_push_devices SET device_id = ?, seat_id = ?, mode = ?, app_version = ? WHERE token_hash = ?',
+        [d.device_id, d.seat_id, d.mode, d.app_version, tokenHash]);
+      if (d.device_id) {
+        const [others] = await pool.query(
+          "SELECT id, token_hash FROM bo_push_devices WHERE office = ? AND device_id = ? AND token_hash <> ? AND app = 'go' AND disabled_at IS NULL",
+          [office, d.device_id, tokenHash]);
+        for (const o of others) {
+          await pool.query('UPDATE bo_push_devices SET disabled_at = NOW() WHERE id = ?', [o.id]);
+          await notices.changed(office, { moved: [o.token_hash, tokenHash] });
+        }
+      }
+      return d;
+    } catch (e) {
+      console.warn('[bo_push] device:', e.message);
+      return {};
+    }
+  }
+
+  // Vesopa Go: its FCM token, under the signed-in person or the device's venue,
+  // with what it runs as and its switches.
   router.post('/push/device', sessionOrTill, express.json(), async (req, res, next) => {
     try {
-      const token = String((req.body && req.body.token) || '').trim();
-      const platform = String((req.body && req.body.platform) || '').toLowerCase();
-      const app = String((req.body && req.body.app) || 'go').toLowerCase().slice(0, 16);
+      const b = req.body || {};
+      const token = String(b.token || '').trim();
+      const platform = String(b.platform || '').toLowerCase();
+      const app = String(b.app || 'go').toLowerCase().slice(0, 16);
       if (!FCM_TOKEN.test(token)) return res.status(400).json({ error: 'That is not a notification token.' });
       if (!['android', 'ios'].includes(platform)) return res.status(400).json({ error: 'Platform must be android or ios.' });
       await ensureTables(pool);
       const office = await deviceOffice(req);
       if (!office) return res.status(401).json({ error: 'Not signed in' });
       const person = req.user && !req.user.scope ? req.user : null;
-      const [[had]] = await pool.query('SELECT prefs FROM bo_push_devices WHERE token_hash = ? AND office = ?', [hash(token), office]);
-      const prefs = req.body.prefs ? cleanPrefs(req.body.prefs) : (had ? readPrefs(had.prefs) : { ...ALL_ON });
+      const [[was]] = await pool.query('SELECT * FROM bo_push_devices WHERE token_hash = ?', [hash(token)]);
+      // What it chose in another venue is not this one's.
+      const had = was && notices.sameVenue(was.office, office) ? was : null;
+      const clean = app === 'go' ? notices.switches : (p) => (typeof p === 'string' ? readPrefs(p) : cleanPrefs(p));
+      const prefs = clean(b.prefs || (had && had.prefs) || {});
       await pool.execute(
         `INSERT INTO bo_push_devices (office, user_id, role, app, platform, token, token_hash, prefs)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -495,15 +556,33 @@ function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
            app = VALUES(app), platform = VALUES(platform), prefs = VALUES(prefs), disabled_at = NULL, fail_count = 0`,
         [office, person ? String(person.sub ?? '').slice(0, 64) || null : null, person ? String(person.role || '').slice(0, 32) || null : null,
           app, platform, token, hash(token), JSON.stringify(prefs)]);
-      res.status(201).json({ ok: true, prefs, ready: push.fcmReady('go') });
+      if (was && !had) await notices.changed(was.office, { left: hash(token) });
+      const seat = await notices.seatOf(pool, req);
+      const kept = await remember(office, hash(token), {
+        device_id: seat.device || clamp(b.device_id, 64) || (had && had.device_id) || null,
+        seat_id: seat.seat,
+        // Not known yet, or an older Go: what it said last stands.
+        mode: notices.MODES.includes(b.mode) ? b.mode : (had && had.mode) || null,
+        app_version: clamp(b.app_version, 20) || (had && had.app_version) || null,
+      });
+      notices.changed(office);
+      const device = { app, prefs, ...kept };
+      const modes = await notices.modesOf(pool, office);
+      res.status(201).json({
+        ok: true, ready: push.fcmReady('go'), prefs,
+        mode: notices.modeOf(device, modes), sends: notices.KINDS.filter((k) => notices.wants(device, k, modes)),
+      });
     } catch (e) { next(e); }
   });
 
   router.post('/push/device/remove', sessionOrTill, express.json(), async (req, res, next) => {
     try {
       await ensureTables(pool);
-      await pool.execute('UPDATE bo_push_devices SET disabled_at = NOW() WHERE token_hash = ? AND office = ?',
-        [hash(String((req.body && req.body.token) || '')), await deviceOffice(req)]);
+      const tokenHash = hash(String((req.body && req.body.token) || ''));
+      const office = await deviceOffice(req);
+      await pool.execute('UPDATE bo_push_devices SET disabled_at = NOW() WHERE token_hash = ? AND office = ?', [tokenHash, office]);
+      // Its boxes went with the sign-out, so what is kept of them goes too.
+      await notices.changed(office, { left: tokenHash });
       res.json({ ok: true });
     } catch (e) { next(e); }
   });
@@ -536,6 +615,6 @@ function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
 module.exports = {
   boPushRoutes, notifyVenue, refundTaken, voidTaken, orderPlaced, readerOffline,
   saleTaken, startOfflineSweep, dailySummary, startDailySummary, shortName, KINDS, ukNow,
-  // For the live boxes (go_live.js): the same phones, the same people, the same choices.
-  deviceAuth, ensureTables, readPrefs, allowed, hash, FCM_TOKEN,
+  // For the live boxes (go_live.js): the same phones and the same people.
+  deviceAuth, ensureTables, allowed, hash, FCM_TOKEN,
 };
