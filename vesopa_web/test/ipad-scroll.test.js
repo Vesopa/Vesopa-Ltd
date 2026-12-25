@@ -121,3 +121,27 @@ test('the page behind the open menu stays where it was', { skip: chromium ? fals
     await page.close();
   }
 });
+
+test('the columns at the foot of the page do not run into each other', { skip: chromium ? false : 'Playwright is not installed' }, async (t) => {
+  const base = await site(t);
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  await Promise.all(['/', '/cy/'].map(async (url) => {
+    const page = await browser.newPage({ isMobile: true, hasTouch: true });
+    await page.route((u) => u.origin !== base, (r) => r.abort());
+    for (const width of [701, 744, 820, 834, 1000, 1024]) {
+      await page.setViewportSize({ width, height: 1100 });
+      await page.goto(`${base}${url}?season=off`, { waitUntil: 'domcontentloaded' });
+      const closest = await page.evaluate(() => {
+        const words = [...document.querySelectorAll('.footer_link')].map((a) => { const r = document.createRange(); r.selectNodeContents(a); return r.getBoundingClientRect(); });
+        let gap = Infinity;
+        for (const a of words) for (const b of words) if (b.left > a.left && a.top < b.bottom && b.top < a.bottom) gap = Math.min(gap, b.left - a.right);
+        return Math.round(gap);
+      });
+      assert.ok(closest >= 16, `${url} at ${width}: two links are ${closest}px apart`);
+    }
+  }));
+  const page = await browser.newPage();
+  await page.goto(base, { waitUntil: 'domcontentloaded' });
+  assert.equal(await page.locator('.footer_download_store:not([href])').count(), 0, 'a store badge that goes nowhere');
+});

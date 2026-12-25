@@ -102,3 +102,20 @@ test('scripts and styles carry a fingerprint of their contents', () => {
   // Browsers keep them for a year on the strength of it (src/server.js).
   assert.match(require('../src/config').version, /-[0-9a-f]{10}$/);
 });
+
+/*
+ * The Alexa sign-in shows Alexa's logo, as asked. Its words must not make a
+ * person think an Amazon password goes here (2026-12-25: Google marked a page
+ * of vesopa.com as deceptive).
+ */
+test('the Alexa sign-in asks for a Vesopa login, never an Amazon one', async () => {
+  const locals = (slug) => ({
+    title: 'Sign in', bodyClass: '', path: '/login', sheet: '', nonce: '', csrfToken: '', returnTo: '', error: '', notice: '', greeting: 'Hi', remember: false, canPasskey: '', initial: 'a', destination: 'a@b.c',
+    config: { issuer: 'https://auth.example', version: '1', features: {} }, application: { slug, name: 'Alexa', logo_path: '' },
+  });
+  const page = (slug) => ejs.renderFile(path.join(VIEWS, 'password.ejs'), locals(slug));
+  assert.match(await page('vesopa-alexa'), /This is your Vesopa password, not your Amazon one/);
+  assert.doesNotMatch(await page('vesopa-alexa'), /to continue to/);
+  assert.match(await page('somebody-else'), /to continue to <b>Alexa<\/b>/);
+  for (const name of ['login.ejs', 'choose.ejs']) assert.match(fs.readFileSync(path.join(VIEWS, name), 'utf8'), /=== 'vesopa-alexa'[\s\S]*to connect Alexa to your venue/);
+});

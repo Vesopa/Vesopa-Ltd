@@ -2,7 +2,9 @@
 /// (lib/data/go_push.dart has the Firebase side).
 ///
 /// Open, a notification is a snackbar like every other message in Go, with
-/// Open when Go has the screen for it. Tapped in the phone's tray, it opens
+/// Open when Go has the screen for it. Only of what this device is told as it
+/// runs now (data/go_notify.dart): a sale is not for the customer in front of a
+/// customer display or a card terminal. Tapped in the phone's tray, it opens
 /// that screen: Sales for a sale, refund or void, Reports for the day's
 /// takings, the connection page for a till gone offline. Only for a clerk
 /// signed on at the counter: on the PIN pad, a kitchen screen or anything
@@ -17,8 +19,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../counter/ui/reports_page.dart';
 import '../counter/ui/sales_page.dart';
+import '../data/go_notify.dart';
 import '../data/go_push.dart';
-import '../data/models.dart' show VenueMode;
 import '../data/session.dart';
 import '../modes/device_mode.dart';
 import 'go_frame.dart' show goNavigator;
@@ -35,23 +37,49 @@ class GoNotices extends ConsumerStatefulWidget {
   ConsumerState<GoNotices> createState() => _GoNoticesState();
 }
 
-class _GoNoticesState extends ConsumerState<GoNotices> {
+class _GoNoticesState extends ConsumerState<GoNotices> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
     GoPush.attach(onForeground: _show, onOpened: _open);
+    WidgetsBinding.instance.addObserver(this);
+    GoNotify.choices.addListener(_signedIn);
+    unawaited(GoNotify.load());
     // Already signed in from an earlier day: sign the phone up again (a new
     // FCM token, a reinstall), without asking anything on a cold start.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _signedIn(ref.read(tapProvider).phase, ask: false));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _signedIn());
+  }
+
+  @override
+  void dispose() {
+    GoNotify.choices.removeListener(_signedIn);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Perhaps back from the phone's own settings, where Go may notify now; and a
+  /// switch the server did not hear of goes to it again.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _signedIn();
   }
 
   /// Not a TV on the wall, not the demo: a phone or tablet in a venue.
   bool get _wanted => !GoDevice.isTv && !ref.read(tapProvider).demo;
 
-  void _signedIn(Phase phase, {required bool ask}) {
-    if (!_wanted) return;
+  void _signedIn({bool ask = false}) {
+    if (!mounted || !_wanted) return;
+    final phase = ref.read(tapProvider).phase;
     if (phase != Phase.setup && phase != Phase.locked && phase != Phase.ready) return;
-    unawaited(GoPush.signedIn(ref.read(apiProvider), ask: ask));
+    final mode = ref.read(notifyModeProvider);
+    unawaited(GoPush.signedIn(
+      ref.read(apiProvider),
+      // The EPOS's question. A kitchen's waits for its switch, and a screen that
+      // faces the customer never asks.
+      ask: ask && phase == Phase.ready && mode == DeviceMode.epos,
+      device: ref.read(tapProvider.notifier).deviceId,
+      mode: mode,
+    ));
   }
 
   /// The screen this kind of notice opens, if Go has one.
@@ -62,15 +90,8 @@ class _GoNoticesState extends ConsumerState<GoNotices> {
         _ => null,
       };
 
-  bool get _atCounter {
-    final s = ref.read(tapProvider);
-    if (s.phase != Phase.ready) return false;
-    // Beside tills a device may be a kitchen or display screen instead.
-    if (s.venue?.mode == VenueMode.connected && !s.demo) {
-      return ref.read(deviceModeProvider).mode == DeviceMode.epos;
-    }
-    return true;
-  }
+  // Beside tills a device may be a kitchen or display screen instead.
+  bool get _atCounter => ref.read(tapProvider).phase == Phase.ready && ref.read(notifyModeProvider) == DeviceMode.epos;
 
   void _open(GoNotice n) {
     if (!mounted || !_atCounter) return;
@@ -86,7 +107,9 @@ class _GoNoticesState extends ConsumerState<GoNotices> {
   }
 
   void _show(GoNotice n) {
-    if (!mounted) return;
+    if (!mounted || !GoNotify.wanted(n.kind, ref.read(notifyModeProvider))) return;
+    // The kitchen's board fills the screen with a new ticket and chimes itself.
+    if (n.kind == GoNotify.kitchen) return;
     final context = goNavigator.currentState?.overlay?.context;
     if (context == null) return;
     final text = [n.title, n.body].where((s) => s.isNotEmpty).join('\n');
@@ -104,9 +127,13 @@ class _GoNoticesState extends ConsumerState<GoNotices> {
 
   @override
   Widget build(BuildContext context) {
+    // Asked when a clerk signs on: after sign-in, never on a cold start.
     ref.listen(tapProvider.select((s) => s.phase), (prev, next) {
-      // Asked when a clerk signs on: after sign-in, never on a cold start.
-      if (prev != next) _signedIn(next, ask: next == Phase.ready);
+      if (prev != next) _signedIn(ask: true);
+    });
+    // What it runs as was found out, or changed: it is told other things now.
+    ref.listen(notifyModeProvider, (prev, next) {
+      if (prev != next && next != null) _signedIn(ask: true);
     });
     return widget.child;
   }

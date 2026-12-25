@@ -82,7 +82,7 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
   }
 
   Future<void> _add({required bool simulated}) async {
-    if (await askManager(context, ref, why: tr('Add a card reader')) == null || !mounted) return;
+    if (await askManager(context, ref, why: tr('Add a card machine')) == null || !mounted) return;
     var code = '';
     var label = '';
     if (!simulated) {
@@ -91,9 +91,9 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: Text(tr('Add a Stripe reader')),
+          title: Text(tr('Add a Stripe card machine')),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(tr('On the reader: Settings, Generate pairing code. Type the code it shows.')),
+            Text(tr('On the card machine: Settings, Generate pairing code. Type the code it shows.')),
             const SizedBox(height: 12),
             TextField(controller: codeField, autofocus: true, decoration: InputDecoration(labelText: tr('Pairing code'))),
             const SizedBox(height: 10),
@@ -120,7 +120,7 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
 
   /// A reader's name, changed by a manager: "Bar", "Front door" (2026-11-16).
   Future<void> _rename(Map<String, dynamic> reader) async {
-    if (await askManager(context, ref, why: tr('Rename a card reader')) == null || !mounted) return;
+    if (await askManager(context, ref, why: tr('Rename a card machine')) == null || !mounted) return;
     final field = TextEditingController(text: '${reader['label'] ?? ''}');
     final name = await showDialog<String>(
       context: context,
@@ -157,12 +157,12 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.all(16), children: [
-        Text(tr('Stripe card readers'), style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+        Text(tr('Stripe card machines'), style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
         Text(
           sandbox
               ? tr('Sandbox: test cards only, no real money.')
-              : tr('Card payments on this device go to the reader ticked here, as with a Dojo card machine.'),
+              : tr('Card payments on this device go to the card machine ticked here.'),
           style: t.bodyMedium?.copyWith(color: context.goMuted),
         ),
         const SizedBox(height: 12),
@@ -235,13 +235,13 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr('Connect a Stripe reader'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              Text(tr('Connect a Stripe card machine'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               for (final (i, step) in [
                 tr('Order a Stripe Reader S700 or WisePOS E (Stripe Dashboard, Terminal, Hardware shop).'),
                 tr('Turn it on and join the venue\'s Wi-Fi.'),
-                tr('On the reader: swipe from the left, Settings, Generate pairing code.'),
-                tr('Tap Add a reader below and type the code. Every device at the venue can then use it.'),
+                tr('On the card machine: swipe from the left, Settings, Generate pairing code.'),
+                tr('Tap Add a card machine below and type the code. Every device at the venue can then use it.'),
               ].indexed)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 3),
@@ -254,7 +254,7 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
               OutlinedButton.icon(
                 onPressed: () => _add(simulated: false),
                 icon: const Icon(Icons.add_rounded),
-                label: Text(tr('Add a reader')),
+                label: Text(tr('Add a card machine')),
               ),
             ]),
           ),

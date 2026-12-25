@@ -276,6 +276,8 @@ function browser(base) {
       await see('/cy/connect?code=ZZZZZZZZ');
       await see('/cy/connect?code=1');
       await see('/cy/player?code=1');
+      const link = (await svc.createLink('v', 'test')).code;
+      assert.match((await see(`/cy/player?code=${link}`)).text, /Chwaraewr Vesopa Play/);
       await see('/cy/alexa');
       await see('/spotify/oauth/callback?error=access_denied');
       await see('/spotify/oauth/callback?state=x&code=1');
@@ -364,6 +366,16 @@ function browser(base) {
     for (const [, u] of r.text.matchAll(/<image:loc>([^<]+)</g)) assert.ok(fs.existsSync(file(u)), u);
     assert.match((await browser(base)('/robots.txt')).text, /Sitemap: https:\/\/play\.vesopa\.com\/sitemap\.xml/);
     assert.match((await browser(base)('/player?code=ABCD2345')).text, /name="robots" content="noindex"/);
+    // The player opens with a venue's code only, and says whose page it is.
+    assert.strictEqual((await browser(base)('/player')).to, '/');
+    const stranger = await browser(base)('/player?code=ABCD2345');
+    assert.strictEqual(stranger.status, 400);
+    assert.ok(!/musickit/i.test(stranger.text), "Apple's sign-in is not started for a stranger");
+    const player = await browser(base)(`/player?code=${(await svc.createLink('v', 'test')).code}`);
+    assert.strictEqual(player.status, 200);
+    assert.match(player.text, /<h1>Vesopa Play player<\/h1>/);
+    for (const at of ['/', '/guide', '/alexa']) { const t = (await browser(base)(at)).text; assert.match(t, /Vesopa Software Ltd, company number 17362206/, at); assert.ok(!/type="?password/.test(t), at); }
+    assert.match((await browser(base)('/')).text, /We never ask for those passwords/);
     assert.ok(!(await browser(base)('/player?code=ABCD2345')).text.includes('ld+json'), 'nothing said about a private page');
     ok('search and shared links: own words, picture and facts for each page and language; the files are there');
   } finally {

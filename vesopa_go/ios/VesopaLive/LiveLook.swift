@@ -157,6 +157,19 @@ struct ActButton<Face: View>: View {
   }
 }
 
+/// In the place of the buttons once a box is out of date: they would change
+/// nothing that can be seen on it. A touch anywhere on the box opens Vesopa Go,
+/// which puts it right.
+struct OpenGo: View {
+  var body: some View {
+    Text("open.go")
+      .live(14, .semibold, most: 1.25)
+      .foregroundStyle(LiveLook.lime)
+      .lineLimit(1)
+      .minimumScaleFactor(0.7)
+  }
+}
+
 extension WidgetConfiguration {
   /// The Apple Watch and the car get a box of their own size (iOS 18).
   func smallBoxToo() -> some WidgetConfiguration {

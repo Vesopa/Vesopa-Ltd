@@ -10,13 +10,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/session.dart';
 import '../data/till_permissions.dart';
-import '../nfc/nfc_state.dart';
-import '../ui/device_prefs.dart';
 import '../ui/adaptive.dart';
 import '../ui/app_version.dart';
+import '../ui/notification_settings.dart';
 import '../ui/theme.dart';
 import '../ui/tv.dart';
 import 'device_mode.dart';
+import 'mode_chooser_page.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 /// A manager's PIN, as the till asks for one; true when it is right.
@@ -92,36 +92,26 @@ Future<void> showModeSettings(BuildContext context, WidgetRef ref, {List<Widget>
           if (venue.isNotEmpty) Text(venue, style: t.bodySmall),
           const SizedBox(height: 12),
           ...extra,
+          // Not on a TV, which gets none (lib/data/go_notify.dart).
+          if (!GoDevice.isTv)
+            Card(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Text(tr('Notifications'), style: t.titleSmall)),
+                const NotificationRows(),
+              ]),
+            ),
           Card(
             child: ListTile(
               leading: Icon(m.mode?.icon ?? Icons.devices_rounded),
               title: Text(tr('Runs as {0}', [m.mode?.label ?? '…'])),
-              subtitle: Text(m.fixed ? tr('Set for this device in the back office (Devices).') : tr('Change what this device is used for.')),
-              trailing: m.fixed ? const Icon(Icons.lock_rounded) : const Icon(Icons.chevron_right_rounded),
-              onTap: m.fixed
-                  ? null
-                  : () {
-                      Navigator.pop(c);
-                      ref.read(deviceModeProvider.notifier).forget();
-                    },
+              subtitle: Text(tr('Change what this device is used for.')),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                Navigator.pop(c);
+                openModeChooser(context);
+              },
             ),
           ),
-          for (final other in DeviceMode.available)
-            if (other != m.mode)
-              Card(
-                child: modeSwitchTile(
-                  c,
-                  ref,
-                  other,
-                  onTap: () async {
-                    Navigator.pop(c);
-                    final why = await ref.read(deviceModeProvider.notifier).switchTo(other);
-                    if (why != null && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(why)));
-                    }
-                  },
-                ),
-              ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.refresh_rounded),
@@ -137,52 +127,6 @@ Future<void> showModeSettings(BuildContext context, WidgetRef ref, {List<Widget>
         ]),
       );
     }),
-  );
-}
-
-
-/// "Switch to …" for one mode. A mode the venue's plan does not allow is shown
-/// with a lock and "Needs a till plan" and cannot be chosen; the Card
-/// terminal (this device as the card reader) is disabled on a device with no
-/// NFC, or NFC switched off, with the reason and Android's NFC settings
-/// (owner, 2026-12-12).
-Widget modeSwitchTile(BuildContext context, WidgetRef ref, DeviceMode mode, {required VoidCallback onTap}) {
-  final locked = ref.watch(lockedModesProvider).contains(mode);
-  final nfc = mode.needsNfc ? ref.watch(nfcStateProvider).value : null;
-  final noNfc = mode.needsNfc && !terminalAllowed(nfc);
-  final muted = Theme.of(context).disabledColor;
-  if (locked) {
-    return ListTile(
-      key: ValueKey('switch-${mode.name}-locked'),
-      enabled: false,
-      leading: Icon(mode.icon),
-      title: Text(tr('Switch to {0}', [mode.label])),
-      subtitle: Text('${DeviceMode.lockNote}. ${mode.detail}'),
-      trailing: Icon(Icons.lock_rounded, color: muted),
-    );
-  }
-  final problem = mode.needsNfc ? nfc?.problem : null;
-  return ListTile(
-    key: ValueKey('switch-${mode.name}${noNfc ? '-no-nfc' : ''}'),
-    enabled: !noNfc,
-    leading: Icon(mode.icon),
-    title: Text(tr('Switch to {0}', [mode.label])),
-    subtitle: problem == null
-        ? Text(mode.detail)
-        : Text.rich(TextSpan(children: [
-            WidgetSpan(alignment: PlaceholderAlignment.middle, child: Icon(Icons.warning_amber_rounded, size: 16, color: Tp.amber)),
-            TextSpan(text: ' $problem', style: const TextStyle(color: Tp.amber, fontWeight: FontWeight.w600)),
-          ])),
-    trailing: nfc?.canOpenSettings ?? false
-        ? TextButton(
-            onPressed: () async {
-              await DevicePrefs.openNfcSettings();
-              ref.invalidate(nfcStateProvider);
-            },
-            child: Text(tr('NFC settings')),
-          )
-        : null,
-    onTap: noNfc ? null : onTap,
   );
 }
 

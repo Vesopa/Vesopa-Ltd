@@ -62,7 +62,7 @@ class StatusChips extends ConsumerWidget {
     final sandbox = stripe ? stripeStatus?.live != true : (teya ? s.config.teya.environment : s.config.environment) != 'live';
     final cardName = teya
         ? tr('Teya card machine')
-        : (via == 'tap' ? tr('Tap to Pay on this device') : (stripe ? tr('Vesopa card reader') : tr('Dojo card machine')));
+        : (via == 'tap' ? tr('Tap to Pay on this device') : (stripe ? tr('Vesopa card machine') : tr('Dojo card machine')));
     final lan = LanService.instance;
     // A phone's bar has room for one light: the link to the back office.
     final phone = MediaQuery.sizeOf(context).width < 600;
@@ -117,7 +117,7 @@ class StatusChips extends ConsumerWidget {
           (tr('Back office'), s.online ? tr('Connected') : tr('Offline')),
           (tr('Waiting to send'), s.pendingSync == 0 ? tr('Nothing') : '${s.pendingSync}'),
           (tr('Venue network'), lan.linked ? (lan.isHub ? tr('Linked, leading the tills') : tr('Linked to the tills')) : tr('Not linked')),
-          (tr('This device'), ref.read(tapProvider.notifier).terminalName),
+          (tr('This device'), ref.read(tapProvider.notifier).terminalLabel),
         ], more: () => goNavigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const ConnectionPage()))),
       ),
     ]);

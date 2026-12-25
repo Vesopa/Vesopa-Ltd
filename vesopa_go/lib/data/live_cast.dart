@@ -12,6 +12,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:go_notice/go_notice.dart';
 import 'package:vesopa_go/config/constants.dart' show apiBase;
+import 'package:vesopa_go/data/go_notify.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 @immutable
@@ -137,6 +138,14 @@ class LiveCast {
     };
   }
 
-  /// Shows it, or takes it away when the TV is off.
-  Future<void> tell() async => on ? await GoNoticeChannel.show(notice) : await GoNoticeChannel.over(id: id, at: at);
+  /// Shows it, or takes it away when the TV is off, or its switch in Settings is
+  /// (go_notify.dart). Switched off it is not closed for good (0, "this phone
+  /// did"): it may be switched on again while the TV is still on.
+  Future<void> tell() async {
+    if (on && GoNotify.on(GoNotify.tv)) {
+      await GoNoticeChannel.show(notice);
+    } else {
+      await GoNoticeChannel.over(id: id, at: on && at == 0 ? DateTime.now().millisecondsSinceEpoch : at);
+    }
+  }
 }

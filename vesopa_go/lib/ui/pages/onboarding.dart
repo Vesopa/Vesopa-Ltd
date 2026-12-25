@@ -1,7 +1,7 @@
 /// Finishing a venue's sign-up (owner, 2026-11-17): the business, the owner's
 /// identity, Stripe's checks of the business and its bank, and the licence.
 ///
-/// Opened straight after "Register a new venue", and from More, "Account
+/// Opened straight after "Register a new venue", and from Settings, "Account
 /// checks". Every step is Stripe's own native screen (packages/stripe_onboarding);
 /// the server (vesopa_server/src/go_onboarding.js) makes each session and says
 /// where the venue stands:
@@ -22,7 +22,7 @@ import 'package:stripe_onboarding/stripe_onboarding.dart';
 import '../../data/api.dart';
 import '../../data/models.dart' show moneySymbol;
 import '../../data/session.dart';
-import '../../payments/payment_service.dart' show tapToPayOnThisPlatform;
+import '../../payments/payment_service.dart' show tapName, tapToPayOnThisPlatform;
 import '../theme.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
@@ -529,7 +529,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           bullets: state == _State.done ? null : [
             (Icons.point_of_sale_rounded, 'EPOS on your phones and tablets'),
             (Icons.soup_kitchen_rounded, 'Kitchen screens and customer displays on any screen or TV'),
-            (Icons.contactless_rounded, tapToPayOnThisPlatform ? 'Card payments with Vesopa Tap to Pay and card readers' : 'Card payments with card readers and QR Pay'),
+            (Icons.contactless_rounded, tapToPayOnThisPlatform ? 'Card payments with ${tapName(vesopa: true)} and card readers' : 'Card payments with card readers and QR Pay'),
           ],
           primary: state == _State.done ? 'Continue' : 'Start free trial',
           busy: _busy == 'licence',
@@ -1080,10 +1080,10 @@ class _AllSetState extends State<_AllSet> with SingleTickerProviderStateMixin {
               Expanded(
                 child: Text(
                   _isBD(s)
-                      ? 'Still to come: ${pending.map((p) => p == 'identity' ? 'your identity' : 'Vesopa\'s approval').join(' and ')}. '
-                          'QR payments are practice until then; More, Account checks takes you back.'
-                      : 'Still to finish: ${pending.map((p) => p == 'identity' ? 'your identity' : 'the business and bank checks').join(' and ')}. '
-                          'Card payments stay limited until then; More, Account checks takes you back.',
+                      ? tr('Still to come: {0}. QR payments are practice until then. Settings, Account checks takes you back.',
+                          [pending.map((p) => p == 'identity' ? tr('your identity') : tr('Vesopa\'s approval')).join(tr(' and '))])
+                      : tr('Still to finish: {0}. Card payments stay limited until then. Settings, Account checks takes you back.',
+                          [pending.map((p) => p == 'identity' ? tr('your identity') : tr('the business and bank checks')).join(tr(' and '))]),
                   style: t.bodyMedium,
                 ),
               ),

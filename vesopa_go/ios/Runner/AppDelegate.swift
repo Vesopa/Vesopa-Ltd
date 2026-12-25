@@ -5,6 +5,9 @@ import MediaPlayer
 import MusicKit
 import UIKit
 
+private let silentPush = #selector(
+  UIApplicationDelegate.application(_:didReceiveRemoteNotification:fetchCompletionHandler:))
+
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var nsd: GoNsd?
@@ -24,6 +27,29 @@ import UIKit
     // because a box has just started (LiveBridge.swift).
     LiveBridge.shared.watch()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// Flutter says it takes no push while it has no plugins, as when iOS wakes the
+  /// app with no Flutter in it. The one below is taken then too.
+  override func responds(to selector: Selector!) -> Bool {
+    selector == silentPush || super.responds(to: selector)
+  }
+
+  /// The server has started a box and heard nothing of it (go_live.js): a silent
+  /// push that asks what stands on the Lock Screen. Every other is Flutter's.
+  override func application(
+    _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+    fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+  ) {
+    guard userInfo["kind"] as? String == "live.tokens" else {
+      // With no plugin to take it, nobody would say it was done.
+      guard super.responds(to: silentPush) else { return completionHandler(.noData) }
+      return super.application(application, didReceiveRemoteNotification: userInfo, fetchCompletionHandler: completionHandler)
+    }
+    Task { @MainActor in
+      await LiveBridge.shared.again()
+      completionHandler(.newData)
+    }
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {

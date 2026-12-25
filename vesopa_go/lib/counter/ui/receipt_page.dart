@@ -263,7 +263,7 @@ class _Sold extends StatelessWidget {
 }
 
 /// What has happened to it: paid, and every refund since.
-class _Happened extends StatelessWidget {
+class _Happened extends ConsumerWidget {
   const _Happened({required this.sale, this.paid = true});
   final SaleRecord sale;
 
@@ -271,8 +271,8 @@ class _Happened extends StatelessWidget {
   final bool paid;
 
   @override
-  Widget build(BuildContext context) {
-    final where = sale.fromServer ? sale.terminal : tr('This device');
+  Widget build(BuildContext context, WidgetRef ref) {
+    final where = sale.fromServer ? ref.read(tapProvider.notifier).labelOf(sale.terminal) : tr('This device');
     String line(List<String> parts) => parts.where((p) => p.isNotEmpty).join(' · ');
     final rows = [
       if (paid)

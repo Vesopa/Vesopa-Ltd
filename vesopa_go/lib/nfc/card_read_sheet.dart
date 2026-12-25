@@ -611,7 +611,7 @@ class _CardReadViewState extends State<CardReadView> with SingleTickerProviderSt
             Text(tr('This device cannot read a staff card'), textAlign: TextAlign.center, style: t.titleLarge?.copyWith(fontSize: 22, height: 1.25)),
             const SizedBox(height: 6),
             Text(
-              tr('Sign in with your PIN here. To read a card, use a phone that takes taps, or add a Vesopa Reader under Cards.'),
+              tr('Sign in with your PIN here. To read a card, use a phone that takes taps, or add a Vesopa Reader in Settings.'),
               textAlign: TextAlign.center,
               style: t.bodyLarge?.copyWith(letterSpacing: 0, color: context.goMuted),
             ),

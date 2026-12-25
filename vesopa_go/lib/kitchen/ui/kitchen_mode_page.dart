@@ -87,7 +87,7 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
       final session = ref.read(tapProvider.notifier);
       return ref.read(apiProvider).screenHello(
             deviceId: session.deviceId,
-            name: session.terminalName,
+            name: session.terminalLabel,
             mode: 'kitchen',
             live: session.live,
             tv: GoDevice.isTv,
@@ -98,7 +98,7 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
     final session = ref.read(tapProvider.notifier);
     _mirror = ScreenMirror(
       deviceId: session.deviceId,
-      name: () => ref.read(tapProvider.notifier).terminalName,
+      name: () => ref.read(tapProvider.notifier).terminalLabel,
       mode: 'kitchen',
       post: (state) => ref.read(apiProvider).screenState(session.deviceId, state),
     )..start();

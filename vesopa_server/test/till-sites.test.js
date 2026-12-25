@@ -4,7 +4,7 @@
 'use strict';
 
 const assert = require('assert');
-const { siteScope } = require('../src/till_sites');
+const { siteScope, tillSitesRoutes } = require('../src/till_sites');
 
 (async () => {
   const office = 'venue@example.com';
@@ -28,5 +28,26 @@ const { siteScope } = require('../src/till_sites');
   const odd = await siteScope(null, office, { site: "1 OR 1=1" }, 'o.');
   assert.strictEqual(odd.sql, '');
 
-  console.log('till-sites: 5 checks passed');
+  // An iPad stored as an iPhone: Sites and the takings board say iPad, and
+  // still name and choose it by what its sales are stored under.
+  const stored = 'iPhone (Vesopa Go) 0B63';
+  const query = async (sql) => {
+    if (/FROM epos_go_devices/.test(sql)) return [[{ device_id: 'go-0b63', name: stored, platform: 'ios', form: 'tablet' }]];
+    if (/FROM epos_orders/.test(sql) && /GROUP BY terminal/.test(sql)) {
+      return [[{ terminal: stored, sales: 3, gross_minor: 900, sales_30d: 3 }, { terminal: 'BAR-PC', sales: 1, gross_minor: 100, sales_30d: 1 }]];
+    }
+    return [[]];
+  };
+  const app = require('express')();
+  app.use(tillSitesRoutes({ pool: { query, execute: query, escape: (s) => `'${s}'` }, broadcast: () => {}, secret: 'x' }));
+  const server = app.listen(0);
+  const session = require('jsonwebtoken').sign({ email: office }, 'x');
+  const get = async (path) => (await fetch(`http://127.0.0.1:${server.address().port}${path}`, { headers: { Authorization: `Bearer ${session}` } })).json();
+  const setup = await get('/till-sites');
+  assert.deepStrictEqual(setup.tills.map((t) => [t.terminal, t.label, t.suggested]), [['BAR-PC', null, null], [stored, null, 'iPad (Vesopa Go) 0B63']]);
+  const board = await get('/analytics/sites');
+  assert.deepStrictEqual(board.sites[0].tills.map((t) => [t.terminal, t.label]), [[stored, 'iPad (Vesopa Go) 0B63'], ['BAR-PC', null]]);
+  server.close();
+
+  console.log('till-sites: 7 checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });

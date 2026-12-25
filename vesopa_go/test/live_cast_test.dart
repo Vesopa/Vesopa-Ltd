@@ -14,6 +14,7 @@ import 'package:go_notice/go_notice.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_go/config/constants.dart';
 import 'package:vesopa_go/data/api.dart';
+import 'package:vesopa_go/data/go_notify.dart';
 import 'package:vesopa_go/data/go_push.dart';
 import 'package:vesopa_go/data/live_cast.dart';
 import 'package:vesopa_go/data/session.dart';
@@ -122,6 +123,25 @@ void main() {
     expect(drawn, isEmpty, reason: 'Android shows an ordinary one itself');
     SharedPreferences.setMockInitialValues({});
     await Lang.load();
+  });
+
+  test('its switch off: nothing is drawn, what is there goes, and it can come back', () async {
+    addTearDown(() => GoNotify.set(GoNotify.tv, true));
+    SharedPreferences.setMockInitialValues({'go_notify_tv': false});
+    await goBackgroundMessage(RemoteMessage(data: _message(), sentTime: _sent));
+    expect(drawn.single.$1, 'over');
+    expect(drawn.single.$2, {'id': 'cast1', 'tv': null, 'at': 1766600000000});
+    // This phone puts a screen on the TV meanwhile: the TV is on, and nothing is
+    // drawn. 0 would close it for good, as if it was swiped away.
+    drawn.clear();
+    final begun = LiveCast.begun({'id': 'cast1', 'act': _acts}, tv: 'Counter TV', role: 'kitchen')!;
+    await begun.tell();
+    expect(drawn.single.$1, 'over');
+    expect((drawn.single.$2! as Map)['at'], greaterThan(0));
+    drawn.clear();
+    await GoNotify.set(GoNotify.tv, true);
+    await begun.tell();
+    expect(drawn.single.$1, 'show');
   });
 
   test('an iPhone draws nothing here: the server has its Live Activity', () async {

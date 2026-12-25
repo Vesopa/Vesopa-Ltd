@@ -136,10 +136,10 @@ const siteSorry = (text) => page('Alexa · Vesopa Play', `${pair}<h1>That did no
 
 function introPage() {
   return page('Alexa for your venue · Vesopa Play', `<div class="hero"><div>${pair}<h1>Put your venue on an Echo</h1>
-<p>Orders in the kitchen, numbers at the counter, music at the bar. Connect your Amazon account once, then choose what each Echo shows.</p>
+<p>Orders in the kitchen, numbers at the counter, music at the bar. Link Alexa once, on Amazon's own page, then choose what each Echo shows.</p>
 <p style="margin-top:24px"><a class="btn main" href="/alexa/start">Sign in with Vesopa</a></p><p class="muted">Use the account you sign in to the back office with.</p></div><div class="stage">${ROLES.map((r) => echo(r.role)).join('')}</div></div>
 <div class="three">${ROLES.map((r) => `<div>${echo(r.role)}<h2>${r.label}</h2><p>${esc(r.does)}</p></div>`).join('')}</div>`, {
-    canonical: '/alexa', art: ART.alexa, description: "Show kitchen orders, a customer's bill or the venue's music on an Amazon Echo Show. Connect your Amazon account once, then choose what each Echo shows.",
+    canonical: '/alexa', art: ART.alexa, description: "Show kitchen orders, a customer's bill or the venue's music on an Amazon Echo Show. Link Alexa once, on Amazon's own page, then choose what each Echo shows.",
   });
 }
 
@@ -162,7 +162,7 @@ function managePage({ user, csrf, sites, site, accounts, echos, older = [], canC
   const app = `<details><summary>Use the Alexa app instead</summary>${STEPS}</details>`;
   const connect = accounts.length || echos.length
     ? ''
-    : `<div class="panel start"><div><h2>Connect your Amazon account</h2>${canConnect
+    : `<div class="panel start"><div><h2>Link Alexa, on Amazon's own page</h2>${canConnect
       ? `<p>Amazon asks you to agree. Every Echo on that account can then show ${esc(site.name)}.</p>${form('connect', '', '<button class="btn main">Connect Alexa</button>')}${app}`
       : `<p>Use the Alexa app on your phone. Every Echo on that Amazon account can then show ${esc(site.name)}.</p>${STEPS}`}</div>${echo('customer')}</div>`;
 

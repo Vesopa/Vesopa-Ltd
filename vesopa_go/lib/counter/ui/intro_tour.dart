@@ -2,7 +2,9 @@
 /// drawn live rather than played from video so they are sharp at any size --
 /// a phone held upright, an iPad on its side, a handheld terminal.
 ///
-///   1. Tap to Pay       a card meets the top of the phone, rings, approved
+///   1. Tap to Pay       a card meets the top of the phone, rings, approved;
+///                       only on a device that can take it, and on an iPhone
+///                       Apple's contactless symbol instead of the film
 ///   2. QR Pay           the bill's code draws itself, a phone scans it, paid
 ///   3. Card machine     the amount goes to the handheld, the receipt prints
 ///   4. Tables, kitchen  a table lights up and its ticket flies to the kitchen
@@ -17,10 +19,14 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:vesopa_go/payments/payment_service.dart' show tapName, tapToPayOnThisPlatform;
+import 'package:vesopa_go/ui/tap_to_pay_mark.dart';
 import 'package:vesopa_go/ui/theme.dart';
+import 'package:vesopa_go/ui/tv.dart' show GoDevice;
 import 'package:vesopa_go/l10n/tr.dart';
 
 const Curve _emph = Cubic(0.2, 0.0, 0.0, 1.0);
@@ -30,11 +36,19 @@ class IntroScene {
   const IntroScene(this.title, this.line, this.painter);
   final String title;
   final String line;
-  final CustomPainter Function(double t) painter;
+
+  /// The film. Null shows Apple's contactless symbol and nothing else: its
+  /// marketing rules allow no drawing of an iPhone taking a payment.
+  final CustomPainter Function(double t)? painter;
 }
 
-final introScenes = <IntroScene>[
-  IntroScene(tr('Tap to Pay on iPhone'), tr('Cards, Apple Pay and Google Pay on the phone in your hand. No card machine needed.'), (t) => _TapToPay(t)),
+/// What this device can really do: the first screen promised Tap to Pay on
+/// iPhone on every iPad, TV and Android phone, and on iPhones that could not
+/// take it yet (2026-12-25).
+List<IntroScene> get introScenes => [
+  if (tapToPayOnThisPlatform && !GoDevice.isTv && GoDevice.hasNfc)
+    IntroScene(tapName(), tr('Cards, Apple Pay and Google Pay on the phone in your hand. No card machine needed.'),
+        defaultTargetPlatform == TargetPlatform.iOS ? null : (t) => _TapToPay(t)),
   IntroScene(tr('QR Pay'), tr('The bill on the customer\'s own phone, every item listed. Paid in seconds, closed by itself.'), (t) => _QrPay(t)),
   IntroScene(tr('The venue\'s card machine'), tr('Send the amount to the Dojo or Teya machine from any device, tips and split bills too.'), (t) => _CardMachine(t)),
   IntroScene(tr('Tables and the kitchen'), tr('Seat a table, take the order, and the ticket is in the kitchen before you turn round.'), (t) => _Tables(t)),
@@ -96,6 +110,7 @@ class _IntroTourState extends State<IntroTour> with SingleTickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final scenes = introScenes;
     final align = widget.textAlign == TextAlign.center ? CrossAxisAlignment.center : CrossAxisAlignment.start;
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: align, children: [
       SizedBox(
@@ -107,10 +122,10 @@ class _IntroTourState extends State<IntroTour> with SingleTickerProviderStateMix
           },
           child: PageView.builder(
             controller: _pages,
-            onPageChanged: (i) => _turned(i % introScenes.length),
+            onPageChanged: (i) => _turned(i % scenes.length),
             itemBuilder: (context, i) {
-              final scene = introScenes[i % introScenes.length];
-              final mine = i % introScenes.length == _page;
+              final scene = scenes[i % scenes.length];
+              final mine = i % scenes.length == _page;
               return AnimatedBuilder(
                 animation: Listenable.merge([_clock, _pages]),
                 builder: (context, _) {
@@ -127,7 +142,9 @@ class _IntroTourState extends State<IntroTour> with SingleTickerProviderStateMix
                           child: Center(
                             child: SizedBox.square(
                               dimension: widget.sceneSize,
-                              child: CustomPaint(painter: scene.painter(mine ? _clock.value : 1)),
+                              child: scene.painter == null
+                                  ? Center(child: TapToPayMark(size: widget.sceneSize * 0.5, color: context.goLimeInk))
+                                  : CustomPaint(painter: scene.painter!(mine ? _clock.value : 1)),
                             ),
                           ),
                         ),
@@ -158,12 +175,12 @@ class _IntroTourState extends State<IntroTour> with SingleTickerProviderStateMix
       ),
       const SizedBox(height: 10),
       Row(mainAxisSize: MainAxisSize.min, children: [
-        for (var i = 0; i < introScenes.length; i++)
+        for (var i = 0; i < scenes.length; i++)
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () {
               final now = _pages.page?.round() ?? 0;
-              final base = now - now % introScenes.length;
+              final base = now - now % scenes.length;
               _pages.animateToPage(base + i, duration: const Duration(milliseconds: 600), curve: _emph);
             },
             child: Padding(
