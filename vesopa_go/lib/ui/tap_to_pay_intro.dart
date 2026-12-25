@@ -266,18 +266,24 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
           TextButton(key: const ValueKey('ttp-later'), onPressed: () => Navigator.pop(context), child: Text(tr('Not now'))),
         ];
     }
+    // At the foot of the page; with large letters it goes up and down with the
+    // rest, or it leaves the words above no room.
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final legal = [
+      if (_stage == _Stage.intro) ...[
+        const SizedBox(height: 14),
+        Text(ttpLegal, textAlign: TextAlign.center, style: t.bodySmall?.copyWith(color: context.goMuted)),
+      ],
+    ];
     return Scaffold(
       backgroundColor: context.goDeep,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(28, 12, 28, 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Expanded(child: Center(child: SingleChildScrollView(child: body))),
-            for (final b in buttons) Padding(padding: const EdgeInsets.only(top: 10), child: SizedBox(height: 52, child: b)),
-            if (_stage == _Stage.intro) ...[
-              const SizedBox(height: 14),
-              Text(ttpLegal, textAlign: TextAlign.center, style: t.bodySmall?.copyWith(color: context.goMuted)),
-            ],
+            Expanded(child: Center(child: SingleChildScrollView(child: Column(children: [body, if (large) ...legal])))),
+            for (final b in buttons) Padding(padding: const EdgeInsets.only(top: 10), child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 52), child: b)),
+            if (!large) ...legal,
           ]),
         ),
       ),

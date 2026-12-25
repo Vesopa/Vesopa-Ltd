@@ -226,6 +226,16 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('large letters: the tabs are under each other, with room for the words', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await open(tester, size: const Size(390, 1800), platform: TargetPlatform.iOS);
+    expect(tester.getTopLeft(find.text('QR Pay')).dy, greaterThan(tester.getBottomLeft(find.text('Card Machines')).dy));
+    expect(tester.getTopLeft(find.text('Vesopa Pay')).dy, greaterThan(tester.getBottomLeft(find.text('Dojo')).dy));
+    expect(tester.takeException(), isNull);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   // 2026-12-25: "Cards go to the Vesopa Reader (Vesopa Pay)" was said whatever
   // the venue had, and the Vesopa Reader never takes a real card.
   group('the machine the cards really go to', () {

@@ -112,6 +112,23 @@ void main() {
     );
   }
 
+  // Apple's small print and the keys took the whole screen, over its edge.
+  testWidgets('large letters on a small iPhone: the page fits and the keys show', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(intro([], clerk: manager));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(tester.getBottomLeft(find.byKey(const ValueKey('ttp-setup'))).dy, lessThan(640));
+    expect(find.text(ttpLegal), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   // Apple 3.8, 3.8.1: any clerk could accept Apple's terms for the venue.
   testWidgets('an iPhone nobody has set up: a clerk needs a manager\'s PIN, a set-up one does not', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;

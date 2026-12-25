@@ -253,6 +253,11 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
     }
 
     final tab = switch (via) { 'tap' => 'tap', 'qr' => 'qr', _ => 'machine' };
+    // Large letters: the tabs under each other, or the words break in two and
+    // the round ends cut them off.
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final direction = large ? Axis.vertical : Axis.horizontal;
+    final shape = large ? SegmentedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))) : null;
     final terminal = GoTerminalChoice.current;
     final canSend = s.venue?.mode == VenueMode.connected && !s.demo;
 
@@ -301,6 +306,8 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
           return SegmentedButton<String>(
             key: const ValueKey('pay-tabs'),
             showSelectedIcon: false,
+            direction: direction,
+            style: shape,
             segments: [
               ButtonSegment(value: 'tap', icon: icon(const Icon(Icons.contactless_rounded)), label: Text(tapName(), textAlign: TextAlign.center), enabled: tapWhy == null),
               ButtonSegment(value: 'machine', icon: icon(const Icon(Icons.point_of_sale_rounded)), label: Text(tr('Card Machines'), textAlign: TextAlign.center)),
@@ -315,6 +322,8 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
           SegmentedButton<String>(
             key: const ValueKey('machine-tabs'),
             showSelectedIcon: false,
+            direction: direction,
+            style: shape,
             segments: [
               for (final p in const ['teya', 'dojo', 'stripe'])
                 ButtonSegment(value: p, label: Text(_machineNames[p]!), enabled: machineWhy(p) == null && (m.known || p == machine)),
