@@ -167,7 +167,9 @@ test('a reader named after an iPad that is stored as an iPhone reads iPad, on th
   const pool = {
     query: async (sql) => {
       if (/FROM epos_go_devices/.test(sql)) return [[{ device_id: 'go-0b63', name: 'iPhone (Vesopa Go) 0B63', platform: 'ios', form: 'tablet' }]];
-      if (/SELECT \* FROM epos_till_vesopa_readers/.test(sql)) return [[{ till_id: 'till1', kind: 'reader', reader_id: 'box1', reader_name: stored, till_name: 'Bar' }]];
+      if (/SELECT \* FROM epos_till_vesopa_readers/.test(sql)) return [[{ till_id: 'till1', kind: 'reader', reader_id: 'box1', reader_name: stored, till_name: 'Bar' },
+        // An iPad that takes its cards on another Vesopa Go.
+        { till_id: 'ipad1', kind: 'go', reader_id: 'p1', reader_name: 'Android (Vesopa Go) B2AF', till_name: 'iPhone (Vesopa Go) 0B63' }]];
       return [[]];
     },
   };
@@ -180,6 +182,6 @@ test('a reader named after an iPad that is stored as an iPhone reads iPad, on th
     assert.equal(till.paired.online, true);
     assert.deepEqual(till.readers.map((r) => r.name), ['iPad (Vesopa Go) 0B63 reader']);
     const page = (await call(KITCHEN, 'GET', '/api/backoffice/vesopa-readers')).body;
-    assert.deepEqual(page.links.map((l) => [l.name, l.till_name]), [['iPad (Vesopa Go) 0B63 reader', 'Bar']]);
+    assert.deepEqual(page.links.map((l) => [l.name, l.till_name]), [['iPad (Vesopa Go) 0B63 reader', 'Bar'], ['Android (Vesopa Go) B2AF', 'iPad (Vesopa Go) 0B63']]);
   }, { pool, readers, auth });
 });

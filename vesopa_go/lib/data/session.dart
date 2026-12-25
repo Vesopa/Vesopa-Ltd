@@ -638,8 +638,9 @@ class TapSession extends Notifier<TapState> {
       'device_id': 'go-$_deviceId',
       'name': terminalName,
       'platform': _ios ? 'ios' : 'android',
-      // An iPad in a narrow split window is still an iPad.
-      'form': GoDevice.isIpad || size.shortestSide >= 600 ? 'tablet' : 'phone',
+      // The back office reads an Apple tablet as an iPad: an iPad in a narrow
+      // split window is still one, and an iPhone with a wide screen is not.
+      'form': (_ios && !web ? GoDevice.isIpad : size.shortestSide >= 600) ? 'tablet' : 'phone',
       'width_pt': size.width.round(),
       'height_pt': size.height.round(),
       'pixel_ratio': double.parse(ratio.toStringAsFixed(2)),
@@ -678,13 +679,17 @@ class TapSession extends Notifier<TapState> {
     try {
       token = await _store.read(key: _tokenKey);
       venue = await _store.read(key: _venueKey);
-      final [kind, id] = await Future.wait([_store.read(key: _kindKey), _store.read(key: _deviceKey)]);
-      _kind = kind ?? '';
-      _deviceId = id ?? '';
+      // The id first: a word that will not read must not cost the device its id.
+      _deviceId = await _store.read(key: _deviceKey) ?? '';
+      _kind = await _store.read(key: _kindKey) ?? '';
       if (_deviceId.isEmpty) {
         _kind = _madeAs;
         _deviceId = await _phoneId() ?? _uuid.v4().replaceAll('-', '');
-        await Future.wait([_store.write(key: _kindKey, value: _kind), _store.write(key: _deviceKey, value: _deviceId)]);
+        // One after the other. A browser makes the key it locks these with on
+        // its first write: two at once make two keys, and one value never
+        // opens again.
+        await _store.write(key: _kindKey, value: _kind);
+        await _store.write(key: _deviceKey, value: _deviceId);
       } else if (_kind.isEmpty) {
         // Set up before the word was kept: the one its records already have.
         _kind = web ? tr('Phone') : (_ios ? 'iPhone' : tr('Android'));
@@ -1694,7 +1699,12 @@ class TapSession extends Notifier<TapState> {
       final payload = openBillPayload(bill, terminal: terminalName);
       if (_lanJoined) {
         try {
-          LanService.instance.publish('bills', {...payload, 'changed_at': LanService.instance.now()}, key: bill.id);
+          LanService.instance.publish('bills', {
+            ...payload,
+            // As the back office's feed says it, for the other Go devices.
+            if (terminalLabel != terminalName) 'terminal_label': terminalLabel,
+            'changed_at': LanService.instance.now(),
+          }, key: bill.id);
         } catch (_) {}
       }
       unawaited(ref.read(apiProvider).saveBill(payload).then((_) {}, onError: (Object _) {}));

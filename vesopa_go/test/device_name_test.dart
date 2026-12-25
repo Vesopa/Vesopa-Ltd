@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+// ignore: depend_on_referenced_packages
+import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -18,6 +20,40 @@ import 'package:vesopa_go/l10n/tr.dart';
 import 'package:vesopa_go/ui/tv.dart';
 
 const id = '0b63aa11bb22cc33dd44ee55ff667788';
+
+/// A browser's storage (flutter_secure_storage_web): the first write makes the
+/// key everything is locked with, and what an older key locked does not open.
+class BrowserStore extends FlutterSecureStoragePlatform {
+  final _data = <String, (int, String)>{};
+  int? _key;
+  int _made = 0;
+
+  Future<int> _lock() async {
+    final had = _key;
+    if (had != null) return had;
+    await Future<void>.delayed(Duration.zero);
+    return _key = ++_made;
+  }
+
+  @override
+  Future<String?> read({required String key, required Map<String, String> options}) async {
+    final kept = _data[key];
+    return kept != null && kept.$1 == _key ? kept.$2 : null;
+  }
+
+  @override
+  Future<void> write({required String key, required String value, required Map<String, String> options}) async =>
+      _data[key] = (await _lock(), value);
+
+  @override
+  Future<bool> containsKey({required String key, required Map<String, String> options}) async => _data.containsKey(key);
+  @override
+  Future<void> delete({required String key, required Map<String, String> options}) async => _data.remove(key);
+  @override
+  Future<void> deleteAll({required Map<String, String> options}) async => _data.clear();
+  @override
+  Future<Map<String, String>> readAll({required Map<String, String> options}) async => const {};
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -38,9 +74,11 @@ void main() {
     await Lang.setMine(null);
   });
 
-  /// This app started on a device with [stored] in its Keychain.
-  Future<TapSession> start(Map<String, String> stored) async {
+  /// This app started on a device with [stored] in its Keychain, or in a
+  /// [browser].
+  Future<TapSession> start(Map<String, String> stored, {BrowserStore? browser}) async {
     FlutterSecureStorage.setMockInitialValues(stored);
+    if (browser != null) FlutterSecureStoragePlatform.instance = browser;
     final client = MockClient((r) async {
       if (r.body.isNotEmpty) sent.add((r.url.path, jsonDecode(r.body) as Map<String, dynamic>));
       return http.Response(jsonEncode(r.url.path == '/till/open-bills' ? {'rev': 1, 'bills': openBills, 'removed': []} : {}), 200);
@@ -126,6 +164,19 @@ void main() {
     expect(old.terminalLabel, 'Phone (Vesopa Go) 0B63');
   });
 
+  test('a new browser is the same device the next time it is opened', () async {
+    TapSession.web = true;
+    final browser = BrowserStore();
+    final first = await start({}, browser: browser);
+    final name = first.terminalName, device = first.deviceId;
+    expect(await kept('vesopa_go_device'), device);
+    expect(await kept('vesopa_go_device_kind'), 'Phone');
+    box.dispose();
+    final again = await start({}, browser: browser);
+    expect(again.deviceId, device);
+    expect(again.terminalName, name);
+  });
+
   test('a stored name is read as its label: this device, its reader, another device', () async {
     ipad();
     final tap = await start({'vesopa_go_device': id});
@@ -163,5 +214,12 @@ void main() {
     expect(report['name'], 'iPhone (Vesopa Go) 0B63');
     expect(report['platform'], 'ios');
     expect(report['form'], 'tablet');
+
+    // An iPhone with a screen as wide as a tablet's is not an iPad.
+    GoDevice.debugIpad = false;
+    view.physicalSize = const Size(1300, 1800);
+    sent.clear();
+    await tap.refresh();
+    expect(sent.firstWhere((s) => s.$1 == '/api/tap/device').$2['form'], 'phone');
   });
 }

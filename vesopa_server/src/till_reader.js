@@ -280,7 +280,7 @@ function tillReaderRoutes({
         const office = await officeOf(req);
         if (!allowed(office)) return res.json({ allowed: false, links: [] });
         const names = await goDeviceNames(pool, office);
-        res.json({ allowed: true, links: (await linksOf(office)).map((l) => ({ ...l, name: names.of(l.name) })) });
+        res.json({ allowed: true, links: (await linksOf(office)).map((l) => ({ ...l, name: names.of(l.name), till_name: names.of(l.till_name) })) });
       } catch (e) { next(e); }
     });
 
