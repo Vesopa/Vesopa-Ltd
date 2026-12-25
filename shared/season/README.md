@@ -16,8 +16,14 @@ balloons and confetti, then back to the regular sites.
 - **Where:** the home pages in full; the other vesopaepos.com pages get a few small
   baubles beside the text on wide screens; checkout, trial, accounts, orders, download,
   help, training, careers and the client portal stay plain.
+- **The opening** (`opening.js`): ten seconds of "Merry Christmas" with a button that
+  fills in Vesopa Lime, gold and red, before the first page a visitor opens, once
+  for each visitor and never for somebody who comes from vesopa.com or the other
+  site. It follows the switch above (Christmas look on, movement on). To see it
+  again: `?opening=1`. The button leads to the film on vesopa.com (`vesopa_com/`),
+  and so does "See our 2026" beside the greeting.
 - **What it leaves alone:** the logo, headlines, buttons, links and prices. It puts back
-  every word it hides, keeps nothing in the visitor's browser, and stands still for
+  every word it hides, keeps only that the opening was seen, and stands still for
   anyone who asks for less motion.
 
 This folder is the canonical copy. After a change:

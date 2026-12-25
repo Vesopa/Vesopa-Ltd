@@ -339,6 +339,9 @@ jobs:
       # After Flutter's own changes to the Xcode project.
       - name: Sign the Xcode project with that profile
         if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
+        env:
+          # The install page's build is signed with the development certificate.
+          ADHOC: ${{ inputs.adhoc && '1' || '' }}
         run: |
           "$RUNNER_TEMP/asc/bin/python" vesopa_go/tool/testflight.py sign-project "$RUNNER_TEMP/signing/profiles.json"
 
