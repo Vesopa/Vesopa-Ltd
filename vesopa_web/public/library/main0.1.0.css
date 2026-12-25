@@ -1479,6 +1479,14 @@ p, h1, h2, h3, h4, table, tr, th, td, button, label, input, a, ul, li, textarea{
     margin-top: 40px;
 }
 
+/* An iPad held upright: the address on its own row, or the four columns touch
+   ("Terms & Condition" ran into "Whatsapp", owner's picture, 2026-12-25). */
+@media only screen and (min-width: 701px) and (max-width: 1000px) {
+    .footer_middle{ flex-wrap: wrap; column-gap: 24px;}
+    .footer_item1{ width: 100%; margin-bottom: 28px;}
+    .footer_logo_lang_keeper{ margin-top: 0;}
+}
+
 .footer_logo{
     width: 170px;
 }
