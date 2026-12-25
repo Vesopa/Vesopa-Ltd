@@ -127,6 +127,10 @@ const pool = {
       Object.assign(row, { state, dojo_status: dojoStatus });
       return [{ affectedRows: 1 }];
     }
+    if (s.startsWith('UPDATE epos_tap_payments SET intent_id = ?') || s.startsWith('UPDATE epos_tap_payments SET session_id = ?')) {
+      payments.get(args[1])[s.includes('intent_id = ?') ? 'intent_id' : 'session_id'] = args[0];
+      return [{ affectedRows: 1 }];
+    }
     if (s.startsWith("UPDATE epos_tap_payments SET state = 'cancelled'")) {
       const row = payments.get(args[0]);
       if (!row || row.office !== args[1] || row.state !== 'waiting') return [{ affectedRows: 0 }];
@@ -175,6 +179,9 @@ const calls = [];
 let intentStatus = 'Created';
 let sessionStatus = 'InitiateRequested';
 let sessionCancels = true;
+let startFails = null; // the machine's session: a status it answers, or 0 for no answer
+let startWaits = null;
+let intentCancels = true;
 const signatures = [];
 let intentCount = 0;
 async function fakeFetch(url, init) {
@@ -183,6 +190,9 @@ async function fakeFetch(url, init) {
   if (url.endsWith('/tap/apple-terminal/secret')) return reply(200, { secret: 'tap-secret-123' });
   if (url.endsWith('/terminal-sessions') && init.method === 'POST') {
     const d = JSON.parse(init.body).details;
+    if (startWaits) await startWaits;
+    if (startFails === 0) throw new Error('timed out');
+    if (startFails) return reply(startFails, { title: 'Terminal is busy' });
     return reply(200, { id: d.sessionType === 'Sale' ? 'ts_1' : `ts_${d.sessionType}`, status: 'InitiateRequested' });
   }
   if (/\/terminal-sessions\/[^/]+\/signature$/.test(url)) { signatures.push(JSON.parse(init.body).accepted); return reply(200, {}); }
@@ -194,6 +204,7 @@ async function fakeFetch(url, init) {
     return reply(200, { id: `pi_test_${intentCount}`, status: 'Created' });
   }
   if (/\/payment-intents\/[^/]+\/cancel$/.test(url)) return reply(200, { status: 'Canceled' });
+  if (init.method === 'DELETE' && !intentCancels) return reply(422, { title: 'Card is in' });
   if (/\/payment-intents\/[^/]+$/.test(url)) return reply(200, { status: intentStatus });
   return reply(404, { title: 'not here' });
 }
@@ -413,6 +424,59 @@ async function main() {
     await go('POST', '/api/tap/payments', { ...mm, body: { ...pay, id: 'pay-0012-abcd', via: 'machine' } });
     sessionStatus = 'Canceled';
     assert.strictEqual((await go('GET', '/api/tap/payments/pay-0012-abcd', mm)).body.state, 'cancelled');
+
+    // The answer to "take this payment" lost on the way (2026-12-25). Asked
+    // again with the phone's own id it is never a second payment, and the
+    // phone can always find out what became of it.
+    const sale = (id) => go('POST', '/api/tap/payments', { ...mm, body: { ...pay, id, via: 'machine' } });
+    const find = async (id) => { const r = await go('GET', `/api/tap/payments/${id}`, mm); return [r.status, r.body.state ?? r.body.known]; };
+    const starts = () => calls.filter((c) => c.url.endsWith('/terminal-sessions')).length;
+    sessionStatus = 'InitiateRequested';
+    intentStatus = 'Created';
+    // Pressed again while the first is still starting: one payment.
+    let go2;
+    startWaits = new Promise((r) => { go2 = r; });
+    let before = starts();
+    const both = [sale('pay-0020-abcd'), sale('pay-0020-abcd')];
+    setTimeout(go2, 50);
+    assert.deepStrictEqual((await Promise.all(both)).map((r) => r.status).sort(), [200, 201]);
+    assert.strictEqual(starts(), before + 1);
+    // Asked about while it is still starting: waited for, not "never heard of".
+    startWaits = new Promise((r) => { go2 = r; });
+    const third = sale('pay-0021-abcd');
+    await new Promise((r) => setTimeout(r, 20));
+    setTimeout(go2, 50);
+    assert.deepStrictEqual(await find('pay-0021-abcd'), [200, 'waiting']);
+    assert.strictEqual((await third).status, 201);
+    startWaits = null;
+    // The machine said no: certain, and the phone is told so.
+    startFails = 409;
+    const busy = await sale('pay-0022-abcd');
+    assert.deepStrictEqual([busy.status, busy.body.started], [502, false]);
+    assert.deepStrictEqual(await find('pay-0022-abcd'), [200, 'failed']);
+    // The machine never answered and the intent could not be called off: it may have the payment.
+    startFails = 0;
+    intentCancels = false;
+    const lost = await sale('pay-0023-abcd');
+    assert.deepStrictEqual([lost.status, lost.body.started], [502, undefined]);
+    assert.deepStrictEqual(await find('pay-0023-abcd'), [200, 'waiting']);
+    assert.strictEqual((await go('POST', '/api/tap/payments/pay-0023-abcd/cancel', mm)).body.cancel_refused, true);
+    intentStatus = 'Captured';
+    assert.deepStrictEqual(await find('pay-0023-abcd'), [200, 'paid']);
+    // No answer, but the intent was called off: nothing can be taken.
+    intentCancels = true;
+    intentStatus = 'Created';
+    const off = await sale('pay-0024-abcd');
+    assert.deepStrictEqual([off.status, off.body.started], [502, false]);
+    startFails = null;
+    // Never came here: said once, and the same message arriving late is refused.
+    assert.deepStrictEqual(await find('pay-0025-abcd'), [404, false]);
+    before = starts();
+    const late = await sale('pay-0025-abcd');
+    assert.deepStrictEqual([late.status, late.body.started], [409, false]);
+    assert.strictEqual(starts(), before);
+    sessionStatus = 'Captured';
+    intentStatus = 'Captured';
 
     // Refunds on the card machine: linked to the whole of what is left of a
     // machine sale (RF-04), any amount without one (RF-03), declined never booked (RF-06a).

@@ -22,6 +22,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'payment_check.dart' show teyaSdkPrefix;
 import 'payment_service.dart';
 import 'teya_machine.dart' show teyaRefPrefix;
 import 'package:vesopa_go/l10n/tr.dart';
@@ -241,6 +242,14 @@ class TeyaMobileSdk {
     return id;
   }
 
+  /// What became of a payment this device sent as [id] (payment_check.dart):
+  /// uncertain while it goes on, null when Teya does not say.
+  Future<PaymentOutcome?> whatBecameOf(String id) async {
+    final s = await _call('resubscribe', {'transactionId': id});
+    if (s['state'] == null) return null;
+    return s['final'] == true ? teyaMobileOutcome(s) : const PaymentOutcome(PayResult.uncertain);
+  }
+
   /// Take [amountMinor] (tip included, as the Windows till sends it) on the
   /// paired machine and follow it to Teya's verdict.
   Future<PaymentOutcome> take({
@@ -262,6 +271,7 @@ class TeyaMobileSdk {
       }
     });
     Timer? watch;
+    await control?.onRef?.call('$teyaSdkPrefix$id', known: true);
     try {
       final first = await _call('pay', {'transactionId': id, 'amount': amountMinor, 'tip': 0, 'currency': currency});
       if (first['final'] == true && !done.isCompleted) done.complete(first);

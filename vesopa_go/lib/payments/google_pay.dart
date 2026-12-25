@@ -16,6 +16,8 @@ import 'dart:io';
 import 'package:pay/pay.dart';
 
 import '../data/api.dart';
+import 'payment_check.dart';
+import 'payment_service.dart' show PayControl;
 import 'package:vesopa_go/l10n/tr.dart';
 
 /// What Google is asked for. [environment] is TEST or PRODUCTION; the merchant
@@ -84,8 +86,9 @@ Future<Pay?> googlePayClient(TapApi api, {required String gateway, required Stri
 }
 
 /// Shows Google's own sheet and charges what it gives back. The Stripe id when
-/// paid, null when the customer closed the sheet, and a [TapApiError] otherwise.
-Future<String?> takeGooglePay(Pay client, TapApi api, {required int amountMinor, required String reference}) async {
+/// paid, null when the customer closed the sheet, and a [TapApiError] otherwise
+/// ([answerLost] when nobody can say yet). [control] names the payment.
+Future<String?> takeGooglePay(Pay client, TapApi api, {required int amountMinor, required String reference, required PayControl control, void Function()? onCharging}) async {
   final Map<String, dynamic> result;
   try {
     result = await client.showPaymentSelector(PayProvider.google_pay, [
@@ -98,6 +101,10 @@ Future<String?> takeGooglePay(Pay client, TapApi api, {required int amountMinor,
   } on Exception {
     return null;
   }
-  final paid = await api.googlePayCharge(amountMinor, googlePayToken(result), reference: reference);
+  final token = googlePayToken(result);
+  await control.onRef?.call('$stripeAskPrefix${control.askId}', known: false);
+  onCharging?.call();
+  // One token is one charge, however often it is sent.
+  final paid = await sendUntilAnswered(() => api.googlePayCharge(amountMinor, token, reference: reference, id: control.askId));
   return paid['id'] as String?;
 }

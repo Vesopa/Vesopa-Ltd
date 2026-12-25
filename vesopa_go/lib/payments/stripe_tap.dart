@@ -14,9 +14,11 @@ import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:mek_stripe_terminal/mek_stripe_terminal.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 import '../config/constants.dart' show goAppVersion, iosTapToPayGranted;
 import '../data/api.dart';
+import 'payment_check.dart';
 import 'payment_service.dart';
 import 'stripe_machines.dart';
 import '../ui/pages/stripe_reader_page.dart' show deviceStripeReader;
@@ -539,6 +541,7 @@ class StripeTapToPay implements PaymentService {
       final attempt = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
       final created = await orStop(api.stripePayment(amountMinor + tipMinor, reference: billRef, attempt: attempt));
       id = '${created['id']}';
+      await control?.onRef?.call(id, known: true);
       _log('created', id: id);
       final intent = await orStop(
         _sdk(() => Terminal.instance.retrievePaymentIntent('${created['client_secret']}').timeout(const Duration(seconds: 20))),
@@ -750,7 +753,9 @@ class StripeTapToPay implements PaymentService {
     } catch (_) {}
     try {
       final s = await api.stripePaymentState(id);
-      return PaymentOutcome(stripeResult(s['status'] as String?), paymentId: id, message: message);
+      final result = stripeResult(s['status'] as String?);
+      // [message] says nothing was taken, which nobody knows while it is uncertain.
+      return PaymentOutcome(result, paymentId: id, message: result == PayResult.uncertain ? null : message);
     } catch (e) {
       return PaymentOutcome(
         PayResult.uncertain,
@@ -845,12 +850,18 @@ extension on StripeTapToPay {
       );
     }
     final readerId = '${reader['id']}';
-    final String id;
+    final ask = control?.askId ?? const Uuid().v4();
+    await control?.onRef?.call('$stripeAskPrefix$ask', known: false);
+    var id = '';
     try {
-      id = '${(await api.stripeReaderPayment(readerId, totalMinor, reference: billRef))['id']}';
+      id = '${(await api.stripeReaderPayment(readerId, totalMinor, reference: billRef, id: ask))['id']}';
     } on TapApiError catch (e) {
-      return PaymentOutcome(PayResult.unavailable, message: e.message);
+      if (!answerLost(e)) return PaymentOutcome(PayResult.unavailable, message: e.message);
+      final there = await findSent(e, () async => id = '${(await api.stripeAsked(ask))['id'] ?? ''}');
+      if (there == false) return PaymentOutcome(PayResult.unavailable, message: e.message);
+      if (id.isEmpty) return notKnown('$stripeAskPrefix$ask');
     }
+    await control?.onRef?.call('$id@$readerId', known: true);
     onStep?.call(PayStep.onMachine);
     // The sandbox's simulated reader has no customer: hand it Stripe's test card.
     if (reader['simulated'] == true && testCard != 'none') {

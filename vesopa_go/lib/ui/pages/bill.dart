@@ -193,10 +193,16 @@ Future<void> _pay(BuildContext context, WidgetRef ref, Bill bill, int amount, {M
   await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
+    // Not dragged away: that asks nobody first, and a card may be being taken
+    // on it (its handle alone would still drag it).
+    showDragHandle: false,
+    enableDrag: false,
     // Wide enough on an iPad to read across the counter.
     constraints: const BoxConstraints(maxWidth: 760),
-    builder: (_) => PaySheet(bill: now, amountMinor: min(amount, now.dueMinor), items: items),
+    builder: (_) => Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: PaySheet(bill: now, amountMinor: min(amount, now.dueMinor), items: items),
+    ),
   );
   // Its own page goes back once it is paid, however the sheet was put away.
   if (page && (route?.isCurrent ?? false) && !box.read(tapProvider).bills.containsKey(bill.id)) back.pop();

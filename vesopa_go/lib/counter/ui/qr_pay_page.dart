@@ -22,7 +22,7 @@ import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../data/api.dart';
-import '../../display/data/display_feed.dart' show displayCardProvider;
+import '../../display/data/display_feed.dart' show DisplayCard, displayCardProvider;
 import '../../data/models.dart';
 import '../../data/session.dart';
 import '../../ui/pay_motion.dart';
@@ -72,9 +72,14 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
   String get _status => '${_payment?['status'] ?? 'starting'}';
   String? get _url => _payment?['url'] as String?;
 
+  /// Held on to for [dispose], where `ref` can no longer be used: asked for
+  /// there it threw, and the poll and the socket ran on (2026-12-25).
+  late final DisplayCard _card;
+
   @override
   void initState() {
     super.initState();
+    _card = ref.read(displayCardProvider.notifier);
     _start();
   }
 
@@ -86,8 +91,7 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
     final key = '$url|$_status';
     if (key == _shown) return;
     _shown = key;
-    final card = ref.read(displayCardProvider.notifier);
-    Future.microtask(() => card.show(url == null
+    Future.microtask(() => _card.show(url == null
         ? (_status == 'paid'
             ? {'phase': 'result', 'title': tr('Payment approved'), 'outcome': 'approved', 'amount_minor': widget.amountMinor}
             : null)
@@ -97,8 +101,7 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
 
   @override
   void dispose() {
-    final card = ref.read(displayCardProvider.notifier);
-    Future.microtask(() => card.show(null));
+    Future.microtask(() => _card.show(null));
     _poll?.cancel();
     _socketSub?.cancel();
     _socket?.sink.close();
@@ -172,6 +175,8 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
   }
 
   Future<void> _cancel() async {
+    // Paid: this page closes by itself and takes the payment to the bill.
+    if (_closing) return;
     if (_payment == null || _status != 'waiting') {
       Navigator.of(context).pop();
       return;
@@ -332,7 +337,9 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
     );
 
     return PopScope(
-      canPop: _status != 'waiting',
+      // Not while it may be paid, nor in the moment between paid and the bill:
+      // a payment left there was on no bill (2026-12-25).
+      canPop: _status != 'waiting' && _status != 'paid',
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _cancel();
       },

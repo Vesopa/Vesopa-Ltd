@@ -29,7 +29,7 @@ class _Api extends TapApi {
 
   final sent = <(String, int)>[];
   @override
-  Future<Map<String, dynamic>> terminalPay({required String deviceId, required int amountMinor, String? reference, String? from, String? clerk}) async {
+  Future<Map<String, dynamic>> terminalPay({required String deviceId, required int amountMinor, String? reference, String? from, String? clerk, String? id}) async {
     sent.add((deviceId, amountMinor));
     throw const TapApiError(409, 'Till phone is busy.');
   }

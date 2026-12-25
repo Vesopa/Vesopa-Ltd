@@ -20,6 +20,7 @@ import '../data/api.dart';
 import '../ui/pages/card_machine_page.dart' show deviceMachine;
 import '../ui/tv.dart' show GoDevice;
 import 'stripe_machines.dart' show StripeMachines;
+import 'payment_check.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 enum PayResult { paid, declined, cancelled, uncertain, unavailable }
@@ -95,6 +96,14 @@ enum PayStep { preparing, activating, linking, waitingForCard, onMachine, pin, s
 class PayControl {
   PayControl({this.checkSignature});
 
+  /// The id this payment is asked for with, made before anything is sent, so
+  /// asking again with it can never charge twice.
+  final String askId = const Uuid().v4();
+
+  /// Told how to look the payment up later (payment_check.dart): before it is
+  /// sent, and again once the server says it has it ([known]).
+  Future<void> Function(String ref, {required bool known})? onRef;
+
   /// Asks the clerk to compare the signature with the card: true accepts.
   Future<bool> Function()? checkSignature;
 
@@ -137,8 +146,9 @@ Future<PaymentOutcome> followMachine({
         final r = await cancel();
         if (r['state'] == 'cancelled') return PaymentOutcome(PayResult.cancelled, paymentId: id);
         if (r['cancel_refused'] == true) control.onCancelRefused?.call();
-      } on TapApiError {
-        // asked again below: the verdict is the machine's
+      } on TapApiError catch (e) {
+        // The verdict is the machine's; a cancel that never got there is sent again.
+        cancelSent = !answerLost(e);
       }
     }
     try {
@@ -253,7 +263,7 @@ class DojoCardMachine implements PaymentService {
     void Function(PayStep step)? onStep,
     PayControl? control,
   }) async {
-    final paymentId = const Uuid().v4();
+    final paymentId = control?.askId ?? const Uuid().v4();
     if (via != 'machine') return PaymentOutcome(PayResult.unavailable, paymentId: paymentId, message: noTapToPay);
     return _onMachine(paymentId, amountMinor, tipMinor, billRef, clerk, onStep, control);
   }
@@ -264,8 +274,18 @@ class DojoCardMachine implements PaymentService {
       void Function(PayStep step)? onStep, PayControl? control) async {
     try {
       onStep?.call(PayStep.preparing);
-      await api.createPayment(
-          id: paymentId, amountMinor: amountMinor, tipMinor: tipMinor, billRef: billRef, clerk: clerk, via: 'machine', terminalId: await deviceMachine());
+      final machine = await deviceMachine();
+      await control?.onRef?.call(paymentId, known: false);
+      try {
+        await api.createPayment(
+            id: paymentId, amountMinor: amountMinor, tipMinor: tipMinor, billRef: billRef, clerk: clerk, via: 'machine', terminalId: machine);
+      } on TapApiError catch (e) {
+        if (!answerLost(e)) rethrow;
+        final there = await findSent(e, () => api.machinePayment(paymentId));
+        if (there == false) rethrow;
+        if (there == null) return notKnown(paymentId);
+      }
+      await control?.onRef?.call(paymentId, known: true);
       onStep?.call(PayStep.onMachine);
       final outcome = await followMachine(
         id: paymentId,
