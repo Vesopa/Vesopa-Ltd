@@ -102,7 +102,11 @@ void main() {
   final dir = Platform.environment['SHOTS'];
   const phone = Size(393, 852);
   const ipad = Size(1180, 820);
-  setUpAll(_fonts); // real letters, so what fits here fits on a device
+  setUpAll(() async {
+    await _fonts(); // real letters, so what fits here fits on a device
+    SharedPreferences.setMockInitialValues({});
+    await Lang.load(); // and the real Welsh, whose words are longer
+  });
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
@@ -467,6 +471,7 @@ void main() {
           for (final size in sizes) {
             await open(tester, size, text: text, clerk: _manager, reader: _reader, platform: TargetPlatform.iOS);
             expect(tester.takeException(), isNull, reason: '$size $text $lang');
+            expect(find.text(lang == 'cy' ? 'Cardiau a thaliadau' : 'Cards and payments', skipOffstage: false), findsWidgets);
             for (final id in ids) {
               await section(tester, id);
               if (id != 'network') await titles(tester, id);
