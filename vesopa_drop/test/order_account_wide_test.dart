@@ -23,6 +23,7 @@ import 'support.dart';
 
 const ask = PushState(permission: PushPermission.ask);
 const granted = PushState(permission: PushPermission.granted);
+PushState watched(bool told) => PushState(permission: PushPermission.granted, orders: {'abc123': told});
 const denied = PushState(permission: PushPermission.denied);
 
 /// Stands in for the notifier in lib/data/push.dart: remembers what it was
@@ -100,15 +101,26 @@ Map<String, dynamic> order({
 
 /// Answers the order's own route, and counts how often it was asked.
 class Orders {
-  Orders(this.answers);
+  Orders(this.answers, {this.watch = 404});
 
   final Map<String, Map<String, dynamic>> answers;
+
+  /// What the server says when asked to follow an order for this device.
+  final int watch;
   final asked = <String>[];
+
+  /// The next look waits for this before it is answered, with what was true
+  /// when it was asked.
+  Completer<void>? held;
 
   http.Client get client => MockClient((req) async {
     final id = req.url.pathSegments.last;
     asked.add(id);
+    if (id == 'watch') return http.Response(watch == 200 ? '{"ok":true,"key":"placed","finished":false}' : '{"error":"No"}', watch);
     final o = answers[id];
+    final wait = held;
+    held = null;
+    await wait?.future;
     return http.Response(
       jsonEncode(o ?? {'error': 'Not found'}),
       o == null ? 404 : 200,
@@ -146,6 +158,7 @@ Widget host(Widget home, http.Client client, FakePush? push, {Stream<String>? ar
 const page = OrderPage(publicId: 'abc123');
 final offer = find.byKey(const Key('live-offer'));
 final quiet = find.byKey(const Key('live-on'));
+final notYet = find.byKey(const Key('live-not-yet'));
 
 Future<FakePush> open(
   WidgetTester tester,
@@ -167,18 +180,26 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('live updates on the order page', () {
-    testWidgets('offered on an order still on its way, in words that fit a collection or a delivery', (tester) async {
-      await open(tester, order());
-      expect(offer, findsOneWidget);
-      expect(find.text('Get live updates on this order'), findsOneWidget);
-      expect(find.text('We will tell you when it is accepted and ready. Nothing else, ever.'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-
-      await open(tester, order(delivery: 'waiting'));
-      expect(find.text('We will tell you when it is accepted, on its way and delivered. Nothing else, ever.'), findsOneWidget);
+    testWidgets('offered on an order still on its way, naming only what is still to come', (tester) async {
+      for (final (o, news) in [
+        (order(status: 'awaiting_payment'), 'accepted and ready'),
+        (order(), 'accepted and ready'),
+        (order(status: 'accepted'), 'ready'),
+        (order(delivery: 'waiting'), 'accepted, on its way and delivered'),
+        (order(status: 'accepted', delivery: 'assigned'), 'on its way and delivered'),
+        (order(status: 'ready', delivery: 'waiting'), 'on its way and delivered'),
+        (order(status: 'ready', delivery: 'out'), 'delivered'),
+        (order(status: 'ready', delivery: 'failed'), 'on its way and delivered'),
+      ]) {
+        await open(tester, o);
+        expect(offer, findsOneWidget);
+        expect(find.text('Get live updates on this order'), findsOneWidget);
+        expect(find.text('We will tell you when it is $news, or if something goes wrong. Never adverts.'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
-    testWidgets('"Turn on" asks once, follows this order at once and leaves a quiet line', (tester) async {
+    testWidgets('"Turn on" asks once and follows this order at once; the line waits for what the server says', (tester) async {
       final answer = Completer<void>();
       final push = await open(tester, order(), push: FakePush(ask, answer: answer));
       expect(push.followed, hasLength(1));
@@ -192,9 +213,17 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(offer, findsNothing);
-      expect(quiet, findsOneWidget);
+      expect(quiet, findsNothing);
+      expect(notYet, findsNothing);
       expect(push.followed, hasLength(2));
       expect(push.followed.last.publicId, 'abc123');
+      for (final told in [false, true, false]) {
+        push.become(watched(told));
+        await tester.pump();
+        await tester.pump();
+        expect(quiet, told ? findsOneWidget : findsNothing);
+        expect(notYet, told ? findsNothing : findsOneWidget);
+      }
     });
 
     testWidgets('a no to the system is a no: the card goes and nothing is claimed', (tester) async {
@@ -238,9 +267,80 @@ void main() {
     }
 
     testWidgets('no quiet line once the order is finished', (tester) async {
-      await open(tester, order(status: 'served'), push: FakePush(granted));
+      await open(tester, order(status: 'served'), push: FakePush(watched(true)));
       expect(quiet, findsNothing);
     });
+
+    testWidgets('an older answer that comes in last does not put the order back a step', (tester) async {
+      final orders = Orders({'abc123': order(status: 'accepted', delivery: 'waiting')});
+      final push = FakePush(granted);
+      final arrivals = StreamController<String>.broadcast();
+      addTearDown(arrivals.close);
+      window(tester, 390, 1400);
+      await tester.pumpWidget(host(page, orders.client, push, arrivals: arrivals.stream));
+      await tester.pump(const Duration(seconds: 1));
+      final slow = orders.held = Completer<void>();
+      await tester.pump(const Duration(seconds: 10));
+      expect(orders.asked, hasLength(2));
+      orders.answers['abc123'] = order(status: 'ready', delivery: 'out');
+      arrivals.add('abc123');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(find.text('On its way to you'), findsOneWidget);
+      slow.complete();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(find.text('On its way to you'), findsOneWidget);
+      expect(push.followed.map((o) => o.stageKey), ['accepted', 'out']);
+    });
+
+    testWidgets('back from another app it looks at once', (tester) async {
+      final orders = Orders({'abc123': order(status: 'accepted')});
+      window(tester, 390, 1400);
+      await tester.pumpWidget(host(page, orders.client, FakePush(granted)));
+      await tester.pump(const Duration(seconds: 1));
+      orders.answers['abc123'] = order(status: 'ready');
+      for (final s in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(orders.asked, hasLength(2));
+      expect(find.text('Ready to collect'), findsWidgets);
+    });
+
+    testWidgets('closed while the payment page is still opening: nothing is looked at, nothing fails', (tester) async {
+      final orders = Orders({'abc123': order(status: 'awaiting_payment')});
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      final opening = Completer<Object?>();
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (_) => opening.future);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      window(tester, 390, 1400);
+      await tester.pumpWidget(host(const OrderPage(publicId: 'abc123', openPay: '/pay/abc123'), orders.client, FakePush(ask)));
+      await tester.pump(const Duration(seconds: 1));
+      final looks = orders.asked.length;
+      await tester.pumpWidget(host(const SizedBox(), orders.client, FakePush(ask)));
+      opening.complete(true);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      expect(orders.asked, hasLength(looks));
+    });
+
+    for (final (id, status, delivery) in [('a collection', 'awaiting_payment', null), ('a delivery', 'awaiting_payment', 'waiting')]) {
+      testWidgets('$id already waiting for its card payment can still be paid', (tester) async {
+        await open(tester, order(status: status, delivery: delivery));
+        expect(find.text('Waiting for payment'), findsOneWidget);
+        expect(find.descendant(of: find.byKey(const Key('pay')), matching: find.text('Pay £23.95')), findsOneWidget);
+      });
+    }
 
     testWidgets('every fresh look is passed on; an arrival about this order looks again at once', (tester) async {
       final orders = Orders({'abc123': order()});
@@ -269,34 +369,66 @@ void main() {
       expect(orders.asked, hasLength(3));
     });
 
-    testWidgets('with the real notifier: the card turns them on, and each notification looks again at once', (tester) async {
+    /// The app's own notifier, on a device that answers as told.
+    List<String> device(WidgetTester tester, {required String permission, String? token = 'device-1'}) {
       const channel = MethodChannel('vesopa_drop/push');
       final messenger = tester.binding.defaultBinaryMessenger;
-      var permission = 'ask';
       final native = <String>[];
+      var now = permission;
       messenger.setMockMethodCallHandler(channel, (call) async {
         native.add(call.method);
         switch (call.method) {
           case 'status':
-            return {'permission': permission, 'live': false};
+            return {'permission': now, 'live': false};
           case 'ask':
-            permission = 'granted';
+            now = 'granted';
             return true;
           case 'token':
-            return {'kind': 'fcm', 'token': 'device-1'};
+            return token == null ? null : {'kind': 'fcm', 'token': token};
           case 'live':
             return true;
         }
         return null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      return native;
+    }
+
+    for (final (how, watch, token, age, says) in [
+      ('the server follows it', 200, 'device-1', const Duration(minutes: 5), 'on'),
+      ('the server cannot send notifications', 503, 'device-1', const Duration(minutes: 5), 'not yet'),
+      ('the server does not know how yet', 404, 'device-1', const Duration(minutes: 5), 'not yet'),
+      ('the phone has no address', 200, null, const Duration(minutes: 5), 'not yet'),
+      ('it is an old order nobody closed', 200, 'device-1', const Duration(hours: 13), null),
+    ]) {
+      testWidgets('allowed, and $how: the page says ${says == null ? 'nothing' : 'live updates are $says'}', (tester) async {
+        final native = device(tester, permission: 'granted', token: token);
+        final o = order()..['placed_at'] = DateTime.now().toUtc().subtract(age).toIso8601String();
+        window(tester, 390, 1400);
+        await tester.pumpWidget(host(page, Orders({'abc123': o}, watch: watch).client, null));
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pump();
+          expect(quiet, says == 'on' ? findsOneWidget : findsNothing);
+          expect(notYet, says == 'not yet' ? findsOneWidget : findsNothing);
+        }
+        expect(native.contains('live'), says == 'on');
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(minutes: 1));
+      });
+    }
+
+    testWidgets('with the real notifier: the card turns them on, and each notification looks again at once', (tester) async {
+      final native = device(tester, permission: 'ask');
+      const channel = MethodChannel('vesopa_drop/push');
+      final messenger = tester.binding.defaultBinaryMessenger;
       Future<void> arrived() async {
         await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(const MethodCall('arrived', 'abc123')), (_) {});
         await tester.pump(const Duration(milliseconds: 100));
         await tester.pump(const Duration(milliseconds: 100));
       }
 
-      final orders = Orders({'abc123': order()});
+      final orders = Orders({'abc123': order()..['placed_at'] = DateTime.now().toUtc().toIso8601String()}, watch: 200);
       window(tester, 390, 1400);
       await tester.pumpWidget(host(page, orders.client, null));
       await tester.pump(const Duration(seconds: 1));
@@ -506,6 +638,19 @@ void main() {
       expect(list.position.pixels, 180);
     });
 
+    testWidgets('the question before an account is deleted is a box in the middle, not a strip across the window', (tester) async {
+      for (final (size, width) in const [(Size(1194, 834), 480.0), (Size(834, 1194), 480.0), (Size(390, 844), 390.0 - 80)]) {
+        await account(tester, FakePush(ask), signedIn: true, size: size);
+        await tester.scrollUntilVisible(find.byKey(const Key('delete-account')), 200, scrollable: find.byType(Scrollable).first);
+        await tester.tap(find.byKey(const Key('delete-account')));
+        await tester.pumpAndSettle();
+        final box = tester.getRect(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Material)).first);
+        expect(box.width, lessThanOrEqualTo(width), reason: '$size');
+        expect(box.center.dx, size.width / 2);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('never wider than a form, and never cut off', (tester) async {
       for (final signedIn in [false, true]) {
         for (final text in [1.0, 1.6]) {
@@ -573,6 +718,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SignInSheet), findsNothing);
       expect(find.text('rhys@example.co.uk'), findsOneWidget);
+    });
+
+    testWidgets('an order opened from a notification while the code is checked stays, and the sign-in under it goes', (tester) async {
+      var checking = Completer<void>();
+      final server = a.FakeAccounts(Seen()).client();
+      final slow = MockClient((req) async {
+        final copy = http.Request(req.method, req.url)
+          ..headers.addAll(req.headers)
+          ..bodyBytes = req.bodyBytes;
+        if (req.url.path.endsWith('/otp/verify')) await checking.future;
+        if (req.url.path.endsWith('/order/abc123')) return http.Response(jsonEncode(order()), 200);
+        return server.send(copy).then(http.Response.fromStream);
+      });
+      for (final size in const [Size(1194, 834), Size(390, 844)]) {
+        checking = Completer();
+        window(tester, size.width, size.height);
+        await tester.pumpWidget(host(const Scaffold(body: AccountTab()), slow, FakePush(const PushState())));
+        await tester.pumpAndSettle();
+        bool? signedIn;
+        unawaited(showSignIn(tester.element(find.byType(AccountTab))).then((yes) => signedIn = yes));
+        await tester.pumpAndSettle();
+        await tester.enterText(email, 'rhys@example.co.uk');
+        await tester.tap(find.byKey(const Key('signin-go')));
+        await tester.pumpAndSettle();
+        await tester.enterText(code, '123456');
+        await tester.pump();
+        unawaited(tester.state<NavigatorState>(find.byType(Navigator)).push(MaterialPageRoute<void>(builder: (_) => page)));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(SignInSheet, skipOffstage: false), findsOneWidget);
+        checking.complete();
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(OrderPage), findsOneWidget, reason: '$size');
+        expect(find.byType(SignInSheet, skipOffstage: false), findsNothing, reason: '$size');
+        expect(signedIn, isTrue, reason: '$size');
+        await tester.pumpWidget(const SizedBox());
+        SharedPreferences.setMockInitialValues({});
+      }
     });
 
     testWidgets('the wide card closes by its button, by Escape and by the space around it, not by a tap on it', (tester) async {

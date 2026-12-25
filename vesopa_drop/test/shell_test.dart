@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,10 +14,13 @@ import 'package:vesopa_drop/data/drop_api.dart';
 import 'package:vesopa_drop/data/local.dart';
 import 'package:vesopa_drop/data/orders.dart';
 import 'package:vesopa_drop/main.dart';
+import 'package:vesopa_drop/ui/account_tab.dart';
+import 'package:vesopa_drop/ui/adaptive.dart';
 import 'package:vesopa_drop/ui/home_page.dart';
 import 'package:vesopa_drop/ui/order_page.dart';
 import 'package:vesopa_drop/ui/orders_tab.dart';
 import 'package:vesopa_drop/ui/rail.dart';
+import 'package:vesopa_drop/ui/restaurant_page.dart';
 
 import 'support.dart';
 
@@ -177,10 +181,10 @@ void main() {
       expect(tester.getTopLeft(find.byType(HomePage)).dx, 96);
       expect(tester.getSize(find.byType(IndexedStack)).height, 900);
 
-      await goTo(tester, 'Search');
-      expect(find.textContaining('Search across every restaurant').hitTestable(), findsOneWidget);
+      await goTo(tester, 'Account');
+      expect(find.byType(AccountTab).hitTestable(), findsOneWidget);
       await resize(tester, 375, 812);
-      expect(find.textContaining('Search across every restaurant').hitTestable(), findsOneWidget);
+      expect(find.byType(AccountTab).hitTestable(), findsOneWidget);
     });
 
     testWidgets('resizing keeps what was typed and where Home was scrolled to', (tester) async {
@@ -224,6 +228,75 @@ void main() {
       expect(pages().length, before);
     });
   });
+
+  group('the Search tab', () {
+    final field = find.descendant(of: find.byKey(const Key('search')), matching: find.byType(EditableText));
+    FocusNode focus(WidgetTester tester) => tester.widget<EditableText>(field).focusNode;
+    bool lit(WidgetTester tester, String tab) =>
+        tester.getSemantics(find.bySemanticsLabel(tab)).flagsCollection.isSelected == Tristate.isTrue;
+
+    for (final (w, h) in const [(390.0, 640.0), (834.0, 600.0), (1194.0, 600.0)]) {
+      testWidgets('is Home from the top with its search box ready to type in, $w wide', (tester) async {
+        await start(tester, w, h);
+        await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -400));
+        await tester.pumpAndSettle();
+        expect(scroll(tester, HomePage).pixels, greaterThan(100));
+        await goTo(tester, 'Account');
+        await goTo(tester, 'Search');
+        expect(find.byType(HomePage).hitTestable(), findsOneWidget);
+        expect(scroll(tester, HomePage).pixels, 0);
+        expect((focus(tester).hasFocus, tester.testTextInput.isVisible), (true, true));
+        expect((lit(tester, 'Search'), lit(tester, 'Home')), (true, false));
+        await tester.enterText(field, 'burger');
+        await tester.pumpAndSettle();
+        expect(find.text('DBL Bacon Cheese Burger', skipOffstage: false), findsWidgets);
+
+        // Put away, and chosen again.
+        focus(tester).unfocus();
+        await tester.pumpAndSettle();
+        await goTo(tester, 'Search');
+        expect((focus(tester).hasFocus, tester.testTextInput.isVisible), (true, true));
+        // As Android's back does it: the box stays chosen.
+        tester.testTextInput.hide();
+        await goTo(tester, 'Search');
+        expect((focus(tester).hasFocus, tester.testTextInput.isVisible), (true, true));
+
+        // Home is Home: the words stay, the keyboard goes.
+        await goTo(tester, 'Home');
+        expect((focus(tester).hasFocus, tester.testTextInput.isVisible), (false, false));
+        expect(tester.widget<EditableText>(field).controller.text, 'burger');
+        expect((lit(tester, 'Search'), lit(tester, 'Home')), (false, true));
+      });
+    }
+
+    testWidgets('from a restaurant beside the rail it goes there too', (tester) async {
+      await start(tester, 1194, 834);
+      await tester.tap(find.text('Scrum V Café & Bistro').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(RestaurantPage), findsOneWidget);
+      await tester.tap(find.byKey(const Key('rail-Search')).hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.byType(RestaurantPage), findsNothing);
+      expect((focus(tester).hasFocus, tester.testTextInput.isVisible), (true, true));
+    });
+  });
+
+  testWidgets('Page Down and Page Up never fail, on any tab', (tester) async {
+    for (final w in const [390.0, 1194.0]) {
+      await start(tester, w, 600);
+      for (final tab in ['Home', 'Search', 'Orders', 'Account']) {
+        await goTo(tester, tab);
+        primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+        for (final key in [LogicalKeyboardKey.pageDown, LogicalKeyboardKey.pageUp]) {
+          await tester.sendKeyEvent(key);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: '$tab, $w');
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+  }, variant: const TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.android}));
 
   group('orders', () {
     testWidgets('a phone: a list, and an order opens its own page', (tester) async {
@@ -444,34 +517,36 @@ void main() {
       expect(inPane(tester), 'mine-old');
     });
 
-    testWidgets('no orders: a quiet pane beside the empty list', (tester) async {
-      final f = await start(tester, 1194, 834, orders: false);
+    testWidgets('no orders: one message, no wider than a form, and no pane with nothing to choose', (tester) async {
+      final f = await start(tester, 1376, 1032, orders: false);
       await goTo(tester, 'Orders');
-      expect(find.text('No orders yet').hitTestable(), findsOneWidget);
+      final words = find.text('No orders yet').hitTestable();
+      expect(words, findsOneWidget);
       expect(find.byType(OrderPage), findsNothing);
-      expect(find.byIcon(Icons.receipt_long_outlined).hitTestable(), findsOneWidget);
+      expect(find.textContaining('The order you choose'), findsNothing);
+      final card = tester.getRect(find.ancestor(of: words, matching: find.byType(Container)).first);
+      expect(card.width, Fit.form);
+      expect(card.center.dx, 96 + (1376 - 96) / 2);
       expect(f.looks, isEmpty);
     });
   });
 
-  testWidgets('Search and Orders fit every iPad window, with large text too', (tester) async {
+  testWidgets('Orders fits every iPad window, with large text too', (tester) async {
     // The app's own letters: the test ones are square, and far wider.
     for (final (name, file) in [('Inter', 'Inter-Regular.otf'), ('SpaceGrotesk', 'SpaceGrotesk.ttf')]) {
       await (FontLoader(name)..addFont(Future.value(ByteData.view(File('assets/fonts/$file').readAsBytesSync().buffer)))).load();
     }
     const widths = <double>[320, 375, 438, 507, 592, 678, 744, 790, 834, 981, 1024, 1032, 1133, 1194, 1210, 1366, 1376];
     for (final text in [1.0, 1.6]) {
-      for (final tab in ['Search', 'Orders']) {
-        for (final orders in [true, false]) {
-          await start(tester, 1194, 834, orders: orders, account: orders, text: text, tab: tab);
-          for (final w in widths) {
-            for (final h in [400.0, 1024.0]) {
-              await resize(tester, w, h, text: text);
-              expect(tester.takeException(), isNull, reason: '$tab $w x $h, text $text, orders $orders');
-            }
+      for (final orders in [true, false]) {
+        await start(tester, 1194, 834, orders: orders, account: orders, text: text, tab: 'Orders');
+        for (final w in widths) {
+          for (final h in [400.0, 1024.0]) {
+            await resize(tester, w, h, text: text);
+            expect(tester.takeException(), isNull, reason: '$w x $h, text $text, orders $orders');
           }
-          await tester.pumpWidget(const SizedBox());
         }
+        await tester.pumpWidget(const SizedBox());
       }
     }
   });

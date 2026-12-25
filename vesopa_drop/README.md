@@ -47,12 +47,12 @@ its own app ID `com.vesopa.drop`, its own code and its own workflow.
 - **Checkout as a guest** (owner, 2026-12-20: "Guest or account"): name and
   phone; for delivery the address, with the postcode checked against the
   restaurant's delivery area as it is typed; the restaurant's own fee,
-  free-over amount and minimum; card (the restaurant's own Dojo or Teya
-  payment page), cash to the driver, or pay when collecting, as the
-  restaurant allows; a note; "Remember my details on this phone". Orders go
-  through the existing Vesopa online-order routes (`/delivery/order`,
-  `/order`), so they reach the tills and kitchen screens; one
-  Idempotency-Key per attempt, kept across retries, so an order is never
+  free-over amount and minimum; a delivery paid by card (the restaurant's own
+  Dojo or Teya payment page) or in cash to the driver, as the restaurant
+  allows, a collection when it is collected; a note; "Remember my details on
+  this phone". Orders go through the existing Vesopa online-order routes
+  (`/delivery/order`, `/order`), so they reach the tills and kitchen screens;
+  one Idempotency-Key per attempt, kept across retries, so an order is never
   placed twice. The server prices the order.
 - **Live order page**: the restaurant's own progress (sent, accepted,
   ready, on the way with the driver's first name, delivered or collected),
@@ -79,8 +79,12 @@ Over is as narrow as a phone. `lib/ui/adaptive.dart` has the sizes.
   same widgets in the same place across layouts, and never key a page by size.
 - iPad: all four orientations, one window (`ios/Runner/Info.plist`). iPhone:
   upright only.
-- Tests: `test/shell_test.dart` and `test/*_wide_test.dart`. By hand: an iPad
-  with the app in Split View, dragging the divider while a dish is open.
+- From iPadOS 26 a window has its own close and minimise buttons at the top
+  left. `ios/Runner/SceneDelegate.swift` keeps the pages below them.
+- Tests: `test/shell_test.dart`, `test/window_sizes_test.dart` and
+  `test/*_wide_test.dart`. By hand: an iPad with the app in Split View,
+  dragging the divider while a dish is open, and in a small window, where Back
+  and Close must be clear of the window's own buttons.
 
 ## Order notifications
 
@@ -100,10 +104,13 @@ that order's progress is ever sent, never adverts.
 - What is kept, and for how long, is promised on the privacy page
   (`vesopasoftware/site/apps/vesopa-drop.html`) and in the store answers
   (`store/README.md`): change those too if it changes.
-- Tests: `flutter test test/push_test.dart`; in `vesopa_server`,
-  `node test/drop-push.test.js` (a local MariaDB, with `DINEIN_TEST_USER` and
-  `DINEIN_TEST_PASS`, else it skips; it has an Apple and a Google of its own,
-  so nothing is sent).
+- The live card's own link (`vesopadrop://order/<id>`) opens only an order that
+  has a card on that device: any app or web page can open such a link.
+- Tests: `flutter test test/push_test.dart`; in `android`, after a build,
+  `./gradlew :app:testDebugUnitTest` (Java 21); `ios/RunnerTests` in Xcode; in
+  `vesopa_server`, `node test/drop-push.test.js` (a local MariaDB, with
+  `DINEIN_TEST_USER` and `DINEIN_TEST_PASS`, else it skips; it has an Apple and
+  a Google of its own, so nothing is sent). CI runs all four.
 - By hand, on a real phone with a signed build (TestFlight or Play internal
   testing) and the server part in place: place an order, tap Turn on, lock the
   phone, then accept the order on a till. The live card needs iOS 16.2, or
@@ -132,9 +139,10 @@ flutter test
 flutter build apk --release   # testing phones only
 ```
 
-CI (`.github/workflows/vesopa-drop-build.yml`) is **build only**: it tests,
-builds an APK for testing phones and an unsigned iPhone build. Nothing is
-signed for a store or uploaded.
+CI (`.github/workflows/vesopa-drop-build.yml`): a pull request is tested, and
+builds an APK for testing phones and an unsigned iPhone build. Store builds are
+signed only when it is run by hand with "signed", and sent only with
+"testflight" or "play" (`store/README.md`). It never submits for review.
 
 Fonts: Inter and Space Grotesk, both SIL Open Font Licence (licences in
 `assets/fonts`).

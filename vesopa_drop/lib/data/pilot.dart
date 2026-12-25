@@ -6,8 +6,10 @@
 /// "Scrum V Café & Bistro" (owner, 2026-12-07). The dish photos are the café's
 /// own ("Photo: Scrum Five"), the same files Scrum V Express carries, matched
 /// by dish name. A dish with no photo gets a drawn card, never another dish's
-/// photo. When restaurants can upload their own pictures and names to Vesopa
-/// Drop, this file goes.
+/// photo. "With Salmon" has none on purpose: on the tills it is a £1.00 extra
+/// for Eggs Benedict, and a whole meal's picture beside £1.00 would mislead.
+/// When restaurants can upload their own pictures and names to Vesopa Drop,
+/// this file goes.
 class PilotVenue {
   const PilotVenue({
     required this.name,
@@ -51,7 +53,6 @@ const pilotVenues = <String, PilotVenue>{
       'steak and eggs': 'steak-eggs',
       'breakfast wrap': 'breakfast-wrap',
       'eggs benedict': 'eggs-benedict',
-      'with salmon': 'eggs-benedict-salmon',
       'avocado eggs': 'avocado-eggs',
       'breakfast roll': 'breakfast-roll',
       'toast (2 slices)': 'toast',
@@ -89,7 +90,6 @@ const pilotVenues = <String, PilotVenue>{
       'steak and eggs': '8oz rump steak, 2 eggs, 2 hash browns and grilled tomatoes, with garlic butter or chimichurri',
       'breakfast wrap': 'Sausage, bacon, scrambled egg and cheese, with hash brown puffs and beans',
       'eggs benedict': 'Toasted English muffin, two poached eggs and hollandaise, with ham, or mushrooms and avocado',
-      'with salmon': 'Toasted English muffin, two poached eggs, hollandaise and smoked salmon',
       'avocado eggs': 'Smashed avocado on tiger bread toast with bacon, a poached egg and chilli sauce',
       'breakfast roll': 'Sausage patty, hash brown, streaky bacon, cheese and egg',
       'mushrooms on toast': 'Creamy garlic and herb mushrooms on toast with bacon and a poached egg',

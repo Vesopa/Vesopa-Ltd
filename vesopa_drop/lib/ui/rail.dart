@@ -17,11 +17,19 @@ const dropTabs = [
 
 /// Which tab is showing. Kept here, not in the shell, so the rail on a page
 /// opened over the shell (a restaurant) can change it too.
+///
+/// Search has no page of its own: it is Home with the search box ready to type
+/// in, and choosing it again says so again.
 class ShellTab extends Notifier<int> {
+  static const search = 1;
+
   @override
   int build() => 0;
 
   void show(int tab) => state = tab;
+
+  @override
+  bool updateShouldNotify(int previous, int next) => previous != next || next == search;
 }
 
 final shellTabProvider = NotifierProvider<ShellTab, int>(ShellTab.new);

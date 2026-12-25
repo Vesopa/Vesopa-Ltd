@@ -155,6 +155,14 @@ CALL vesopa_empty('dinein_diners');
 CALL vesopa_empty('dinein_otp');
 CALL vesopa_empty('epos_customer_locations');
 CALL vesopa_empty('epos_push_channels');
+-- Vesopa Drop. The first is phones waiting for news of their order: a copy that
+-- kept them could tell real customers what a tester does to theirs. The rest is
+-- its customers.
+CALL vesopa_empty('drop_push_watch');
+CALL vesopa_empty('drop_customer_orders');
+CALL vesopa_empty('drop_addresses');
+CALL vesopa_empty('drop_otp');
+CALL vesopa_empty('drop_customers');
 CALL vesopa_empty('epos_push_inbox');
 CALL vesopa_empty('epos_loyalty_app_sessions');
 CALL vesopa_empty('epos_loyalty_app_codes');

@@ -111,12 +111,21 @@ void main() {
   });
 
   testWidgets('hours, delivery, collection, the offer, sold out and what is in the basket are all there', (tester) async {
-    await openAt(tester, const Size(1194, 834), menu: dressed());
+    await openAt(tester, const Size(834, 1194), menu: dressed());
     expect(find.text('OPEN'), findsOneWidget);
     expect(find.textContaining('09:00–23:00'), findsOneWidget);
     expect(find.text('40 min'), findsOneWidget);
     expect(find.text('20 min'), findsOneWidget);
     expect(find.text('23:00'), findsOneWidget);
+    expect(find.text('10% off over £20.00'), findsOneWidget);
+
+    // With the basket beside it, its switch says the times and the line above
+    // the name the hours; the offer stays.
+    await resize(tester, const Size(1194, 834));
+    expect(find.text('OPEN'), findsOneWidget);
+    expect(find.textContaining('09:00–23:00'), findsOneWidget);
+    expect(find.text('Delivery · 40 min'), findsOneWidget);
+    expect(find.text('Collection · 20 min'), findsOneWidget);
     expect(find.text('10% off over £20.00'), findsOneWidget);
     expect(find.descendant(of: card(tester, 'Scrum Half'), matching: find.text('Sold out')), findsOneWidget);
 
@@ -128,11 +137,35 @@ void main() {
     expect(find.descendant(of: card(tester, 'Hooker'), matching: find.text('1×')), findsOneWidget);
   });
 
+  testWidgets('with the basket beside it the dishes start right under the name, as in the approved design', (tester) async {
+    for (final (size, lowest) in const [(Size(1133, 744), 260.0), (Size(1194, 834), 260.0), (Size(1376, 1032), 260.0)]) {
+      await openAt(tester, size);
+      final first = cafe(tester).inSection('Breakfast').first;
+      expect(tester.getTopLeft(find.byKey(Key('dish-${first.id}'))).dy, lessThan(lowest), reason: '$size');
+      // The search beside the name, on an iPad mini too.
+      expect(tester.getRect(find.byKey(const Key('menu-search'))).top, lessThan(tester.getRect(find.byTooltip('Back')).bottom));
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('another restaurant\'s basket beside it: this one\'s times are still said', (tester) async {
+    await openAt(tester, const Size(1194, 834));
+    final r = cafe(tester);
+    final other = Restaurant.fromMenu('other-venue', openMenu(), base: Uri.parse(config.apiBase));
+    container(tester).read(basketProvider.notifier).add(other, BasketLine(dish: r.dishes.first, qty: 1));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Delivery 40 min'), findsOneWidget);
+    expect(find.textContaining('Collection 20 min'), findsOneWidget);
+  });
+
   testWidgets('closed: says when it opens, and the menu can still be read', (tester) async {
-    await openAt(tester, const Size(834, 1194), menu: dressed(open: false));
-    expect(find.text('CLOSED'), findsOneWidget);
-    expect(find.text('Opens at 09:00. You can still look at the menu.'), findsOneWidget);
-    expect(card(tester, 'Hooker'), findsOneWidget);
+    for (final size in const [Size(834, 1194), Size(1194, 834)]) {
+      await openAt(tester, size, menu: dressed(open: false));
+      expect(find.text('CLOSED'), findsOneWidget);
+      expect(find.text('Opens at 09:00. You can still look at the menu.'), findsOneWidget);
+      expect(card(tester, 'Hooker'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('back closes it; a tab on the rail closes it and shows that tab', (tester) async {

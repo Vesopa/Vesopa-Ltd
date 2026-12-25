@@ -124,7 +124,42 @@ void main() {
       expect(find.text('Your basket'), findsOneWidget);
       expect(find.text('Your basket is empty'), findsOneWidget);
       expect(find.byKey(const Key('checkout')), findsNothing);
-      expect(find.text('Empty'), findsNothing);
+      expect(find.byTooltip('Empty basket'), findsNothing);
+      // How to get it can be chosen before anything is in it.
+      expect(find.text('Delivery'), findsOneWidget);
+      await tester.tap(find.text('Collection'));
+      await tester.pumpAndSettle();
+      final box = ProviderScope.containerOf(tester.element(find.byType(BasketPanel)));
+      expect(box.read(orderModeProvider), OrderMode.collection);
+    });
+
+    testWidgets('empty beside a menu, the times are that restaurant\'s', (tester) async {
+      await open(
+        tester,
+        const Size(1194, 834),
+        home: const Scaffold(
+          body: SizedBox(
+            width: Fit.sidePane,
+            child: BasketPanel(slug: 'pontardawe-rfc'),
+          ),
+        ),
+      );
+      expect(find.text('Your basket is empty'), findsOneWidget);
+      expect(find.text('Delivery · 40 min'), findsOneWidget);
+      expect(find.text('Collection · 20 min'), findsOneWidget);
+    });
+
+    testWidgets('the prices are a column above the subtotal, but not in very large text', (tester) async {
+      final box = await open(tester, const Size(1194, 834), home: const Pane());
+      fill(box);
+      await tester.pumpAndSettle();
+      final sum = tester.getTopRight(find.text('£31.85').last).dx;
+      for (final price in ['£11.95', '£19.90']) {
+        expect(tester.getTopRight(find.text(price)).dx, closeTo(sum, .5), reason: price);
+      }
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      await tester.pumpAndSettle();
+      expect(tester.getTopRight(find.text('£19.90')).dx, lessThan(sum - 20));
     });
 
     testWidgets('lines with extras, note and price; quantities change; Empty asks first', (tester) async {
@@ -146,12 +181,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('DBL Bacon Cheese Burger'), findsNothing);
 
-      await tester.tap(find.text('Empty'));
+      await tester.tap(find.byTooltip('Empty basket'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Keep it'));
       await tester.pumpAndSettle();
       expect(box.read(basketProvider).count, 1);
-      await tester.tap(find.text('Empty'));
+      await tester.tap(find.byTooltip('Empty basket'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Empty it'));
       await tester.pumpAndSettle();
@@ -238,7 +273,7 @@ void main() {
       );
       fill(box);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Empty'));
+      await tester.tap(find.byTooltip('Empty basket'));
       await tester.pumpAndSettle();
       shown.value = false;
       await tester.pumpAndSettle();
@@ -260,6 +295,46 @@ void main() {
     expect(tester.getRect(find.byKey(const Key('checkout'))).width, 375 - 32);
   });
 
+  testWidgets('the way out stands over the page it closes, not in the corner of a wide window', (tester) async {
+    for (final (page, way) in [(const BasketPage(), find.byTooltip('Close')), (const CheckoutPage(), find.byType(BackButton))]) {
+      for (final (size, left) in const [
+        (Size(1376, 1032), 172.0),
+        (Size(1194, 834), 81.0),
+        (Size(834, 1194), 97.0),
+        (Size(375, 812), 16.0),
+      ]) {
+        final box = await open(tester, size, home: Opener((c) => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => page))));
+        fill(box);
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        final icon = tester.getRect(find.descendant(of: way, matching: find.byType(Icon)));
+        final content = page is BasketPage && size.width > 640 ? (size.width - 640) / 2 : left;
+        expect(icon.left, closeTo(content, 8), reason: '$page at $size');
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('a keyboard reaches Delivery and Collection on the basket page and at checkout', (tester) async {
+    for (final page in [const BasketPage(), const CheckoutPage()]) {
+      final box = await open(tester, const Size(834, 1194), home: page);
+      fill(box);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 30 && box.read(orderModeProvider) != OrderMode.collection; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        final on = primaryFocus!.context;
+        final words = on == null
+            ? const <Text>[]
+            : tester.widgetList<Text>(find.descendant(of: find.byWidget(on.widget), matching: find.byType(Text)));
+        if (words.any((t) => (t.data ?? '').startsWith('Collection'))) await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+      }
+      expect(box.read(orderModeProvider), OrderMode.collection, reason: '$page');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   group('checkout', () {
     Future<void> details(WidgetTester tester) async {
       await tester.enterText(find.byKey(const Key('name')), 'Rhys Evans');
@@ -275,6 +350,29 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(cash);
       await tester.pumpAndSettle();
+    }
+
+    for (final text in const [1.0, 1.6]) {
+      testWidgets('a collection says on the button that it is paid for there, at every width, text $text', (tester) async {
+        final box = await open(tester, const Size(1194, 834), home: const CheckoutPage(), text: text);
+        fill(box);
+        box.read(orderModeProvider.notifier).set(OrderMode.collection);
+        for (final w in widths) {
+          for (final h in const [400.0, 1024.0]) {
+            await resize(tester, Size(w, h));
+            expect(tester.takeException(), isNull, reason: '$w x $h');
+            final button = find.byKey(const Key('place'));
+            // Under the form in a short window it can be too far down to be built.
+            if (h < 1024 && button.evaluate().isEmpty) continue;
+            final words = find.descendant(of: button, matching: find.text('Pay when you collect'));
+            expect(words, findsOneWidget, reason: '$w x $h');
+            final around = tester.getRect(button);
+            final inside = tester.getRect(words);
+            expect(around.contains(inside.topLeft) && around.contains(inside.bottomRight), isTrue, reason: '$w x $h');
+            expect(find.text('Card'), findsNothing);
+          }
+        }
+      });
     }
 
     testWidgets('on a wide window the order and the button stay beside the form', (tester) async {
@@ -423,6 +521,32 @@ void main() {
         expect(c.center.dy, closeTo(s.height / 2, 1));
         final add = tester.getRect(find.byKey(const Key('add')));
         expect(c.contains(add.topLeft) && c.contains(add.bottomRight - const Offset(1, 1)), isTrue);
+      }
+    });
+
+    testWidgets('the photo keeps the shape of a plate: never a tall strip, and a flat one only in a short window', (tester) async {
+      Rect photo() => tester.getRect(find.descendant(of: find.byType(DishSheet), matching: find.byType(Image)));
+      for (final name in ['Hooker', 'DBL Bacon Cheese Burger']) {
+        await openDish(tester, const Size(1194, 834), name);
+        expect(photo().size, const Size(300, 300), reason: name);
+        await resize(tester, const Size(678, 1000));
+        expect(photo().height, 340, reason: name);
+        await resize(tester, const Size(678, 620));
+        expect(photo().height, 260, reason: name);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('the button is along the bottom, and the allergy words are not cut off where there is height for them', (tester) async {
+      for (final size in const [Size(1032, 1376), Size(1194, 834)]) {
+        for (final name in ['Hooker', 'DBL Bacon Cheese Burger']) {
+          await openDish(tester, size, name);
+          final sheet = tester.getRect(find.ancestor(of: find.byKey(const Key('add')), matching: find.byType(IntrinsicHeight)).first);
+          expect(tester.getRect(find.byKey(const Key('add'))).bottom, closeTo(sheet.bottom, 16), reason: '$size $name');
+          final words = tester.getRect(find.textContaining('Allergens', findRichText: true).first);
+          expect(words.bottom, lessThan(sheet.bottom - 16), reason: '$size $name');
+          await tester.pumpWidget(const SizedBox());
+        }
       }
     });
 

@@ -1017,6 +1017,24 @@ void main() {
       expect(server.to('off'), hasLength(2)); // not again once it has
     });
 
+    test('off with no internet, and the app only put away: the server told when it is back at the front', () async {
+      final push = await start(FakePhone(token: _aa));
+      await push.follow(order('placed'));
+      server.failures['off'] = [0, 0];
+      await push.turnOff();
+      await settle();
+      expect(server.rows, hasLength(1));
+      await push.refresh(); // still no internet
+      await settle();
+      expect(server.rows, hasLength(1));
+      await push.refresh();
+      await settle();
+      expect(server.rows, isEmpty);
+      await push.refresh();
+      await settle();
+      expect(server.to('off'), hasLength(3)); // not again once it has
+    });
+
     test('off after permission was taken away: the token last used still goes', () async {
       final push = await start(FakePhone(token: _aa));
       await push.follow(order('placed'));
@@ -1060,6 +1078,53 @@ void main() {
       await phone.says('live.token', {'order': _one, 'token': _card2});
       await settle();
       expect(server.rows, {(_one, _aa): _card2});
+    });
+  });
+
+  group('which orders are watched, as the screens are told', () {
+    test('only what the server said yes to; an old order or one never asked about is not there', () async {
+      final push = await start(FakePhone(token: _aa));
+      server.failures['watch'] = [503];
+      await push.follow(order('placed'));
+      expect(now().orders, {_one: false});
+      await push.follow(order('placed'));
+      expect(now().orders, {_one: true});
+      await push.follow(
+        order('placed', id: _two, times: {'placed_at': DateTime.now().toUtc().subtract(const Duration(hours: 13)).toIso8601String()}),
+      );
+      expect(now().orders, {_one: true});
+      await push.follow(order('served'));
+      expect(now().orders, isEmpty);
+    });
+
+    test('no address for this phone: none; a new one: each again as the server is told', () async {
+      final push = await start(FakePhone());
+      await push.follow(order('placed'));
+      expect(now().orders, {_one: false});
+      phone.token = _aa;
+      await push.follow(order('placed'));
+      expect(now().orders, {_one: true});
+      server.held['watch'] = Completer();
+      phone.token = _bb;
+      unawaited(phone.says('token', {'kind': 'apns', 'token': _bb}));
+      await settle();
+      server.held['watch']!.complete();
+      await settle();
+      expect(now().orders, {_one: true});
+    });
+
+    test('the server forgot it: not any more; switched off: nothing', () async {
+      final push = await start(FakePhone(token: _aa));
+      await push.follow(order('placed'));
+      server.rows.clear();
+      await phone.says('live.token', {'order': _one, 'token': _card1});
+      await settle();
+      expect(now().orders, {_one: false});
+      await push.follow(order('placed'));
+      await settle();
+      expect(now().orders, {_one: true});
+      await push.turnOff();
+      expect(now().orders, isEmpty);
     });
   });
 

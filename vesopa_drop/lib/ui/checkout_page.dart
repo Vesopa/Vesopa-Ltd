@@ -19,8 +19,9 @@ import 'sign_in_sheet.dart';
 
 /// Checkout as a guest (owner, 2026-12-20: "Guest or account"): name and phone,
 /// the address for a delivery, how to pay, a note, then one order to the
-/// restaurant through Vesopa online ordering. Card payments open the
-/// restaurant's own payment page (Dojo or Teya); the server prices the order.
+/// restaurant through Vesopa online ordering. A delivery can be paid by card, on
+/// the restaurant's own payment page (Dojo or Teya); a collection is paid for
+/// when it is collected. The server prices the order.
 ///
 /// A wide window (1000 and up) keeps the order, its total and the button in a
 /// card beside the form; anything narrower is one column with the button
@@ -151,17 +152,16 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
   }
 
   /// The ways this restaurant takes payment for this kind of order.
+  ///
+  /// A collection is only ever paid for at the counter. The server's route for
+  /// it (vesopa_server/src/dinein.js) opens no payment page, whatever is asked
+  /// or the restaurant has switched on, and tells the till to take the money:
+  /// a card offered here would never be charged.
   List<(String, String, String)> _ways(Restaurant? r, DeliveryInfo? info, bool delivery) {
-    final card = r != null && r.onlinePay;
-    if (delivery) {
-      return [
-        if (info != null && info.payCard && card) ('card', 'Pay now by card', 'On the restaurant\'s secure payment page'),
-        if (info != null && info.payCash) ('cash', 'Cash to the driver', 'Have the right money ready if you can'),
-      ];
-    }
+    if (!delivery) return const [('later', 'Pay when you collect', 'At the counter')];
     return [
-      if (card) ('card', 'Pay now by card', 'On the restaurant\'s secure payment page'),
-      if (r == null || !r.onlinePayRequired) ('later', 'Pay when you collect', 'At the counter'),
+      if (info != null && info.payCard && r != null && r.onlinePay) ('card', 'Pay now by card', 'On the restaurant\'s secure payment page'),
+      if (info != null && info.payCash) ('cash', 'Cash to the driver', 'Have the right money ready if you can'),
     ];
   }
 
@@ -236,7 +236,6 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
               name: _name.text.trim(),
               phone: _phone.text.trim(),
               lines: basket.toJson(),
-              pay: _pay == 'card' ? 'card' : null,
               note: _note.text.trim(),
               idempotencyKey: _key,
             );
@@ -380,9 +379,25 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
               children: [
                 if (pay == 'card') const Padding(padding: EdgeInsets.only(right: 8), child: Icon(Icons.lock_rounded, size: 18)),
                 Flexible(
-                  child: Text(
-                    pay == 'card' ? 'Pay ${money(total)} and order' : 'Place order · ${money(total)}',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  child: Padding(
+                    // Only felt when large text makes the words taller than the button.
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          pay == 'card' ? 'Pay ${money(total)} and order' : 'Place order · ${money(total)}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                        ),
+                        if (pay == 'later')
+                          const Text(
+                            'Pay when you collect',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ],

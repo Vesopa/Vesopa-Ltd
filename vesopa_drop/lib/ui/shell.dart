@@ -21,14 +21,12 @@ class Shell extends ConsumerStatefulWidget {
 }
 
 class _ShellState extends ConsumerState<Shell> {
-  static const _pages = [
-    HomePage(),
-    _NotYet(title: 'Search', icon: Icons.search_rounded, text: 'Use the search box on Home to find a dish or a restaurant.'),
-    OrdersTab(),
-    AccountTab(),
-  ];
+  static const _pages = [HomePage(), OrdersTab(), AccountTab()];
 
-  /// One each. All four pages are always here, and with one between them a
+  /// The page of each of [dropTabs]: Search is Home's own search box.
+  static const _pageOf = [0, 0, 1, 2];
+
+  /// One each. All the pages are always here, and with one between them a
   /// keyboard's Page Down (or a tap on the status bar) would not know which
   /// of their lists it is for.
   late final _scrolls = [for (final _ in _pages) ScrollController()];
@@ -44,10 +42,11 @@ class _ShellState extends ConsumerState<Shell> {
   @override
   Widget build(BuildContext context) {
     final tab = ref.watch(shellTabProvider);
-    return PrimaryScrollController(controller: _scrolls[tab], child: _frame(context, tab));
+    final page = _pageOf[tab];
+    return PrimaryScrollController(controller: _scrolls[page], child: _frame(context, page));
   }
 
-  Widget _frame(BuildContext context, int tab) {
+  Widget _frame(BuildContext context, int page) {
     final wide = Fit.of(context).wide;
     return Scaffold(
       // Left on without a tab bar too (it then does nothing): switching it
@@ -68,8 +67,8 @@ class _ShellState extends ConsumerState<Shell> {
                 removeLeft: wide,
                 child: FocusTraversalGroup(
                   child: IndexedStack(
-                    index: tab,
-                    children: [for (final (i, page) in _pages.indexed) PrimaryScrollController(controller: _scrolls[i], child: page)],
+                    index: page,
+                    children: [for (final (i, view) in _pages.indexed) PrimaryScrollController(controller: _scrolls[i], child: view)],
                   ),
                 ),
               ),
@@ -131,7 +130,8 @@ class _TabBar extends ConsumerWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
-          if (on) return;
+          // Search again: back to its box.
+          if (on && i != ShellTab.search) return;
           HapticFeedback.selectionClick();
           show();
         },
@@ -161,65 +161,6 @@ class _TabBar extends ConsumerWidget {
                     : const SizedBox.shrink(),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A tab without screens of its own yet: says where to go instead, rather than
-/// showing something that does not work.
-class _NotYet extends StatelessWidget {
-  const _NotYet({required this.title, required this.icon, required this.text});
-
-  final String title;
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final wide = Fit.of(context).wide;
-    final words = [
-      Semantics(header: true, child: Text(title, style: Drop.display(30))),
-      const SizedBox(height: 10),
-      Text(
-        text,
-        textAlign: wide ? TextAlign.center : null,
-        style: const TextStyle(fontSize: 15, color: Drop.softer, height: 1.5),
-      ),
-    ];
-    // Both scroll, for large text in a short window.
-    if (!wide) {
-      return SafeArea(
-        bottom: false,
-        child: SingleChildScrollView(
-          primary: false,
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 110),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: words),
-        ),
-      );
-    }
-    // In the middle of a wide window: two lines in its corner look lost.
-    return SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          primary: false,
-          padding: const EdgeInsets.all(32),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Column(
-              children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(color: const Color(0x1FA5C715), borderRadius: BorderRadius.circular(22)),
-                  child: Icon(icon, size: 32, color: Drop.lime),
-                ),
-                const SizedBox(height: 20),
-                ...words,
-              ],
-            ),
           ),
         ),
       ),

@@ -15,6 +15,7 @@ class FakeAccounts {
   FakeAccounts(this.seen);
 
   final Seen seen;
+  String email = 'rhys@example.co.uk';
   String? name;
   String? phone;
   final addresses = <Map<String, dynamic>>[];
@@ -37,7 +38,7 @@ class FakeAccounts {
       http.Response ok(Object j, [int status = 200]) =>
           http.Response(jsonEncode(j), status, headers: {'content-type': 'application/json; charset=utf-8'});
       final authed = req.headers['authorization'] == 'Bearer tok-1' && !deleted && !signedOutEverywhere;
-      Map<String, dynamic> account() => {'email': 'rhys@example.co.uk', 'name': name, 'phone': phone};
+      Map<String, dynamic> account() => {'email': email, 'name': name, 'phone': phone};
       switch ((req.method, req.url.path)) {
         case ('POST', '/api/public/drop/otp/send'):
           return ok({'ok': true, 'challenge': 'ch-1', 'masked': 'rh•••@example.co.uk'});
@@ -213,7 +214,10 @@ void main() {
 
   testWidgets('delete the account, after a clear warning', (tester) async {
     final f = FakeAccounts(Seen());
-    SharedPreferences.setMockInitialValues({'drop_token': 'tok-1'});
+    SharedPreferences.setMockInitialValues({
+      'drop_token': 'tok-1',
+      'drop_details': '{"name":"Rhys Evans","phone":"07700 900123","address":{"line1":"12 Herbert Street","postcode":"SA8 4EG"}}',
+    });
     await openAccount(tester, f.client());
     await tester.scrollUntilVisible(find.byKey(const Key('delete-account')), 200);
     await tester.tap(find.byKey(const Key('delete-account')));
@@ -223,6 +227,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(f.deleted, isTrue);
     expect(find.byKey(const Key('account-signin')), findsOneWidget);
+    // What the phone kept for the next checkout goes with it.
+    expect((await SharedPreferences.getInstance()).getString('drop_details'), isNull);
   });
 
   testWidgets('sign out on this phone keeps the account', (tester) async {

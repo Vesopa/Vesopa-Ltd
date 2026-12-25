@@ -293,92 +293,92 @@ class _DishSheetState extends ConsumerState<DishSheet> {
   }
 
   /// The photo and what the dish is in a column of their own; its name, the
-  /// choices and the button in the other. The photo is square, never a tall
-  /// strip: most are wide pictures of a whole plate.
+  /// choices and the button in the other, the button always along the bottom.
+  /// The photo is square, never a tall strip: most are wide pictures of a whole
+  /// plate. The card is as tall as the taller column, so what is said about
+  /// allergens is only cut off, to be scrolled to, in a short window.
   Widget _beside(double width, double height) {
     final left = (width * .4).clamp(240.0, 300.0);
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: width, maxHeight: min(height, 800), minHeight: min(height, 500)),
-      child: Stack(
-        children: [
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: left,
-            child: DecoratedBox(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(right: BorderSide(color: Color(0xFFE7E7E1))),
-              ),
-              child: SingleChildScrollView(
-                primary: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _photo(height: height < 640 ? left * .75 : left),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: _about()),
-                    ),
-                  ],
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: left,
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(right: BorderSide(color: Color(0xFFE7E7E1))),
                 ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.only(left: left),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
+                child: SingleChildScrollView(
+                  primary: false,
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      _photo(height: height < 640 ? left * .75 : left),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 14, 14, 12),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: height < 420
-                                      ? [
-                                          Text(
-                                            '${d.name} · ${money(d.pricePence)}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Drop.display(18, color: Drop.ink),
-                                          ),
-                                        ]
-                                      : _title(24),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            _close(),
-                          ],
-                        ),
-                      ),
-                      Flexible(
-                        child: SingleChildScrollView(
-                          controller: _cardScroll,
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: _choose(),
-                        ),
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: _about()),
                       ),
                     ],
                   ),
                 ),
-                _foot(0),
-              ],
+              ),
             ),
-          ),
-        ],
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 14, 14, 12),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: height < 420
+                                        ? [
+                                            Text(
+                                              '${d.name} · ${money(d.pricePence)}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Drop.display(18, color: Drop.ink),
+                                            ),
+                                          ]
+                                        : _title(24),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              _close(),
+                            ],
+                          ),
+                        ),
+                        Flexible(
+                          child: SingleChildScrollView(
+                            controller: _cardScroll,
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            child: _choose(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _foot(0),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

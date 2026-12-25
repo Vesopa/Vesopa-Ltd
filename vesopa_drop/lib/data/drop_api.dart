@@ -55,19 +55,20 @@ class DropApi {
     ),
   );
 
+  /// An order to collect. How it is paid is not asked: this route opens no
+  /// payment page, and the till takes the money when it is collected.
   Future<PlacedOrder> placeCollection(
     String slug, {
     required String name,
     required String phone,
     required List<Map<String, dynamic>> lines,
-    String? pay,
     String? note,
     required String idempotencyKey,
   }) async => PlacedOrder.fromJson(
     await api.post(
       '${_venue(slug)}/order',
       headers: {'Idempotency-Key': idempotencyKey},
-      body: {'name': name, 'phone': phone, 'lines': lines, 'pay': ?pay, if (note != null && note.isNotEmpty) 'note': note},
+      body: {'name': name, 'phone': phone, 'lines': lines, if (note != null && note.isNotEmpty) 'note': note},
     ),
   );
 

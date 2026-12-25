@@ -90,6 +90,63 @@ void main() {
     await tester.enterText(find.byKey(const Key('search')), 'burger');
     await tester.pumpAndSettle();
     expect(find.text('Scrum V Café & Bistro'), findsOneWidget);
+    // Found on the whole menu, not only among its popular dishes.
+    expect(find.text('Matching dishes'), findsOneWidget);
+    expect(find.text('DBL Bacon Cheese Burger'), findsOneWidget);
+    // The restaurant's own name brings what is popular there.
+    await tester.enterText(find.byKey(const Key('search')), 'scrum v');
+    await tester.pumpAndSettle();
+    expect(find.text('Popular right now'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('search')), '');
+    await tester.pumpAndSettle();
+    expect(find.text('Popular right now'), findsOneWidget);
+  });
+
+  testWidgets('an iPad on its side: what a search finds shows above the keyboard, and the rest comes back after it', (tester) async {
+    for (final size in const [Size(1133, 744), Size(1194, 834)]) {
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1
+        ..padding = const FakeViewPadding(top: 24, bottom: 20);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(app(client: serving(openMenu())));
+      await tester.pumpAndSettle();
+      final field = find.descendant(of: find.byKey(const Key('search')), matching: find.byType(EditableText));
+      final node = tester.widget<EditableText>(field).focusNode;
+      await tester.showKeyboard(field);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 408);
+      await tester.enterText(field, 'burger');
+      await tester.pumpAndSettle();
+      final keyboard = size.height - 408;
+      expect(find.textContaining('Order It.'), findsNothing);
+      expect(find.text('More restaurants soon'), findsNothing);
+      expect(find.text('Matching dishes'), findsOneWidget);
+      expect(tester.getRect(find.text('DBL Bacon Cheese Burger')).bottom, lessThan(keyboard), reason: '$size');
+      expect(tester.getRect(find.text('£9.95').first).bottom, lessThan(keyboard), reason: '$size');
+      expect(tester.getRect(find.byIcon(Icons.add_rounded).first).bottom, lessThan(keyboard), reason: '$size');
+      expect((node.hasFocus, tester.widget<EditableText>(field).focusNode), (true, node));
+      await tester.enterText(field, '');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Order It.'), findsOneWidget);
+      expect(node.hasFocus, isTrue);
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      expect(find.text('More restaurants soon'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('"More restaurants soon" is read out by itself, not as the name of the cards beside it', (tester) async {
+    tester.view
+      ..physicalSize = const Size(1194, 834)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app(client: serving(openMenu())));
+    await tester.pumpAndSettle();
+    final node = tester.getSemantics(find.text('More restaurants soon'));
+    expect(node.label, contains('More restaurants soon'));
+    expect(node.childrenCount, 0);
+    expect(node.rect.height, lessThan(120));
   });
 
   testWidgets('no connection: a plain message and Try again', (tester) async {
@@ -126,12 +183,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('tabs not built yet say so plainly', (tester) async {
+  testWidgets('nothing in the app is promised for a later version', (tester) async {
     tallPhone(tester);
     await tester.pumpWidget(app(client: serving(openMenu())));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Search'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Search on Home works now'), findsOneWidget);
+    for (final (what, says) in [
+      (find.text('Set your address'), 'You can add your address at checkout.'),
+      (find.byIcon(Icons.tune_rounded), 'Choose a section under the search box to narrow the list.'),
+    ]) {
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+      expect(find.text(says), findsOneWidget);
+      expect(find.textContaining('build'), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    }
   });
 }

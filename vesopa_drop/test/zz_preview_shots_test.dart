@@ -82,8 +82,8 @@ void main() {
       ..name = 'Rhys Evans'
       ..phone = '07700 900123'
       ..addresses.addAll([
-        {'id': 7, 'label': 'Home', 'line1': '12 Herbert Street', 'town': 'Pontardawe', 'postcode': 'SA8 4EG'},
-        {'id': 8, 'label': 'Work', 'line1': 'Unit 3, Alloy Industrial Estate', 'postcode': 'SA8 4EN'},
+        {'id': 7, 'label': 'Home', 'line1': '1 Example Street', 'town': 'Exampletown', 'postcode': 'ZZ99 9ZZ'},
+        {'id': 8, 'label': 'Work', 'line1': 'Unit 3, Example Business Park', 'postcode': 'ZZ99 9ZY'},
       ]);
     SharedPreferences.setMockInitialValues({'drop_token': 'tok-1'});
     phone(tester);
@@ -101,8 +101,8 @@ void main() {
       ..name = 'Rhys Evans'
       ..phone = '07700 900123'
       ..addresses.addAll([
-        {'id': 7, 'label': 'Home', 'line1': '12 Herbert Street', 'town': 'Pontardawe', 'postcode': 'SA8 4EG'},
-        {'id': 8, 'label': 'Work', 'line1': 'Unit 3, Alloy Industrial Estate', 'postcode': 'SA8 4EN'},
+        {'id': 7, 'label': 'Home', 'line1': '1 Example Street', 'town': 'Exampletown', 'postcode': 'ZZ99 9ZZ'},
+        {'id': 8, 'label': 'Work', 'line1': 'Unit 3, Example Business Park', 'postcode': 'ZZ99 9ZY'},
       ]);
     SharedPreferences.setMockInitialValues({'drop_token': 'tok-1'});
     await c.toCheckout(tester, f.client());

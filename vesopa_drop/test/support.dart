@@ -52,7 +52,8 @@ class Seen {
 }
 
 /// A stand-in for Vesopa online ordering, answering as its routes do
-/// (vesopa_server/src/dinein.js and delivery.js).
+/// (vesopa_server/src/dinein.js and delivery.js): only a delivery can be paid
+/// by card, and a collection's answer never has a payment page.
 MockClient fakeServer({
   required Seen seen,
   Map<String, dynamic>? delivery,
@@ -64,7 +65,8 @@ MockClient fakeServer({
   final body = req.body.isEmpty ? <String, dynamic>{} : jsonDecode(req.body) as Map<String, dynamic>;
   seen.requests.add((method: req.method, path: req.url.path, headers: req.headers, body: body));
   const v = '/api/public/dinein/venue/pontardawe-rfc';
-  http.Response ok(Object j) => http.Response(jsonEncode(j), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+  http.Response ok(Object j, [int status = 200]) =>
+      http.Response(jsonEncode(j), status, headers: {'content-type': 'application/json; charset=utf-8'});
   switch (req.url.path) {
     case v:
       return ok(menu ?? openMenu());
@@ -84,8 +86,19 @@ MockClient fakeServer({
     case '$v/delivery/check':
       return ok({'postcode': body['postcode'], 'distance_miles': within ? 1.2 : 7.8, 'within': within});
     case '$v/delivery/order':
+      if (onOrder != null) return onOrder(body);
+      final card = body['pay'] == 'card';
+      return ok({
+        'ok': true,
+        'public_id': 'abc123',
+        'number': 1042,
+        'total_minor': 2395,
+        'status': card ? 'awaiting_payment' : 'placed',
+        'pay_url': card ? '/api/public/dinein/order/abc123/pay' : null,
+      }, 201);
     case '$v/order':
-      return onOrder?.call(body) ?? ok({'public_id': 'abc123', 'number': 1042, 'total_minor': 2395, 'status': 'placed'});
+      if (onOrder != null) return onOrder(body);
+      return ok({'ok': true, 'public_id': 'abc123', 'number': 1042, 'total_minor': 2395, 'status': 'placed', 'ready_in_minutes': 20}, 201);
     case '/api/public/dinein/order/abc123':
       return ok(
         tracked ??

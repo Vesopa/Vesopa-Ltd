@@ -185,46 +185,95 @@ void main() {
     expect(find.text('Order 1042'), findsOneWidget);
   });
 
-  testWidgets('collection paid by card: the payment page, and Pay on the order until it is paid', (tester) async {
+  /// A total and what is to be paid, on the button.
+  List<String> onButton(WidgetTester tester) => [
+    for (final t in tester.widgetList<Text>(find.descendant(of: find.byKey(const Key('place')), matching: find.byType(Text)))) t.data!,
+  ];
+
+  testWidgets('a delivery paid by card: the payment page, and Pay on the order until it is paid', (tester) async {
     final seen = Seen();
     await toCheckout(
       tester,
       fakeServer(
         seen: seen,
-        onOrder: (_) => http.Response(
-          '{"public_id":"abc123","number":1042,"total_minor":1195,"status":"awaiting_payment","pay_url":"/api/public/dinein/order/abc123/pay"}',
-          200,
-        ),
         tracked: {
           'public_id': 'abc123',
           'number': 1042,
           'status': 'awaiting_payment',
-          'total_minor': 1195,
+          'total_minor': 1445,
           'lines': [],
           'pay': {'url': '/api/public/dinein/order/abc123/pay', 'state': 'created', 'can_pay_at_bar': true},
+          'delivery': {'state': 'waiting', 'fee_minor': 250},
         },
       ),
     );
-    await tester.tap(find.text('Collection').last);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('line1')), findsNothing);
-    await tester.enterText(find.byKey(const Key('name')), 'Rhys');
-    await tester.enterText(find.byKey(const Key('phone')), '07700900123');
+    await fill(tester);
     await tester.tap(find.text('Pay now by card'));
     await tester.pumpAndSettle();
-    expect(find.text('Pay £11.95 and order'), findsOneWidget);
+    expect(onButton(tester), ['Pay £14.45 and order']);
     await place(tester);
-    expect(seen.bodiesTo('/api/public/dinein/venue/pontardawe-rfc/order').single['pay'], 'card');
+    expect(seen.bodiesTo('/api/public/dinein/venue/pontardawe-rfc/delivery/order').single['pay'], 'card');
     expect(find.text('Waiting for payment'), findsOneWidget);
     expect(find.byKey(const Key('pay')), findsOneWidget);
   });
+
+  // The server's route for a collection never opens a payment page, whatever
+  // the restaurant has switched on for its tables and deliveries.
+  for (final (how, required) in [('takes cards online', false), ('takes only cards online', true)]) {
+    testWidgets('a collection is paid for when it is collected, also where the restaurant $how', (tester) async {
+      final menu = openMenu();
+      (menu['venue'] as Map)
+        ..['online_pay'] = true
+        ..['online_pay_required'] = required;
+      final seen = Seen();
+      await toCheckout(
+        tester,
+        fakeServer(
+          seen: seen,
+          menu: menu,
+          tracked: {
+            'public_id': 'abc123',
+            'number': 1042,
+            'status': 'placed',
+            'total_minor': 1195,
+            'lines': [],
+            'pay': null,
+            'delivery': null,
+          },
+        ),
+      );
+      // Chosen for a delivery first: it does not come along.
+      await tester.tap(find.text('Pay now by card'));
+      await tester.pumpAndSettle();
+      expect(onButton(tester).single, startsWith('Pay £'));
+
+      await tester.tap(find.text('Collection').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('line1')), findsNothing);
+      expect(find.text('Pay now by card'), findsNothing);
+      expect(onButton(tester), ['Place order · £11.95', 'Pay when you collect']);
+      await tester.tap(find.text('Delivery').last);
+      await tester.pumpAndSettle();
+      expect(onButton(tester).single, startsWith('Pay £'));
+      await tester.tap(find.text('Collection').last);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('name')), 'Rhys');
+      await tester.enterText(find.byKey(const Key('phone')), '07700900123');
+      await place(tester);
+      final sent = seen.bodiesTo('/api/public/dinein/venue/pontardawe-rfc/order').single;
+      expect(sent.keys, unorderedEquals(['name', 'phone', 'lines']));
+      expect(find.text('Sent to the restaurant'), findsOneWidget);
+      expect(find.byKey(const Key('pay')), findsNothing);
+    });
+  }
 
   testWidgets('no restaurant delivers right now: the app starts on collection, and delivery says why', (tester) async {
     final seen = Seen();
     await toCheckout(tester, fakeServer(seen: seen, delivery: {'available': false, 'reason': 'Delivery is off for now.'}));
     // Never offered as if it could be delivered.
     expect(find.byKey(const Key('line1')), findsNothing);
-    expect(find.text('Pay when you collect'), findsOneWidget);
+    expect(onButton(tester).last, 'Pay when you collect');
     await tester.tap(find.text('Delivery').first);
     await tester.pumpAndSettle();
     expect(find.text('Delivery is off for now.'), findsOneWidget);

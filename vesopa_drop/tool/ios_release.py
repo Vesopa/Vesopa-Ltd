@@ -219,8 +219,8 @@ FEEDBACK = "info@vesopasoftware.com"
 PRIVACY = "https://vesopasoftware.com/apps/vesopa-drop"
 MARKETING = "https://vesopasoftware.com/apps/vesopa-drop"
 DESCRIPTION = ("Vesopa Drop: order food for delivery or collection from local restaurants that use Vesopa EPOS. "
-               "Browse menus, check that a restaurant delivers to your postcode, pay by card on the restaurant's "
-               "secure page or in cash, and follow your order live. An account is optional.")
+               "Browse menus, check that a restaurant delivers to your postcode, pay for a delivery by card on the "
+               "restaurant's secure page or in cash, or pay when you collect, and follow your order live. An account is optional.")
 WHAT_TO_TEST = ("Browse a restaurant, add dishes, and check out for collection or delivery (try your postcode). "
                 "On the order's page tap Turn on under \"Get live updates on this order\", allow notifications and lock "
                 "the device: the live card on the Lock Screen moves as the restaurant accepts the order and has it "
@@ -234,10 +234,11 @@ STORE = {"review": {
     # The owner's number for Apple's reviewers (as in vesopa_go/tool/testflight.py).
     "contact_phone": "+447848494341",
     "notes": ("No sign-in is needed to order: browse a restaurant, add to the basket and order for collection "
-              "(choose Collection and pay at collection where offered; please name the order \"App Review\"). "
-              "Orders go to a real restaurant, which makes them. Card payment opens the restaurant's own payment "
-              "provider's secure page. The account is optional: on the Account tab enter any email address you "
-              "can read and type the 6-digit code we email. Delete my account is on the same tab.\n\n"
+              "(choose Collection; it is paid for when it is collected; please name the order \"App Review\"). "
+              "Orders go to a real restaurant, which makes them. Card payment is for deliveries, and opens the "
+              "restaurant's own payment provider's secure page. The account is optional: on the Account tab enter "
+              "any email address you can read and type the 6-digit code we email. Delete my account is on the same "
+              "tab.\n\n"
               # Word for word as in store/README.md, "Review access".
               "Live order updates: after you order, the order's page opens. On that page tap Turn on under \"Get live "
               "updates on this order\" and allow notifications: the order's live card is then on the Lock Screen (iOS "

@@ -53,7 +53,8 @@ Order from local restaurants for collection or delivery, and follow it live.
 >
 > • Browse menus with photos and prices
 > • Collect, or have it delivered where the restaurant offers delivery
-> • Pay by card on the restaurant's secure payment page, or when you collect
+> • Pay when you collect; pay for a delivery by card on the restaurant's
+>   secure payment page, or in cash, as the restaurant offers
 > • Follow your order live, from accepted to ready, and get updates with the
 >   app closed if you turn them on
 > • One account for every restaurant, signed in with an emailed code: no password

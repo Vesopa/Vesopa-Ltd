@@ -10,6 +10,7 @@ import '../data/models.dart';
 import 'adaptive.dart';
 import 'dish_sheet.dart';
 import 'parts.dart';
+import 'rail.dart';
 import 'restaurant_page.dart';
 import 'vesopa_mark.dart';
 
@@ -29,6 +30,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   String _query = '';
   String? _section;
   final _typed = TextEditingController();
+  final _box = FocusNode();
 
   /// The search box moves from under the title to beside it as the window
   /// widens: with this key it is the same box, with its words, its cursor and
@@ -45,6 +47,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   void dispose() {
     _typed.dispose();
+    _box.dispose();
     super.dispose();
   }
 
@@ -73,6 +76,21 @@ class _HomePageState extends ConsumerState<HomePage> {
     return false;
   }
 
+  /// The Search tab: this page from its top, with the search box ready to type
+  /// in. After the frame, once the tab or the restaurant that was over this
+  /// page has gone.
+  void _startSearch() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+    _scrolledTo = 0;
+    _restoreScroll();
+    if (_box.hasFocus) {
+      // Android's back puts the keyboard away and leaves the box chosen.
+      SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+    } else {
+      _box.requestFocus();
+    }
+  });
+
   void _say(String text) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -94,6 +112,13 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(shellTabProvider, (was, tab) {
+      if (tab == ShellTab.search) {
+        _startSearch();
+      } else if (was == ShellTab.search) {
+        _box.unfocus();
+      }
+    });
     final restaurants = ref.watch(restaurantsProvider);
     final pad = MediaQuery.paddingOf(context);
     final wide = Fit.of(context).wide;
@@ -164,6 +189,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   Widget get _search => _Search(
     key: _searchKey,
     controller: _typed,
+    focus: _box,
     onChanged: _searching,
     onFilters: () => _say('Choose a section under the search box to narrow the list.'),
   );
@@ -290,11 +316,16 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   List<Widget> _content(List<Restaurant> all, EdgeInsets sides) {
     final shown = _shown(all);
-    final dishes = <(Restaurant, Dish)>[
-      for (final r in shown)
-        for (final d in _popular(r))
-          if (d.available && (_section == null || d.section == _section) && (_matches(d.name) || _matches(r.name))) (r, d),
-    ];
+    // Words are looked for on the whole menu: a search for "burger" only among
+    // the popular dishes finds nothing.
+    final asked = _query.isEmpty ? const <(Restaurant, Dish)>[] : _dishesFor(shown, 12);
+    final dishes = asked.isNotEmpty
+        ? asked
+        : [
+            for (final r in shown)
+              for (final d in _popular(r))
+                if (d.available && (_section == null || d.section == _section) && (_matches(d.name) || _matches(r.name))) (r, d),
+          ];
 
     // The card rows are fixed-height strips, so they grow with the phone's
     // text size: a picture plus room for the words at that size.
@@ -320,7 +351,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         ),
       ),
       if (dishes.isNotEmpty) ...[
-        SliverToBoxAdapter(child: _Heading('Popular right now', sides: sides)),
+        SliverToBoxAdapter(child: _Heading(asked.isEmpty ? 'Popular right now' : 'Matching dishes', sides: sides)),
         SliverToBoxAdapter(
           child: SizedBox(
             height: dishRow,
@@ -621,9 +652,10 @@ class _Header extends StatelessWidget {
 }
 
 class _Search extends StatelessWidget {
-  const _Search({super.key, required this.controller, required this.onChanged, required this.onFilters});
+  const _Search({super.key, required this.controller, required this.focus, required this.onChanged, required this.onFilters});
 
   final TextEditingController controller;
+  final FocusNode focus;
   final ValueChanged<String> onChanged;
   final VoidCallback onFilters;
 
@@ -634,6 +666,7 @@ class _Search extends StatelessWidget {
         child: TextField(
           key: const Key('search'),
           controller: controller,
+          focusNode: focus,
           onChanged: onChanged,
           textInputAction: TextInputAction.search,
           style: const TextStyle(fontSize: 15),
