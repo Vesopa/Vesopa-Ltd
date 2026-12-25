@@ -3,20 +3,32 @@
          internet. Flutter adds this only to debug builds, so a store build
          without it could not reach any restaurant. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Order updates. Android 13 and later ask the person first, and only when
+         the person asks for updates in the app (PushBridge.kt). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16's Live Updates: an order on its way at the top of the
+         notifications, on the lock screen and as a chip beside the clock. Given
+         at install; the person can turn it off in Settings. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- Tablets, foldables, split screen and desktop windows: any size, either
+         way up. configChanges below names everything that changes with the
+         window, the display or a keyboard, so none of it starts the app again
+         and loses what was being typed. -->
     <application
         android:label="Vesopa Drop"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:fullBackupContent="false"
-        android:dataExtractionRules="@xml/data_extraction_rules">
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:resizeableActivity="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:configChanges="orientation|keyboardHidden|keyboard|navigation|touchscreen|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|fontWeightAdjustment|screenLayout|density|colorMode|uiMode"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
             <!-- Specifies an Android theme to apply to this Activity as soon as
@@ -32,6 +44,24 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Order updates: messages from the server (OrderMessages.kt). Google's
+             own library starts it; no other app can. -->
+        <service
+            android:name=".OrderMessages"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- Told when the person swipes an order's notification away. -->
+        <receiver
+            android:name=".OrderClosed"
+            android:exported="false" />
+        <!-- This device gets no address at Google by itself: only once it may
+             show order updates and there is an order to follow. -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

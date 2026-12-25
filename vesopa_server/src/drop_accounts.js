@@ -23,6 +23,8 @@
  * 5 tries, at most 4 codes an hour per address and 12 per connection.
  *
  * Tables: schema/schema_drop_accounts.sql (new tables only).
+ *
+ * The app's live order notifications (drop_push.js) are mounted at the end.
  */
 
 const express = require('express');
@@ -348,6 +350,16 @@ function dropAccountRoutes({ pool, secret, sendMail }) {
       next(e);
     }
   });
+
+  // Live order notifications (src/drop_push.js) come in with this router: the
+  // live server.js has lines of its own and is never replaced, and it already
+  // mounts this one. They are an extra, so whatever is wrong with them (a file
+  // not copied yet, say), signing in goes on.
+  try {
+    router.use(require('./drop_push').dropPush({ pool, sweep: process.env.NODE_ENV !== 'test' }));
+  } catch (e) {
+    console.warn('[drop push] not started:', e.code || e.message);
+  }
 
   return router;
 }

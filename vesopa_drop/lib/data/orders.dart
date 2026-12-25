@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'pilot.dart';
 
 int _int(Object? v, [int or = 0]) => v is num ? v.toInt() : int.tryParse('$v') ?? or;
 int? _intOrNull(Object? v) => v == null ? null : (v is num ? v.toInt() : int.tryParse('$v'));
@@ -126,6 +127,7 @@ class TrackedOrder {
     this.etaMinutes,
     this.placedAt,
     this.acceptedAt,
+    this.readyAt,
     this.lines = const [],
     this.payUrl,
     this.canPayAtBar = false,
@@ -147,6 +149,7 @@ class TrackedOrder {
       etaMinutes: _intOrNull(j['eta_minutes']),
       placedAt: _time(j['placed_at']),
       acceptedAt: _time(j['accepted_at']),
+      readyAt: _time(j['ready_at']),
       lines: [
         for (final l in (j['lines'] is List ? j['lines'] as List : const []))
           if (l is Map<String, dynamic>) (name: _str(l['name']) ?? '', qty: _int(l['qty'], 1), each: _int(l['unit_price_minor'])),
@@ -164,7 +167,8 @@ class TrackedOrder {
               deliveredAt: _time(d['delivered_at']),
               cashDuePence: _intOrNull(d['cash_due_minor']),
             ),
-      venueName: _str(venue['name']) ?? _str(j['venue_name']),
+      // What the app calls it everywhere else, and the server in a notification.
+      venueName: pilotVenues[venue['slug']]?.name ?? _str(venue['name']) ?? _str(j['venue_name']),
     );
   }
 
@@ -176,6 +180,7 @@ class TrackedOrder {
   final int? etaMinutes;
   final DateTime? placedAt;
   final DateTime? acceptedAt;
+  final DateTime? readyAt;
   final List<({String name, int qty, int each})> lines;
   final String? payUrl;
   final bool canPayAtBar;
@@ -237,10 +242,79 @@ class TrackedOrder {
     return switch (status) {
       'accepted' => 'Being prepared',
       'ready' => isDelivery ? 'Ready, waiting for the driver' : 'Ready to collect',
-      'served' => 'Collected. Enjoy!',
+      // The kitchen has finished with a delivery, but no driver has left yet.
+      'served' => isDelivery ? 'Ready, waiting for the driver' : 'Collected. Enjoy!',
       _ => 'Sent to the restaurant',
     };
   }
+
+  /// Which stage this is, in the words the server (drop_push.js), this app and
+  /// the phone's own live card share. Decided in the same order as [headline].
+  String get stageKey {
+    if (awaitingPayment) return 'paying';
+    if (stopped) return status;
+    if (isDelivery && const {'delivered', 'out', 'failed'}.contains(delivery!.state)) return delivery!.state;
+    return switch (status) {
+      'accepted' => 'accepted',
+      'ready' => isDelivery ? 'packed' : 'ready',
+      'served' => isDelivery ? 'packed' : 'served',
+      _ => 'placed',
+    };
+  }
+
+  /// The line under [headline] in a notification and on the live card.
+  String get detail => detailAt(venueName);
+
+  /// The same with the restaurant's name from elsewhere: the tracker leaves out
+  /// one that is only set in the back office, and the server does not.
+  String detailAt(String? name) {
+    final venue = name ?? 'the restaurant';
+    final starting = name ?? 'The restaurant';
+    return switch (stageKey) {
+      'paying' => '$starting gets your order once you have paid.',
+      'accepted' => '$starting is making your order.',
+      'ready' => 'Order $number is ready at $venue.',
+      'packed' => 'Order $number is packed at $venue.',
+      'out' => delivery!.driver == null ? 'Your driver is on the way.' : '${delivery!.driver} is bringing your order.',
+      'delivered' || 'served' => 'Thank you for ordering from $venue.',
+      'failed' => 'Please call $venue about order $number.',
+      // On one line, as the server sends it.
+      'rejected' || 'cancelled' => statusNote?.replaceAll(RegExp(r'[\x00-\x1f\x7f]+'), ' ') ?? 'Please call $venue if you need help.',
+      _ => 'Waiting for $venue to accept it.',
+    };
+  }
+
+  /// How many steps there are: a delivery has the driver's on top.
+  int get stages => isDelivery ? 5 : 4;
+
+  /// How many of [stages] are reached. A stopped order keeps the last one it
+  /// got to, as far as its own times tell.
+  int get stage => switch (stageKey) {
+    'paying' => 0,
+    'accepted' => 2,
+    'ready' || 'packed' => 3,
+    'out' || 'served' || 'failed' => 4,
+    'delivered' => 5,
+    'rejected' || 'cancelled' =>
+      delivery?.outAt != null
+          ? 4
+          : readyAt != null
+          ? 3
+          : acceptedAt != null
+          ? 2
+          : 1,
+    _ => 1,
+  };
+
+  /// `active`, `done`, `problem` or `stopped`: how the live card is coloured,
+  /// and whether it stays.
+  String get liveState => stopped
+      ? 'stopped'
+      : finished
+      ? 'done'
+      : stageKey == 'failed'
+      ? 'problem'
+      : 'active';
 }
 
 /// An order this phone placed, kept so it can be found again.

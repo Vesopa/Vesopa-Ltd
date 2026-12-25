@@ -21,6 +21,8 @@ plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
     id("com.android.application") version "9.1.0" apply false
     id("org.jetbrains.kotlin.android") version "2.4.0" apply false
+    // Order updates (app/build.gradle.kts), the same version as the club apps.
+    id("com.google.gms.google-services") version "4.4.3" apply false
 }
 
 include(":app")

@@ -46,3 +46,16 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Put here by a release build and never committed: Firebase's file for order
+# notifications, and signing keys.
+google-services.json
+GoogleService-Info.plist
+key.properties
+*.jks
+*.keystore
+*.p8
+*.p12
+*.pem
+*.cer
+*.mobileprovision

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's own lime, and the amber and grey of the iPhone's live card
+         (ios/DropLive): on its way or done, a problem, refused or cancelled. -->
+    <color name="order_going">#A5C715</color>
+    <color name="order_problem">#F2B84B</color>
+    <color name="order_stopped">#A3A39C</color>
+
+    <!-- Android shows these two under the app in Settings, Notifications. -->
+    <string name="order_updates" translatable="false">Order updates</string>
+    <string name="order_updates_about" translatable="false">When a restaurant accepts your order, when it is ready and when it is on its way.</string>
+    <string name="order_number" translatable="false">Order %1$d</string>
+
+    <!-- Beside the clock while the order is on its way (Android 16): Android
+         always has room for seven letters. -->
+    <string name="order_chip_placed" translatable="false">Sent</string>
+    <string name="order_chip_accepted" translatable="false">Making</string>
+    <string name="order_chip_ready" translatable="false">Ready</string>
+    <string name="order_chip_packed" translatable="false">Packed</string>
+    <string name="order_chip_out" translatable="false">On way</string>
+    <string name="order_chip_failed" translatable="false">Problem</string>
+</resources>

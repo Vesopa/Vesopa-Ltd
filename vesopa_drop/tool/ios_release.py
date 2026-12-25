@@ -6,12 +6,23 @@ Reuses Vesopa's App Store Connect tool (vesopa_loyalty/tool/app_store_connect.py
 the same API key, and the same long-lived CI distribution certificate
 (ASC_DIST_KEY_PEM), so nothing is revoked and Apple sends no email.
 
-  prepare            make sure the App ID com.vesopa.drop is
-                     registered (no capabilities: the app uses none)
-  signing OUT        an App Store profile for this run, the certificate and its
-                     key in OUT, and ExportOptions.plist that EXPORTS the .ipa
-                     (destination "export"): nothing is uploaded to Apple
-  sign-project PBX   manual signing with that profile in the Xcode project
+Two targets are signed, each with an App ID and a profile of its own: the app
+(com.vesopa.drop) and DropLive (com.vesopa.drop.live), the order's live card on
+the Lock Screen.
+
+  prepare            make sure both App IDs are registered, with Push
+                     Notifications on for the app (the live card's target needs
+                     no capability of its own)
+  signing OUT        an App Store profile for each for this run, the certificate
+                     and its key in OUT, profiles.json, and ExportOptions.plist
+                     that EXPORTS the .ipa (destination "export"): nothing is
+                     uploaded to Apple. After prepare: a profile carries only
+                     what its App ID had when the profile was made
+  sign-project PBX PROFILES
+                     manual signing in the Xcode project, each target with its
+                     own profile from profiles.json
+  check-app APP      a built Runner.app has the live card inside, with the
+                     app's own version and build number
   status             whether App Store Connect has an app record yet
   upload-options OUT UploadOptions.plist (destination "upload") for a TestFlight
                      run the owner asked for; refuses without an app record
@@ -19,6 +30,7 @@ the same API key, and the same long-lived CI distribution certificate
 It never changes a store listing and never submits for review. A build goes to
 App Store Connect (TestFlight) only on a run with "testflight" ticked.
 """
+import base64
 import importlib.util
 import json
 import os
@@ -26,8 +38,12 @@ import plistlib
 import re
 import sys
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 BUNDLE = "com.vesopa.drop"
+LIVE_BUNDLE = f"{BUNDLE}.live"  # the live card's target (ios/DropLive)
+LIVE_TARGET = "DropLive"
+ENTITLEMENTS = "Runner/Runner.entitlements"  # the app's only: aps-environment
 SKU = "VesopaDrop"  # owner, 2026-12-24
 NAME = "Vesopa Drop"
 TEAM = "G238FR2ZC9"  # Vesopa's Apple team, as in every venue.json
@@ -40,7 +56,15 @@ spec.loader.exec_module(asc)
 
 def prepare():
     c = asc.Client()
-    asc.ensure_bundle_id(c, BUNDLE, NAME)
+    app = asc.ensure_bundle_id(c, BUNDLE, NAME)
+    asc.ensure_bundle_id(c, LIVE_BUNDLE, f"{NAME} Live")
+    # Order notifications. ensure_capability only lists a refusal as something
+    # to do; here the app could not be signed without it, so stop and say so.
+    refused = len(asc.TODO)
+    asc.ensure_capability(c, app, "PUSH_NOTIFICATIONS")
+    if len(asc.TODO) > refused:
+        sys.exit(f"::error::Push Notifications is not on for {BUNDLE}, so the app cannot be signed. Switch it on by hand "
+                 f"(developer.apple.com > Certificates, Identifiers & Profiles > Identifiers > {BUNDLE}), then run this again.")
 
 
 def status():
@@ -69,27 +93,45 @@ def upload_options(out_dir):
         plistlib.dump(opts, f)
 
 
-def signing(out_dir):
-    import base64
+def profile_entitlements(content):
+    """What a .mobileprovision allows, or None when it cannot be read. The file
+    is a signed envelope with an ordinary plist inside."""
+    start, end = content.find(b"<?xml"), content.rfind(b"</plist>")
+    try:
+        return plistlib.loads(content[start:end + len(b"</plist>")]).get("Entitlements", {}) if 0 <= start < end else None
+    except (ValueError, ExpatError):
+        return None
 
+
+def signing(out_dir):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     c = asc.Client()
     cert_id = asc.ci_certificate(c, out)
-    bundles = [b for b in c.all("/v1/bundleIds", **{"filter[identifier]": BUNDLE}) if b["attributes"]["identifier"] == BUNDLE]
-    if not bundles:
-        raise SystemExit(f"No App ID {BUNDLE}: run `prepare` first.")
-    name = f"{asc.CI_PREFIX} {BUNDLE} cert {cert_id}"
-    prof = c.post("/v1/profiles", {"data": {
-        "type": "profiles",
-        "attributes": {"name": name, "profileType": "IOS_APP_STORE"},
-        "relationships": {
-            "bundleId": {"data": {"type": "bundleIds", "id": bundles[0]["id"]}},
-            "certificates": {"data": [{"type": "certificates", "id": cert_id}]},
-        },
-    }})["data"]
-    (out / f"{prof['attributes']['uuid']}.mobileprovision").write_bytes(base64.b64decode(prof["attributes"]["profileContent"]))
-    asc.note(f"  App Store profile for {BUNDLE}")
+    profiles = {}
+    for identifier in (BUNDLE, LIVE_BUNDLE):
+        # By the exact id: Apple's filter for com.vesopa.drop may answer with
+        # com.vesopa.drop.live as well.
+        bundles = [b for b in c.all("/v1/bundleIds", **{"filter[identifier]": identifier}) if b["attributes"]["identifier"] == identifier]
+        if not bundles:
+            raise SystemExit(f"No App ID {identifier}: run `prepare` first.")
+        name = f"{asc.CI_PREFIX} {identifier} cert {cert_id}"
+        prof = c.post("/v1/profiles", {"data": {
+            "type": "profiles",
+            "attributes": {"name": name, "profileType": "IOS_APP_STORE"},
+            "relationships": {
+                "bundleId": {"data": {"type": "bundleIds", "id": bundles[0]["id"]}},
+                "certificates": {"data": [{"type": "certificates", "id": cert_id}]},
+            },
+        }})["data"]
+        content = base64.b64decode(prof["attributes"]["profileContent"])
+        if identifier == BUNDLE:
+            allowed = profile_entitlements(content)
+            if allowed is not None and "aps-environment" not in allowed:
+                raise SystemExit(f"::error::The profile for {BUNDLE} does not carry Push Notifications: run `prepare`, then `signing` again.")
+        (out / f"{prof['attributes']['uuid']}.mobileprovision").write_bytes(content)
+        profiles[identifier] = name
+        asc.note(f"  App Store profile for {identifier}")
     with open(out / "ExportOptions.plist", "wb") as f:
         plistlib.dump({
             "method": "app-store-connect",
@@ -97,38 +139,72 @@ def signing(out_dir):
             "teamID": TEAM,
             "signingStyle": "manual",
             "signingCertificate": "Apple Distribution",
-            "provisioningProfiles": {BUNDLE: name},
+            "provisioningProfiles": profiles,
             "uploadSymbols": True,
             "manageAppVersionAndBuildNumber": False,
         }, f)
-    (out / "profile_name.txt").write_text(name)
+    (out / "profiles.json").write_text(json.dumps(profiles, indent=2))
 
 
-def sign_project(pbx_path, profile_name):
+def sign_project(pbx_path, profiles_json):
+    """Manual signing, target by target. Each build configuration is a
+    `buildSettings = { ... };` block and its bundle id says whose it is; a block
+    with any other id (RunnerTests) or none is left exactly as it was."""
     pbx = Path(pbx_path)
+    profiles = json.loads(Path(profiles_json).read_text(encoding="utf-8"))
     text = pbx.read_text(encoding="utf-8")
-    out, changed = [], 0
+    out, changed = [], dict.fromkeys((BUNDLE, LIVE_BUNDLE), 0)
     for block in re.split(r"(buildSettings = \{.*?\n\t\t\t\};)", text, flags=re.S):
         m = re.search(r"PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);", block) if block.startswith("buildSettings") else None
-        if m and m.group(1).strip('"') == BUNDLE:
-            block = re.sub(r"\n\t\t\t\tCODE_SIGN_STYLE = [^;]+;", "", block)
+        ident = m.group(1).strip('"') if m else None
+        if ident in changed:
+            if ident not in profiles:
+                raise SystemExit(f"{profiles_json}: no profile for {ident}")
+            entitled = re.search(r"\n\t\t\t\t\"?CODE_SIGN_ENTITLEMENTS\b", block)
+            if entitled and ident == LIVE_BUNDLE:
+                raise SystemExit(f"{pbx}: {LIVE_TARGET} asks for entitlements, but its App ID has no capability to allow them. "
+                                 "Signing would fail: switch the capability on in `prepare` first.")
+            for setting in ("CODE_SIGN_STYLE", "PROVISIONING_PROFILE_SPECIFIER", "DEVELOPMENT_TEAM"):
+                block = re.sub(rf"\n\t\t\t\t{setting} = [^;]+;", "", block)
             block = re.sub(r"\n\t\t\t\t\"?CODE_SIGN_IDENTITY(\[[^\]]*\])?\"? = [^;]+;", "", block)
-            block = re.sub(r"\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = [^;]+;", "", block)
-            block = re.sub(r"\n\t\t\t\tDEVELOPMENT_TEAM = [^;]+;", "", block)
             block = block.replace("buildSettings = {", (
                 "buildSettings = {\n"
                 "\t\t\t\tCODE_SIGN_STYLE = Manual;\n"
                 "\t\t\t\tCODE_SIGN_IDENTITY = \"Apple Distribution\";\n"
                 f"\t\t\t\tDEVELOPMENT_TEAM = {TEAM};\n"
-                f"\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = \"{profile_name}\";"
+                f"\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = \"{profiles[ident]}\";"
+                + (f"\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = {ENTITLEMENTS};" if ident == BUNDLE and not entitled else "")
             ), 1)
-            changed += 1
+            changed[ident] += 1
         out.append(block)
-    if not changed:
-        raise SystemExit(f"{pbx}: no build settings for {BUNDLE}")
+    missing = [ident for ident, n in changed.items() if not n]
+    if missing:
+        raise SystemExit(f"{pbx}: no build settings for {', '.join(missing)}")
     pbx.write_text("".join(out), encoding="utf-8")
-    asc.note(f"  manual signing on {changed} build configurations")
+    for ident, n in changed.items():
+        asc.note(f"  {ident}: manual signing on {n} build configurations")
 
+
+def check_app(app_path):
+    """A Runner.app with no live card inside still builds, installs and runs, and
+    Apple refuses an extension whose version or build differs from the app's:
+    both are looked at in what was really built."""
+    app = Path(app_path)
+    live = app / "PlugIns" / f"{LIVE_TARGET}.appex"
+    if not (live / LIVE_TARGET).is_file():
+        raise SystemExit(f"::error::{live} is not there: the live card ({LIVE_TARGET}) was not built into the app.")
+    with open(app / "Info.plist", "rb") as f:
+        a = plistlib.load(f)
+    with open(live / "Info.plist", "rb") as f:
+        b = plistlib.load(f)
+    wrong = []
+    for key, want in (("CFBundleIdentifier", (BUNDLE, LIVE_BUNDLE)), ("CFBundleShortVersionString", None), ("CFBundleVersion", None)):
+        got = (a.get(key), b.get(key))
+        asc.note(f"  {key}: app {got[0]}, live card {got[1]}")
+        if got != want if want else (not got[0] or got[0] != got[1]):
+            wrong.append(f"{key} (app {got[0]}, live card {got[1]})")
+    if wrong:
+        raise SystemExit(f"::error::Wrong in the built app: {'; '.join(wrong)}")
 
 
 # TestFlight for people outside the team (owner, 2026-12-19: "Create a
@@ -361,5 +437,7 @@ if __name__ == "__main__":
         signing(sys.argv[2])
     elif cmd == "sign-project" and len(sys.argv) == 4:
         sign_project(sys.argv[2], sys.argv[3])
+    elif cmd == "check-app" and len(sys.argv) == 3:
+        check_app(sys.argv[2])
     else:
         raise SystemExit(__doc__)

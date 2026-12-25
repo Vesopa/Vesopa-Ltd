@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/theme.dart';
 import '../data/basket.dart';
 import '../data/models.dart';
+import 'adaptive.dart';
 
 /// A dish or restaurant picture: the app's own pilot photo, else the
 /// restaurant's uploaded one, else a drawn card with its initial, never
@@ -17,6 +18,13 @@ class Picture extends StatelessWidget {
   final String label;
   final bool dark;
 
+  /// The most pixels across a restaurant's own upload is decoded at. A photo
+  /// straight from a camera is 4000 or more: tens of megabytes each, for a
+  /// card a few hundred wide. One size for every card, so the same picture is
+  /// decoded once and flies from card to page without loading again. Smaller
+  /// pictures are left as they are, never blown up.
+  static const decodeWidth = 1600;
+
   @override
   Widget build(BuildContext context) {
     final fallback = Drawn(label: label, dark: dark);
@@ -24,7 +32,7 @@ class Picture extends StatelessWidget {
       return Image.asset(asset!, fit: BoxFit.cover, semanticLabel: label, errorBuilder: (_, _, _) => fallback);
     }
     if (url != null) {
-      return Image.network(url!, fit: BoxFit.cover, semanticLabel: label, errorBuilder: (_, _, _) => fallback);
+      return Image.network(url!, fit: BoxFit.cover, cacheWidth: decodeWidth, semanticLabel: label, errorBuilder: (_, _, _) => fallback);
     }
     return fallback;
   }
@@ -51,20 +59,34 @@ class Drawn extends StatelessWidget {
 void toast(BuildContext context, String text) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 2)));
+    ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 2), width: toastWidth(context)));
 }
 
+/// A message at the bottom fills a phone; in a wide window it is a card.
+double? toastWidth(BuildContext context) => Fit.of(context).wide ? 440 : null;
+
 /// The black bar along the bottom while a basket has something in it:
-/// how many, and the running total. Grows in with a little bounce.
+/// how many, and the running total. Grows in with a little bounce. In a wide
+/// window it is a card in the middle of the box it is given, not a stripe.
 class BasketBar extends ConsumerWidget {
   const BasketBar({super.key, required this.onTap, this.showRestaurant = false});
 
   final VoidCallback onTap;
   final bool showRestaurant;
 
+  static const double maxWidth = 560;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final b = ref.watch(basketProvider);
+  Widget build(BuildContext context, WidgetRef ref) => Align(
+    // Only as tall as the bar, and nothing beside it: taps there reach the page.
+    heightFactor: 1,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: Fit.of(context).wide ? maxWidth : double.infinity),
+      child: _bar(ref.watch(basketProvider)),
+    ),
+  );
+
+  Widget _bar(Basket b) {
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 280),
       switchInCurve: Curves.easeOutBack,

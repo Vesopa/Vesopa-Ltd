@@ -60,9 +60,55 @@ its own app ID `com.vesopa.drop`, its own code and its own workflow.
   card order not yet paid; cash due to the driver. **Orders** tab: the
   orders placed on this phone.
 
-Not yet (each says so in the app, nothing pretends to work): optional
-account sign-in and saved addresses, favourites, reorder, ratings, push
-notifications, a live driver map, the restaurant and driver screens, admin.
+Not yet (each says so in the app, nothing pretends to work): favourites,
+reorder, ratings, a live driver map, the restaurant and driver screens, admin.
+
+## Window sizes (iPad, Split View, tablets)
+
+The layout follows the app's **window**, never the device: an iPad in Slide
+Over is as narrow as a phone. `lib/ui/adaptive.dart` has the sizes.
+
+| Window | Width | Layout |
+|---|---|---|
+| compact | under 600 | The phone design, with the floating tab bar |
+| medium | 600 to 999 | The side rail (`lib/ui/rail.dart`), pages in columns |
+| expanded | 1000 and up | The rail and a second pane: the basket beside the menu, an order beside the list |
+
+- A window can change size at any moment, and nothing may be lost: the tab,
+  the scroll position, typed text, chosen extras, an open dish. So keep the
+  same widgets in the same place across layouts, and never key a page by size.
+- iPad: all four orientations, one window (`ios/Runner/Info.plist`). iPhone:
+  upright only.
+- Tests: `test/shell_test.dart` and `test/*_wide_test.dart`. By hand: an iPad
+  with the app in Split View, dragging the divider while a dish is open.
+
+## Order notifications
+
+A device follows an **order**, not an account, so guests get them too. The
+app never asks at launch: only from an order's page or the Account tab. Only
+that order's progress is ever sent, never adverts.
+
+| Part | Files |
+|---|---|
+| App | `lib/data/push.dart`; the offer in `lib/ui/order_page.dart`, the switch in `lib/ui/account_tab.dart` |
+| iPhone and iPad | `ios/Runner/PushBridge.swift`, `LiveActivities.swift`; the live card in `ios/DropLive/`, shared with the app through `ios/Shared/` |
+| Android | `android/app/src/main/kotlin/`: `PushBridge.kt`, `OrderMessages.kt` (what Firebase brings), `OrderNotification.kt` (one notification an order, with a progress bar, moved along in place) |
+| Server | `vesopa_server/src/drop_push.js` (routes and the 5-second look at followed orders), `drop_push_send.js` (Apple and Google), `schema/schema_drop_push.sql` |
+
+- The stages and their words are the same in `TrackedOrder`
+  (`lib/data/orders.dart`) and in `drop_push.js`: change them together.
+- What is kept, and for how long, is promised on the privacy page
+  (`vesopasoftware/site/apps/vesopa-drop.html`) and in the store answers
+  (`store/README.md`): change those too if it changes.
+- Tests: `flutter test test/push_test.dart`; in `vesopa_server`,
+  `node test/drop-push.test.js` (a local MariaDB, with `DINEIN_TEST_USER` and
+  `DINEIN_TEST_PASS`, else it skips; it has an Apple and a Google of its own,
+  so nothing is sent).
+- By hand, on a real phone with a signed build (TestFlight or Play internal
+  testing) and the server part in place: place an order, tap Turn on, lock the
+  phone, then accept the order on a till. The live card needs iOS 16.2, or
+  iPadOS 17. Android notifications are only in builds that found Firebase's
+  `google-services.json`; the "Vesopa Drop - build" run says whether it did.
 
 ## Restaurants
 

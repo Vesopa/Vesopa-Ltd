@@ -5,20 +5,108 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/theme.dart';
 import '../core/api.dart';
 import '../data/account.dart';
+import 'adaptive.dart';
 
 /// Sign in with a 6-digit code to your email (owner, 2026-12-24). The same
 /// step signs up: proving you can read the inbox is the whole of it. Returns
 /// true once signed in.
-Future<bool> showSignIn(BuildContext context) async =>
-    await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Drop.card,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (_) => const SignInSheet(),
-    ) ??
-    false;
+Future<bool> showSignIn(BuildContext context) async => await showFormSheet<bool>(context, (_) => const SignInSheet()) ?? false;
+
+/// A short form over the page: a sheet from the bottom in a phone-sized window,
+/// a centred card in a wide one. It is the same route and the same widgets
+/// either way, so what is typed stays when the window is resized around it.
+Future<T?> showFormSheet<T>(BuildContext context, WidgetBuilder builder) => showModalBottomSheet<T>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  // The card below paints itself; the sheet around it is the whole window when wide.
+  backgroundColor: Colors.transparent,
+  elevation: 0,
+  constraints: const BoxConstraints(),
+  builder: (c) => _FormCard(child: Builder(builder: builder)),
+);
+
+class _FormCard extends StatelessWidget {
+  const _FormCard({required this.child});
+
+  final Widget child;
+
+  /// Room for a long email address, without lines too long to read.
+  static const _width = 480.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = Fit.of(context).wide;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return Stack(
+      children: [
+        // Wide: the space around the card closes it, as the space above the sheet does.
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: () => Navigator.of(context).maybePop(),
+          ),
+        ),
+        Padding(
+          padding: wide ? EdgeInsets.fromLTRB(16, 16, 16, 16 + keyboard) : EdgeInsets.zero,
+          child: Align(
+            alignment: wide ? Alignment.center : Alignment.bottomCenter,
+            heightFactor: wide ? null : 1,
+            child: SizedBox(
+              width: wide ? _width : double.infinity,
+              child: Material(
+                color: Drop.card,
+                clipBehavior: Clip.antiAlias,
+                shape: wide
+                    ? const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(28)),
+                        side: BorderSide(color: Drop.line),
+                      )
+                    : const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+                child: Stack(
+                  children: [
+                    Padding(
+                      padding: wide ? const EdgeInsets.all(8) : EdgeInsets.only(bottom: keyboard),
+                      child: child,
+                    ),
+                    // No sheet to swipe down here, so the card has its own way out.
+                    if (wide)
+                      Positioned(
+                        top: 12,
+                        right: 12,
+                        child: IconButton(
+                          key: const Key('form-close'),
+                          tooltip: 'Close',
+                          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                          icon: const Icon(Icons.close_rounded, color: Drop.softer),
+                          onPressed: () => Navigator.of(context).maybePop(),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The heading of such a form; it keeps clear of the card's close button.
+class FormTitle extends StatelessWidget {
+  const FormTitle(this.text, {super.key, this.size = 24});
+
+  final String text;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(right: Fit.of(context).wide ? 36 : 0),
+    child: Semantics(header: true, child: Text(text, style: Drop.display(size))),
+  );
+}
 
 class SignInSheet extends ConsumerStatefulWidget {
   const SignInSheet({super.key});
@@ -90,24 +178,28 @@ class _SignInSheetState extends ConsumerState<SignInSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final inset = MediaQuery.viewInsetsOf(context).bottom;
     final sent = _sent;
+    final wide = Fit.of(context).wide;
     return Padding(
-      padding: EdgeInsets.fromLTRB(24, 12, 24, 24 + inset),
+      padding: EdgeInsets.fromLTRB(24, wide ? 20 : 12, 24, 24),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 5,
-                decoration: BoxDecoration(color: const Color(0x33FFFFFF), borderRadius: BorderRadius.circular(3)),
+            // The handle is for swiping a sheet down; the centred card has none.
+            Visibility(
+              visible: !wide,
+              child: Center(
+                child: Container(
+                  width: 40,
+                  height: 5,
+                  decoration: BoxDecoration(color: const Color(0x33FFFFFF), borderRadius: BorderRadius.circular(3)),
+                ),
               ),
             ),
-            const SizedBox(height: 22),
-            Semantics(header: true, child: Text(sent == null ? 'Sign in to Vesopa Drop' : 'Check your email', style: Drop.display(26))),
+            SizedBox(height: wide ? 0 : 22),
+            FormTitle(sent == null ? 'Sign in to Vesopa Drop' : 'Check your email', size: 26),
             const SizedBox(height: 8),
             Text(
               sent == null
@@ -156,9 +248,8 @@ class _SignInSheetState extends ConsumerState<SignInSheet> {
               ),
             ],
             const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 54,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 54),
               child: FilledButton(
                 key: const Key('signin-go'),
                 style: FilledButton.styleFrom(

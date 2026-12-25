@@ -430,8 +430,12 @@ jobs:
       # downloaded), then schema_drop_accounts.sql, which only creates four
       # new tables (drop_customers, drop_otp, drop_addresses,
       # drop_customer_orders) and is safe to run again.
+      # Live order notifications (owner, 2026-12-24: "also add the live
+      # notification system"): with src/drop_push.js among the files, then
+      # schema_drop_push.sql too, which only creates drop_push_watch and is safe
+      # to run again.
       - name: Vesopa Drop database (backs up first)
-        if: ${{ inputs.settings == 'drop-accounts' && !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        if: ${{ inputs.settings == 'drop-accounts' && !contains(fromJSON('["compare","grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -440,6 +444,19 @@ jobs:
           printf ' %s ' $FILES | grep -qF ' src/drop_accounts.js ' || { echo "::error::settings drop-accounts needs src/drop_accounts.js in the files"; exit 1; }
           if printf ' %s ' $FILES | grep -qF ' src/server.js '; then echo "::error::leave src/server.js out: drop-accounts adds its one line to the server's own copy"; exit 1; fi
           R() { ssh -n "$SERVER" "$@"; }
+          # drop_accounts.js starts the order notifications (src/drop_push*.js).
+          # It carries on without them, and nobody would notice, so each must be
+          # among the files or on the server already. Looked at before anything
+          # is changed.
+          if grep -qF "require('./drop_push')" vesopa_server/src/drop_accounts.js; then
+            missing=""
+            for p in vesopa_server/src/drop_push*.js; do
+              f="${p#vesopa_server/}"
+              if printf ' %s ' $FILES | grep -qF " $f "; then continue; fi
+              [ "$(R "test -e '$REMOTE_APP/$f' && echo yes || echo no")" = yes ] || missing="$missing $f"
+            done
+            [ -z "$missing" ] || { echo "::error::src/drop_accounts.js starts the order notifications, and the server does not have them yet. Add to the files:$missing. Nothing was changed."; exit 1; }
+          fi
           ts=$(date -u +%Y%m%d%H%M%S)
           db=$(R "grep -m1 '^DB_NAME=' '$REMOTE_APP/.env'" | cut -d= -f2- | tr -d "\r\"'")
           printf '%s' "$db" | grep -qE '^[A-Za-z0-9_]+$' || { echo "::error::DB_NAME not found in the back office .env"; exit 1; }
@@ -452,6 +469,13 @@ jobs:
           n=$(R "mysql -N '$db' -e \"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db' AND table_name IN ('drop_customers','drop_otp','drop_addresses','drop_customer_orders')\"")
           echo "Drop tables now: $n of 4"
           [ "$n" = 4 ] || { echo "::error::the Drop tables are not all there; no file was copied"; exit 1; }
+          if printf ' %s ' $FILES | grep -qF ' src/drop_push.js '; then
+            ssh "$SERVER" "mysql '$db'" < vesopa_server/schema/schema_drop_push.sql
+            echo "applied schema_drop_push.sql to $db"
+            n=$(R "mysql -N '$db' -e \"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db' AND table_name='drop_push_watch'\"")
+            [ "$n" = 1 ] || { echo "::error::the order notifications' table drop_push_watch is not there; no file was copied"; exit 1; }
+            echo "Order notifications' table now: drop_push_watch is there"
+          fi
 
       - name: Back up, copy, settings, restart, check (restores on failure)
         if: ${{ !contains(fromJSON('["compare","grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
@@ -875,6 +899,25 @@ jobs:
           [ "${ok:-}" = 1 ] || { echo "::error::https://$DOMAIN/health did not answer after the restart"; false; }
           trap - ERR
           echo "Healthy: https://$DOMAIN/health"
+          # settings drop-accounts: a healthy server does not prove the order
+          # notifications run, because drop_accounts.js carries on without
+          # them. Asked with a made-up device and order, which changes nothing.
+          # Only said here, never a rollback.
+          if [ "$SETTINGS" = drop-accounts ] && grep -qF "require('./drop_push')" vesopa_server/src/drop_accounts.js; then
+            zeros=$(printf '%064d' 0)
+            ask() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' -d "$2" "https://$DOMAIN/api/public/drop/push/$1" || true; }
+            got=$(ask off "{\"token\":\"$zeros\"}")
+            if [ "$got" = 200 ]; then
+              echo "Order notifications: running"
+              # 404 (no such order) means this kind of device can be sent to; 503, that its key is missing.
+              for kind in apns fcm; do
+                got=$(ask watch "{\"kind\":\"$kind\",\"token\":\"$zeros\",\"order\":\"$zeros\"}")
+                if [ "$got" = 404 ]; then echo "Order notifications: $kind ready"; else echo "::warning::Order notifications: $kind answered $got, not 404. 503 means the server has no $kind key in its .env"; fi
+              done
+            else
+              echo "::warning::Order notifications are not running: https://$DOMAIN/api/public/drop/push/off answered $got, not 200 (404: drop_push.js did not start, see the back office's log; 503: its table is missing). Sign-in and everything else is up."
+            fi
+          fi
           if [ -s "$RUNNER_TEMP/apple-nfc-public.txt" ]; then
             echo "Apple Wallet NFC public key, now inside every member card's nfc (nothing to upload): $(cat "$RUNNER_TEMP/apple-nfc-public.txt")"
             { echo "### Apple Wallet NFC public key"; echo "In every member card's nfc, signed with memberships_pass.cer. Nothing to upload to Apple."; echo '```'; cat "$RUNNER_TEMP/apple-nfc-public.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

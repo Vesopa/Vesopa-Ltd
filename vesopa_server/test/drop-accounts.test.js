@@ -4,6 +4,8 @@
  * restaurant. Runs against a real MariaDB/MySQL (skips when none is reachable),
  * with the mailer replaced so the codes can be read back.
  */
+process.env.NODE_ENV = 'test'; // without the sweep of src/drop_push.js, which has its own tests
+
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');

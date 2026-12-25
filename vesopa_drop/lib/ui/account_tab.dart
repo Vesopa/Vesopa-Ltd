@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,36 +10,99 @@ import '../app/theme.dart';
 import '../core/api.dart';
 import '../data/account.dart';
 import '../data/orders.dart';
+import '../data/push.dart';
+import 'adaptive.dart';
 import 'parts.dart';
 import 'sign_in_sheet.dart';
 
 /// Account: sign in once for every restaurant, your details, saved addresses,
 /// sign out and delete (the App Store requires deleting in the app).
-class AccountTab extends ConsumerWidget {
+class AccountTab extends ConsumerStatefulWidget {
   const AccountTab({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AccountTab> createState() => _AccountTabState();
+}
+
+class _AccountTabState extends ConsumerState<AccountTab> {
+  late final AppLifecycleListener _front;
+
+  @override
+  void initState() {
+    super.initState();
+    // Back at the front: notifications may just have been changed in Settings.
+    _front = AppLifecycleListener(onResume: () => unawaited(ref.read(pushProvider.notifier).refresh()));
+  }
+
+  @override
+  void dispose() {
+    _front.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
     return SafeArea(
       bottom: false,
-      child: session.when(
-        loading: () => const Center(child: CircularProgressIndicator(color: Drop.lime)),
-        error: (e, _) => _SignedOut(error: '$e'),
-        data: (s) => s.signedIn ? _SignedIn(session: s) : const _SignedOut(),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final wide = Fit.of(context).wide;
+          // The whole width scrolls; only what is in it is capped. The 120 is
+          // room for the phone's floating tab bar.
+          final side = math.max(20.0, (box.maxWidth - Fit.form) / 2);
+          final pad = wide
+              ? EdgeInsets.fromLTRB(side, 32, side, MediaQuery.paddingOf(context).bottom + 32)
+              : EdgeInsets.fromLTRB(side, 20, side, 120);
+          final beside = box.maxWidth - 2 * side >= 580;
+          return session.when(
+            loading: () => const Center(child: CircularProgressIndicator(color: Drop.lime)),
+            error: (e, _) => _SignedOut(pad: pad, beside: beside, error: '$e'),
+            data: (s) => s.signedIn ? _SignedIn(pad: pad, session: s) : _SignedOut(pad: pad, beside: beside),
+          );
+        },
       ),
     );
   }
 }
 
 class _SignedOut extends StatelessWidget {
-  const _SignedOut({this.error});
+  const _SignedOut({required this.pad, required this.beside, this.error});
 
+  final EdgeInsets pad;
+
+  /// Room for the scooter beside the words rather than over them.
+  final bool beside;
   final String? error;
+
+  static const _words = [
+    (Icons.bolt_rounded, 'Faster checkout with your details filled in'),
+    (Icons.home_outlined, 'Saved addresses for delivery'),
+    (Icons.receipt_long_outlined, 'Your orders from any phone, in one place'),
+    (Icons.lock_outline_rounded, 'No password: we email you a code'),
+  ];
+
+  List<Widget> _pitch() => [
+    Text('One account.\nEvery restaurant.', style: Drop.display(beside ? 30 : 26, height: 1.1)),
+    const SizedBox(height: 14),
+    for (final (icon, text) in _words)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(
+          children: [
+            Icon(icon, color: Drop.lime, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(text, style: const TextStyle(color: Drop.softer)),
+            ),
+          ],
+        ),
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
+    padding: pad,
     children: [
       Semantics(header: true, child: Text('Account', style: Drop.display(30))),
       const SizedBox(height: 18),
@@ -50,32 +116,24 @@ class _SignedOut extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Image.asset('assets/brand/scooter.png', height: 74, excludeFromSemantics: true),
-            const SizedBox(height: 14),
-            Text('One account.\nEvery restaurant.', style: Drop.display(26, height: 1.1)),
-            const SizedBox(height: 14),
-            for (final (icon, text) in const [
-              (Icons.bolt_rounded, 'Faster checkout with your details filled in'),
-              (Icons.home_outlined, 'Saved addresses for delivery'),
-              (Icons.receipt_long_outlined, 'Your orders from any phone, in one place'),
-              (Icons.lock_outline_rounded, 'No password: we email you a code'),
-            ])
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  children: [
-                    Icon(icon, color: Drop.lime, size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(text, style: const TextStyle(color: Drop.softer)),
-                    ),
-                  ],
-                ),
-              ),
+            if (beside)
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: _pitch()),
+                  ),
+                  const SizedBox(width: 20),
+                  Image.asset('assets/brand/scooter.png', height: 130, excludeFromSemantics: true),
+                ],
+              )
+            else ...[
+              Image.asset('assets/brand/scooter.png', height: 74, excludeFromSemantics: true),
+              const SizedBox(height: 14),
+              ..._pitch(),
+            ],
             const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              height: 54,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 54),
               child: FilledButton(
                 key: const Key('account-signin'),
                 style: FilledButton.styleFrom(
@@ -98,6 +156,7 @@ class _SignedOut extends StatelessWidget {
         style: TextStyle(color: Drop.soft, fontSize: 13),
       ),
       if (error != null) ...[const SizedBox(height: 10), Text(error!, style: const TextStyle(color: Color(0xFFFFB4A8)))],
+      const _Notifications(padding: EdgeInsets.only(top: 22, bottom: 8)),
       const SizedBox(height: 6),
       const Center(child: PrivacyLink()),
     ],
@@ -122,8 +181,9 @@ class PrivacyLink extends StatelessWidget {
 }
 
 class _SignedIn extends ConsumerWidget {
-  const _SignedIn({required this.session});
+  const _SignedIn({required this.pad, required this.session});
 
+  final EdgeInsets pad;
   final Session session;
 
   @override
@@ -131,6 +191,7 @@ class _SignedIn extends ConsumerWidget {
     final a = session.account!;
     final addresses = ref.watch(savedAddressesProvider);
     final name = a.name ?? '';
+    final wide = Fit.of(context).wide;
     return RefreshIndicator(
       color: Drop.lime,
       onRefresh: () async {
@@ -139,7 +200,7 @@ class _SignedIn extends ConsumerWidget {
         await ref.read(savedAddressesProvider.future).catchError((_) => const <SavedAddress>[]);
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
+        padding: pad,
         children: [
           Semantics(header: true, child: Text('Account', style: Drop.display(30))),
           const SizedBox(height: 18),
@@ -216,6 +277,7 @@ class _SignedIn extends ConsumerWidget {
               ),
             ],
           ),
+          const _Notifications(padding: EdgeInsets.only(top: 18)),
           const SizedBox(height: 18),
           _Group(
             title: 'Signing in',
@@ -224,7 +286,7 @@ class _SignedIn extends ConsumerWidget {
                 key: const Key('signout'),
                 icon: Icons.logout_rounded,
                 title: 'Sign out',
-                subtitle: 'On this phone',
+                subtitle: wide ? 'On this device' : 'On this phone',
                 onTap: () async {
                   await ref.read(sessionProvider.notifier).signOut();
                   if (context.mounted) toast(context, 'Signed out');
@@ -233,7 +295,7 @@ class _SignedIn extends ConsumerWidget {
               _Row(
                 icon: Icons.phonelink_erase_rounded,
                 title: 'Sign out everywhere',
-                subtitle: 'On every phone signed in to this account',
+                subtitle: wide ? 'On every device signed in to this account' : 'On every phone signed in to this account',
                 onTap: () => _run(context, () => ref.read(sessionProvider.notifier).signOutEverywhere(), 'Signed out everywhere'),
               ),
             ],
@@ -368,25 +430,21 @@ class _SignedIn extends ConsumerWidget {
     await _run(context, () => ref.read(sessionProvider.notifier).deleteAccount(), 'Your account has been deleted');
   }
 
-  Future<bool?> _form(BuildContext context, String title, List<Widget> fields) => showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Drop.card,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-    builder: (c) => Padding(
-      padding: EdgeInsets.fromLTRB(24, 20, 24, 24 + MediaQuery.viewInsetsOf(c).bottom),
+  Future<bool?> _form(BuildContext context, String title, List<Widget> fields) => showFormSheet<bool>(
+    context,
+    (c) => Padding(
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(header: true, child: Text(title, style: Drop.display(24))),
+            FormTitle(title),
             const SizedBox(height: 16),
             for (final f in fields) Padding(padding: const EdgeInsets.only(bottom: 12), child: f),
             const SizedBox(height: 6),
-            SizedBox(
-              height: 54,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 54),
               child: FilledButton(
                 key: const Key('form-save'),
                 style: FilledButton.styleFrom(
@@ -435,6 +493,95 @@ class _SignedIn extends ConsumerWidget {
       ),
     ),
   );
+}
+
+/// The one switch for order notifications, for guests and signed-in people
+/// alike: a device follows an order, not an account. Not shown where the
+/// device cannot notify at all.
+class _Notifications extends ConsumerStatefulWidget {
+  const _Notifications({required this.padding});
+
+  /// Around the row, and gone with it when it is not shown.
+  final EdgeInsets padding;
+
+  @override
+  ConsumerState<_Notifications> createState() => _NotificationsState();
+}
+
+class _NotificationsState extends ConsumerState<_Notifications> {
+  /// Where the switch is going while the system or the server is being asked,
+  /// so it moves at once and cannot be tapped twice.
+  bool? _going;
+
+  Future<void> _set(bool on) async {
+    if (_going != null) return;
+    HapticFeedback.selectionClick();
+    setState(() => _going = on);
+    try {
+      final push = ref.read(pushProvider.notifier);
+      if (on) {
+        await push.turnOn();
+      } else {
+        await push.turnOff();
+      }
+    } catch (_) {
+      if (mounted) toast(context, 'That did not work. Please try again.');
+    } finally {
+      if (mounted) setState(() => _going = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(pushProvider).value ?? const PushState();
+    if (!s.supported) return const SizedBox.shrink();
+    // The switch shows what is true: on only when notifications really arrive.
+    final on = _going ?? s.working;
+    return Padding(
+      padding: widget.padding,
+      child: _Group(
+        title: 'Notifications',
+        children: s.permission == PushPermission.denied
+            ? [
+                const _Row(
+                  icon: Icons.notifications_off_outlined,
+                  title: 'Order notifications',
+                  subtitle: 'They are off for Vesopa Drop in this device\u2019s settings. We only send order updates, never adverts.',
+                ),
+                _Row(
+                  key: const Key('notify-settings'),
+                  icon: Icons.settings_outlined,
+                  title: 'Open settings',
+                  accent: true,
+                  onTap: () => unawaited(ref.read(pushProvider.notifier).openSettings()),
+                ),
+              ]
+            : [
+                MergeSemantics(
+                  child: _Row(
+                    icon: on ? Icons.notifications_active_outlined : Icons.notifications_none_rounded,
+                    title: 'Order notifications',
+                    subtitle: 'When your order is accepted, ready or on its way. Only order updates, never adverts.',
+                    onTap: () => _set(!on),
+                    trailing: Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: Switch(
+                        key: const Key('notify-switch'),
+                        value: on,
+                        onChanged: _set,
+                        activeThumbColor: Drop.ink,
+                        activeTrackColor: Drop.lime,
+                        inactiveThumbColor: Drop.softer,
+                        inactiveTrackColor: const Color(0xFF262624),
+                        trackOutlineColor: const WidgetStatePropertyAll(Color(0x33FFFFFF)),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+      ),
+    );
+  }
 }
 
 class _Group extends StatelessWidget {

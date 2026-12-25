@@ -7,6 +7,18 @@ plugins {
 }
 
 /*
+ * ORDER UPDATES reach Android through Firebase Cloud Messaging, and the app
+ * finds its Firebase project in google-services.json (this folder, for
+ * com.vesopa.drop, gitignored, written by the release workflow). Google's plugin
+ * stops a build without the file, so it is applied only when there is one: a
+ * pull-request build has none, and its app says there are no order
+ * notifications on this phone (PushBridge.kt, `status`).
+ */
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
+/*
  * THE UPLOAD KEY, from android/key.properties (gitignored, written by the
  * release workflow from the GitHub secrets): the one Vesopa upload key every
  * Vesopa Android app is signed with. Play keeps its own app-signing key per
@@ -64,12 +76,39 @@ android {
             ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
     }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            // Robolectric needs this from Android 16 on.
+            test.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
+            // A build machine that cannot reach Maven Central says where else
+            // Robolectric finds its copies of Android.
+            System.getenv("ROBOLECTRIC_REPO")?.let { test.systemProperty("robolectric.dependency.repo.url", it) }
+        }
+    }
 }
+
+// Flutter copies its assets to where the tests' resources are packed from, and
+// does not say so; Gradle stops unless told which comes first.
+tasks.matching { it.name == "packageDebugUnitTestForUnitTest" }.configureEach { mustRunAfter("copyFlutterAssetsDebug") }
 
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    // Notifications on every Android the app runs on, Live Updates included.
+    implementation("androidx.core:core-ktx:1.17.0")
+    // Only the road order updates take to the phone (OrderMessages.kt): no
+    // analytics. The same version as the club apps.
+    implementation(platform("com.google.firebase:firebase-bom:34.3.0"))
+    implementation("com.google.firebase:firebase-messaging")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.17")
 }
 
 flutter {

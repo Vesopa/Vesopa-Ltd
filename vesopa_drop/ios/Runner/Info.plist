@@ -70,5 +70,26 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- The order's live card on the Lock Screen (DropLive). -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<!-- vesopadrop://order/(public id): a tap on the live card. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>com.vesopa.drop.order</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>vesopadrop</string>
+			</array>
+		</dict>
+	</array>
+	<!-- PushBridge.swift reads that link. Flutter would look for a page of that
+	     name, and this app has no named pages. -->
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
 </dict>
 </plist>
