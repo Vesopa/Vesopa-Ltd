@@ -93,18 +93,18 @@ async function roleTap({ office, readerId, role, credential, at, queued, credent
     cred = c.cred;
   }
   let who;
-  if (cred.type === 'vas') {
-    // A member's card in Apple Wallet (reader_apple_pass.js).
-    who = passes ? await passes.check(office, cred.value) : { outcome: 'unknown', reason: 'pass_off' };
+  if (cred.type === 'vas' || cred.type === 'gst') {
+    // A member's card in Apple Wallet (reader_apple_pass.js) or Google Wallet (reader_smart_tap.js).
+    who = passes ? await passes.check(office, cred.value, cred) : { outcome: 'unknown', reason: 'pass_off' };
     cred = { ...cred, identity: who.identity };
     if (who.outcome !== 'ok') {
       credentials.noteTap(office, readerId, cred, role, who.outcome, null);
-      return { outcome: who.outcome, reason: who.reason, message: PASS_TEXT[who.reason] || 'That Wallet card could not be read.' };
+      return { outcome: role === 'kiosk' && who.reason === 'other_venue' ? 'ok' : who.outcome, reason: who.reason, identity: who.identity, message: who.message || PASS_TEXT[who.reason] || 'That Wallet card could not be read.' };
     }
   } else who = credentials.resolve(office, cred);
   // The back office's own staff cards (bo_clarks.swipe_card) count for the clock.
-  if (who.outcome === 'unknown' && role === 'clock' && cred.type === 'uid') {
-    const s = await staff.byCard(office, cred.value);
+  if (who.outcome === 'unknown' && role === 'clock' && (cred.type === 'uid' || cred.type === 'tag')) {
+    const s = await staff.byCard(office, cred.uid || cred.value);
     if (s) who = { outcome: 'ok', holder: { holder_kind: 'staff', holder_id: s.id, status: 'active', ref: null } };
   }
   const h = who.holder;
@@ -128,7 +128,7 @@ async function roleTap({ office, readerId, role, credential, at, queued, credent
     return { outcome: 'ok', message: h.holder_kind === 'staff' ? 'Staff card.' : 'Member card.', holder: { kind: h.holder_kind, id: h.holder_id } };
   })();
   credentials.noteTap(office, readerId, cred, role, answer.outcome, answer.outcome === 'ok' ? h : null);
-  return answer;
+  return cred.type === 'vas' || cred.type === 'gst' ? { ...answer, identity: cred.identity } : answer;
 }
 
 module.exports = { ROLES, BUZZER_PINS, QUEUED_MAX_MS, roleOf, buzzerOf, checkinStore, roleTap };

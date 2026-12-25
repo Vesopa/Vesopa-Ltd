@@ -101,6 +101,11 @@ function applePasses({ pool = null, env = process.env, now = () => Date.now(), c
   const seen = new Map();
   return {
     enabled: config.enabled,
+    /** For admin.vesopa.com: the pass types asked for, and the public half of each key. */
+    describe: () => ({
+      types: config.types.map((t) => t.id),
+      keys: config.keys.map((k) => ({ id: k.id.toString('hex'), public_key: crypto.createPublicKey(k.key).export({ format: 'der', type: 'spki' }).toString('base64') })),
+    }),
     /** For a reader's config: what to ask iPhones for. */
     hashes: config.enabled ? config.types.map((t) => t.hash.toString('hex')) : [],
     /**

@@ -35,6 +35,8 @@ MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEUC+ZCrzMB66/uAXH4osINMphmDnn
 -----END PUBLIC KEY-----
 `;
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+/** The reader's program slot (partitions.csv). */
+const SLOT = 0x1F0000;
 const LOOK_MS = 10 * 1000;
 /** A reader gone this long after it took an update is not coming back by itself. */
 const QUIET_MS = 10 * 60 * 1000;
@@ -84,6 +86,34 @@ function firmwareStore({ dir = process.env.READER_FIRMWARE_DIR || path.join(__di
     latest() {
       if (now() - looked >= LOOK_MS) { looked = now(); read(); }
       return latest;
+    },
+    /**
+     * A release put here from admin.vesopa.com (owner, 2026-12-25): the two
+     * files release_firmware.py makes. The signature is checked first, with
+     * the same key the readers hold, so nothing Vesopa did not sign is kept.
+     * { ok, version } or { status, error }.
+     */
+    put(m, data) {
+      const no = (error) => ({ status: 400, error });
+      if (!m || typeof m !== 'object' || !VERSION.test(m.version || '') || !/^[0-9a-f]{64}$/.test(m.sha256 || '')) return no('latest.json is not a reader release.');
+      if (!Buffer.isBuffer(data) || data[0] !== 0xe9 || data.length > SLOT) return no('That .bin is not a reader program. Use the vesopa-reader-<version>.bin that release_firmware.py made.');
+      if (data.length !== m.size || crypto.createHash('sha256').update(data).digest('hex') !== m.sha256) return no('The two files do not belong together: the .bin is not the one latest.json describes.');
+      let signed = false;
+      try { signed = crypto.verify('sha256', Buffer.from(signedText(m)), publicKey, Buffer.from(String(m.sig), 'base64')); } catch { /* not a signature */ }
+      if (!signed) return no('Not signed by Vesopa, so no reader would take it.');
+      if (!data.includes(`vesopa-reader-fw:${m.version}\0`)) return no(`The program inside is not version ${m.version}.`);
+      const old = this.latest();
+      if (old && !newer(m.version, old.version)) return { status: 409, error: `Version ${old.version} is already here. A release must be newer.` };
+      const file = `vesopa-reader-${m.version}.bin`;
+      const manifest = { version: m.version, size: m.size, sha256: m.sha256, sig: String(m.sig), file, notes: String(m.notes || '').slice(0, 300), released_at: String(m.released_at || '').slice(0, 30) || new Date(now()).toISOString() };
+      fs.mkdirSync(dir, { recursive: true });
+      // The program first and whole, then the list that names it: a reader is never offered half a file.
+      for (const [name, body] of [[file, data], ['latest.json', `${JSON.stringify(manifest, null, 1)}\n`]]) {
+        fs.writeFileSync(path.join(dir, `${name}.part`), body);
+        fs.renameSync(path.join(dir, `${name}.part`), path.join(dir, name));
+      }
+      looked = -Infinity;
+      return { ok: true, version: m.version };
     },
   };
 }
@@ -181,7 +211,7 @@ function readerUpdates({ store, firmware = firmwareStore(), now = () => Date.now
     };
   }
 
-  return { hello, take, request, busy, view, latest: () => firmware.latest() };
+  return { hello, take, request, busy, view, latest: () => firmware.latest(), put: (m, data) => firmware.put(m, data) };
 }
 
 module.exports = { firmwareStore, readerUpdates, newer, signedText, PUBLIC_KEY };

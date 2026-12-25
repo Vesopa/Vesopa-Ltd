@@ -15,7 +15,7 @@
 namespace pn532 {
 
 constexpr uint8_t ADDR = 0x24;
-constexpr size_t MAXFRAME = 262;
+constexpr size_t MAXFRAME = 276;  // the longest reply: 265 bytes of data in an extended frame
 
 static uint8_t buf[MAXFRAME + 8];
 
@@ -62,10 +62,21 @@ inline int readReply(uint8_t command, uint8_t *out, size_t cap, uint32_t ms) {
   size_t i = 0;
   while (i + 1 < MAXFRAME && !(buf[i] == 0x00 && buf[i + 1] == 0xFF)) i++;
   if (i + 4 >= MAXFRAME) return -1;
-  const uint8_t len = buf[i + 2];
-  if ((uint8_t)(len + buf[i + 3]) != 0) return -1;
-  if (len < 2 || i + 4 + len > MAXFRAME) return -1;
-  const uint8_t *p = buf + i + 4;
+  size_t len = buf[i + 2], at = i + 4;
+  if (len == 0xFF && buf[i + 3] == 0xFF) {
+    // An extended frame, for more than 255 bytes (0.12.0: a Google Wallet card's answer can be this long).
+    if (i + 7 >= MAXFRAME) return -1;
+    len = (size_t)buf[i + 4] << 8 | buf[i + 5];
+    if ((uint8_t)(buf[i + 4] + buf[i + 5] + buf[i + 6]) != 0) return -1;
+    at = i + 7;
+  } else if ((uint8_t)(len + buf[i + 3]) != 0) {
+    return -1;
+  }
+  if (len < 2 || at + len + 1 > MAXFRAME) return -1;
+  const uint8_t *p = buf + at;
+  uint8_t sum = 0;
+  for (size_t j = 0; j <= len; j++) sum += p[j];  // the data and its checksum
+  if (sum != 0) return -1;
   if (p[0] != 0xD5 || p[1] != (uint8_t)(command + 1)) return -1;
   const size_t n = len - 2;
   if (n > cap) return -1;
@@ -130,12 +141,26 @@ inline int apdu(const uint8_t *c, size_t len, uint8_t *out, size_t cap) {
   cmd[0] = 0x40;  // InDataExchange
   cmd[1] = 0x01;  // target 1
   memcpy(cmd + 2, c, len);
-  uint8_t r[MAXFRAME];
-  const int n = call(cmd, len + 2, r, sizeof(r), 1500);
-  if (n < 1 || (r[0] & 0x3F) != 0) return -1;
-  if ((size_t)(n - 1) > cap) return -1;
-  memcpy(out, r + 1, n - 1);
-  return n - 1;
+  static uint8_t r[MAXFRAME];
+  int n = call(cmd, len + 2, r, sizeof(r), 1500);
+  size_t got = 0;
+  for (;;) {
+    if (n < 1 || (r[0] & 0x3F) != 0) return -1;
+    if (got + (size_t)(n - 1) > cap) return -1;
+    memcpy(out + got, r + 1, n - 1);
+    got += (size_t)(n - 1);
+    if (!(r[0] & 0x40)) return (int)got;
+    n = call(cmd, 2, r, sizeof(r), 1500);  // the chip holds more of the same answer
+  }
+}
+
+// The field off for a moment: a phone held on the reader takes it for a new tap.
+inline void fieldReset() {
+  uint8_t r[4];
+  const uint8_t off[] = {0x32, 0x01, 0x00}, on[] = {0x32, 0x01, 0x01};
+  call(off, sizeof(off), r, sizeof(r), 100);
+  delay(40);
+  call(on, sizeof(on), r, sizeof(r), 100);
 }
 
 // A raw frame to a tag that is not ISO 14443-4 (NTAG, Ultralight): InCommunicateThru. -1 on failure.
