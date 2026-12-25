@@ -47,15 +47,17 @@ function connected(app) {
 }
 
 /** One call to one app. `as` is the signed-in admin's email. */
-async function call(app, method, path, { body, as, timeout = 15000 } = {}) {
+async function call(app, method, path, { body, as, timeout = 15000, raw, extra } = {}) {
   const a = config.APPS[app];
   if (!connected(app)) throw new UpstreamError(app, 0, `admin.vesopa.com is not connected to ${NAMES[app] || app} yet.`);
-  const payload = body === undefined ? undefined : JSON.stringify(body);
+  // raw: a file as it is (a reader's firmware), with what describes it in the extra headers.
+  const payload = raw || (body === undefined ? undefined : JSON.stringify(body));
   const headers = {
     Authorization: `Bearer ${a.key}`,
     Accept: 'application/json',
     ...(as ? { 'X-Vesopa-Admin': String(as).slice(0, 150) } : {}),
-    ...(payload !== undefined ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
+    ...(payload !== undefined ? { 'Content-Type': raw ? 'application/octet-stream' : 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
+    ...extra,
   };
   let res;
   try {

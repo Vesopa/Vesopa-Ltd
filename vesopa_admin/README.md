@@ -66,6 +66,7 @@ CSRF token; most pages need a sign-in and a permission from
 | Cloud hosting | `GET /hosting`, `POST /hosting/:id` (suspend, restore) | `licences.view` / `licences.run` |
 | Subscriptions | `GET /subscriptions`, `GET /subscriptions/:id`, `POST /subscriptions/:id/:action` (retry, card_link, extend_trial, link_venue, note, change_plan, refund, cancel, reactivate) | `licences.view`; `licences.run` or `licences.sell` per action |
 | Fleet | `GET /fleet`, `GET /fleet/:id`, `GET /fleet/:id/logs` (`?format=csv`), `POST /fleet/self-updates` | `versions.manage` |
+| Readers | `GET /readers`, `GET /readers/:id`, `POST /readers/:id/register` (once per device), `/settings`, `/update` (over the Wi-Fi), `/jobs` (read a card), `/write` (a member's card, or wipe one), `POST /readers/update-all`, `POST /readers/firmware` (a signed release) ([src/reader_pages.js](src/reader_pages.js)) | `versions.manage` |
 | Versions | `GET /versions`, `POST /versions` (per venue, ticked, all shown; ask, now, at a time, force), `POST /versions/default`, `POST /versions/updates` | `versions.manage` |
 | Downloads | `GET /downloads`, `GET /downloads/:id` (file), `POST /downloads/store`, `POST /downloads/:id` (store-on, store-off, withdraw, restore) | `releases.download`; changes `versions.manage` |
 | Server | `GET /server`, `GET /server/live` (JSON, polled by [public/server.js](public/server.js)), `POST /server/alerts` | `versions.manage` |

@@ -263,3 +263,16 @@ details.dev > summary .muted { font-weight: 400; }
   [data-page="server"] .bar .seg a { flex: 1; justify-content: center; padding: 0 6px; }
   .procs-find { width: 100%; }
 }
+
+/* ---- Readers ---- */
+
+.reader-say { margin: var(--sp-3) 0 0; min-height: var(--lh-body); font-weight: 500; }
+.reader-say.bad { color: var(--red); }
+.reader-log { margin: 0; max-height: 360px; min-height: 140px; overflow: auto; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel-2); font: 13px/19px var(--font-code); white-space: pre-wrap; overflow-wrap: anywhere; }
+.reader-keys { display: flex; flex-direction: column; gap: var(--sp-4); margin-bottom: var(--sp-3); }
+.reader-keys p { margin: 0 0 var(--sp-1); }
+.reader-keys code { display: block; margin-top: var(--sp-1); user-select: all; }
+.reader-find { max-width: 420px; }
+.reader-tick { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--control); font-size: 14px; line-height: 20px; }
+.reader-members { margin: var(--sp-2) 0 var(--sp-3); }
+.reader-members .row-in { padding-inline: 0; justify-content: space-between; }

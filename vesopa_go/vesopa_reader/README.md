@@ -62,6 +62,10 @@ keeps the `.bin` files as a download.
 - `vas.h`: reads a membership card from Apple Wallet. Tested by
   `test/vas_test.cpp` with a recording of a real iPhone.
 - `ota_sign.h`: is an update genuine and newer? Tested by `test/ota_test.cpp`.
+- `smart_tap.h`: reads a membership card from Google Wallet. Tested by
+  `test/smart_tap_test.cpp`.
+- `tag.h`: writes a membership onto an NFC card and reads it. Tested by
+  `test/tag_test.cpp`.
 
 ## Updates (firmware 0.10.0)
 
@@ -92,7 +96,9 @@ a USB cable again.
 
     python vesopa_go/vesopa_reader/tool/release_firmware.py --run <run id> --notes "What is new"
 
-and put the two files it names on the server with the line it prints. A program
+and upload the two files it names in admin.vesopa.com > Readers (or put them on the
+server with the line it prints). The server checks the signature, as every reader
+does, then press **Update** there. A program
 may be up to 0x1F0000 bytes (0.10.0 is 95% of that; the workflow stops one that
 is bigger).
 
@@ -127,6 +133,55 @@ Waiting on Apple: a card with tap must be signed with Apple's NFC pass
 certificate (case 24212344). Apple's programme also expects certified readers,
 which this one is not; ask Apple before using it with members. The protocol is
 written from public descriptions, not from Apple's own documents.
+
+## Membership cards in Google Wallet (firmware 0.12.0)
+
+Owner, 2026-12-25: "Google Wallet already showing the Hold near reader ... we
+need that read". While a member's card is awaited (as for Apple Wallet above) an
+Android phone held on the reader is asked for its Google Wallet card (Smart Tap;
+`smart_tap.h`). The phone answers only a reader that signs its random number with
+the key uploaded in the Google Pay & Wallet Console, so:
+
+- the key is on the Vesopa server only, never in a reader
+  (`vesopa_server/src/reader_smart_tap.js`, the same `.env` keys as Vesopa Go:
+  `GOOGLE_SMART_TAP_KEY`, `_KEY_VERSION` 2, `_COLLECTOR_ID` 55414480)
+- during the tap the reader asks the server once, over its live link
+  (`{"t":"gtap"}`), then finishes with the phone and sends on what it said, still
+  encrypted. Without the live link Google Wallet cards are not read
+- only the server can open the answer, once, within 15 seconds
+
+Version 1 in the console has no private half anywhere, so no reader can use it:
+delete it there. Google certifies Smart Tap readers and this one is not: ask
+Google (the support form on the Smart Tap page) before using it with members.
+Tested by `test/smart_tap_test.cpp` and `vesopa_server/test/reader-smart-tap.test.js`
+against the simulated Wallet phone in `vesopa_go/tool/smarttap`.
+
+## Membership cards written onto an NFC card (firmware 0.12.0)
+
+Owner, 2026-12-25: "writing capabilities for the membership card like Google
+Wallet and Apple Wallet ... I have a NFC card there we can write but not
+permanently". From admin.vesopa.com > Readers > a reader: find the member, press
+**Write to a card**, hold the card on the reader. On NTAG213/215/216 and on MIFARE
+Classic with its factory keys (`tag.h`).
+
+- What goes on is `https://go.vesopaepos.com/mc/<22 random characters>`. Who they
+  stand for is on the server, tied to the chip's own id, so a copy on another card
+  is refused. A phone that taps the card sees a page that says it is a member card
+  and nothing about whose.
+- Nothing is locked: the card can be written again, or wiped. A card that holds
+  something else is left alone unless **Replace what is on it** is ticked.
+- Every reader from 0.12.0 on reads them, in every job and role; check-in taps are
+  kept offline like any other.
+- A chip whose id can be changed can still be copied. For anything worth money use
+  NTAG 424 DNA (below).
+
+## Every reader on admin.vesopa.com
+
+**Readers** lists every reader that has ever reached the server. Register each one
+once: it is known by its chip, so it stays registered whatever happens to it. Its
+page shows its keys (public halves), what it read, its hardware and its live log,
+and updates it over the Wi-Fi. At a test venue (`READER_TEST_OFFICES`) a reader also
+reads the cards of every other Vesopa venue, and says which venue they belong to.
 
 ## Live log and set-up over USB
 

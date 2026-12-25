@@ -30,6 +30,10 @@ int main() {
   CHECK(!ota::genuine("0.0.1", 1, sha.c_str(), std::string(400, 'A').c_str()));
   // A good signature from someone else's key: refused.
   CHECK(!ota::genuine("0.0.1", 1, sha.c_str(), "MEQCIHcBh+isWVb7CbqMUAnQdQmciVfWCUpXkh89ZZPPesJ5AiAIaf7BObTkzbVpeBf3VFfIJSMy7bUC6Dn4crWPbvlocw=="));
+  // The key in short, as admin.vesopa.com shows it (vesopa_server/src/reader_admin.js keyView).
+  char fp[17];
+  CHECK(ota::fingerprint(fp) && !strcmp(fp, "ef8005fc8ce39328"));
+
   if (bad) printf("%d failed\n", bad);
   else puts("ota: all passed");
   return bad ? 1 : 0;
