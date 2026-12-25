@@ -129,7 +129,7 @@ void main() {
       await tester.tap(on('pay-card', 'Card'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.textContaining('This venue has no card machine Vesopa Go can send a payment to'), findsOneWidget);
-      expect(find.textContaining('Take cash, or let another phone take the card'), findsOneWidget);
+      expect(find.textContaining('Settings, Cards and payments, Send card payments to another device'), findsOneWidget);
       expect(find.textContaining('Use Tap to Pay'), findsNothing);
       expect(tap.asked, isEmpty);
       await close(tester);

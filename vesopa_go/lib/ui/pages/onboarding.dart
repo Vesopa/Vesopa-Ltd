@@ -529,7 +529,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           bullets: state == _State.done ? null : [
             (Icons.point_of_sale_rounded, 'EPOS on your phones and tablets'),
             (Icons.soup_kitchen_rounded, 'Kitchen screens and customer displays on any screen or TV'),
-            (Icons.contactless_rounded, tapToPayOnThisPlatform ? 'Card payments with ${tapName(vesopa: true)} and card readers' : 'Card payments with card readers and QR Pay'),
+            (Icons.contactless_rounded, tapToPayOnThisPlatform ? tr('Card payments with {0} and card machines', [tapName(vesopa: true)]) : tr('Card payments with card machines and QR Pay')),
           ],
           primary: state == _State.done ? 'Continue' : 'Start free trial',
           busy: _busy == 'licence',

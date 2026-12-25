@@ -64,7 +64,7 @@ String tapName({bool vesopa = false}) => _apple && !GoDevice.isIpad
 /// What a clerk can do when a card cannot be taken: only ways this device has.
 String otherWaysToPay({bool? tap, bool qr = true}) => (tap ?? (tapToPayOnThisPlatform && !GoDevice.isTv))
     ? (qr ? tr('Use {0}, QR Pay or cash.', [tapName()]) : tr('Use {0} or cash.', [tapName()]))
-    : (qr ? tr('Use QR Pay or cash.') : tr('Take cash, or let another phone take the card: Settings, Send card payments to a card terminal.'));
+    : (qr ? tr('Use QR Pay or cash.') : tr('Take cash, or let another phone take the card: Settings, Cards and payments, Send card payments to another device.'));
 
 /// Which copy of Vesopa Go an iPhone has, for the version line in Settings:
 /// the test copy and TestFlight's look the same and only one takes Tap to Pay.
@@ -227,8 +227,8 @@ class DojoCardMachine implements PaymentService {
   final TapApi api;
 
   /// What a clerk reads when this device itself is asked to read a card.
-  static const noTapToPay = 'Tap to Pay on this device is Vesopa Tap to Pay. Switch it on in Settings, '
-      'Card payments, or take this payment on the card machine.';
+  static String get noTapToPay =>
+      tr('Tap to Pay on this device is Vesopa Tap to Pay. Switch it on in Settings, Cards and payments, or take this payment on the card machine.');
 
   @override
   Future<String?> whyUnavailable() async => null;

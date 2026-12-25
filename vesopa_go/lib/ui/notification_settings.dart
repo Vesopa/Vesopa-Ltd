@@ -62,7 +62,7 @@ class NotificationRows extends ConsumerWidget {
         'sales' => (tr('Sales'), tr('Money taken on a till or in Vesopa Go')),
         'refunds' => (tr('Refunds and voids'), tr('Money given back, and items taken off a bill')),
         'orders' => (tr('New orders'), tr('Online, table and kiosk')),
-        'offline' => (tr('Till or card machine offline'), tr('When one has gone quiet')),
+        'offline' => (tr('Till or Vesopa Reader offline'), tr('When one has gone quiet')),
         'daily' => (tr('Day\'s takings'), tr('The day in one line, late in the evening')),
         GoNotify.kitchen => (tr('Kitchen orders'), tr('Each new order, and when it is ready, also while this device is locked')),
         _ => (tr('On the TV'), tr('What this device put on a TV, with buttons to change or stop it')),
