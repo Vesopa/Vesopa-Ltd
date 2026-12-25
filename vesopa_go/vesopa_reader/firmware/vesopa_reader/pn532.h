@@ -57,22 +57,25 @@ inline bool sendCommand(const uint8_t *cmd, size_t len) {
 // into `out`, its length returned; -1 on no reply or a bad frame.
 inline int readReply(uint8_t command, uint8_t *out, size_t cap, uint32_t ms) {
   if (!waitReady(ms)) return -1;
-  if (!readRaw(MAXFRAME)) return -1;
+  // Only as much as the answer can be (0.12.4): the longest one takes 25 ms on the bus, and a search for a
+  // card asks for a short one again and again.
+  const size_t room = cap + 14 < MAXFRAME ? cap + 14 : MAXFRAME;
+  if (!readRaw(room)) return -1;
   // Skip any leading zeros before 00 FF.
   size_t i = 0;
-  while (i + 1 < MAXFRAME && !(buf[i] == 0x00 && buf[i + 1] == 0xFF)) i++;
-  if (i + 4 >= MAXFRAME) return -1;
+  while (i + 1 < room && !(buf[i] == 0x00 && buf[i + 1] == 0xFF)) i++;
+  if (i + 4 >= room) return -1;
   size_t len = buf[i + 2], at = i + 4;
   if (len == 0xFF && buf[i + 3] == 0xFF) {
     // An extended frame, for more than 255 bytes (0.12.0: a Google Wallet card's answer can be this long).
-    if (i + 7 >= MAXFRAME) return -1;
+    if (i + 7 >= room) return -1;
     len = (size_t)buf[i + 4] << 8 | buf[i + 5];
     if ((uint8_t)(buf[i + 4] + buf[i + 5] + buf[i + 6]) != 0) return -1;
     at = i + 7;
   } else if ((uint8_t)(len + buf[i + 3]) != 0) {
     return -1;
   }
-  if (len < 2 || at + len + 1 > MAXFRAME) return -1;
+  if (len < 2 || at + len + 1 > room) return -1;
   const uint8_t *p = buf + at;
   uint8_t sum = 0;
   for (size_t j = 0; j <= len; j++) sum += p[j];  // the data and its checksum
@@ -84,8 +87,12 @@ inline int readReply(uint8_t command, uint8_t *out, size_t cap, uint32_t ms) {
   return (int)n;
 }
 
+// Questions in a row the chip did not even take. It takes every one, card or no card, so a run of these
+// means it has frozen, or lost its power (0.12.4; seen on the bench, 2026-12-26).
+static uint16_t deaf = 0;
 inline int call(const uint8_t *cmd, size_t len, uint8_t *out, size_t cap, uint32_t ms = 1000) {
-  if (!sendCommand(cmd, len)) return -1;
+  if (!sendCommand(cmd, len)) { if (deaf < 1000) deaf++; return -1; }
+  deaf = 0;
   return readReply(cmd[0], out, cap, ms);
 }
 
@@ -96,9 +103,50 @@ inline uint32_t firmware() {
   return call(cmd, sizeof(cmd), r, sizeof(r)) == 4 ? ((uint32_t)r[0] << 24 | (uint32_t)r[1] << 16 | (uint32_t)r[2] << 8 | r[3]) : 0;
 }
 
+// The two wires to the chip, before anything is said on them (0.12.4). A chip that was cut off in the
+// middle of an answer (the reader restarted) holds SDA down for ever: up to 20 clocks let it finish. Says
+// what the wires do: "" as they should, or what is wrong.
+inline const char *freeBus(int sda, int scl) {
+  pinMode(sda, INPUT_PULLUP);
+  pinMode(scl, INPUT_PULLUP);
+  delay(2);
+  if (!digitalRead(scl)) return "SCL is held down";
+  if (digitalRead(sda)) return "";
+  pinMode(scl, OUTPUT_OPEN_DRAIN);
+  for (int i = 0; i < 20 && !digitalRead(sda); i++) {
+    digitalWrite(scl, LOW);
+    delayMicroseconds(10);
+    digitalWrite(scl, HIGH);
+    delayMicroseconds(10);
+  }
+  // A stop: SDA goes up while SCL is up.
+  pinMode(sda, OUTPUT_OPEN_DRAIN);
+  digitalWrite(sda, LOW);
+  delayMicroseconds(10);
+  digitalWrite(sda, HIGH);
+  delayMicroseconds(10);
+  pinMode(sda, INPUT_PULLUP);
+  delay(1);
+  return digitalRead(sda) ? "SDA was held down, now free" : "SDA is held down";
+}
+
+// Does anything at all answer at the chip's address? Not even that, with both wires up: it has no power, or
+// a wire is off.
+inline bool there() {
+  for (int i = 0; i < 5; i++) {
+    Wire.beginTransmission(ADDR);
+    if (Wire.endTransmission() == 0) return true;
+    delay(10);
+  }
+  return false;
+}
+
 inline bool begin(int sda, int scl) {
-  Wire.begin(sda, scl, 100000);
+  Wire.end();
+  const char *bus = freeBus(sda, scl);
+  if (*bus) Serial.printf("[reader] NFC board: %s\n", bus);
   Wire.setBufferSize(MAXFRAME + 8);
+  Wire.begin(sda, scl, 100000);
   // Wake it: the PN532 sleeps until it hears something on the bus.
   Wire.beginTransmission(ADDR);
   Wire.endTransmission();
@@ -154,6 +202,18 @@ inline int apdu(const uint8_t *c, size_t len, uint8_t *out, size_t cap) {
   }
 }
 
+// How hard the chip listens (0.12.4). A phone answers more faintly than a card, and the chip starts at
+// 38 dB of a possible 48 (NXP PN532/C1, table 245), leaving out answers below level 8 of 15 (table 221).
+// The other values are the chip's own (UM0701-02, table 19); it already sends at full strength.
+struct Ear { uint8_t gain, level, db; };
+static const Ear EARS[] = {{5, 8, 38}, {7, 8, 48}, {6, 8, 43}, {7, 5, 48}, {6, 5, 43}};
+static const size_t EAR_COUNT = sizeof(EARS) / sizeof(*EARS);
+inline bool listen(const Ear &e) {
+  const uint8_t cmd[] = {0x32, 0x0A, (uint8_t)(0x09 | e.gain << 4), 0xF4, 0x3F, 0x11, 0x4D, (uint8_t)(e.level << 4 | 0x05), 0x61, 0x6F, 0x26, 0x62, 0x87};
+  uint8_t r[4];
+  return call(cmd, sizeof(cmd), r, sizeof(r), 100) >= 0;
+}
+
 // The field off for a moment: a phone held on the reader takes it for a new tap.
 inline void fieldReset() {
   uint8_t r[4];
@@ -191,14 +251,16 @@ inline void findRetries(uint8_t n) {
   call(cmd, sizeof(cmd), r, sizeof(r), 100);
 }
 
-// Tells an iPhone nearby that this reader reads passes, not bank cards (Apple's "enhanced contactless
-// polling", version 1, passes only), so it brings up the membership card. Right after a find() that
-// found nothing: the field is on and the chip is set for type A. Nothing answers it.
-inline void announce() {
+// Tells an iPhone nearby what this reader reads (Apple's "enhanced contactless polling", version 1), so it
+// brings up the right card: passes only, so the membership card; or a payment (0.12.4), so the bank card.
+// Right after a find() that found nothing: the field is on and the chip is set for type A. Nothing
+// answers it.
+enum Wanted : uint8_t { PASS_OR_PAYMENT = 0x00, PASSES = 0x02, PAYMENT = 0x03 };
+inline void announce(Wanted what = PASSES) {
   const uint8_t bits[] = {0x08, 0x63, 0x3D, 0x00};  // WriteRegister BitFraming: whole bytes (find() leaves 7 bits)
   uint8_t r[4];
   if (call(bits, sizeof(bits), r, sizeof(r), 100) < 0) return;
-  uint8_t frame[7] = {0x6A, 0x01, 0x00, 0x00, 0x02};
+  uint8_t frame[7] = {0x6A, 0x01, 0x00, 0x00, what};
   const uint16_t crc = vas::crcA(frame, 5);
   frame[5] = (uint8_t)crc;
   frame[6] = (uint8_t)(crc >> 8);
