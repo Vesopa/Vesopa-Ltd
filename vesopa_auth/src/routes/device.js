@@ -85,7 +85,7 @@ router.get('/device/callback', async (req, res, next) => {
     let application = null;
     if (/^[a-f0-9]{32}$/.test(clientId)) {
       application = await db.one(
-        `SELECT name, client_id, app_scheme, app_display_name, logo_path
+        `SELECT name, slug, client_id, app_scheme, app_display_name, logo_path
            FROM applications
           WHERE client_id = ? AND status = 'active' AND deleted_at IS NULL`,
         [clientId],

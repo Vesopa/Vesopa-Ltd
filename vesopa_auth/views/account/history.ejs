@@ -28,12 +28,13 @@
       return flag ? `${flag} ${name}` : name;
     };
   %>
-  <ul class="rows">
+  <ul class="rows history">
     <% history.forEach(function (event) { %>
     <li class="device-row">
-      <span class="device-mark" aria-hidden="true">
+      <% if (event.application_name) { %><%- include('../partials/app-mark', { app: { name: event.application_name, logo_path: event.application_logo } }) %>
+      <% } else { %><span class="device-mark" aria-hidden="true">
         <%- include('../partials/icon', { name: sessions.kindOf(event.user_agent) }) %>
-      </span>
+      </span><% } %>
       <div>
         <span class="row-main">
           <% if (event.outcome === 'success') { %>Signed in

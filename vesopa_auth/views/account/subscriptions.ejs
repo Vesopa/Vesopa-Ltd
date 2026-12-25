@@ -73,7 +73,8 @@
 <section class="card sub-list">
   <% group.rows.forEach(function (row) { %>
   <div class="sub-row">
-    <span class="sub-mark t-<%= row.tint %>"><%- include('../partials/icon', { name: row.mark }) %></span>
+    <% if (row.logo_path) { %><%- include('../partials/app-mark', { app: { name: row.product_name, logo_path: row.logo_path } }) %>
+    <% } else { %><span class="sub-mark t-<%= row.tint %>"><%- include('../partials/icon', { name: row.mark }) %></span><% } %>
     <span class="sub-lines">
       <% if (row.manage_url) { %>
       <a class="sub-product" href="<%= row.manage_url %>" rel="noopener"><%= row.product_name %></a>

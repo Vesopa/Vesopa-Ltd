@@ -9,7 +9,7 @@
 
 <section class="card">
   <% applications.forEach(function (app) { %>
-  <a class="row" href="/developers/a/<%= app.client_id %>">
+  <a class="row row-app" href="/developers/a/<%= app.client_id %>">
     <span class="row-mark"><%- include('../partials/app-mark', { app: app }) %></span>
     <span class="row-lines">
       <span class="row-title">
@@ -51,8 +51,8 @@
     developer has stored against the old value.
   </p>
   <% applications.filter(function (a) { return !a.deleted_at; }).forEach(function (app) { %>
-  <div class="row">
-    <span class="row-mark"><%- include('../partials/icon', { name: 'person' }) %></span>
+  <div class="row row-app">
+    <span class="row-mark"><%- include('../partials/app-mark', { app: app }) %></span>
     <span class="row-lines">
       <span class="row-title"><%= app.name %></span>
       <span class="row-sub">

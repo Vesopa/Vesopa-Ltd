@@ -1,23 +1,28 @@
 <%
   /*
    * Vesopa's icon joined to the application's: who is asking, and whose page
-   * this is, at a glance (owner, 2026-12-22). An application with no logo of
-   * its own shows Vesopa's icon alone. Alexa is joined to Vesopa Go's icon:
-   * Go is the app that runs its screens (owner, 2026-12-22). Vesopa Play's logo
-   * has the V in it already, so it stands alone.
+   * this is, at a glance (owner, 2026-12-22). Alexa is joined to Vesopa Go's
+   * icon: Go is the app that runs its screens (owner, 2026-12-22).
    *
-   * Takes: application (needs logo_path and slug).
+   * Vesopa's own products have the V in their logo already, so theirs stands
+   * alone: two Vs side by side say nothing. They are named one by one, because
+   * a slug is never given twice, and any developer may call an application
+   * "Vesopa something".
+   *
+   * Takes: application (its name, slug and logo_path).
    */
   const ours = application.slug === 'vesopa-alexa' ? '/brand/go-icon.png' : '/brand/app-logo.png';
-  const alone = application.slug === 'vesopa-play';
+  const alone = application.logo_path && [
+    'vesopa-epos', 'vesopa-backoffice', 'vesopa-kitchen', 'vesopa-display', 'vesopa-express', 'vesopa-go',
+    'vesopa-menu', 'vesopa-loyalty', 'vesopa-gift', 'vesopa-gift-shop', 'vesopa-cloud', 'vesopa-play',
+    'vesopa-admin-console', 'vesopa-epos-admin', 'vesopaepos-account', 'vesopasoftware-portal',
+  ].includes(application.slug);
 %>
-<% if (application.logo_path && alone) { %>
-<img class="consent-logo" src="<%= application.logo_path %>" alt="" width="44" height="44">
-<% } else if (application.logo_path) { %>
-<span class="consent-pair">
-  <img class="consent-logo" src="<%= ours %>" alt="Vesopa" width="44" height="44">
-  <img class="consent-logo" src="<%= application.logo_path %>" alt="" width="44" height="44">
-</span>
+<% if (alone) { %>
+<%- include('app-mark', { app: application }) %>
 <% } else { %>
-<img class="consent-logo" src="/brand/app-logo.png" alt="" width="44" height="44">
+<span class="consent-pair">
+  <img class="app-logo" src="<%= ours %>" alt="Vesopa" width="44" height="44">
+  <%- include('app-mark', { app: application }) %>
+</span>
 <% } %>

@@ -58,7 +58,7 @@
     },
     {
       rows: [
-        { href: '/account/apps', icon: 'apps', tint: 'pink',
+        { href: '/account/apps', icon: 'apps', tint: 'pink', apps: locals.apps,
           title: 'Connected apps', sub: 'What you have let use your account' },
       ],
     },
@@ -118,12 +118,15 @@
 <% groups.forEach(function (group) { %>
 <nav class="hub-group">
   <% group.rows.forEach(function (row) { %>
-  <a class="hub-row" href="<%= row.href %>">
+  <a class="hub-row<%= row.apps && row.apps.length ? ' has-apps' : '' %>" href="<%= row.href %>">
     <span class="hub-mark t-<%= row.tint %>"><%- include('../partials/icon', { name: row.icon }) %></span>
     <span class="hub-lines">
       <span class="hub-title"><%= row.title %></span>
       <span class="hub-sub"><%= row.sub %></span>
     </span>
+    <% if (row.apps && row.apps.length) { %>
+    <span class="hub-apps" aria-hidden="true"><% row.apps.forEach(function (app) { %><%- include('../partials/app-mark', { app: app }) %><% }) %></span>
+    <% } %>
     <span class="row-go"><%- include('../partials/icon', { name: 'chevron' }) %></span>
   </a>
   <% }) %>

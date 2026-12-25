@@ -21,6 +21,7 @@ const multer = require('multer');
 
 const config = require('../config');
 const avatars = require('../avatars');
+const connections = require('../connections');
 const db = require('../db');
 const sessions = require('../sessions');
 const geo = require('../geo');
@@ -101,10 +102,22 @@ router.get('/account', async (req, res, next) => {
       ? await db.one('SELECT identifier FROM user_identities WHERE id = ?', [user.primary_email_id])
       : null;
 
+    // The last few used, as a row of logos beside "Connected apps".
+    const apps = await db.query(
+      `SELECT a.name, a.logo_path
+         FROM application_members m
+         JOIN applications a ON a.id = m.application_id AND a.deleted_at IS NULL
+        WHERE m.user_id = ? AND m.status = 'active'
+        ORDER BY m.last_seen_at DESC, a.id
+        LIMIT 4`,
+      [session.user_id],
+    );
+
     return page(res, 'account/hub', session, {
       title: 'Your Vesopa account',
       path: '/account',
       user: { ...user, email: primary ? primary.identifier : '' },
+      apps,
     });
   } catch (error) {
     return next(error);
@@ -130,9 +143,12 @@ router.get('/account/subscriptions', async (req, res, next) => {
     const rows = await db.query(
       `SELECT s.*, p.slug AS product_slug, p.name AS product_name,
               p.description AS product_description, p.mark, p.tint, p.manage_url,
+              a.logo_path,
               m.brand, m.last4, m.kind AS payment_kind
          FROM subscriptions s
          JOIN products p ON p.id = s.product_id
+         LEFT JOIN applications a ON a.deleted_at IS NULL AND a.slug = CASE
+           WHEN p.slug IN ('hosting', 'domain') THEN 'vesopa-cloud' ELSE CONCAT('vesopa-', p.slug) END
          LEFT JOIN payment_methods m ON m.id = s.payment_method_id AND m.removed_at IS NULL
         WHERE s.user_id = ?
         ORDER BY FIELD(s.status,'active','trialling','paused','cancelled','expired'),
@@ -961,7 +977,7 @@ router.get('/account/history', async (req, res, next) => {
     if (!session) return undefined;
     const history = await db.query(
       `SELECT e.method, e.outcome, e.failure_reason, e.ip, e.country, e.user_agent,
-              e.created_at, a.name AS application_name
+              e.created_at, a.name AS application_name, a.logo_path AS application_logo
          FROM login_events e
          LEFT JOIN applications a ON a.id = e.application_id
         WHERE e.user_id = ?
@@ -996,7 +1012,12 @@ router.get('/account/apps', async (req, res, next) => {
         ORDER BY m.last_seen_at DESC`,
       [session.user_id],
     );
-    return page(res, 'account/apps', session, { title: 'Connected apps', apps });
+    // What the back office told us must never stop the list of apps.
+    const services = await connections.forUser(session.user_id).catch((error) => {
+      console.error('[account] connected services:', error.message);
+      return [];
+    });
+    return page(res, 'account/apps', session, { title: 'Connected apps', apps, services });
   } catch (error) {
     return next(error);
   }

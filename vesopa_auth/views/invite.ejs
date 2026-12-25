@@ -8,6 +8,13 @@
       <img class="brand-mark" src="/brand/logo-dark.svg" alt="" width="130" height="17" data-logo-dark>
     </a>
 
+    <%
+      const forApp = invitation && invitation.application_name && state !== 'wrong-account'
+        ? { name: invitation.application_name, slug: invitation.application_slug, logo_path: invitation.application_logo }
+        : null;
+    %>
+    <% if (forApp) { %><div class="consent-app auth-for"><%- include('partials/app-pair', { application: forApp }) %></div><% } %>
+
     <% if (state === 'expired') { %>
 
     <h1 class="auth-title">That invitation has expired</h1>

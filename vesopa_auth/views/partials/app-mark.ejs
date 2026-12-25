@@ -1,20 +1,12 @@
 <%
   /*
-   * How an application is shown in a list: its own logo where it has one, and
-   * a mark for what KIND of thing it is where it does not.
+   * An application's logo, wherever a person is told its name: the same tile
+   * everywhere (.app-logo in auth.css). One with no logo yet shows the first
+   * letter of its name on a quiet tile of the same size. Decorative (alt=""):
+   * the name is always written beside it.
    *
-   * The fallback is by client type rather than a single generic square, because
-   * "a till", "a website" and "a background job" are genuinely different things
-   * and the shape is the fastest way to tell them apart in a list of nine.
-   *
-   * Takes: app (needs logo_path and client_type).
+   * Takes: app (its name and logo_path).
    */
-  const shape = app.client_type === 'native'
-    ? 'till'
-    : (app.client_type === 'service' ? 'bolt' : 'globe');
-%>
-<% if (app.logo_path) { %>
-<img class="app-logo" src="<%= app.logo_path %>" alt="" width="32" height="32">
-<% } else { %>
-<%- include('icon', { name: shape }) %>
-<% } %>
+  const letter = (String(app.name || '').match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase();
+%><% if (app.logo_path) { %><img class="app-logo" src="<%= app.logo_path %>" alt="" width="44" height="44"><%
+} else { %><span class="app-logo app-logo-letter" aria-hidden="true"><%= letter %></span><% } %>

@@ -643,16 +643,33 @@ a { color: var(--text); }
 .account-chip-go svg { width: 14px; height: 14px; }
 
 .consent-app { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
-.consent-logo {
-  width: 44px; height: 44px;
-  border-radius: 10px;
+/* An application's logo, wherever its name is said (partials/app-mark.ejs). It
+ * is somebody else's artwork on a Vesopa page: one square for all of them,
+ * `contain` so a tall one is never cropped, and a hairline so a white one still
+ * reads as an object on white. The corner is Vesopa's own icons' corner, as a
+ * share of the tile, so it is the same shape at any size. */
+.app-logo {
+  --tile: 44px;
+  display: block;
+  flex: 0 0 var(--tile);
+  width: var(--tile);
+  height: var(--tile);
+  border-radius: 22.5%;
   border: 1px solid var(--border);
   background: var(--surface-2);
-  flex: 0 0 44px;
+  object-fit: contain;
+}
+.app-logo-letter {
+  display: grid;
+  place-items: center;
+  font-size: calc(var(--tile) * .42);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-muted);
 }
 /* Vesopa's icon and the application's, joined by a line that draws itself once. */
 .consent-pair { position: relative; display: flex; align-items: center; flex: 0 0 auto; }
-.consent-pair .consent-logo + .consent-logo { margin-left: 18px; }
+.consent-pair .app-logo + .app-logo { margin-left: 18px; }
 .consent-pair::before {
   content: "";
   position: absolute;
@@ -1182,12 +1199,13 @@ a { color: var(--text); }
 
 .signin-mark {
   display: inline-flex;
+  text-decoration: none;
   margin: 0 0 28px;
 }
 .signin-mark img {
   width: 44px;
   height: 44px;
-  border-radius: 10px;
+  border-radius: 22.5%;
   display: block;
 }
 
@@ -1240,13 +1258,11 @@ a { color: var(--text); }
 }
 /* On the consent screen the chip carries the name and the address and switches
    account, so it is a full-size target. Beside the wordmark it had room for
-   "a.." on a small phone, so there it takes a line of its own (2026-12-23). */
-.consent-head-account .account-chip { min-height: 44px; border-radius: 22px; font-size: 12.5px; color: var(--text-muted); }
-@media (max-width: 520px) {
-  .consent-head-account { flex-wrap: wrap; margin-bottom: 14px; }
-  .consent-head-account .account-switch { flex: 1 1 100%; }
-  .consent-head-account .account-chip { display: flex; }
-}
+   "a.." on a small phone, and on a wider screen it sat under Cymraeg, so it
+   takes a line of its own (2026-12-23). */
+.consent-head-account { flex-wrap: wrap; margin-bottom: 14px; }
+.consent-head-account .account-switch { flex: 1 1 100%; }
+.consent-head-account .account-chip { display: flex; min-height: 44px; border-radius: 22px; font-size: 12.5px; color: var(--text-muted); }
 .chip-id { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip-caret { display: flex; color: var(--text-muted); }
 .chip-caret svg { width: 14px; height: 14px; transform: rotate(90deg); }

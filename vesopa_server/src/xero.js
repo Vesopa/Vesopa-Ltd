@@ -39,6 +39,7 @@ const summary = require('./xero_summary');
 const { seal, unseal } = require('./express_kiosk');
 const { requireAuth, requireTerminal } = require('./auth');
 const { attachAccess, requirePermission } = require('./permissions');
+const { authConnections } = require('./auth_connections');
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SEND_AFTER = 5 * 60; // minutes after UK midnight
@@ -51,7 +52,7 @@ function ukNow(at = new Date()) {
   return { day: `${p.year}-${p.month}-${p.day}`, minutes: (Number(p.hour) % 24) * 60 + Number(p.minute) };
 }
 
-function createXero({ pool, client = xero, fetchImpl = fetch, now = () => new Date(), log = console }) {
+function createXero({ pool, client = xero, fetchImpl = fetch, authFetch = fetch, now = () => new Date(), log = console }) {
   let ready = null;
   function ensure() {
     const t = (sql) => pool.query(sql);
@@ -125,6 +126,20 @@ function createXero({ pool, client = xero, fetchImpl = fetch, now = () => new Da
     try { return row ? JSON.parse(row.mapping) : {}; } catch { return {}; }
   }
 
+  // ---- "Connected apps" on auth.vesopa.com (src/auth_connections.js) ---------
+  const onAuth = authConnections({
+    pool, log, service: 'xero', permission: 'accounting.xero.connect', page: () => backOfficeUrl('/accounting'), fetchImpl: authFetch,
+    offices: async () => {
+      await ensure();
+      return (await pool.query('SELECT office FROM epos_xero_connections'))[0].map((r) => r.office);
+    },
+    read: async (office) => {
+      const c = await connection(office);
+      if (!c || !c.tenant_id || c.status === 'disconnected') return null;
+      return { state: c.status === 'connected' && c.refresh_enc ? 'connected' : 'reconnect', account: c.tenant_name, by: c.connected_by };
+    },
+  });
+
   // ---- tokens ---------------------------------------------------------------
   const locks = new Map();
   /** A live access token for the venue, refreshed (once at a time) when it is near its end. */
@@ -150,6 +165,7 @@ function createXero({ pool, client = xero, fetchImpl = fetch, now = () => new Da
         if (e.status === 400) {
           await pool.query("UPDATE epos_xero_connections SET status = 'expired', last_error = ? WHERE office = ?",
             ['Xero asked for the venue to sign in again (connection expired or removed in Xero).', office]);
+          onAuth.tell(office);
         }
         throw e;
       }
@@ -157,6 +173,7 @@ function createXero({ pool, client = xero, fetchImpl = fetch, now = () => new Da
       await pool.query(
         "UPDATE epos_xero_connections SET access_enc = ?, refresh_enc = ?, access_until = ?, status = 'connected', last_error = NULL WHERE office = ?",
         [seal(t.access_token), seal(t.refresh_token || refreshToken), new Date(now().getTime() + (Number(t.expires_in) || 1800) * 1000), office]);
+      if (c.status !== 'connected') onAuth.tell(office);
       return { token: t.access_token, tenantId: c.tenant_id, conn: c };
     } finally {
       release();
@@ -180,6 +197,7 @@ function createXero({ pool, client = xero, fetchImpl = fetch, now = () => new Da
         // Said the same way on the page, the day and the till.
         e.message = `Xero says Vesopa is no longer connected to ${org} (it may have been disconnected in Xero). Connect to Xero again.`;
         await pool.query("UPDATE epos_xero_connections SET status = 'expired', last_error = ? WHERE office = ?", [e.message, office]).catch(() => {});
+        onAuth.tell(office);
       }
       throw e;
     }
@@ -371,6 +389,7 @@ function createXero({ pool, client = xero, fetchImpl = fetch, now = () => new Da
     }
     await pool.query('UPDATE epos_xero_connections SET tenants = ? WHERE office = ?', [JSON.stringify([t]), office]);
     await readOrganisation(office);
+    onAuth.tell(office);
   }
 
   async function sendAll(office, day, opts) {
@@ -453,6 +472,7 @@ function createXero({ pool, client = xero, fetchImpl = fetch, now = () => new Da
     const timer = setInterval(() => { tick().catch(() => {}); }, 5 * 60 * 1000);
     if (timer.unref) timer.unref();
     setTimeout(() => tick().catch(() => {}), 30000).unref?.();
+    onAuth.start();
     return timer;
   }
 
@@ -493,6 +513,7 @@ function createXero({ pool, client = xero, fetchImpl = fetch, now = () => new Da
         JSON.stringify(tenants.map((x) => ({ tenantId: x.tenantId, tenantName: x.tenantName, connectionId: x.id }))),
         seal(t.access_token), seal(t.refresh_token), new Date(now().getTime() + (Number(t.expires_in) || 1800) * 1000), p.user_email]);
     if (chosen) await readOrganisation(p.office);
+    onAuth.tell(p.office);
     return { office: p.office, returnTo: p.return_to || '/accounting', choose: !chosen };
   }
 
@@ -508,6 +529,7 @@ function createXero({ pool, client = xero, fetchImpl = fetch, now = () => new Da
       log.warn('[xero] disconnect at Xero:', e.message);
     }
     await pool.query("UPDATE epos_xero_connections SET status = 'disconnected', access_enc = NULL, refresh_enc = NULL, access_until = NULL WHERE office = ?", [office]);
+    onAuth.tell(office);
   }
 
   /**
@@ -541,7 +563,7 @@ function createXero({ pool, client = xero, fetchImpl = fetch, now = () => new Da
     }
   }
 
-  return { ensure, connection, mappingFor, accessFor, call, unitsFor, build, sendDay, sendAll, status, tick, start, beginConnect, finishConnect, disconnect, referenceFor, handleWebhook, chooseTenant };
+  return { ensure, connection, mappingFor, accessFor, call, unitsFor, build, sendDay, sendAll, status, tick, start, beginConnect, finishConnect, disconnect, referenceFor, handleWebhook, chooseTenant, onAuth };
 }
 
 /** A page of the back office, for the invoice's "Go to Vesopa EPOS" link. */

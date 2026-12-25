@@ -100,3 +100,6 @@
   </nav>
 
   <main class="console-main">
+    <% if (sectionTitle === 'Developers' && locals.application && application.client_id) { %>
+    <div class="console-app"><%- include('app-mark', { app: application }) %></div>
+    <% } %>

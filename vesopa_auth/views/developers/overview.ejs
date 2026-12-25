@@ -63,11 +63,7 @@
   </p>
   <div class="card-body">
     <div class="logo-preview">
-      <% if (application.logo_path) { %>
-      <img src="<%= application.logo_path %>" alt="Current logo" width="56" height="56">
-      <% } else { %>
-      <span class="logo-empty"><%- include('../partials/icon', { name: 'apps' }) %></span>
-      <% } %>
+      <%- include('../partials/app-mark', { app: application }) %>
       <div>
         <p class="row-title mb-1"><%= application.name %></p>
         <p class="hint m-0">
