@@ -46,7 +46,7 @@ Two places hold the real files:
 
 | What | File | Where | Used by |
 | --- | --- | --- | --- |
-| Firmware signing key (P-256): a reader installs only what it signed | `vesopa-reader-firmware-signing.pem` | Vesopa-Keys `VesopaReaderFirmware\`; GitHub environment "App Store Connect API", secret `READER_FIRMWARE_SIGNING_KEY`. Never on a server | `tool/release_firmware.py`, the workflow "Vesopa Reader - sign a release". Its public half is in `ota_sign.h` and `src/reader_firmware.js`. Lost: every reader needs one USB update |
+| Firmware signing key (P-256): a reader installs only what it signed | `vesopa-reader-firmware-signing.pem` | Vesopa-Keys `VesopaReaderFirmware\`; GitHub environment "App Store Connect API", secret `READER_FIRMWARE_SIGNING_KEY`. Never on a server | `tool/release_firmware.py`, the workflow "Vesopa Reader - release". Its public half is in `ota_sign.h` and `src/reader_firmware.js`. Lost: every reader needs one USB update |
 | Google Smart Tap (version 2, Collector ID 55414480) and Apple Wallet NFC reader keys | none | The live server's `.env` only (`GOOGLE_SMART_TAP_KEY`, `APPLE_WALLET_NFC_READER_KEY`) | `src/reader_smart_tap.js`, `src/reader_apple_pass.js`, Vesopa Go |
 
 ## Adding a new key

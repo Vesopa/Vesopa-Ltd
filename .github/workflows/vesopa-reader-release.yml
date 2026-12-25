@@ -1,0 +1,162 @@
+# Releases a Vesopa Reader firmware version for updates over the Wi-Fi (owner,
+# 2026-12-25: "publish the OTA updates with release versions ... I just need to
+# choose the working hours", "like we do in the EPOS and other apps").
+#
+# By itself: when a new FW_VERSION is merged to main and "Vesopa Reader -
+# firmware" has built it. A version already released is left alone.
+# By hand, or with the GitHub CLI (an older build, or to put one back):
+#
+#   gh workflow run vesopa-reader-release.yml -R Vesopa/Vesopa-Ltd -f notes="What is new"
+#
+# Each version is
+#   1. signed, only when it was built from main after a merge, never from a
+#      pull request
+#   2. kept as the GitHub release reader-v<version>, with its two files
+#   3. put on the back office server beside the others, no restart. The newest
+#      is the one offered (vesopa_server/src/reader_firmware.js)
+# No reader changes because of this alone: which version they run, and outside
+# which working hours they take it, is set in admin.vesopa.com > Readers.
+#
+# Secrets, in the "App Store Connect API" environment with the others:
+#   READER_FIRMWARE_SIGNING_KEY   the whole .pem file; readers install nothing
+#                                 it did not sign
+#   VESOPA_SSH_PASSWORD           the server, as "Back office - patch" uses it
+# The repository and its logs are public: neither is printed, and only this
+# repository's own code runs beside the signing key.
+name: Vesopa Reader - release
+
+on:
+  workflow_run:
+    workflows: [Vesopa Reader - firmware]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: What is new, in a few words (shown beside the version in admin)
+        required: false
+        default: ''
+      build:
+        description: The run id of a "Vesopa Reader - firmware" run on main (empty = the newest)
+        required: false
+        default: ''
+
+permissions:
+  contents: write  # the GitHub release
+  actions: read
+
+concurrency:
+  group: vesopa-reader-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: App Store Connect API
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            vesopa_server/src
+            vesopa_server/tool
+
+      - name: The build from main, and its version
+        id: build
+        env:
+          BUILD: ${{ inputs.build || github.event.workflow_run.id }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          if [ -z "$BUILD" ]; then
+            BUILD=$(gh api "$repo/actions/workflows/vesopa-reader.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          fi
+          printf '%s' "$BUILD" | grep -qE '^[0-9]{1,15}$' || { echo "::error::No such build."; exit 1; }
+          is=$(gh api "$repo/actions/runs/$BUILD" --jq '[.path, .event, .head_branch, .conclusion, .head_repository.full_name] | join(" ")')
+          [ "$is" = ".github/workflows/vesopa-reader.yml push main success $GITHUB_REPOSITORY" ] \
+            || { echo "::error::Run $BUILD is not a finished firmware build from main."; exit 1; }
+          sha=$(gh api "$repo/actions/runs/$BUILD" --jq .head_sha)
+          gh run download "$BUILD" -R "$GITHUB_REPOSITORY" -n vesopa-reader-firmware -D "$RUNNER_TEMP/build"
+          version=$(grep -aoE 'vesopa-reader-fw:[0-9]+\.[0-9]+\.[0-9]+' "$RUNNER_TEMP/build/vesopa_reader.ino.bin" | sort -u | cut -d: -f2)
+          printf '%s' "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::No single version in that build."; exit 1; }
+          released=no
+          gh release view "reader-v$version" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 && released=yes
+          # What is new: as given, else what the commit that made this firmware says.
+          if [ -z "$NOTES" ]; then
+            NOTES=$(gh api "$repo/commits?path=vesopa_go/vesopa_reader/firmware&sha=$sha&per_page=1" --jq '.[0].commit.message' | head -1 | sed -E 's/^Vesopa Reader [0-9.]+: *//' | cut -c1-250)
+          fi
+          { echo "sha=$sha"; echo "version=$version"; echo "released=$released"; echo "notes=$(printf '%s' "$NOTES" | tr -d '\r\n')"; } >> "$GITHUB_OUTPUT"
+          echo "build $BUILD from ${sha:0:8}: version $version, released before: $released"
+          if [ "$released" = yes ] && [ "$GITHUB_EVENT_NAME" = workflow_run ]; then echo "Nothing to do: raise FW_VERSION for a new release."; fi
+
+      - name: Sign it
+        if: steps.build.outputs.released == 'no'
+        env:
+          READER_FIRMWARE_SIGNING_KEY: ${{ secrets.READER_FIRMWARE_SIGNING_KEY }}
+          NOTES: ${{ steps.build.outputs.notes }}
+        run: |
+          set -euo pipefail
+          [ -n "$READER_FIRMWARE_SIGNING_KEY" ] || { echo "::error::READER_FIRMWARE_SIGNING_KEY is not set in the 'App Store Connect API' environment."; exit 1; }
+          node vesopa_server/tool/sign-reader-firmware.js "$RUNNER_TEMP/build/vesopa_reader.ino.bin" "$RUNNER_TEMP/release" "$NOTES" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep it as a GitHub release
+        if: steps.build.outputs.released == 'no'
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+          SHA: ${{ steps.build.outputs.sha }}
+          NOTES: ${{ steps.build.outputs.notes }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          printf '%s\n\nSigned firmware for the Vesopa Reader (ESP32 + PN532). Readers take it over the Wi-Fi from admin.vesopa.com > Readers.\n\nSHA-256 `%s`\n' "$NOTES" "$(sha256sum "vesopa-reader-$VERSION.bin" | cut -d' ' -f1)" > "$RUNNER_TEMP/notes.md"
+          gh release create "reader-v$VERSION" "vesopa-reader-$VERSION.bin" "vesopa-reader-$VERSION.json" -R "$GITHUB_REPOSITORY" --target "$SHA" --title "Vesopa Reader $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest=false
+
+      - name: Put it on the server
+        if: steps.build.outputs.released == 'no' || github.event_name == 'workflow_dispatch'
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+          VERSION: ${{ steps.build.outputs.version }}
+          RELEASED: ${{ steps.build.outputs.released }}
+          SERVER: root@34.63.118.67
+          APP_USER: vesopasoftware
+        run: |
+          set -euo pipefail
+          [ -n "$VESOPA_SSH_PASSWORD" ] || { echo "::error::VESOPA_SSH_PASSWORD is not set in the 'App Store Connect API' environment."; exit 1; }
+          # Released before: the same two files again, never signed twice.
+          if [ "$RELEASED" = yes ]; then
+            gh release download "reader-v$VERSION" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/release"
+          fi
+          # The password through SSH_ASKPASS: never on a command line, never in a file in the repo.
+          mkdir -p ~/.ssh "$RUNNER_TEMP/ssh"
+          printf 'Host *\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 20\n  ControlMaster auto\n  ControlPath %s/cm-%%r@%%h\n  ControlPersist 5m\n' "$RUNNER_TEMP/ssh" > ~/.ssh/config
+          printf '#!/bin/sh\nprintf "%%s\\n" "$VESOPA_SSH_PASSWORD"\n' > "$RUNNER_TEMP/ssh/askpass"
+          chmod 700 "$RUNNER_TEMP/ssh/askpass"
+          export SSH_ASKPASS="$RUNNER_TEMP/ssh/askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=:0
+          app="/home/$APP_USER/web/backoffice.vesopaepos.com/private/nodeapp"
+          dir="$app/firmware/reader"
+          R() { ssh -n "$SERVER" "$@"; }
+          R "test -f '$app/src/reader_firmware.js' && mkdir -p '$dir' && chown $APP_USER:$APP_USER '$app/firmware' '$dir'"
+          # Whole under another name first, then its own: a reader is never given half a file.
+          put() { ssh "$SERVER" "cat > '$dir/$2.part' && chown $APP_USER:$APP_USER '$dir/$2.part' && mv '$dir/$2.part' '$dir/$2'" < "$1"; }
+          cd "$RUNNER_TEMP/release"
+          put "vesopa-reader-$VERSION.bin" "vesopa-reader-$VERSION.bin"
+          put "vesopa-reader-$VERSION.json" "vesopa-reader-$VERSION.json"
+          have=$(R "cat '$dir/latest.json' 2>/dev/null || true" | jq -r '.version // empty' 2>/dev/null || true)
+          have=${have:-0.0.0}
+          if [ "$(printf '%s\n%s\n' "$have" "$VERSION" | sort -V | tail -1)" = "$VERSION" ]; then
+            put "vesopa-reader-$VERSION.json" latest.json
+          else
+            echo "The server's newest stays $have; $VERSION is kept beside it."
+          fi
+          # The back office's own check: signature, size and checksum.
+          newest=$(R "su - $APP_USER -c \"cd '$app' && node -e \\\"const l=require('./src/reader_firmware').firmwareStore().latest();console.log(l?l.version:'none')\\\"\"" | tail -1)
+          echo "The server offers readers version $newest." | tee -a "$GITHUB_STEP_SUMMARY"
+          printf '%s' "$newest" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::The back office does not accept the release."; exit 1; }
