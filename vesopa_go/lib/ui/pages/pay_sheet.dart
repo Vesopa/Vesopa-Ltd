@@ -3,6 +3,7 @@
 /// settled on the server's confirmation only.
 library;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,8 +13,13 @@ import '../../data/api.dart';
 import '../../data/bill_math.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
+import '../../payments/go_terminal.dart' show GoTerminalChoice, takeOnGoTerminal;
 import '../../payments/payment_service.dart';
+import '../../payments/stripe_machines.dart';
+import '../../payments/stripe_tap.dart' show StripeTapToPay;
 import '../../counter/data/lite_state.dart';
+import '../../counter/ui/payment_tabs.dart' show canTapHere;
+import '../../counter/ui/qr_pay_page.dart' show showQrPay;
 import '../pay_motion.dart';
 import '../theme.dart';
 import '../gateway_mark.dart';
@@ -38,14 +44,69 @@ class _PaySheetState extends ConsumerState<PaySheet> {
 
   int get _tip => tipPercent(widget.amountMinor, _tipPercent);
 
+  @override
+  void initState() {
+    super.initState();
+    // Vesopa Pay: is there a card machine Go can send a payment to? If not, no key for one.
+    final s = ref.read(tapProvider);
+    if (s.config.tapProvider != 'stripe' || s.demo) return;
+    StripeMachines.refresh(ref.read(apiProvider)).then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  /// The ways this device can take a card, its own first, and none that leads
+  /// nowhere (2026-12-25: an iPad was offered Tap to Pay, and a card machine
+  /// the venue has not got, with no QR Pay beside them).
+  List<({String via, IconData icon, String first, String label})> _ways(TapState s, LiteSettings settings) {
+    final config = s.config;
+    final tap = canTapHere(s);
+    final chosen = tap && defaultTargetPlatform == TargetPlatform.iOS ? 'tap' : cardVia(settings, config);
+    final machine = (
+      via: 'machine',
+      icon: Icons.point_of_sale_rounded,
+      first: tr('Pay on the card machine'),
+      label: tr('Card machine'),
+    );
+    final ways = [
+      if (tap)
+        (
+          via: 'tap',
+          icon: Icons.contactless_rounded,
+          first: defaultTargetPlatform == TargetPlatform.iOS ? tapName() : tr('Tap to Pay on this device'),
+          label: tapName(),
+        ),
+      if (!config.bdQrOnly && !(config.tapProvider == 'stripe' && GoTerminalChoice.current == null && StripeMachines.usable.value == false)) machine,
+      if (config.bdQrOnly || config.qrPay.available) (via: 'qr', icon: Icons.qr_code_2_rounded, first: tr('QR Pay'), label: tr('QR Pay')),
+    ];
+    // Nothing at all: the machine's key, which says what the venue is missing.
+    if (ways.isEmpty) return [machine];
+    return [...ways.where((w) => w.via == chosen), ...ways.where((w) => w.via != chosen)];
+  }
+
+  void _take(String via) => via == 'qr' ? _qr() : _card(via);
+
+  /// QR Pay: the customer scans the code and pays on their own phone.
+  Future<void> _qr() async {
+    _via = 'qr';
+    final paid = await showQrPay(context, bill: widget.bill, amountMinor: widget.amountMinor + _tip);
+    if (paid == null || !mounted) return;
+    final id = 'qr-${paid.intentId}';
+    setState(() => _outcome = PaymentOutcome(PayResult.paid, paymentId: id));
+    HapticFeedback.heavyImpact();
+    _settle('qr', id, reference: 'qr:${paid.intentId}');
+  }
+
   Future<void> _card(String via) async {
     _via = via;
     final s = ref.read(tapProvider);
     final payments = ref.read(paymentsProvider);
     if (via == 'tap') {
-      final why = await payments.whyUnavailable();
+      final manager = s.clerk?.can(TillPermission.isManager) ?? false;
+      final why = payments is StripeTapToPay ? await payments.whyUnavailable(manager: manager) : await payments.whyUnavailable();
       if (why != null) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(why)));
+        // On the sheet itself: a bar at the foot of the page is behind it.
+        if (mounted) setState(() => _outcome = PaymentOutcome(PayResult.unavailable, message: why));
         return;
       }
     }
@@ -53,14 +114,25 @@ class _PaySheetState extends ConsumerState<PaySheet> {
       _step = PayStep.preparing;
       _outcome = null;
     });
-    final outcome = await payments.take(
-      amountMinor: widget.amountMinor,
-      tipMinor: _tip,
-      billRef: widget.bill.id,
-      clerk: s.clerk?.name,
-      via: via,
-      onStep: (st) => mounted ? setState(() => _step = st) : null,
-    );
+    void onStep(PayStep st) => mounted ? setState(() => _step = st) : null;
+    // Another device takes the cards for this one (Settings), as on the Pay page.
+    final terminal = via == 'machine' ? GoTerminalChoice.current : null;
+    final outcome = terminal != null
+        ? await takeOnGoTerminal(ref.read(apiProvider),
+            terminal: terminal,
+            amountMinor: widget.amountMinor + _tip,
+            from: ref.read(tapProvider.notifier).terminalLabel,
+            billRef: widget.bill.id,
+            clerk: s.clerk?.name,
+            onStep: onStep)
+        : await payments.take(
+            amountMinor: widget.amountMinor,
+            tipMinor: _tip,
+            billRef: widget.bill.id,
+            clerk: s.clerk?.name,
+            via: via,
+            onStep: onStep,
+          );
     if (!mounted) return;
     setState(() {
       _outcome = outcome;
@@ -128,7 +200,7 @@ class _PaySheetState extends ConsumerState<PaySheet> {
         colour: Tp.lime,
         title: _cash ? tr('Cash {0}', [money(widget.amountMinor)]) : tr('Paid {0}', [money(total)]),
         body: tip > 0 ? tr('Including a {0} tip. Thank you!', [money(tip)]) : tr('Thank you!'),
-        badge: _cash ? null : const GatewayBadge(),
+        badge: _cash || _via == 'qr' ? null : const GatewayBadge(),
         action: FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Done'))),
         secondary: _closesBill && config.receiptEmail
             ? OutlinedButton.icon(onPressed: _receipt, icon: const Icon(Icons.receipt_rounded), label: Text(tr('Email a receipt')))
@@ -173,8 +245,22 @@ class _PaySheetState extends ConsumerState<PaySheet> {
       );
     }
 
+    final ways = _ways(ref.watch(tapProvider), ref.watch(liteSettingsProvider));
+    final others = [
+      for (final w in ways.skip(1)) OutlinedButton.icon(onPressed: () => _take(w.via), icon: Icon(w.icon), label: Text(w.label, textAlign: TextAlign.center)),
+      if (config.allowCash)
+        OutlinedButton.icon(
+          onPressed: () {
+            _settle('cash', DateTime.now().microsecondsSinceEpoch.toString());
+            setState(() => _cash = true);
+          },
+          icon: const Icon(Icons.payments_rounded),
+          label: Text(tr('Cash')),
+        ),
+    ];
+
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(widget.bill.name, style: t.titleMedium),
@@ -211,40 +297,18 @@ class _PaySheetState extends ConsumerState<PaySheet> {
             ),
           ],
           const SizedBox(height: 20),
-          // The venue's way for this device first (an iPad: the card machine,
-          // as Apple offers Tap to Pay on iPhone only), the other beside it.
-          Builder(builder: (context) {
-            final via = cardVia(ref.watch(liteSettingsProvider), config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600);
-            return via == 'tap'
-                ? FilledButton.icon(onPressed: () => _card('tap'), icon: const Icon(Icons.contactless_rounded), label: Text(tr('Tap to Pay on this device')))
-                : FilledButton.icon(onPressed: () => _card('machine'), icon: const Icon(Icons.point_of_sale_rounded), label: Text(tr('Pay on the card machine')));
-          }),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-              child: Builder(builder: (context) {
-                final tap = cardVia(ref.watch(liteSettingsProvider), config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600) == 'tap';
-                return OutlinedButton.icon(
-                  onPressed: () => _card(tap ? 'machine' : 'tap'),
-                  icon: Icon(tap ? Icons.point_of_sale_rounded : Icons.contactless_rounded),
-                  label: Text(tap ? tr('Card machine') : tr('Tap to Pay')),
-                );
-              }),
-            ),
-            if (config.allowCash) ...[
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    _settle('cash', DateTime.now().microsecondsSinceEpoch.toString());
-                    setState(() => _cash = true);
-                  },
-                  icon: const Icon(Icons.payments_rounded),
-                  label: Text(tr('Cash')),
-                ),
-              ),
-            ],
-          ]),
+          // The venue's way for this device first, the others two by two.
+          FilledButton.icon(
+            onPressed: () => _take(ways.first.via),
+            icon: Icon(ways.first.icon),
+            label: Text(ways.first.first, textAlign: TextAlign.center),
+          ),
+          for (var i = 0; i < others.length; i += 2) ...[
+            const SizedBox(height: 10),
+            Row(children: [
+              for (final (n, key) in others.skip(i).take(2).indexed) ...[if (n > 0) const SizedBox(width: 10), Expanded(child: key)],
+            ]),
+          ],
         ]),
       ),
     );

@@ -2950,5 +2950,12 @@
  "Set in the back office (Devices). A manager can change it here.": "Wedi'i osod yn y swyddfa gefn (Dyfeisiau). Gall rheolwr ei newid yma.",
  "Use this device as Vesopa Kitchen, a customer display or a card terminal instead": "Defnyddio'r ddyfais hon fel Vesopa Kitchen, dangosydd cwsmer neu derfynell gardiau yn lle hynny",
  "This device takes card payments for a till.": "Mae'r ddyfais hon yn cymryd taliadau cerdyn ar gyfer til.",
- "Not available on this device": "Ddim ar gael ar y ddyfais hon"
+ "Not available on this device": "Ddim ar gael ar y ddyfais hon",
+ "Take cash, or let another phone take the card: Settings, Send card payments to another device.": "Cymerwch arian parod, neu gadewch i ffôn arall gymryd y cerdyn: Gosodiadau, Anfon taliadau cerdyn i ddyfais arall.",
+ "Take cash.": "Cymerwch arian parod.",
+ "Hold the card, phone or watch at the top of this iPhone and keep it still until the tick.": "Daliwch y cerdyn, y ffôn neu'r oriawr wrth ben yr iPhone hwn a'i gadw'n llonydd tan y tic.",
+ "Hold the card, phone or watch flat on the back of this device, near the top, and keep it still until the tick.": "Daliwch y cerdyn, y ffôn neu'r oriawr yn fflat ar gefn y ddyfais hon, ger y top, a'i gadw'n llonydd tan y tic.",
+ "On an iPhone or Apple Watch, double-click the side button and look at it (or enter the passcode) first.": "Ar iPhone neu Apple Watch, cliciwch y botwm ochr ddwywaith ac edrychwch arno (neu rhowch y cod mynediad) yn gyntaf.",
+ "This device cannot take Tap to Pay (it needs NFC and an up-to-date system). Use the card machine or QR Pay.": "Ni all y ddyfais hon gymryd Tap to Pay (mae angen NFC a system gyfredol arni). Defnyddiwch y peiriant cardiau neu QR Pay.",
+ "Tap to Pay on this device is Vesopa Tap to Pay. Choose it in Settings, Cards and payments, or take this payment on the card machine.": "Tap to Pay ar y ddyfais hon yw Vesopa Tap to Pay. Dewiswch ef yn Gosodiadau, Cardiau a thaliadau, neu cymerwch y taliad hwn ar y peiriant cardiau."
 }

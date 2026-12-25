@@ -18,6 +18,7 @@ import 'package:vesopa_go/payments/stripe_machines.dart';
 import 'package:vesopa_go/payments/stripe_tap.dart';
 import 'package:vesopa_go/reader/vesopa_reader.dart';
 import 'package:vesopa_go/ui/theme.dart';
+import 'package:vesopa_go/ui/tv.dart';
 
 class _FakeApi extends TapApi {
   final chosen = <String>[];
@@ -212,6 +213,26 @@ void main() {
     await open(tester, size: const Size(390, 844), platform: TargetPlatform.iOS, tap: (api) => _Tap(api, supported: false, ready: false));
     expect(enabled(tester, 'Tap to Pay on iPhone'), isFalse);
     expect(find.text(unsupportedPhone), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('an Android tablet without NFC: Tap to Pay greyed, and QR Pay takes the card', (tester) async {
+    GoDevice.debugHardware(nfc: false);
+    addTearDown(GoDevice.debugHardware);
+    await open(tester, size: const Size(1280, 800), platform: TargetPlatform.android);
+    expect(enabled(tester, 'Tap to Pay'), isFalse);
+    expect(find.text(unsupportedPhone), findsOneWidget);
+    expect(machineLine(tester), 'No card machine is set up for this venue. The Card key on this device opens QR Pay.');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('large letters: the tabs are under each other, with room for the words', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await open(tester, size: const Size(390, 1800), platform: TargetPlatform.iOS);
+    expect(tester.getTopLeft(find.text('QR Pay')).dy, greaterThan(tester.getBottomLeft(find.text('Card Machines')).dy));
+    expect(tester.getTopLeft(find.text('Vesopa Pay')).dy, greaterThan(tester.getBottomLeft(find.text('Dojo')).dy));
+    expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
   });
 

@@ -19,6 +19,7 @@ import '../config/constants.dart' show iosTapToPayGranted;
 import '../data/api.dart';
 import '../ui/pages/card_machine_page.dart' show deviceMachine;
 import '../ui/tv.dart' show GoDevice;
+import 'stripe_machines.dart' show StripeMachines;
 import 'package:vesopa_go/l10n/tr.dart';
 
 enum PayResult { paid, declined, cancelled, uncertain, unavailable }
@@ -46,11 +47,15 @@ bool? debugTapGranted;
 /// out of date or with no passcode. Null until it is asked (stripe_tap.dart).
 final tapSupported = ValueNotifier<bool?>(null);
 
+/// An Android with no NFC, as many tablets are, has nothing to read a card
+/// with. Stripe's sandbox needs none: its reader is a pretend one.
+bool get _noReader => !_apple && !GoDevice.hasNfc && StripeMachines.environment != 'sandbox';
+
 /// Whether Tap to Pay may be offered on this device at all: not on an iPad, an
-/// iPhone copy without Apple's permission, or an iPhone that cannot do it.
-/// Where it is false, Go shows no Tap to Pay button, card or set-up screen
-/// (App Review 2.1: nothing that cannot work).
-bool get tapToPayOnThisPlatform => tapInThisBuild && !GoDevice.isIpad && !(_apple && tapSupported.value == false);
+/// iPhone copy without Apple's permission, an iPhone that cannot do it, or an
+/// Android with no NFC. Where it is false, Go shows no Tap to Pay button, card
+/// or set-up screen (App Review 2.1: nothing that cannot work).
+bool get tapToPayOnThisPlatform => tapInThisBuild && !GoDevice.isIpad && !(_apple && tapSupported.value == false) && !_noReader;
 
 /// What Tap to Pay is called on this device. Apple's rule: on an iPhone its
 /// full name every time, never shortened and never with ours in front of it.
@@ -62,9 +67,14 @@ String tapName({bool vesopa = false}) => _apple && !GoDevice.isIpad
         : tr('Tap to Pay');
 
 /// What a clerk can do when a card cannot be taken: only ways this device has.
-String otherWaysToPay({bool? tap, bool qr = true}) => (tap ?? (tapToPayOnThisPlatform && !GoDevice.isTv))
+/// [send]: the venue's other devices can take the card for it.
+String otherWaysToPay({bool? tap, bool qr = true, bool send = true}) => (tap ?? (tapToPayOnThisPlatform && !GoDevice.isTv))
     ? (qr ? tr('Use {0}, QR Pay or cash.', [tapName()]) : tr('Use {0} or cash.', [tapName()]))
-    : (qr ? tr('Use QR Pay or cash.') : tr('Take cash, or let another phone take the card: Settings, Send card payments to a card terminal.'));
+    : qr
+        ? tr('Use QR Pay or cash.')
+        : send
+            ? tr('Take cash, or let another phone take the card: Settings, Send card payments to another device.')
+            : tr('Take cash.');
 
 /// Which copy of Vesopa Go an iPhone has, for the version line in Settings:
 /// the test copy and TestFlight's look the same and only one takes Tap to Pay.
@@ -227,8 +237,8 @@ class DojoCardMachine implements PaymentService {
   final TapApi api;
 
   /// What a clerk reads when this device itself is asked to read a card.
-  static const noTapToPay = 'Tap to Pay on this device is Vesopa Tap to Pay. Switch it on in Settings, '
-      'Card payments, or take this payment on the card machine.';
+  static String get noTapToPay =>
+      tr('Tap to Pay on this device is Vesopa Tap to Pay. Choose it in Settings, Cards and payments, or take this payment on the card machine.');
 
   @override
   Future<String?> whyUnavailable() async => null;
