@@ -32,6 +32,8 @@ const tapSettings = new Map();
 const payments = new Map();
 const cardLog = new Map();
 const offices = new Map(); // email -> {id, name, plan}
+const stripeRows = new Map(); // email -> its epos_stripe_settings row
+const practice = new Set(); // practice copies of a venue
 const users = new Map();
 const machineRefunds = new Map();
 const pool = {
@@ -82,7 +84,11 @@ const pool = {
       return [row ? [row] : []];
     }
     if (s.startsWith('SELECT dojo_key_enc FROM epos_express_settings')) return [[]];
-    if (s.startsWith('SELECT demo_of FROM offices')) return [[{ demo_of: null }]];
+    if (s.startsWith('SELECT demo_of FROM offices')) return [[{ demo_of: practice.has(args[0]) ? 7 : null }]];
+    if (s.startsWith('SELECT enabled, use_tap, environment FROM epos_stripe_settings')) {
+      if (stripeRows.get(args[0]) === 'no table') throw Object.assign(new Error('no such table'), { code: 'ER_NO_SUCH_TABLE' });
+      return [stripeRows.has(args[0]) ? [stripeRows.get(args[0])] : []];
+    }
     if (s.startsWith('SELECT slug, enabled FROM epos_loyalty_app')) return [loyaltyApps[args[0]] ? [loyaltyApps[args[0]]] : []];
     if (s.startsWith('SELECT members_only FROM epos_loyalty_app')) return [loyaltyApps[args[0]] ? [loyaltyApps[args[0]]] : []];
     if (s.startsWith('SELECT environment FROM epos_dojo_settings')) {
@@ -230,6 +236,28 @@ async function main() {
     assert.match(await joinOf('machine@venue.test'), /^https:\/\/[^/]+\/(app\/)?the-kitchen\/$/);
     assert.strictEqual(await joinOf('live@venue.test'), null);
     assert.strictEqual(await joinOf('club@venue.test'), null);
+    // A pretend payment is only ever offered where no real card is taken
+    // (2026-12-25): live Stripe beside an old Dojo sandbox row is not a test venue.
+    const isTest = async (office) => (await go('GET', '/api/tap/config', { auth: token(office) })).body.test_venue;
+    const live = { enabled: 1, use_tap: 1, environment: 'live' };
+    for (const [office, dojo, stripe, expected] of [
+      ['t-dojo@venue.test', 'sandbox', null, true],
+      ['t-both@venue.test', 'sandbox', live, false],
+      ['t-notable@venue.test', 'sandbox', 'no table', true],
+      ['t-stripetest@venue.test', 'sandbox', { ...live, environment: 'sandbox' }, true],
+      ['t-stripeoff@venue.test', 'sandbox', { ...live, enabled: 0 }, true],
+      ['t-notap@venue.test', 'sandbox', { ...live, use_tap: 0 }, true],
+      ['t-real@venue.test', 'live', null, false],
+      ['t-none@venue.test', null, null, false],
+    ]) {
+      if (dojo) settings.set(office, { api_key_enc: null, environment: dojo });
+      if (stripe) stripeRows.set(office, stripe);
+      assert.strictEqual(await isTest(office), expected, office);
+    }
+    // A practice copy is always one, whatever was copied into it.
+    practice.add('t-copy@venue.test');
+    stripeRows.set('t-copy@venue.test', live);
+    assert.strictEqual(await isTest('t-copy@venue.test'), true);
     // Card Machines tabs (2026-12-20): Dojo always, the others where set up; the device follows the venue.
     assert.deepStrictEqual(config.body.card_machines, { own: '', dojo: true, teya: false, stripe: false });
     const notSet = await go('PUT', '/api/tap/card-provider', { body: { provider: 'teya' } });
