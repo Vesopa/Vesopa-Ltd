@@ -14,6 +14,7 @@ import '../nfc/nfc_state.dart';
 import '../ui/device_prefs.dart';
 import '../ui/adaptive.dart';
 import '../ui/app_version.dart';
+import '../ui/notification_settings.dart';
 import '../ui/theme.dart';
 import '../ui/tv.dart';
 import 'device_mode.dart';
@@ -92,6 +93,14 @@ Future<void> showModeSettings(BuildContext context, WidgetRef ref, {List<Widget>
           if (venue.isNotEmpty) Text(venue, style: t.bodySmall),
           const SizedBox(height: 12),
           ...extra,
+          // Not on a TV, which gets none (lib/data/go_notify.dart).
+          if (!GoDevice.isTv)
+            Card(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Text(tr('Notifications'), style: t.titleSmall)),
+                const NotificationRows(),
+              ]),
+            ),
           Card(
             child: ListTile(
               leading: Icon(m.mode?.icon ?? Icons.devices_rounded),

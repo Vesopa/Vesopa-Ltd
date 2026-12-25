@@ -1001,21 +1001,32 @@ class TapApi {
 
   /// This phone's Firebase Cloud Messaging token, under the venue it is signed
   /// in to: the same messages the back office sends by Web Push (a sale, a
-  /// refund, a till gone offline, a new order, the day's takings). Safe to
-  /// send again; the answer carries the kinds this phone gets (`prefs`).
-  Future<Map<String, dynamic>> pushDevice(String fcmToken, String platform) =>
-      _send('POST', '/api/push/device', {'token': fcmToken, 'platform': platform, 'app': 'go'});
+  /// refund, a till gone offline, a new order, the day's takings). Which of
+  /// them follows [mode], what the device runs as (left out: not known yet), and
+  /// [prefs], its own switches by kind (go_notify.dart). Safe to send again.
+  Future<Map<String, dynamic>> pushDevice(String fcmToken, String platform, {String? version, String? device, String? mode, Map<String, bool>? prefs}) =>
+      _send('POST', '/api/push/device', {
+        'token': fcmToken,
+        'platform': platform,
+        'app': 'go',
+        'app_version': ?version,
+        'device_id': ?device,
+        'mode': ?mode,
+        'prefs': ?prefs,
+      });
 
   /// No more notifications to this phone (signing out of the venue).
   Future<void> pushDeviceRemove(String fcmToken) => _send('POST', '/api/push/device/remove', {'token': fcmToken});
 
   /// The live boxes (vesopa_server/src/go_live.js, go_live.dart): this phone may
   /// have them. [start] holds ActivityKit's push-to-start tokens by kind,
-  /// 'orders' and 'cast'.
-  Future<void> pushLive(String fcmToken, String platform, {Map<String, String>? start}) =>
-      _send('POST', '/api/push/live', {'token': fcmToken, 'platform': platform, 'start': ?start});
+  /// 'orders' and 'cast'. [boxes] says what stands on the Lock Screen now: a
+  /// box's own token, or null for none of that kind.
+  Future<void> pushLive(String fcmToken, String platform, {Map<String, String>? start, Map<String, String?>? boxes}) =>
+      _send('POST', '/api/push/live', {'token': fcmToken, 'platform': platform, 'start': ?start, 'boxes': ?boxes});
 
-  /// A running box's own token, or null when the person swiped it away.
-  Future<void> pushLiveActivity(String fcmToken, String kind, String? update) =>
-      _send('POST', '/api/push/live/activity', {'token': fcmToken, 'kind': kind, 'update': update});
+  /// A running box's own token, or null when the person swiped it away: [was]
+  /// is then the token it had, so that no other box is taken for it.
+  Future<void> pushLiveActivity(String fcmToken, String kind, String? update, {String? was}) =>
+      _send('POST', '/api/push/live/activity', {'token': fcmToken, 'kind': kind, 'update': update, 'was': ?was});
 }

@@ -10,7 +10,8 @@ import UIKit
 /// them. But a box starts on a sleeping phone with Vesopa Go closed: iOS then
 /// wakes the app for a moment with no Flutter in it, so this sends the token
 /// itself, with the sign-in Dart left in LiveStore. Without that the box would
-/// appear and never change.
+/// appear and never change. After Vesopa Go was swiped out of the app switcher
+/// iOS wakes nothing: so what stands is said again whenever Go does run.
 ///
 /// iOS 17.2 and later; before it nothing can be started from the server.
 @MainActor
@@ -24,8 +25,12 @@ final class LiveBridge {
   private var seen = Set<String>()
   /// Boxes ended here, so their end is nobody swiping them away.
   private var ours = Set<String>()
+  /// Each box's own token, by its id: which one it was that was swiped away.
+  private var own = [String: String]()
   /// The last token of each kind passed on: iOS gives the same one twice.
   private var last = [String: String]()
+  /// When everything was last said again.
+  private var said = Date.distantPast
 
   func attach(messenger: FlutterBinaryMessenger) {
     let c = FlutterMethodChannel(name: "com.vesopa.go/live", binaryMessenger: messenger)
@@ -39,8 +44,30 @@ final class LiveBridge {
   func watch() {
     guard !watching, #available(iOS 17.2, *) else { return }
     watching = true
-    follow(OrdersAttributes.self, "orders") { $0.live == 0 }
-    follow(CastAttributes.self, "cast") { _ in false }
+    follow(OrdersAttributes.self, "orders")
+    follow(CastAttributes.self, "cast")
+    // Go is on the screen again; and the phone's first unlock after a restart,
+    // before which nobody can read who is signed in here (LiveStore).
+    for name in [UIApplication.didBecomeActiveNotification, UIApplication.protectedDataDidBecomeAvailableNotification] {
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+        Task { @MainActor in await LiveBridge.shared.again() }
+      }
+    }
+    Task { await again() }
+  }
+
+  /// Keeps one box of each kind and tells the server what stands on this phone:
+  /// at every launch, when Go comes to the screen, and when the server asks (its
+  /// silent push, AppDelegate). A box whose token was lost would never change.
+  func again() async {
+    guard watching, #available(iOS 17.2, *), Date().timeIntervalSince(said) > 5 else { return }
+    said = Date()
+    await keepOneOfEach()
+    if listening, let channel {
+      tell(channel, "boxes", now())
+    } else {
+      send("/api/push/live", now().merging(["platform": "ios"]) { $1 })
+    }
   }
 
   private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) async {
@@ -55,14 +82,16 @@ final class LiveBridge {
       watch()
       guard #available(iOS 17.2, *) else { result(nil); return }
       listening = true
-      result(["start": LiveStore.shared.kept.start, "running": running()] as [String: Any])
+      await keepOneOfEach()
+      result(now())
     case "stop":
       listening = false
       LiveStore.shared.change {
         $0.venue = nil
         $0.fcm = nil
       }
-      if #available(iOS 17.2, *) { await endAll() }
+      // Its orders are no longer this phone's to see: with nobody signed in, none is kept.
+      if #available(iOS 17.2, *) { await keepOneOfEach() }
       result(nil)
     default:
       result(FlutterMethodNotImplemented)
@@ -72,9 +101,7 @@ final class LiveBridge {
   // MARK: The boxes
 
   @available(iOS 17.2, *)
-  private func follow<A: ActivityAttributes>(
-    _ kindOf: A.Type, _ kind: String, over: @escaping (A.ContentState) -> Bool
-  ) {
+  private func follow<A: ActivityAttributes>(_ kindOf: A.Type, _ kind: String) {
     if let token = Activity<A>.pushToStartToken { starts(kind, token) }
     Task {
       for await token in Activity<A>.pushToStartTokenUpdates { starts(kind, token) }
@@ -85,61 +112,82 @@ final class LiveBridge {
       try? await Task.sleep(nanoseconds: 5_000_000_000)
       if let token = Activity<A>.pushToStartToken { starts(kind, token) }
     }
-    for box in Activity<A>.activities { follow(box, kind, over: over) }
     Task {
-      for await box in Activity<A>.activityUpdates where !seen.contains(box.id) {
-        // One box of a kind: a new one takes the place of any older.
-        for old in Activity<A>.activities where old.id != box.id {
-          ours.insert(old.id)
-          await old.end(nil, dismissalPolicy: .immediate)
-        }
-        follow(box, kind, over: over)
-      }
+      for await box in Activity<A>.activityUpdates { await keepOne(kindOf, kind, box) }
+    }
+  }
+
+  /// One box of a kind: the newest, which is the one the server means. It is
+  /// followed first, so that its token is what the server has; then every other
+  /// goes from the Lock Screen. Every start and update says when the box is out
+  /// of date, later each time. With nobody signed in here, none is kept.
+  @available(iOS 17.2, *)
+  private func keepOne<A: ActivityAttributes>(_ kindOf: A.Type, _ kind: String, _ new: Activity<A>? = nil) async {
+    var all = Activity<A>.activities
+    if let new, !all.contains(where: { $0.id == new.id }) { all.append(new) }
+    let nobody = LiveStore.shared.readable && LiveStore.shared.kept.venue == nil
+    let kept = nobody ? nil : all.filter { stands($0) }.max {
+      ($0.content.staleDate ?? .distantPast) < ($1.content.staleDate ?? .distantPast)
+    }
+    if let kept { follow(kept, kind) }
+    // Nothing but what the server has ended: that goes by itself.
+    guard nobody || kept != nil else { return }
+    for box in all where box.id != kept?.id {
+      ours.insert(box.id)
+      await box.end(nil, dismissalPolicy: .immediate)
     }
   }
 
   @available(iOS 17.2, *)
-  private func follow<A: ActivityAttributes>(
-    _ box: Activity<A>, _ kind: String, over: @escaping (A.ContentState) -> Bool
-  ) {
+  private func keepOneOfEach() async {
+    await keepOne(OrdersAttributes.self, "orders")
+    await keepOne(CastAttributes.self, "cast")
+  }
+
+  @available(iOS 17.2, *)
+  private func stands<A: ActivityAttributes>(_ box: Activity<A>) -> Bool {
+    box.activityState == .active || box.activityState == .stale
+  }
+
+  @available(iOS 17.2, *)
+  private func follow<A: ActivityAttributes>(_ box: Activity<A>, _ kind: String) {
     guard seen.insert(box.id).inserted else { return }
-    if let token = box.pushToken { changes(kind, token) }
+    if let token = box.pushToken { changes(kind, box.id, token) }
     Task {
-      for await token in box.pushTokenUpdates { changes(kind, token) }
+      for await token in box.pushTokenUpdates { changes(kind, box.id, token) }
     }
     Task {
       for await state in box.activityStateUpdates {
         if state == .ended { ours.insert(box.id) }
         guard state == .dismissed else { continue }
-        // Swiped away by the person, not ended by the server or by us.
-        if !ours.contains(box.id), !over(box.content.state) { changes(kind, nil) }
+        // Swiped away by the person, not ended by the server or by us, nor an
+        // order's box that said there was nothing left. When another of its
+        // kind still stands, that one goes on.
+        let over = (box.content.state as? OrdersAttributes.ContentState)?.live == 0
+        let another = Activity<A>.activities.contains { $0.id != box.id && stands($0) }
+        if !ours.contains(box.id), !over, !another { changes(kind, box.id, nil) }
         return
       }
     }
   }
 
+  /// The start tokens, and by kind the token of the box that stands, or null for
+  /// none. One whose token has not come yet is left out: nothing is known of it.
   @available(iOS 17.2, *)
-  private func running() -> [[String: String]] {
-    func of<A: ActivityAttributes>(_ kindOf: A.Type, _ kind: String) -> [[String: String]] {
-      Activity<A>.activities.compactMap { box in
-        guard box.activityState == .active || box.activityState == .stale, let token = box.pushToken else { return nil }
-        return ["kind": kind, "update": token.hex]
+  private func now() -> [String: Any] {
+    var boxes = [String: Any]()
+    func look<A: ActivityAttributes>(_ kindOf: A.Type, _ kind: String) {
+      // One that came before the first unlock could not be kept then.
+      if let token = Activity<A>.pushToStartToken?.hex { LiveStore.shared.change { $0.start[kind] = token } }
+      if let box = Activity<A>.activities.first(where: { stands($0) }) {
+        if let token = box.pushToken?.hex { boxes[kind] = token }
+      } else {
+        boxes[kind] = NSNull()
       }
     }
-    return of(OrdersAttributes.self, "orders") + of(CastAttributes.self, "cast")
-  }
-
-  /// Signed out of the venue: its orders are no longer this phone's to see.
-  @available(iOS 17.2, *)
-  private func endAll() async {
-    func end<A: ActivityAttributes>(_ kindOf: A.Type) async {
-      for box in Activity<A>.activities {
-        ours.insert(box.id)
-        await box.end(nil, dismissalPolicy: .immediate)
-      }
-    }
-    await end(OrdersAttributes.self)
-    await end(CastAttributes.self)
+    look(OrdersAttributes.self, "orders")
+    look(CastAttributes.self, "cast")
+    return ["start": LiveStore.shared.kept.start, "boxes": boxes]
   }
 
   // MARK: The tokens
@@ -156,15 +204,23 @@ final class LiveBridge {
     }
   }
 
-  /// The token that changes the box that runs, or nil: swiped away.
-  private func changes(_ kind: String, _ token: Data?) {
-    guard token == nil || last[kind] != token?.hex else { return }
-    last[kind] = token?.hex
-    let update: Any = token?.hex ?? NSNull()
-    if listening, let channel {
-      tell(channel, "activity", ["kind": kind, "update": update])
+  /// The token that changes the box [id], or nil: swiped away, and `was` says
+  /// which box that was.
+  private func changes(_ kind: String, _ id: String, _ token: Data?) {
+    var body: [String: Any] = ["kind": kind]
+    if let hex = token?.hex {
+      own[id] = hex
+      guard !ours.contains(id), last[kind] != hex else { return }
+      body["update"] = hex
     } else {
-      send("/api/push/live/activity", ["kind": kind, "update": update])
+      body["update"] = NSNull()
+      if let was = own[id] { body["was"] = was }
+    }
+    last[kind] = token?.hex
+    if listening, let channel {
+      tell(channel, "activity", body)
+    } else {
+      send("/api/push/live/activity", body)
     }
   }
 
@@ -173,19 +229,23 @@ final class LiveBridge {
     channel.invokeMethod(method, arguments: args) { _ in time.done() }
   }
 
-  /// With no Dart to do it. Nothing to say when nobody is signed in here, or
-  /// to an older server (404); Dart sends everything again when it opens.
+  /// With no Dart to do it: now, and 2, 6 and 15 seconds after. Nothing to say
+  /// when nobody is signed in here, or to an older server (404); Dart sends
+  /// everything again when it opens.
   private func send(_ path: String, _ body: [String: Any]) {
     let kept = LiveStore.shared.kept
     guard let venue = kept.venue, let fcm = kept.fcm else { return }
     let time = MoreTime()
     Task {
       let whole = body.merging(["token": fcm]) { $1 }
-      for wait: UInt64 in [0, 2, 6] {
+      var status = 0
+      for wait: UInt64 in [0, 2, 4, 9] {
         try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
-        let status = await LiveWire.post(api: kept.api, path, whole, bearer: venue)
+        status = await LiveWire.post(api: kept.api, path, whole, bearer: venue)
         if status != 0 && status < 500 { break }
       }
+      // It never got there: the same token is not one already said.
+      if status == 0 || status >= 500, let kind = body["kind"] as? String { last[kind] = nil }
       time.done()
     }
   }

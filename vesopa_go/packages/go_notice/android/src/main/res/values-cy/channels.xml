@@ -2,6 +2,8 @@
 <resources>
     <string name="go_channel_orders">Archebion newydd</string>
     <string name="go_channel_orders_about">Archebion ar-lein, o fyrddau ac o giosgau</string>
+    <string name="go_channel_kitchen">Archebion y gegin</string>
+    <string name="go_channel_kitchen_about">I\'r gegin, ar ddyfais sy\'n rhedeg fel Vesopa Kitchen</string>
     <string name="go_channel_sales">Gwerthiannau</string>
     <string name="go_channel_sales_about">Arian a gymerwyd ar dil neu yn Vesopa Go</string>
     <string name="go_channel_refunds">Ad-daliadau a dileadau</string>
