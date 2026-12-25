@@ -495,42 +495,63 @@ static void ledTick() {
 
 // ---- Reading cards ----------------------------------------------------------------
 
-// {"op":"signal"} over USB (0.12.4): how often what is lying on the reader is found, for each way of
-// listening. For a reader that does not see a phone or a card. About 20 seconds.
+// {"op":"signal"} over USB (0.12.4): what is lying on the reader, looked for in different ways, to tell why
+// a reader does not see a phone. About 25 seconds. For each way: how often it was found; how often it
+// answered at all, cleanly or not (WUPA), of how many times asked.
+struct Way { const char *name; size_t ear; int announce; bool doze, steady; };
 static void signalTest() {
   if (job.state == WAITING || updating) { rlog("signal test: the reader is busy"); return; }
+  static const Way WAYS[] = {
+      {"as in December", 0, -1, true, true},
+      {"Wi-Fi awake", 0, -1, false, true},
+      {"listening hard", 3, -1, false, true},
+      {"field off and on", 3, -1, false, false},
+      {"payment signal", 3, pn532::PAYMENT, false, false},
+      {"payment or pass signal", 3, pn532::PASS_OR_PAYMENT, true, false},
+      {"passes signal", 3, pn532::PASSES, true, false},
+  };
   rlog("signal test: leave the phone or card on the reader");
+  pn532::thruTimeout(0x05);
   pn532::findRetries(0x00);
-  for (const pn532::Ear &e : pn532::EARS) {
-    pn532::listen(e);
-    int found = 0, rounds = 0;
-    uint32_t took = 0;
+  for (const Way &w : WAYS) {
+    WiFi.setSleep(w.doze || bleOn ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
+    pn532::listen(pn532::EARS[w.ear]);
+    pn532::fieldReset();
+    int found = 0, asked = 0, clean = 0, garbled = 0, lastError = 0;
+    uint8_t atqa[2] = {0, 0};
     pn532::Target t, last;
-    const uint32_t until = millis() + 3000;
+    uint32_t off = millis();
+    const uint32_t until = millis() + 3500;
     while ((int32_t)(until - millis()) > 0) {
-      pn532::fieldReset();
-      const uint32_t on = millis();
-      rounds++;
-      while (millis() - on < 600) {
-        if (!pn532::find(t)) continue;
+      if (!w.steady && millis() - off > 700) { pn532::fieldReset(); off = millis(); }
+      if (pn532::find(t)) {
         found++;
-        took += millis() - on;
         last = t;
         pn532::release();
-        break;
+        pn532::fieldReset();
+        off = millis();
+        continue;
       }
+      if (w.announce >= 0) pn532::announce((pn532::Wanted)w.announce);
+      asked++;
+      const int st = pn532::wake(atqa);
+      if (st == 0) clean++;
+      else if (st > 1) { garbled++; lastError = st; }
     }
-    rlog("signal test: %u dB, level %u: found %d of %d%s%s", e.db, e.level, found, rounds, found ? String(", after " + String(took / found) + " ms, ").c_str() : "", !found ? "" : last.isoDep() ? "a phone or bank card" : "a plain card");
+    rlog("signal test: %s: found %d%s; answered %d and garbled %d of %d (%02X%02X, %d)", w.name, found,
+         !found ? "" : last.isoDep() ? " (phone or bank card)" : " (plain card)", clean, garbled, asked, atqa[0], atqa[1], lastError);
   }
   int b = 0, f = 0;
   pn532::fieldReset();
-  for (int i = 0; i < 8; i++) { if (pn532::answersOther(false)) { b++; pn532::release(); } }
+  for (int i = 0; i < 6; i++) if (pn532::answersOther(false)) { b++; pn532::release(); }
   pn532::fieldReset();
-  for (int i = 0; i < 8; i++) { if (pn532::answersOther(true)) { f++; pn532::release(); } }
-  rlog("signal test: type B answered %d of 8, FeliCa %d of 8. Done", b, f);
+  for (int i = 0; i < 6; i++) if (pn532::answersOther(true)) { f++; pn532::release(); }
+  rlog("signal test: type B answered %d of 6, FeliCa %d of 6. Done", b, f);
+  WiFi.setSleep(bleOn ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
   ear = 0;
   pn532::listen(pn532::EARS[ear]);
   asking = false;
+  pn532::thruTimeout(0x0A);
   pn532::findRetries(0x05);
   pn532::fieldReset();
 }

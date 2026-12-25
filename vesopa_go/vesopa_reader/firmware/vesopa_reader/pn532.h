@@ -166,6 +166,20 @@ inline bool listen(const Ear &e) {
   return call(cmd, sizeof(cmd), r, sizeof(r), 100) >= 0;
 }
 
+// Wakes whatever is there (WUPA, 7 bits, no checksum) and says how it went, for the signal test: 0 a clean
+// answer (in atqa), 1 silence, any other number an answer the chip could not make out (UM0701-02, 7.1).
+// find() shows nothing of those. -1: the chip did not answer.
+inline int wake(uint8_t atqa[2]) {
+  const uint8_t set[] = {0x08, 0x63, 0x02, 0x00, 0x63, 0x03, 0x00, 0x63, 0x3D, 0x07};  // TxMode, RxMode, BitFraming
+  uint8_t r[16];
+  if (call(set, sizeof(set), r, sizeof(r), 100) < 0) return -1;
+  const uint8_t ask[] = {0x42, 0x52};
+  const int n = call(ask, sizeof(ask), r, sizeof(r), 300);
+  if (n < 1) return -1;
+  if (n >= 3) { atqa[0] = r[1]; atqa[1] = r[2]; }
+  return r[0] & 0x3F;
+}
+
 // Does anything answer the other two ways of asking, type B or FeliCa? Some phones answer only those.
 inline bool answersOther(bool felica) {
   const uint8_t b[] = {0x4A, 0x01, 0x03, 0x00}, f[] = {0x4A, 0x01, 0x01, 0x00, 0xFF, 0xFF, 0x01, 0x00};
@@ -211,14 +225,16 @@ inline void findRetries(uint8_t n) {
   call(cmd, sizeof(cmd), r, sizeof(r), 100);
 }
 
-// Tells an iPhone nearby that this reader reads passes, not bank cards (Apple's "enhanced contactless
-// polling", version 1, passes only), so it brings up the membership card. Right after a find() that
-// found nothing: the field is on and the chip is set for type A. Nothing answers it.
-inline void announce() {
+// Tells an iPhone nearby what this reader reads (Apple's "enhanced contactless polling", version 1), so it
+// brings up the right card: passes only, so the membership card; or a payment (0.12.4), so the bank card.
+// Right after a find() that found nothing: the field is on and the chip is set for type A. Nothing
+// answers it.
+enum Wanted : uint8_t { PASS_OR_PAYMENT = 0x00, PASSES = 0x02, PAYMENT = 0x03 };
+inline void announce(Wanted what = PASSES) {
   const uint8_t bits[] = {0x08, 0x63, 0x3D, 0x00};  // WriteRegister BitFraming: whole bytes (find() leaves 7 bits)
   uint8_t r[4];
   if (call(bits, sizeof(bits), r, sizeof(r), 100) < 0) return;
-  uint8_t frame[7] = {0x6A, 0x01, 0x00, 0x00, 0x02};
+  uint8_t frame[7] = {0x6A, 0x01, 0x00, 0x00, what};
   const uint16_t crc = vas::crcA(frame, 5);
   frame[5] = (uint8_t)crc;
   frame[6] = (uint8_t)(crc >> 8);
