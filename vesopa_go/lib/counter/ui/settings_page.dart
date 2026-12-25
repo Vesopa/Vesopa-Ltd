@@ -582,24 +582,8 @@ Future<void> _readStaffCard(BuildContext context) async {
 }
 
 Future<void> _forget(BuildContext context, WidgetRef ref) async {
-  final s = ref.read(tapProvider);
   final session = ref.read(tapProvider.notifier);
-  final ok = s.demo ||
-      await showDialog<bool>(
-            context: context,
-            builder: (c) => AlertDialog(
-              title: Text(tr('Forget this device?')),
-              content: Text(s.pendingSync > 0
-                  ? tr('{0} sales have not reached the back office yet. They will be lost.', [s.pendingSync])
-                  : tr('It will need signing in again to take sales.')),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
-                FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Forget it'))),
-              ],
-            ),
-          ) ==
-          true;
-  if (!ok) return;
+  if (!await askToSignOut(context, ref, title: tr('Forget this device?'), body: tr('It will need signing in again to take sales.'), yes: tr('Forget it'))) return;
   // A phone has this section on a page of its own: not left over the welcome.
   if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
   await session.forgetPhone();

@@ -377,6 +377,11 @@ class Journal extends Notifier<JournalState> {
   /// False in tests and the demo's first frame: nothing is read or written.
   static bool persist = true;
 
+  /// Whose day this is: every venue's is kept apart, under its own name. Null
+  /// until the session knows ([toVenue]): what was kept before 2026-12-25.
+  String? _venue;
+  String _of(String key) => _venue == null ? key : '$key@$_venue';
+
   /// The read from storage. A sale can be paid before it finishes (the
   /// journal's first use may be the Pay screen), so the read merges into
   /// what is already here, and nothing is written until it is done.
@@ -392,12 +397,12 @@ class Journal extends Notifier<JournalState> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final stored = [
-        for (final s in jsonDecode(prefs.getString(_salesKey) ?? '[]') as List) SaleRecord.fromJson(Map<String, dynamic>.from(s as Map)),
+        for (final s in jsonDecode(prefs.getString(_of(_salesKey)) ?? '[]') as List) SaleRecord.fromJson(Map<String, dynamic>.from(s as Map)),
       ];
       final zs = [
-        for (final z in jsonDecode(prefs.getString(_zKey) ?? '[]') as List) ZSummary.fromJson(Map<String, dynamic>.from(z as Map)),
+        for (final z in jsonDecode(prefs.getString(_of(_zKey)) ?? '[]') as List) ZSummary.fromJson(Map<String, dynamic>.from(z as Map)),
       ];
-      final day = prefs.getString(_dayKey);
+      final day = prefs.getString(_of(_dayKey));
       // Sales recorded while the read was under way, renumbered after the stored ones.
       var next = stored.isEmpty ? 1 : stored.first.number + 1;
       final ids = {for (final s in stored) s.id};
@@ -428,40 +433,52 @@ class Journal extends Notifier<JournalState> {
     }
   }
 
-  /// This device moved from one venue to another (Settings, Switch venue):
-  /// the day's sales are put away under the venue they were taken in, and the
-  /// other venue's come out. A practice sale in a test venue must never be in
-  /// the real day's figures, nor on its Z.
-  Future<void> changeVenue(String from, String to) async {
-    if (from == to) return;
-    await _loading;
-    await _save();
-    if (persist) {
+  /// This device is [office]'s now: it signed in, or moved there (Settings,
+  /// Switch venue). The day so far stays with the venue it was taken in, and
+  /// this one's comes out. A practice sale in a test venue must never be in the
+  /// real day's figures, nor on its Z.
+  Future<void> toVenue(String office) async {
+    if (_venue == office) return;
+    if (!persist) {
+      if (_venue != null) state = const JournalState();
+      _venue = office;
+      return;
+    }
+    if (_venue == null) {
+      // The first start of this version: what is kept without a name is this
+      // venue's. A sale taken before the name was known goes in with it.
+      await _loading;
       try {
         final prefs = await SharedPreferences.getInstance();
         for (final key in const [_salesKey, _zKey, _dayKey]) {
-          final mine = prefs.getString(key);
-          mine == null ? await prefs.remove('$key@$from') : await prefs.setString('$key@$from', mine);
-          final theirs = prefs.getString('$key@$to');
-          theirs == null ? await prefs.remove(key) : await prefs.setString(key, theirs);
+          final kept = prefs.getString(key);
+          if (kept == null) continue;
+          await prefs.setString('$key@$office', kept);
+          await prefs.remove(key);
         }
       } catch (_) {
         // a full or locked store: the back office still has every sale
       }
+      state = JournalState(sales: state.sales, dayStarted: state.dayStarted);
+    } else {
+      await _save();
+      state = const JournalState();
     }
-    state = const JournalState();
-    if (persist) await (_loading = _load());
+    _venue = office;
+    await (_loading = _load());
   }
 
   Future<void> _save() async {
     if (!persist) return;
+    final venue = _venue;
     await _loading;
+    if (venue != _venue) return; // put away already, by toVenue
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_salesKey, jsonEncode([for (final s in state.sales) s.toJson()]));
-      await prefs.setString(_zKey, jsonEncode([for (final z in state.zs) z.toJson()]));
+      await prefs.setString(_of(_salesKey), jsonEncode([for (final s in state.sales) s.toJson()]));
+      await prefs.setString(_of(_zKey), jsonEncode([for (final z in state.zs) z.toJson()]));
       await prefs.setString(_givenKey, jsonEncode({for (final e in state.given.entries) e.key: [for (final r in e.value) r.toJson()]}));
-      if (state.dayStarted != null) await prefs.setString(_dayKey, state.dayStarted!.toIso8601String());
+      if (state.dayStarted != null) await prefs.setString(_of(_dayKey), state.dayStarted!.toIso8601String());
     } catch (_) {
       // a full or locked store: the back office still has every sale
     }

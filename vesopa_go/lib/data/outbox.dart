@@ -63,6 +63,12 @@ class Outbox {
     return (await _read()).where(_ours).length;
   }
 
+  /// The sales still waiting, by their ids.
+  Future<Set<String>> sales() async {
+    await _turn;
+    return {for (final e in await _read()) if (e['path'] == '/till/orders') '${(e['body'] as Map?)?['id']}'};
+  }
+
   /// What an older version queued without a venue is [office]'s, the one
   /// signed in when this version first starts.
   Future<void> adopt(String office) => _change((items) => [
