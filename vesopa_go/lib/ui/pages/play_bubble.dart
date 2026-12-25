@@ -1,7 +1,11 @@
-// The now-playing bubble (owner, 2026-12-20): a small round album-art bubble
-// that stays out of the way of selling and can be dragged anywhere (its place
-// is remembered); tap it for a compact pill, the arrow for a centre card with
+// The now-playing bubble (owner, 2026-12-20): a small box with the cover that
+// stays out of the way of selling and can be dragged anywhere (its place is
+// remembered); tap it for a compact pill, the arrow for a centre card with
 // every control. [PlayTopBarButton] is the same in the top bar.
+//
+// The cover is shown whole, with 4 px corners and nothing on it, and Spotify's
+// icon stands beside it (owner, 2026-12-25; Spotify's design guidelines). It
+// was cut into a circle, with no Spotify mark.
 
 import 'dart:async';
 
@@ -26,6 +30,22 @@ import 'package:vesopa_go/l10n/tr.dart';
 final _bubblePos = ValueNotifier<Offset?>(null);
 // Wide bar by default (owner, 2026-12-20: "I loved the expanded width view").
 final _bubbleOpen = ValueNotifier<bool>(true);
+
+const _bubbleWidth = 98.0;
+
+/// A song's cover with Spotify's icon beside it: 22 px, with half of that
+/// clear round it, as Spotify asks.
+class SpotifyCover extends StatelessWidget {
+  const SpotifyCover({required this.url, required this.size, super.key});
+  final String? url;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        playArt(url, size, corner: 4),
+        const SizedBox(width: 11),
+        spotifyMark(context.goDark ? 'icon-white' : 'icon-black', height: 22, label: tr('Spotify')),
+      ]);
+}
 
 class PlayOverlay extends StatefulWidget {
   const PlayOverlay({required this.child, required this.navigator, super.key});
@@ -84,8 +104,8 @@ class _PlayOverlayState extends State<PlayOverlay> {
                   valueListenable: _bubbleOpen,
                   builder: (context, open, _) {
                     final size = mq.size;
-                    // The wide bar fits the screen (up to 620 wide); the bubble is 60.
-                    final w = open ? (size.width - 24).clamp(0, 620).toDouble() : 60.0;
+                    // The wide bar fits the screen, up to 620 wide.
+                    final w = open ? (size.width - 24).clamp(0, 620).toDouble() : _bubbleWidth;
                     const h = 64.0;
                     // First place: centred, just above the bottom buttons.
                     final f = pos ?? Offset(open ? 0.5 : 0.97, ((size.height - 150 - h) / (size.height - h)).clamp(0.0, 1.0));
@@ -127,22 +147,22 @@ class _NowBubble extends ConsumerWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final art = item['image'] as String?;
     if (!open) {
-      // The bubble: round album art, a ring while it plays. Tap to open.
+      // The bubble: the cover and Spotify's icon, a lime edge. Tap to open.
       return Semantics(
         button: true,
         label: tr('Now playing: {0}', [item['name']]),
         child: GestureDetector(
           onTap: () => _bubbleOpen.value = true,
           child: Container(
-            width: 60,
             height: 60,
-            padding: const EdgeInsets.all(3),
+            alignment: Alignment.center,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Tp.brandLime,
+              borderRadius: BorderRadius.circular(14),
+              color: dark ? Tp.inkRaised : Colors.white,
+              border: Border.all(color: Tp.brandLime, width: 3),
               boxShadow: const [BoxShadow(blurRadius: 10, color: Color(0x55000000))],
             ),
-            child: ClipOval(child: art == null ? const ColoredBox(color: Colors.black, child: Icon(Icons.music_note_rounded, color: Colors.white)) : Image.network(art, fit: BoxFit.cover)),
+            child: SpotifyCover(url: art, size: 46),
           ),
         ),
       );
@@ -150,14 +170,14 @@ class _NowBubble extends ConsumerWidget {
     // The pill: compact, collapse to the bubble, or the arrow for the full card.
     return Material(
       elevation: 8,
-      borderRadius: BorderRadius.circular(32),
+      borderRadius: BorderRadius.circular(16),
       color: dark ? Tp.inkRaised : Colors.white,
       child: SizedBox(
         height: 64,
         child: Row(children: [
-          const SizedBox(width: 8),
-          GestureDetector(onTap: () => _bubbleOpen.value = false, child: ClipOval(child: SizedBox(width: 46, height: 46, child: art == null ? const Icon(Icons.music_note_rounded) : Image.network(art, fit: BoxFit.cover)))),
-          const SizedBox(width: 10),
+          const SizedBox(width: 9),
+          GestureDetector(onTap: () => _bubbleOpen.value = false, child: SpotifyCover(url: art, size: 46)),
+          const SizedBox(width: 11),
           Expanded(
             child: GestureDetector(
               onTap: () => showPlayCard(context, onOpenPage),
@@ -171,7 +191,9 @@ class _NowBubble extends ConsumerWidget {
           IconButton(visualDensity: VisualDensity.compact, onPressed: () => n.toggle(), icon: Icon(now.playing ? Icons.pause_rounded : Icons.play_arrow_rounded)),
           IconButton(visualDensity: VisualDensity.compact, onPressed: () => n.next(), icon: const Icon(Icons.skip_next_rounded)),
           IconButton(visualDensity: VisualDensity.compact, tooltip: tr('All controls'), onPressed: () => showPlayCard(context, onOpenPage), icon: const Icon(Icons.open_in_full_rounded)),
-          IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Make small'), onPressed: () => _bubbleOpen.value = false, icon: const Icon(Icons.close_fullscreen_rounded)),
+          // On a phone the song needs the room: tapping the cover makes it small.
+          if (MediaQuery.sizeOf(context).width >= 480)
+            IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Make small'), onPressed: () => _bubbleOpen.value = false, icon: const Icon(Icons.close_fullscreen_rounded)),
           const SizedBox(width: 4),
         ]),
       ),
@@ -301,8 +323,9 @@ class _PlayCardState extends ConsumerState<_PlayCard> {
 
 
 /// Vesopa Play in the top bar, before the till light (owner, 2026-12-20):
-/// the round album art while music plays (a note when it is paused), opening
-/// the centre card with every control. Shown once Spotify is connected.
+/// the cover with Spotify's icon while music plays, opening the centre card
+/// with every control. A phone's bar has room for a note only, and so has a
+/// pause. Shown once Spotify is connected.
 class PlayTopBarButton extends ConsumerWidget {
   const PlayTopBarButton({required this.onOpenPage, super.key});
   final VoidCallback onOpenPage;
@@ -311,24 +334,20 @@ class PlayTopBarButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(playNowProvider);
     if (!now.connected) return const SizedBox.shrink();
-    final art = now.item?['image'] as String?;
+    final art = now.playing && MediaQuery.sizeOf(context).width >= 600 ? (now.item?['image'] as String?) : null;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Tooltip(
         message: now.item == null ? tr('Vesopa Play') : tr('Now playing: {0}', [now.item!['name']]),
         child: InkWell(
-          customBorder: const CircleBorder(),
+          borderRadius: BorderRadius.circular(10),
           onTap: () => now.item == null ? onOpenPage() : showPlayCard(context, onOpenPage),
           child: Container(
-            width: 40,
             height: 40,
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(shape: BoxShape.circle, color: now.playing ? Tp.brandLime : Colors.transparent),
-            child: ClipOval(
-              child: art != null && now.playing
-                  ? Image.network(art, fit: BoxFit.cover)
-                  : const Icon(Icons.queue_music_rounded, size: 26),
-            ),
+            width: art == null ? 40 : null,
+            padding: EdgeInsets.only(left: art == null ? 0 : 3, right: art == null ? 0 : 9),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: now.playing ? Tp.brandLime : Colors.transparent, width: 2)),
+            child: art == null ? const Icon(Icons.queue_music_rounded, size: 26) : Center(widthFactor: 1, child: SpotifyCover(url: art, size: 30)),
           ),
         ),
       ),

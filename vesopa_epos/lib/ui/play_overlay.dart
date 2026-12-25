@@ -100,6 +100,29 @@ String _clock(int ms) {
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
+const _smallWidth = 104.0;
+
+/// A song's cover, whole, with 4 px corners and nothing on it, and Spotify's
+/// icon beside it: 22 px with half of that clear round it (owner, 2026-12-25;
+/// Spotify's design guidelines). It was cut into a circle, with no mark.
+class TillSpotifyCover extends StatelessWidget {
+  const TillSpotifyCover({required this.url, required this.size, super.key});
+  final String? url;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        SizedBox(
+          width: size,
+          height: size,
+          child: url == null
+              ? const Icon(Icons.music_note)
+              : ClipRRect(borderRadius: BorderRadius.circular(4), child: Image.network(url!, fit: BoxFit.contain, errorBuilder: (_, _, _) => const Icon(Icons.music_note))),
+        ),
+        const SizedBox(width: 11),
+        Image.asset(Theme.of(context).brightness == Brightness.dark ? 'assets/play/spotify-icon-white.png' : 'assets/play/spotify-icon-black.png', width: 22, height: 22, semanticLabel: tr('Spotify')),
+      ]);
+}
+
 /// Over every till screen: the bar or the bubble.
 class TillPlayOverlay extends StatefulWidget {
   const TillPlayOverlay({required this.child, required this.navigator, super.key});
@@ -145,7 +168,7 @@ class _TillPlayOverlayState extends State<TillPlayOverlay> {
         builder: (context, pos, _) => ValueListenableBuilder<bool>(
           valueListenable: _wide,
           builder: (context, wide, _) {
-            final w = wide ? (size.width - 24).clamp(0, 640).toDouble() : 64.0;
+            final w = wide ? (size.width - 24).clamp(0, 640).toDouble() : _smallWidth;
             const h = 68.0;
             // First place: centred, just above the till's bottom keys.
             final f = pos ?? Offset(wide ? 0.5 : 0.97, ((size.height - 170 - h) / (size.height - h)).clamp(0.0, 1.0));
@@ -183,28 +206,31 @@ class _TillBar extends ConsumerWidget {
     if (!now.connected || item == null || !now.playing) return const SizedBox.shrink();
     final n = ref.read(tillPlayNowProvider.notifier);
     final art = item['image'] as String?;
-    Widget round(double d) => ClipOval(child: SizedBox(width: d, height: d, child: art == null ? const Icon(Icons.music_note) : Image.network(art, fit: BoxFit.cover)));
     if (!wide) {
       return GestureDetector(
         onTap: () => _wide.value = true,
         child: Container(
-          width: 64,
-          height: 64,
-          padding: const EdgeInsets.all(3),
-          decoration: const BoxDecoration(shape: BoxShape.circle, color: Pos.brand, boxShadow: [BoxShadow(blurRadius: 10, color: Color(0x55000000))]),
-          child: round(58),
+          height: 66,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            color: Theme.of(context).colorScheme.surface,
+            border: Border.all(color: Pos.brand, width: 3),
+            boxShadow: const [BoxShadow(blurRadius: 10, color: Color(0x55000000))],
+          ),
+          child: TillSpotifyCover(url: art, size: 52),
         ),
       );
     }
     return Material(
       elevation: 8,
-      borderRadius: BorderRadius.circular(34),
+      borderRadius: BorderRadius.circular(16),
       color: Theme.of(context).colorScheme.surface,
       child: SizedBox(
         height: 68,
         child: Row(children: [
           const SizedBox(width: 10),
-          GestureDetector(onTap: () => _wide.value = false, child: round(48)),
+          GestureDetector(onTap: () => _wide.value = false, child: TillSpotifyCover(url: art, size: 50)),
           const SizedBox(width: 12),
           Expanded(
             child: GestureDetector(
@@ -282,7 +308,7 @@ class _TillPlayCardState extends ConsumerState<_TillPlayCard> {
               IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
             ]),
             if (item != null) ...[
-              if (art != null) ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(art, width: 240, height: 240, fit: BoxFit.cover)),
+              if (art != null) ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(art, width: 240, height: 240, fit: BoxFit.contain)),
               const SizedBox(height: 14),
               Text('${item['name']}', style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
               Text(((item['artists'] as List?) ?? const []).join(', '), style: const TextStyle(color: Pos.graphite)),

@@ -270,6 +270,8 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   /** What to open for a screen: its own skill's name, or the one there is. */
   const opening = (role) => spokenName((servedBy(role) || skills.find((s) => s.role) || { role }).role);
   const amazon = createAmazon({ accounts, skillId, fetchImpl, now: () => now().getTime(), log, linking: linkFromApp, ...amazonKeys });
+  // A song or a playlist of Spotify's is always shown with Spotify's logo.
+  const SPOTIFY_LOGO = `${mediaBase.replace(/\/$/, '')}/play-assets/spotify-logo-white.png`;
   const settings = createSettings({ pool, mediaBase, log, ...(brandFor ? { brandFor } : {}) });
   let relay = null; // the tills' bills (display_link.js), once the server is up
   let live = null; // the phones' live notifications of a TV (go_live.js)
@@ -587,7 +589,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         volume: p && p.device && p.device.volume != null ? p.device.volume : null,
       };
       out.nowplaying = p && p.item
-        ? { ...player, track: p.item.id || p.item.uri || p.item.name, liked: p.item.id || null, duration: p.item.duration_ms || 0, progress: p.progress_ms || 0, title: p.playing ? 'Now playing' : 'Paused', line1: p.item.name, line2: (p.item.artists || []).join(', '), image: p.item.image || null, on: p.device ? `Playing on ${p.device.name}` : '', rows: p.device ? [{ badge: 'ON', colour: look.accent, text: p.device.name, when: p.device.volume != null ? `${p.device.volume}%` : '' }] : [] }
+        ? { ...player, track: p.item.id || p.item.uri || p.item.name, liked: p.item.id || null, duration: p.item.duration_ms || 0, progress: p.progress_ms || 0, title: p.playing ? 'Now playing' : 'Paused', line1: p.item.name, line2: (p.item.artists || []).join(', '), image: p.item.image || null, brand: SPOTIFY_LOGO, on: p.device ? `Playing on ${p.device.name}` : '', rows: p.device ? [{ badge: 'ON', colour: look.accent, text: p.device.name, when: p.device.volume != null ? `${p.device.volume}%` : '' }] : [] }
         : { ...player, title: 'Vesopa Play', line1: 'Nothing playing', line2: spotifyVoice ? 'Say "Alexa, ask Display Music to play some jazz"' : 'Choose a playlist or a song', rows: [] };
     } catch {
       out.nowplaying = { title: 'Vesopa Play', line1: 'Spotify is not connected', line2: 'Connect it in Vesopa Go: More > Vesopa Play', rows: [] };
@@ -1072,12 +1074,12 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
       if (page === 'playlists') {
         const { items } = await play.spotifyGet.playlists(office, { limit: 24 });
         const list = items.map((x) => ({ name: x.name, about: x.tracks ? `${x.tracks} songs` : x.owner || 'Spotify', image: /^https:/.test(x.image || '') ? x.image : null, send: ['media', 'start', x.uri] }));
-        return list.length ? await tilesReply(office, body, '', 'Playlists', 'From the venue\'s Spotify', list) : await to('nowplaying', 'This Spotify account has no playlists yet.');
+        return list.length ? await tilesReply(office, body, '', 'Playlists', 'From the venue\'s Spotify', list, { brand: SPOTIFY_LOGO }) : await to('nowplaying', 'This Spotify account has no playlists yet.');
       }
       if (page === 'queue') {
         const { queue } = await play.spotifyGet.queue(office);
         const list = queue.filter(Boolean).slice(0, 20).map((x) => ({ name: x.name, about: (x.artists || []).join(', '), image: /^https:/.test(x.image || '') ? x.image : null, send: ['media', 'start', x.uri] }));
-        return list.length ? await tilesReply(office, body, '', 'Up next', 'From Spotify. Touch a song to play it now', list) : await to('nowplaying', 'Nothing is lined up.');
+        return list.length ? await tilesReply(office, body, '', 'Up next', 'From Spotify. Touch a song to play it now', list, { brand: SPOTIFY_LOGO }) : await to('nowplaying', 'Nothing is lined up.');
       }
     } catch (e) {
       return to('nowplaying', await music(office, async () => { throw e; }));

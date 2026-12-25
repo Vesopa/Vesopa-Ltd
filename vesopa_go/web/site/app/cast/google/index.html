@@ -73,8 +73,10 @@
   .bill .sum b { display: block; font-size: 13vh; font-weight: 800; color: var(--accent); line-height: 1.15; }
   .bill .sum.paid { background: var(--accent); } .bill .sum.paid span, .bill .sum.paid b { color: var(--ink); }
 
-  .song { display: flex; align-items: center; height: 100%; } .song img { width: 56vh; height: 56vh; border-radius: 1.2vh; flex: none; margin-right: 5vw; background: var(--card); }
+  .song { display: flex; align-items: center; height: 100%; } .song img.cover { width: 56vh; height: 56vh; border-radius: 8px; flex: none; margin-right: 5vw; background: var(--card); }
   .song b { display: block; font-size: 9vh; line-height: 1.08; font-weight: 800; } .song span { display: block; color: var(--muted); font-size: 5vh; margin-top: 1.6vh; }
+  /* Spotify's own logo beside its songs: never under 70px wide, with room round it. */
+  .song img.brand { display: block; width: 19vh; min-width: 84px; height: auto; margin-top: 2.6vh; }
   .song em { display: block; color: var(--accent); font-style: normal; font-weight: 600; font-size: 3.6vh; margin-top: 3vh; }
   .line { height: 1.2vh; border-radius: 1vh; background: #3A3A35; margin-top: 4vh; overflow: hidden; } .line i { display: block; height: 100%; background: var(--accent); }
 
@@ -158,10 +160,12 @@
   function song(s) {
     if (!s.duration) return big(s.line1, s.line2);
     var img = /^https:/.test(s.image || '') ? document.createElement('img') : null;
-    if (img) { img.src = s.image; img.alt = ''; }
+    if (img) { img.className = 'cover'; img.src = s.image; img.alt = ''; }
+    var brand = /^https:/.test(s.brand || '') ? document.createElement('img') : null;
+    if (brand) { brand.className = 'brand'; brand.src = s.brand; brand.alt = 'Spotify'; }
     var bar = el('i', ''); state.song = { bar: bar, at: Date.now(), progress: s.progress || 0, duration: s.duration, playing: s.playing };
     move();
-    var words = el('div', '', [el('b', '', s.line1), el('span', '', s.line2), el('div', 'line', [bar]), el('em', '', s.on)]);
+    var words = el('div', '', [el('b', '', s.line1), el('span', '', s.line2), brand, el('div', 'line', [bar]), el('em', '', s.on)]);
     words.style.flex = '1'; words.style.minWidth = '0';
     return el('div', 'song', [img, words]);
   }
