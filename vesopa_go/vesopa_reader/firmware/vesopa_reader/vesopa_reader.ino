@@ -47,7 +47,7 @@
 #include "smart_tap.h"
 #include "tag.h"
 
-#define FW_VERSION "0.12.3"
+#define FW_VERSION "0.12.4"
 // Found in the built file by tool/release_firmware.py, so a release is never named the wrong version.
 static const char FW_MARK[] = "vesopa-reader-fw:" FW_VERSION;
 
@@ -359,27 +359,37 @@ static void takePasses(JsonArray a) {
 }
 
 // Looks for a card. With passes wanted, iPhones nearby are asked for the membership card in between.
-static bool findCard(pn532::Target &t, bool passes) {
-  static bool asking = false;
-  static uint32_t fresh = 0;
-  if (passes != asking) {
-    asking = passes;
-    pn532::findRetries(passes ? 0x00 : 0x05);
-    if (!passes) pn532::thruTimeout(0x0A);
+static bool asking = false;
+static size_t ear = 0;  // how the chip listens now (pn532::EARS)
+// pay: a payment, so iPhones are asked for the bank card, every other time (0.12.4).
+static bool findCard(pn532::Target &t, bool passes, bool pay = false) {
+  static uint32_t fresh = 0, turned = 0;
+  static bool other = false;
+  if ((passes || pay) != asking) {
+    asking = passes || pay;
+    pn532::findRetries(asking ? 0x00 : 0x05);
+    if (!asking) pn532::thruTimeout(0x0A);
   }
   if (pn532::find(t)) {
-    if (passes) pn532::thruTimeout(0x0A);  // a tag's own questions need the usual time
+    if (asking) pn532::thruTimeout(0x0A);  // a tag's own questions need the usual time
     fresh = millis();
     return true;
+  }
+  // Nothing: listen another way every quarter of a second, as a phone answers more faintly than a card
+  // (0.12.4). What finds something stays while it is read.
+  if (millis() - turned > 250) {
+    turned = millis();
+    ear = (ear + 1) % pn532::EAR_COUNT;
+    pn532::listen(pn532::EARS[ear]);
   }
   // Nothing for a while: the field goes off for a moment, which wakes a card left half way through a read.
   if (millis() - fresh > 1500) {
     pn532::fieldReset();
     fresh = millis();
   }
-  if (passes) {
+  if (passes || (pay && (other = !other))) {
     pn532::thruTimeout(0x05);  // nothing answers it: 1.6 ms
-    pn532::announce();
+    pn532::announce(passes ? pn532::PASSES : pn532::PASS_OR_PAYMENT);
   }
   return false;
 }
@@ -486,6 +496,30 @@ static void ledTick() {
 }
 
 // ---- Reading cards ----------------------------------------------------------------
+
+// {"op":"hunt"} over USB (0.12.4): for ten minutes the reader looks for anything, as in a payment, and its
+// blue light is on while it sees something. To find where on a phone, and how close, it is seen.
+static uint32_t huntUntil = 0;
+static void huntTick() {
+  if (!huntUntil || job.state == WAITING || updating || !pn532Ok) return;
+  if ((int32_t)(millis() - huntUntil) >= 0) { huntUntil = 0; rlog("hunt: over"); return; }
+  static uint32_t said = 0, looks = 0;
+  static int seen = 0;
+  looks++;
+  pn532::Target t;
+  if (findCard(t, false, true)) {
+    ledUntil = millis() + 700;
+    if (++seen == 1 || (t.isoDep() && seen < 4)) rlog("hunt: %s, %u-byte id, at %u dB level %u", t.isoDep() ? "PHONE OR BANK CARD" : "plain card", (unsigned)t.uidLen, pn532::EARS[ear].db, pn532::EARS[ear].level);
+    pn532::release();
+    pn532::fieldReset();
+  }
+  if (millis() - said > 10000) {
+    rlog("hunt: %lu looks, %d found", (unsigned long)looks, seen);
+    said = millis();
+    looks = 0;
+    seen = 0;
+  }
+}
 
 static int apduFn(void *, const uint8_t *cmd, size_t len, uint8_t *out, size_t cap) { return pn532::apdu(cmd, len, out, cap); }
 
@@ -698,8 +732,10 @@ static bool urlHex(const String &url, const char *const *names, uint8_t *out, si
 }
 
 static void cardTick() {
-  if (job.state != WAITING || !pn532Ok) return;
+  if (job.state != WAITING) return;
   if (job.cancel) { rlog("cancelled"); finish("cancelled", "Cancelled", nullptr, ""); return; }
+  // Said at once, where it used to say that no card was tapped (0.12.4).
+  if (!pn532Ok) { finish("error", "The reader's NFC board is not answering. Unplug the reader for ten seconds.", nullptr, ""); return; }
   // Go's own read over the Wi-Fi: phones are asked too, while the server is there to say whose card it is.
   const bool mine = !job.fromCloud && job.kind == "read" && whoOn && linkUp;
   const bool member = mine || (job.fromCloud && (job.kind == "read" || (job.kind == "identify" && (job.purpose == "member" || job.purpose == "loyalty" || job.purpose == "any"))));
@@ -708,7 +744,7 @@ static void cardTick() {
   if (millis() - job.started > JOB_MS) { rlog("no card was tapped in time"); finish("timeout", "No card was tapped", nullptr, ""); return; }
   if ((int32_t)(quietUntil - millis()) > 0) return;
   pn532::Target t;
-  if (!findCard(t, passes)) { passMisses = googleMisses = 0; return; }
+  if (!findCard(t, passes, job.kind == "pay")) { passMisses = googleMisses = 0; return; }
   const String uid = hexOf(t.uid, t.uidLen);
   rlog("card in the field: id %s, %s", uid.c_str(), t.isoDep() ? "bank card or phone" : "tag or plain card");
   if (passes && t.isoDep() && passMisses < 4) {
@@ -1099,7 +1135,7 @@ static void setupWeb() {
       if (id.length() < 4 || id.length() > 40 || (kind != "pay" && kind != "read" && kind != "identify") || (kind == "pay" && amount == 0)) {
         code = 400, out = "{\"error\":\"Which job?\"}";
       } else if (!pn532Ok) {
-        code = 503, out = "{\"error\":\"The reader's NFC board is not answering. Check its wiring.\"}";
+        code = 503, out = "{\"error\":\"The reader's NFC board is not answering. Unplug the reader for ten seconds.\"}";
       } else if (!startJob(id, kind, amount, d["currency"] | "GBP", false, d["purpose"] | "", d["prompt"] | "")) {
         code = 409, out = String("{\"error\":\"") + busyText() + "\"}";
       } else {
@@ -1892,6 +1928,7 @@ static void handleConfig(const String &msg, bool usb = false) {
     return;
   }
   if (op == "info") { Serial.println(infoJson()); return; }
+  if (op == "hunt" && usb) { huntUntil = (millis() + 600000) | 1; rlog("hunt: on for ten minutes, the blue light shows what is seen"); return; }
   if (op == "claim") {
     const String code = d["code"] | "";
     if (code.length() != 6) { rlog("a pairing code has 6 digits"); return; }
@@ -2079,7 +2116,8 @@ void setup() {
     }
   }
 
-  pn532Ok = pn532::begin(PIN_SDA, PIN_SCL);
+  for (int i = 0; i < 3 && !(pn532Ok = pn532::begin(PIN_SDA, PIN_SCL)); i++) delay(100);
+  if (!pn532Ok) rlog("NFC board: %s", pn532::there() ? "it answers its address but not a question" : "nothing answers: no power, or a loose wire (VCC 3V3, GND, SDA 22, SCL 21)");
   rlog("Vesopa Reader %s, firmware %s, PN532 %s", readerId.c_str(), FW_VERSION, pn532Ok ? "found" : "NOT FOUND (check DIP 1 ON 2 OFF, SDA 22, SCL 21)");
   if (role != ROLE_TILL) rlog("role: %s, %u tap(s) waiting to be sent%s", ROLE_NAMES[role], (unsigned)tapN, buzzPin >= 0 ? ", buzzer on" : "");
   {
@@ -2217,6 +2255,25 @@ void loop() {
     }
   }
 
+  // The NFC board did not answer when the reader started: asked again every five seconds, so a wire put
+  // back or a chip that has come to its senses needs no restart (0.12.4).
+  static uint32_t boardAt = 0;
+  if (pn532Ok && pn532::deaf > 12) {
+    pn532Ok = false;
+    boardAt = millis();
+    rlog("NFC board: it has stopped answering. If it does not come back in a minute, unplug the reader for ten seconds");
+  }
+  if (!pn532Ok && millis() - boardAt > 5000) {
+    boardAt = millis();
+    if (pn532::begin(PIN_SDA, PIN_SCL)) {
+      pn532Ok = true;
+      pn532::deaf = 0;
+      asking = false;
+      ear = 0;
+      rlog("NFC board: found again");
+    }
+  }
+  huntTick();
   cardTick();
   roleTick();
   bleTick();

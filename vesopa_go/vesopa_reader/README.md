@@ -214,6 +214,28 @@ Classic with its factory keys (`tag.h`).
 - A chip whose id can be changed can still be copied. For anything worth money use
   NTAG 424 DNA (below).
 
+## When a phone is not seen (firmware 0.12.4)
+
+Bench reader, 2026-12-25 and 26: an NFC card was found every time and an iPhone never.
+
+- **The NFC board had frozen**, or was about to: it held its SCL wire down, and only
+  taking its power away helped. The reader said nothing but "No card was tapped". Now it
+  notices, says "NFC board: it has stopped answering" in its log and "Unplug the reader for
+  ten seconds" on Vesopa Go, and looks for the board again every five seconds.
+- **It listens harder.** A phone answers more faintly than a card, and the chip starts at
+  38 dB of a possible 48 (NXP PN532/C1, tables 221 and 245). While nothing is there the
+  reader takes turns between five ways of listening (`EARS` in `pn532.h`) and keeps the
+  one that found something.
+- **A payment tells iPhones so** (Apple's polling frame, every other look), and it looks
+  about three times as often, as short answers are read as short.
+- To see what it sees, over USB: `{"op":"hunt"}`. For ten minutes the blue light is on
+  while anything is on the reader, and the log says what and at which strength. After the
+  board was unplugged and with all of this, a phone was seen 15 times in 14 minutes. Which
+  of these made the difference is not known.
+
+Hold a phone a little above the reader and lower it: its metal can put out the small
+antenna when it is pressed flat.
+
 ## Cancel (firmware 0.12.1, Vesopa Go's next version)
 
 Owner, 2026-12-25: "sometimes the cancel button is not working". Whoever presses
