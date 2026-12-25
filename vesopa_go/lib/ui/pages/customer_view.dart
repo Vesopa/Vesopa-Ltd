@@ -201,24 +201,16 @@ class CustomerView extends StatelessWidget {
     return LayoutBuilder(builder: (context, box) {
       final room = box.maxWidth / MediaQuery.textScalerOf(context).scale(1);
       final two = beside && room >= 540;
-      final card = c.hasCard ? CustomerCard(customer: c, venue: venue, room: two ? (room - 20) / 2 : room, wide: two) : const _NoCard();
+      final card = c.hasCard ? CustomerCard(customer: c, venue: venue, room: room) : const _NoCard();
       final sends = sendCard != null && c.hasCard && !c.expired && c.email != null;
-      final reach = _Reach(customer: c, onCall: () => _call(context), onMail: () => _mail(context));
+      final reach = _Reach(customer: c, across: two ? (room >= 860 ? 3 : 2) : 1, onCall: () => _call(context), onMail: () => _mail(context));
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _head(context, room, beside),
         SizedBox(height: beside ? 20 : 16),
-        if (two)
-          IntrinsicHeight(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: card),
-              const SizedBox(width: 20),
-              Expanded(child: reach),
-            ]),
-          )
-        else ...[
-          card,
-          if (beside) ...[const SizedBox(height: 16), reach],
-        ],
+        // How to reach them is one low strip, never as tall as the card
+        // (owner, 2026-12-25: "why the phone number is having a long height").
+        if (beside) ...[reach, const SizedBox(height: 16)],
+        card,
         if (!beside && (c.phone != null || c.email != null)) ...[
           const SizedBox(height: 16),
           Row(children: [
@@ -316,16 +308,11 @@ class CustomerView extends StatelessWidget {
 /// Their loyalty card: the venue, the points, the number and how long it runs,
 /// and the QR their Wallet card shows, so another till or a reader can scan it.
 class CustomerCard extends StatelessWidget {
-  const CustomerCard({super.key, required this.customer, required this.venue, required this.room, this.wide = false});
+  const CustomerCard({super.key, required this.customer, required this.venue, required this.room});
   final GoCustomer customer;
   final String venue;
 
-  /// Level with another box on an iPad: taller, with a smaller code.
-  final bool wide;
-
-  /// Its width in letters' own points: large letters leave less. Told rather
-  /// than measured, as it stands level with the box beside it and a
-  /// LayoutBuilder cannot say how tall it would like to be.
+  /// Its width in letters' own points: large letters leave less.
   final double room;
 
   @override
@@ -375,7 +362,7 @@ class CustomerCard extends StatelessWidget {
             ]),
           ),
           const SizedBox(width: 10),
-          Center(child: qr(wide ? 92 : 104)),
+          Center(child: qr(104)),
         ]),
       );
     } else {
@@ -393,7 +380,7 @@ class CustomerCard extends StatelessWidget {
       ]);
     }
     return Container(
-      constraints: BoxConstraints(minHeight: wide ? 218 : 176),
+      constraints: const BoxConstraints(minHeight: 176),
       // The code sits a little nearer the edge, so the venue has its line.
       padding: EdgeInsets.fromLTRB(22, 20, room >= 330 ? 13 : 22, 20),
       decoration: BoxDecoration(
@@ -458,8 +445,11 @@ class _NoCard extends StatelessWidget {
 /// How to reach them, and what they get: their mobile, their email with
 /// whether they want offers, and their own discount.
 class _Reach extends StatelessWidget {
-  const _Reach({required this.customer, required this.onCall, required this.onMail});
+  const _Reach({required this.customer, required this.onCall, required this.onMail, this.across = 1});
   final GoCustomer customer;
+
+  /// How many stand side by side.
+  final int across;
   final VoidCallback onCall;
   final VoidCallback onMail;
 
@@ -493,20 +483,30 @@ class _Reach extends StatelessWidget {
             ),
           ),
         );
+    final ways = [
+      if (c.phone != null) row(Icons.call_outlined, c.phone!, tr('Mobile'), onTap: onCall, hint: tr('Call'), key: const ValueKey('customer-call')),
+      if (c.email != null)
+        row(
+          Icons.mail_outline_rounded,
+          c.email!,
+          switch (c.marketing) { true => tr('Happy to hear about offers'), false => tr('Not signed up for offers'), null => tr('Email') },
+          onTap: onMail,
+          hint: tr('Email'),
+          key: const ValueKey('customer-email'),
+        ),
+      if (c.phone == null && c.email == null) row(Icons.contact_phone_outlined, tr('No mobile or email yet'), tr('Add them with Edit')),
+      if (c.discount.isNotEmpty) row(Icons.star_border_rounded, c.discount, tr('Their own discount')),
+    ];
     return _Box(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.center, children: [
-        if (c.phone != null) row(Icons.call_outlined, c.phone!, tr('Mobile'), onTap: onCall, hint: tr('Call'), key: const ValueKey('customer-call')),
-        if (c.email != null)
-          row(
-            Icons.mail_outline_rounded,
-            c.email!,
-            switch (c.marketing) { true => tr('Happy to hear about offers'), false => tr('Not signed up for offers'), null => tr('Email') },
-            onTap: onMail,
-            hint: tr('Email'),
-            key: const ValueKey('customer-email'),
-          ),
-        if (c.phone == null && c.email == null) row(Icons.contact_phone_outlined, tr('No mobile or email yet'), tr('Add them with Edit')),
-        if (c.discount.isNotEmpty) row(Icons.star_border_rounded, c.discount, tr('Their own discount')),
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: across > 1 ? 2 : 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < ways.length; i += across)
+          Row(children: [
+            for (var j = i; j < i + across && j < ways.length; j++) ...[
+              if (j > i) const SizedBox(width: 16),
+              Expanded(child: ways[j]),
+            ],
+          ]),
       ]),
     );
   }

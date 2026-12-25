@@ -3,8 +3,10 @@
 /// AirPrint / Android printing when none is set or it cannot be reached and the
 /// venue allows it (back office, Vesopa Go options > Printing).
 ///
-/// The text is the same receipt ReceiptView draws, laid out for 42 columns
-/// (80 mm paper).
+/// By AirPrint or Android printing a sale's receipt is the back office's own PDF
+/// (receipt_paper.dart), the same paper the Windows till gives; when it cannot
+/// be had, and on a network printer, it is the same receipt as text, laid out
+/// for 42 columns (80 mm paper) in that PDF's order and words.
 library;
 
 import 'dart:convert';
@@ -18,12 +20,15 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_go/data/api.dart' show TapApi, TapApiError;
 import 'package:vesopa_go/data/models.dart' show Bill, money;
 import 'package:vesopa_go/data/session.dart';
 
 import '../data/day_report.dart';
 import '../data/journal.dart';
-import 'receipt_view.dart' show ddmmyy, hhmm, payKind;
+import '../data/receipts.dart' show fetchReceipt, moneyLong, paperNumber;
+import 'receipt_paper.dart' show PdfPictures, pdfPageSize, pdfPicturesProvider;
+import 'receipt_view.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 const _receiptPrinterKey = 'go_receipt_printer';
@@ -75,46 +80,73 @@ class PrintLine {
   }
 }
 
-/// The receipt as lines, in the till's order.
-List<PrintLine> receiptLines(SaleRecord sale, TapState s) {
-  final b = s.config.branding;
-  String str(String k) => '${b[k] ?? ''}'.trim();
-  bool on(String k, {bool byDefault = false}) => b[k] == null ? byDefault : (b[k] == 1 || b[k] == true || b[k] == '1');
-  final venue = str('venue_name').isNotEmpty ? str('venue_name') : (s.venue?.name ?? '');
-  const rule = PrintLine('------------------------------------------');
-  final out = <PrintLine>[
+const _rule = PrintLine('------------------------------------------');
+
+/// A rate, its net and its VAT, in three columns.
+String _threeWide(String a, String b, String c) => '${a.padRight(10)}${b.padLeft(16)}${c.padLeft(16)}';
+
+/// The receipt as lines: the back office's PDF, section for section
+/// (vesopa_server/src/receipt_pdf.js), as text. [reprint] marks a second copy,
+/// as the till marks its own.
+List<PrintLine> receiptLines(SaleRecord sale, TapState s, {bool reprint = false}) {
+  final d = ReceiptDesign(s);
+  // A receipt printer has no times sign.
+  String plain(String v) => v.replaceAll('×', 'x');
+  final mark = refundMark(sale);
+  final vat = d.on('show_vat_breakdown') ? vatByRate(sale) : const <({double rate, int net, int vat})>[];
+  return [
+    PrintLine(d.venue.toUpperCase(), '', true, true),
+    for (final a in d.address) PrintLine(a, '', true),
+    if (d.text('phone').isNotEmpty) PrintLine(tr('Tel {0}', [d.text('phone')]), '', true),
+    if (d.text('website').isNotEmpty) PrintLine(d.text('website'), '', true),
+    if (d.text('vat_number').isNotEmpty) PrintLine(tr('VAT No {0}', [d.text('vat_number')]), '', true),
+    if (d.text('header_note').isNotEmpty) PrintLine(d.text('header_note'), '', true),
     if (s.venue?.test ?? false) PrintLine(tr('TEST VENUE: NOT A RECEIPT'), '', true, true),
-    PrintLine(venue, '', true, true),
-    for (final a in [str('address_line1'), str('address_line2'), [str('city'), str('postcode')].where((x) => x.isNotEmpty).join(' ')])
-      if (a.isNotEmpty) PrintLine(a, '', true),
-    if (str('phone').isNotEmpty) PrintLine(tr('Tel {0}', [str('phone')]), '', true),
-    if (str('vat_number').isNotEmpty) PrintLine(tr('VAT No. {0}', [str('vat_number')]), '', true),
-    if (str('header_note').isNotEmpty) PrintLine(str('header_note'), '', true),
-    rule,
-    PrintLine(tr('Receipt {0}', [sale.label]), '${ddmmyy(sale.at)} ${hhmm(sale.at)}'),
-    if (sale.place.isNotEmpty) PrintLine(sale.place),
-    if (on('show_served_by', byDefault: true) && sale.clerk.isNotEmpty) PrintLine(tr('Served by {0}', [sale.clerk])),
-    rule,
+    if (reprint) PrintLine('*** ${tr('REPRINT')} ***', '', true, true),
+    _rule,
+    PrintLine(tr('Date'), receiptDate(sale.at)),
+    PrintLine(tr('Time'), hhmm(sale.at)),
+    if (sale.place.isNotEmpty) PrintLine(tr('Table'), tableWords(sale.place)),
+    if (d.on('show_served_by') && sale.clerk.isNotEmpty) PrintLine(tr('Served by'), sale.clerk),
+    if (sale.customer.isNotEmpty) PrintLine(tr('Customer'), sale.customer),
+    _rule,
     for (final l in sale.lines) ...[
-      PrintLine('${l.quantity} ${l.name}', money(l.totalMinor)),
-      if (l.detail.isNotEmpty) for (final d in l.detail.split(' · ')) PrintLine('   - $d'),
+      PrintLine('${l.quantity} ${plain(l.name)}', moneyLong(l.totalMinor)),
+      if (l.quantity > 1 && l.totalMinor % l.quantity == 0) PrintLine('   ${tr('@ {0} each', [moneyLong(l.totalMinor ~/ l.quantity)])}'),
+      for (final c in lineDetail(l, fromServer: sale.fromServer).choices) PrintLine('   + ${plain(c)}'),
+      if (lineDetail(l, fromServer: sale.fromServer).note case final note when note.isNotEmpty) PrintLine('   * ${plain(note)}'),
     ],
-    rule,
-    if (sale.discountMinor > 0) ...[PrintLine(tr('Subtotal'), money(sale.subtotalMinor)), PrintLine(tr('Discount'), '-${money(sale.discountMinor)}')],
-    if (sale.serviceMinor > 0) PrintLine(tr('Service'), money(sale.serviceMinor)),
-    PrintLine('TOTAL', money(sale.totalMinor), false, true),
-    for (final p in sale.payments) PrintLine(payKind(p.kind), money(p.amountMinor + p.tipMinor)),
-    if (sale.tipsMinor > 0) PrintLine('  of which tip', money(sale.tipsMinor)),
-    if (sale.changeMinor > 0) PrintLine(tr('Change'), money(sale.changeMinor), false, true),
-    // What has gone back since, as the screen's copy says.
-    for (final r in sale.refunds) PrintLine(tr('Refund {0} {1}', [hhmm(r.at), r.reason.replaceAll('×', 'x')]), '-${money(r.amountMinor)}'),
-    if (sale.refundedElsewhereMinor > 0) PrintLine(tr('Refunded'), '-${money(sale.refundedElsewhereMinor)}'),
-    rule,
-    PrintLine(str('footer_message').isNotEmpty ? str('footer_message') : tr('Thank you for your custom'), '', true, true),
-    if (str('footer_note').isNotEmpty) PrintLine(str('footer_note'), '', true),
-    if (on('show_powered_by', byDefault: true)) PrintLine(tr('Powered by Vesopa EPOS'), '', true),
+    _rule,
+    if (sale.discountMinor > 0 || sale.serviceMinor > 0) PrintLine(tr('Subtotal'), moneyLong(sale.totalMinor + sale.discountMinor - sale.serviceMinor)),
+    if (sale.discountMinor > 0) PrintLine(tr('Discount'), '-${moneyLong(sale.discountMinor)}'),
+    if (sale.serviceMinor > 0) PrintLine(tr('Service'), moneyLong(sale.serviceMinor)),
+    PrintLine(tr('TOTAL'), moneyLong(sale.totalMinor), false, true),
+    for (final p in sale.payments) PrintLine(tenderName(p), moneyLong(p.amountMinor)),
+    if (sale.tipsMinor > 0) PrintLine(tr('Tip'), moneyLong(sale.tipsMinor)),
+    if (sale.changeMinor > 0) PrintLine(tr('Change'), moneyLong(sale.changeMinor), false, true),
+    // What has gone back since, as the PDF says it.
+    if (mark != null) ...[
+      PrintLine(mark, '', true, true),
+      for (final r in sale.refunds) ...[
+        PrintLine(refundWhen(r, sale), '-${moneyLong(r.amountMinor)}'),
+        if ([shortName(r.by), plain(r.reason)].where((x) => x.isNotEmpty).join(', ') case final who when who.isNotEmpty) PrintLine('   $who'),
+      ],
+      if (sale.refundedElsewhereMinor > 0) PrintLine(tr('Refunded'), '-${moneyLong(sale.refundedElsewhereMinor)}'),
+    ],
+    if (vat.isNotEmpty) ...[
+      _rule,
+      PrintLine(tr('VAT ANALYSIS')),
+      PrintLine(_threeWide(tr('Rate'), tr('Net'), tr('VAT'))),
+      for (final v in vat) PrintLine(_threeWide('${percentWords(v.rate)}%', moneyLong(v.net), moneyLong(v.vat))),
+    ],
+    _rule,
+    if (d.thanks.isNotEmpty) PrintLine(d.thanks, '', true, true),
+    if (d.text('footer_note').isNotEmpty) PrintLine(d.text('footer_note'), '', true),
+    if (d.text('social_line').isNotEmpty) PrintLine(d.text('social_line'), '', true),
+    PrintLine(tr('Receipt {0}', [paperNumber(sale.id)]), '', true),
+    if (d.text('company_number').isNotEmpty) PrintLine(tr('Co. No {0}', [d.text('company_number')]), '', true),
+    if (d.on('show_powered_by')) PrintLine(tr('Powered by VESOPA EPOS'), '', true),
   ];
-  return out;
 }
 
 /// ESC/POS bytes: code page 437, where the pound sign is 0x9C, as the till's
@@ -160,8 +192,112 @@ Future<void> _network(String target, List<PrintLine> lines) async {
   }
 }
 
-Future<void> _system(List<PrintLine> lines, String name) async =>
-    Printing.layoutPdf(name: name, onLayout: (format) async => receiptPdf(lines, format));
+Future<void> _system(List<PrintLine> lines, String name, {OfficePaper? office}) async =>
+    Printing.layoutPdf(name: name, onLayout: (format) async => office == null ? receiptPdf(lines, format) : office.on(format));
+
+/// The back office's PDF of a receipt, ready to print. Its picture is made
+/// before the print dialogue opens: on an iPad that dialogue holds everything
+/// else up while it waits for its pages.
+class OfficePaper {
+  const OfficePaper(this.pdf, this.size, this.picture);
+  final Uint8List pdf;
+  final Size size;
+  final PdfRaster picture;
+
+  /// On a roll of its own width, the PDF as it came. On another roll, as wide
+  /// as that is; on ordinary paper (A4, Letter), at its own size at the top of
+  /// the page, running on to more pages when it is long.
+  Future<Uint8List> on(PdfPageFormat format) async {
+    if (format.width <= 90 * PdfPageFormat.mm && (format.width - size.width).abs() < 3 * PdfPageFormat.mm) return pdf;
+    final doc = pw.Document(title: tr('Receipt'));
+    if (format.width <= 90 * PdfPageFormat.mm) {
+      final width = format.width;
+      doc.addPage(pw.Page(
+        pageFormat: PdfPageFormat(width, width * size.height / size.width),
+        build: (_) => pw.Image(pw.RawImage(bytes: picture.pixels, width: picture.width, height: picture.height), fit: pw.BoxFit.fill, width: width),
+      ));
+      return doc.save();
+    }
+    const margin = 12 * PdfPageFormat.mm;
+    final width = size.width;
+    final point = picture.width / width; // pixels to a point
+    doc.addPage(pw.MultiPage(
+      pageFormat: format.copyWith(marginTop: margin, marginBottom: margin, marginLeft: margin, marginRight: margin),
+      build: (_) => [
+        for (final (from, to) in strips(picture, (36 * point).round()))
+          pw.Center(
+            child: pw.Image(
+              pw.RawImage(bytes: picture.pixels.sublist(from * picture.width * 4, to * picture.width * 4), width: picture.width, height: to - from),
+              fit: pw.BoxFit.fill,
+              width: width,
+              height: (to - from) / point,
+            ),
+          ),
+      ],
+    ));
+    return doc.save();
+  }
+
+  /// The picture's rows in pieces about [tall] high, cut between the lines of
+  /// writing, so that a page never ends half way down one.
+  static List<(int, int)> strips(PdfRaster p, int tall) {
+    bool blank(int y) {
+      final row = Uint8List.sublistView(p.pixels, y * p.width * 4, (y + 1) * p.width * 4);
+      for (var i = 0; i < row.length; i += 4) {
+        if (row[i + 3] > 8 && row[i] < 245) return false;
+      }
+      return true;
+    }
+
+    final out = <(int, int)>[];
+    var from = 0;
+    while (from < p.height) {
+      var to = from + tall;
+      if (to >= p.height) {
+        to = p.height;
+      } else {
+        for (var y = to; y > from + tall ~/ 3; y--) {
+          if (blank(y)) {
+            to = y;
+            break;
+          }
+        }
+      }
+      out.add((from, to));
+      from = to;
+    }
+    return out;
+  }
+}
+
+/// The back office's paper for [sale], or null when it cannot be had soon
+/// enough to print: somebody is waiting for it, so seven seconds in all. One
+/// just sold may still be on its way there: a second try.
+Future<OfficePaper?> officePaper(TapApi api, PdfPictures pictures, SaleRecord sale, {required bool reprint}) =>
+    _officePaper(api, pictures, sale, reprint: reprint).timeout(const Duration(seconds: 7), onTimeout: () => null);
+
+Future<OfficePaper?> _officePaper(TapApi api, PdfPictures pictures, SaleRecord sale, {required bool reprint}) async {
+  if (!await pictures.can()) return null;
+  final fresh = !sale.fromServer && DateTime.now().difference(sale.at).inMinutes.abs() < 2;
+  for (var go = 0; go < (fresh ? 2 : 1); go++) {
+    if (go > 0) await Future<void>.delayed(const Duration(milliseconds: 1500));
+    try {
+      // Without the refund on it, the paper would say nothing had gone back.
+      if (sale.refundedMinor > 0) {
+        final theirs = await fetchReceipt(api, sale.id);
+        if ((theirs?.refundedMinor ?? 0) < sale.refundedMinor) continue;
+      }
+      final pdf = await api.receiptPdf(sale.id, reprint: reprint);
+      final picture = await pictures.page(pdf, 250);
+      return picture == null ? null : OfficePaper(pdf, pdfPageSize(pdf), picture);
+    } on TapApiError catch (e) {
+      if (e.status != 404) return null;
+    } catch (_) {
+      return null;
+    }
+  }
+  return null;
+}
 
 /// The receipt as a PDF for the system's printing (AirPrint, Android): on a
 /// receipt roll, the roll's width and as long as it needs; on ordinary paper
@@ -242,9 +378,21 @@ List<PrintLine> reportLines(DayReport r, TapState s, {required String title, Dat
 Future<void> printReport(BuildContext context, WidgetRef ref, DayReport r, {required String title, DateTime? since, String? by}) =>
     _print(context, ref, reportLines(r, ref.read(tapProvider), title: title, since: since, by: by), title);
 
-/// Prints [sale]'s receipt, saying how it went.
-Future<void> printReceipt(BuildContext context, WidgetRef ref, SaleRecord sale) =>
-    _print(context, ref, receiptLines(sale, ref.read(tapProvider)), 'Receipt ${sale.label}');
+/// Prints [sale]'s receipt, saying how it went. [reprint] for a copy of one
+/// already given (Print again), which is marked as one; a receipt with a refund
+/// on it always is.
+Future<void> printReceipt(BuildContext context, WidgetRef ref, SaleRecord sale, {bool reprint = false}) {
+  final s = ref.read(tapProvider);
+  final again = reprint || sale.refundedMinor > 0;
+  final (api, pictures) = (ref.read(apiProvider), ref.read(pdfPicturesProvider));
+  return _print(
+    context,
+    ref,
+    receiptLines(sale, s, reprint: again),
+    tr('Receipt {0}', [sale.label]),
+    office: s.demo || s.venue == null ? null : () => officePaper(api, pictures, sale, reprint: again),
+  );
+}
 
 /// A slip for a refund given with no receipt: the customer's proof of it.
 Future<void> printRefund(BuildContext context, WidgetRef ref, Refund r, {required bool machine}) {
@@ -376,7 +524,7 @@ Future<void> printBill(BuildContext context, WidgetRef ref, Bill bill) async {
   await _print(context, ref, lines, 'Bill ${bill.name}');
 }
 
-Future<void> _print(BuildContext context, WidgetRef ref, List<PrintLine> lines, String name) async {
+Future<void> _print(BuildContext context, WidgetRef ref, List<PrintLine> lines, String name, {Future<OfficePaper?> Function()? office}) async {
   final s = ref.read(tapProvider);
   final messenger = ScaffoldMessenger.of(context);
   final target = kIsWeb ? '' : await receiptPrinter();
@@ -397,7 +545,7 @@ Future<void> _print(BuildContext context, WidgetRef ref, List<PrintLine> lines, 
     return;
   }
   try {
-    await _system(lines, name);
+    await _system(lines, name, office: await office?.call());
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(tr('Could not print: {0}', [e]))));
   }

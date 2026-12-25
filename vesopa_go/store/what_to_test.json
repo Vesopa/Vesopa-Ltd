@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.3.18",
-  "what_to_test": "1. Play music from Spotify in Vesopa Play. The small player shows the album cover whole and square, with Spotify's icon beside it. Tap the cover to make it small, and tap again to open it. 2. On an iPad or tablet the bar at the top shows the same cover; on a phone it shows a note. 3. Change song: the cover gives way to a spinner until the next one is ready. Report problems to info@vesopasoftware.com.",
-  "release_notes": "Vesopa Go 1.3.18: in Vesopa Play, album covers are shown whole, with Spotify's logo beside them."
+  "version": "1.3.19",
+  "what_to_test": "1. Reports: choose a report at the left, then Today, Yesterday, Last 7 days, This month or your own dates, and a till. Check the charts against the back office. 2. Bills: Open shows each bill beside the list, and Receipts shows the same receipt as the Windows till and the back office, grouped by day. 3. Cash & stock: what should be in the drawer, today's movements, and a new Float key. 4. As a manager, arrange a sale screen: add products, functions, pages and questions from the list at the right, drag to move, pull a corner to resize, undo, then Save for these devices or for every till. 5. Customers and Settings: tidier on an iPad. Report problems to info@vesopasoftware.com.",
+  "release_notes": "Vesopa Go 1.3.19: new Reports with charts for any period, open bills beside their items, receipts the same as the till's, the cash drawer with today's log, and a full editor for the sale screens."
 }

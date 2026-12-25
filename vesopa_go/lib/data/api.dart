@@ -11,6 +11,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -656,6 +657,53 @@ class TapApi {
 
   /// Today across the venue: every till and device (vesopa_server tap.js).
   Future<Map<String, dynamic>> today() => _send('GET', '/api/tap/today');
+
+  /// The venue over any period, with the period before it to compare
+  /// (vesopa_server tap_overview.js). [period] is a key of the catalogue's
+  /// `ranges`; [from] and [to] (yyyy-mm-dd) go with `custom`.
+  Future<Map<String, dynamic>> reportOverview({
+    required String period,
+    String? from,
+    String? to,
+    String? terminal,
+    required int clerkId,
+    required String pin,
+  }) =>
+      _send('POST', '/api/tap/reports/overview', {
+        'period': period,
+        'from': ?from,
+        'to': ?to,
+        'terminal': ?terminal,
+        'clerk_id': clerkId,
+        'pin': pin,
+      });
+
+  /// A sale's receipt as the back office's own PDF (tap_counter.js), the same
+  /// one the Windows till draws; [reprint] marks it as a copy, for printing.
+  Future<Uint8List> receiptPdf(String id, {bool reprint = false}) async {
+    final http.Response res;
+    try {
+      res = await _client.get(
+        Uri.parse('$base/api/tap/receipts/${Uri.encodeComponent(id)}/pdf${reprint ? '?reprint=1' : ''}'),
+        headers: {'Accept': 'application/pdf', if (token != null) 'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 12));
+    } catch (_) {
+      throw TapApiError(0, tr('No connection to Vesopa. Check the wifi or mobile data.'));
+    }
+    final pdf = res.bodyBytes.length > 4 && String.fromCharCodes(res.bodyBytes.take(4)) == '%PDF';
+    if (res.statusCode != 200 || !pdf) throw TapApiError(res.statusCode == 200 ? 502 : res.statusCode, tr('Vesopa answered {0}.', [res.statusCode]));
+    return res.bodyBytes;
+  }
+
+  /// The drawer today: what should be in it and every movement
+  /// (tap_counter.js). [terminal] is one device's name; null for every till.
+  Future<Map<String, dynamic>> drawer({String? terminal, required int clerkId, required String pin}) =>
+      _send('POST', '/api/tap/drawer', {'terminal': ?terminal, 'clerk_id': clerkId, 'pin': pin});
+
+  /// The venue's own screen, for the Windows tills and every Go device. The
+  /// server checks the manager, and drops this [form]'s own layout of it.
+  Future<Map<String, dynamic>> saveVenueScreen(int screenId, List<Map<String, dynamic>> buttons, {required String form, required int clerkId, required String pin}) =>
+      _send('PUT', '/api/tap/screens/$screenId/buttons', {'buttons': buttons, 'form': form, 'clerk_id': clerkId, 'pin': pin});
 
   /// Every back-office report (owner, 2026-11-26: "Vesopa Go should be
   /// capable to do everything"): what can be run, and over what.

@@ -3,9 +3,10 @@
 ///
 ///   Sell        the counter: categories, item keys, View Sale / Pay
 ///   Tables      with Vesopa EPOS tills: the floor, seat, order, send, fire
-///   Bills       every open bill and tab, this phone's and the tills'
+///   Bills       every open bill and tab, this phone's and the tills', and the
+///               receipts: today's, email, refunds
 ///   Quick sale  a typed amount
-///   Sales       today's receipts, email, refunds
+///   Receipts    the same receipts, where the venue has no Bills page
 ///   Reports     the day, and End of day
 ///   Card payments  today's card payments and their refunds, staff cards
 ///   Settings
@@ -105,11 +106,13 @@ class _ShellState extends ConsumerState<Shell> {
     });
   }
 
+  bool _hasBills(TapState s) => s.venue?.mode != VenueMode.standalone && s.config.featureOn('tables');
+
   /// The pages this venue uses: tables and shared bills only beside tills.
   List<(IconData, String, Widget Function())> _pagesFor(TapState s) => [
         (Icons.point_of_sale_rounded, tr('Sell'), () => const SellPage()),
         // A Bangladesh venue has only what it asked Vesopa for (QR starter set).
-        if (s.venue?.mode != VenueMode.standalone && s.config.featureOn('tables')) ...[
+        if (_hasBills(s)) ...[
           (Icons.table_restaurant_rounded, tr('Tables'), () => const TablesPage()),
           (Icons.receipt_rounded, tr('Bills'), () => const BillsPage()),
         ],
@@ -123,7 +126,8 @@ class _ShellState extends ConsumerState<Shell> {
           (Icons.card_membership_rounded, tr('Memberships'), () => const MembershipsGate()),
         if (s.config.moduleOn('events') && s.config.featureOn('events') && s.config.go.eventsAccess != 'off')
           (Icons.confirmation_number_rounded, tr('Events & tickets'), () => const EventsGate()),
-        (Icons.receipt_long_rounded, tr('Sales'), () => const SalesPage()),
+        // The receipts, where there is no Bills page holding them already.
+        if (!_hasBills(s)) (Icons.receipt_long_rounded, tr('Receipts'), () => const SalesPage()),
         (Icons.insights_rounded, tr('Reports'), () => const ReportsPage()),
         // Every card in one place: payment, staff, membership, gift.
         (Icons.credit_card_rounded, tr('Cards'), () => const CardsPage()),
@@ -180,8 +184,8 @@ class _ShellState extends ConsumerState<Shell> {
           ? null
           : AppBar(
         titleSpacing: 0,
-        // Customers has its name as its own large heading (design, 2026-12-24).
-        title: i == 0 ? const GoLockup(size: 22) : page is CustomersPage ? null : Text(pages[i].$2),
+        // These have their name as their own large heading (design, 2026-12-24).
+        title: i == 0 ? const GoLockup(size: 22) : page is CustomersPage || page is SalesPage || page is ReportsPage ? null : Text(pages[i].$2),
         actions: [
           if (s.demo) Padding(padding: EdgeInsets.only(right: 4), child: Chip(label: Text(tr('Demo')), visualDensity: VisualDensity.compact)),
           // Quick sale on the sale screen itself (owner, 2026-10-28).
@@ -294,14 +298,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
   }
 
-  Widget _group(String title, List<Widget> rows) => Padding(
+  Widget _group(String title, List<Widget> rows) =>
+      _headed(title, Card(margin: EdgeInsets.zero, clipBehavior: Clip.antiAlias, child: Column(children: rows)));
+
+  /// A heading over [child], as wide as the page: a box that shrank to one
+  /// small control looked like a second border round it (owner, 2026-12-25).
+  Widget _headed(String title, Widget child) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
             child: Text(title.toUpperCase(), style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 0.6, color: context.goMuted)),
           ),
-          Card(margin: EdgeInsets.zero, clipBehavior: Clip.antiAlias, child: Column(children: rows)),
+          child,
         ]),
       );
 
@@ -322,22 +331,31 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       // First in Settings, on every device (owner, 2026-12-21: "where is the
       // language switch each device?"). Iaith is the Welsh word, for whoever
       // cannot read the English heading.
-      _group('${tr('Language')} · Iaith', [
+      _headed(
+        '${tr('Language')} · Iaith',
         // English or Cymraeg on this device; Venue follows the back office
         // (owner, 2026-12-20). The languages' own names are never translated.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-          child: SegmentedButton<String>(
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(value: '', label: Text(tr('Venue'))),
-              for (final e in languageNames.entries) ButtonSegment(value: e.key, label: Text(e.value)),
-            ],
-            selected: {Lang.mine ?? ''},
-            onSelectionChanged: (v) => Lang.setMine(v.first.isEmpty ? null : v.first),
+        // The control has its own outline, so no box round it.
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<String>(
+                key: const ValueKey('settings-language'),
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: '', label: Text(tr('Venue'))),
+                  for (final e in languageNames.entries) ButtonSegment(value: e.key, label: Text(e.value)),
+                ],
+                selected: {Lang.mine ?? ''},
+                onSelectionChanged: (v) => Lang.setMine(v.first.isEmpty ? null : v.first),
+              ),
+            ),
           ),
         ),
-      ]),
+      ),
       _group(tr('TVs, music and network'), [
         if (!s.demo) ...[
           ListTile(
@@ -498,24 +516,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DojoChecklistPage())),
           ),
       ]),
-      // Customer displays following this device: a Go device or a Windows
-      // display shows a code; connect it here (display/data/display_hub.dart).
+      // Connect and Control a screen are at the top, once (2026-12-25).
       if (s.venue?.mode == VenueMode.connected && !s.demo)
-        _group(tr('Screens and TVs'), [
-          ListTile(
-            leading: const Icon(Icons.qr_code_scanner_rounded),
-            title: Text(tr('Connect a screen or TV')),
-            subtitle: Text(tr('Scan the code a new screen shows to add it as a display, a kitchen screen, a till or a card terminal.')),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => connectScreen(context, ref),
-          ),
-          ListTile(
-            leading: const Icon(Icons.settings_remote_rounded),
-            title: Text(tr('Control a screen or TV')),
-            subtitle: Text(tr('Use this device as the remote for a kitchen TV or customer display: arrows, OK, adverts and settings.')),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ScreensRemotePage())),
-          ),
+        _group(tr('Card terminal'), [
           ListTile(
             leading: const Icon(Icons.contactless_rounded),
             title: Text(tr('Send card payments to a card terminal')),
@@ -529,6 +532,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             },
           ),
         ]),
+      // Customer displays following this device: a Go device or a Windows
+      // display shows a code; connect it here (display/data/display_hub.dart).
       if (s.venue?.mode == VenueMode.connected && !s.demo)
         _group(tr('Customer displays'), [
           StreamBuilder<void>(

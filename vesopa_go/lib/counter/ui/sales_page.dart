@@ -4,9 +4,10 @@
 /// or refund it (refund_page.dart).
 ///
 /// Today is this device's own day (the journal, which needs no connection)
-/// with the other tills' sales from the back office. Earlier days are the back
-/// office's. On an iPad the chosen receipt is beside the list; on a phone it is
-/// its own page.
+/// with the other tills' sales from the back office. Sales still here from
+/// before midnight (no End of day yet) are under a heading for their own day.
+/// Earlier days are the back office's. On an iPad the chosen receipt is beside
+/// the list; on a phone it is its own page.
 library;
 
 import 'dart:async';
@@ -50,7 +51,7 @@ class _SalesPageState extends ConsumerState<SalesPage> {
     super.initState();
     // Another till's sale shows without leaving the page.
     _again = Timer.periodic(const Duration(minutes: 2), (_) {
-      if (_day == null) ref.invalidate(serverDayProvider);
+      if (_day == null) _fresh();
     });
   }
 
@@ -59,6 +60,13 @@ class _SalesPageState extends ConsumerState<SalesPage> {
     _again?.cancel();
     _search.dispose();
     super.dispose();
+  }
+
+  /// Asks again for the day, and for the receipt open beside it: a refund given
+  /// on another till shows on both.
+  void _fresh() {
+    ref.invalidate(serverDayProvider);
+    ref.invalidate(serverReceiptProvider);
   }
 
   DateTime get _shown => dayOf(_day ?? DateTime.now());
@@ -84,10 +92,11 @@ class _SalesPageState extends ConsumerState<SalesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final (:sales, :given) = ref.watch(journalProvider.select((j) => (sales: j.sales, given: j.given)));
+    final journal = ref.watch(journalProvider);
+    final (sales, given) = (journal.sales, journal.given);
     final server = ref.watch(serverDayProvider(_shown));
     // Today is everything since the last End of day, so a bar's evening is
-    // still here after midnight; an earlier day is that day.
+    // still here after midnight, under its own day; an earlier day is that day.
     final mine = _day == null ? sales : [for (final s in sales) if (sameDay(s.at, _shown)) s];
     final all = mergeReceipts(mine, server.value?.sales ?? const [], given: given);
     final rows = findReceipts(all, filter: _filter, query: _search.text);
@@ -96,10 +105,11 @@ class _SalesPageState extends ConsumerState<SalesPage> {
       // An iPad, either way up; a phone lying down is wide but has no height.
       final beside = box.maxWidth >= 700 && box.maxHeight >= 440;
       final chosen = beside ? (rows.any((s) => s.id == _chosen) ? _chosen : rows.firstOrNull?.id) : null;
-      final list = _list(context, all, rows, server, chosen: chosen, beside: beside, height: box.maxHeight);
+      final since = _day == null ? noEndOfDaySince(journal) : null;
+      final list = _list(context, all, rows, server, since: since, chosen: chosen, beside: beside, height: box.maxHeight, width: box.maxWidth);
       if (!beside) return list;
       return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SizedBox(width: (box.maxWidth * 0.35).clamp(330.0, 412.0), child: list),
+        SizedBox(width: (box.maxWidth * 0.35).clamp(344.0, 412.0), child: list),
         VerticalDivider(width: 1, thickness: 1, color: Theme.of(context).colorScheme.outlineVariant),
         Expanded(
           child: ColoredBox(
@@ -112,12 +122,14 @@ class _SalesPageState extends ConsumerState<SalesPage> {
   }
 
   Widget _list(BuildContext context, List<SaleRecord> all, List<SaleRecord> rows, AsyncValue<ServerDay> server,
-      {required String? chosen, required bool beside, required double height}) {
+      {required DateTime? since, required String? chosen, required bool beside, required double height, required double width}) {
     final waiting = server.isLoading && !server.hasValue && all.isEmpty;
     final letters = MediaQuery.textScalerOf(context).scale(1);
     // A phone lying down: one line for the title, the search and the day, and
     // the foot at the end of the list, so there is room for the receipts.
-    final low = height < 440;
+    // Wide as well: a small phone under Bills has no height either, but no
+    // room for all three on one line.
+    final low = height < 440 && width >= 560;
     final head = [
       if (low && letters <= 1.3)
         Row(children: [_title(context), const SizedBox(width: 16), Expanded(child: _searchField(context)), const SizedBox(width: 12), _dayKey(context)])
@@ -133,7 +145,7 @@ class _SalesPageState extends ConsumerState<SalesPage> {
         _searchField(context),
       ],
       const SizedBox(height: 14),
-      Wrap(spacing: 8, runSpacing: 8, children: [
+      Wrap(spacing: 6, runSpacing: 8, children: [
         for (final (f, label) in [
           (ReceiptFilter.all, tr('All')),
           (ReceiptFilter.card, tr('Card')),
@@ -143,7 +155,9 @@ class _SalesPageState extends ConsumerState<SalesPage> {
           ChoicePill(key: ValueKey('filter-${f.name}'), label: label, selected: _filter == f, onTap: () => setState(() => _filter = f)),
       ]),
       const SizedBox(height: 14),
-      _figures(context, all),
+      // The figures are the calendar day's, whatever else is still in the list.
+      _figures(context, _day == null ? [for (final s in all) if (sameDay(s.at, _shown)) s] : all),
+      if (since != null) _quiet(context, tr('End of day has not been run since {0}.', [dayWords(since)])),
       if (server.hasError && !server.isLoading) _quiet(context, _offline(), again: true),
       if (server.value?.cut ?? false) _quiet(context, tr('Only the latest {0} are shown.', [server.value!.sales.length])),
       const SizedBox(height: 10),
@@ -160,7 +174,17 @@ class _SalesPageState extends ConsumerState<SalesPage> {
     // phone, or with large letters, it goes up with the list.
     final stays = height >= 620 && letters <= 1.3;
     const side = EdgeInsets.symmetric(horizontal: 18);
-    Widget row(int i) => _Row(sale: rows[i], day: _shown, chosen: rows[i].id == chosen, onTap: () => _open(rows[i], beside: beside));
+    // A heading a day, once there is more than today to tell apart.
+    final days = byDay(rows);
+    final headed = _day == null && days.any((d) => !sameDay(d.day, _shown));
+    final entries = <Object>[
+      for (final d in days) ...[if (headed) d, ...d.sales],
+    ];
+    Widget row(int i) => switch (entries[i]) {
+          final SaleRecord s => _Row(sale: s, chosen: s.id == chosen, onTap: () => _open(s, beside: beside)),
+          (day: final DateTime day, sales: final List<SaleRecord> sold) => _DayHeading(day: day, sales: sold, first: i == 0),
+          _ => const SizedBox.shrink(),
+        };
     final foot = SafeArea(
       top: false,
       child: Padding(
@@ -180,13 +204,16 @@ class _SalesPageState extends ConsumerState<SalesPage> {
       if (stays) Padding(padding: side.copyWith(top: 14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: head)),
       Expanded(
         child: RefreshIndicator(
-          onRefresh: () => ref.refresh(serverDayProvider(_shown).future).then((_) {}, onError: (Object _) {}),
+          onRefresh: () {
+            _fresh();
+            return ref.read(serverDayProvider(_shown).future).then((_) {}, onError: (Object _) {});
+          },
           child: ListView.builder(
             key: const ValueKey('receipts'),
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(12, stays ? 0 : 14, 12, 12),
-            itemCount: 1 + body.length + rows.length + (low ? 1 : 0),
-            itemBuilder: (context, i) => i == 1 + body.length + rows.length
+            itemCount: 1 + body.length + entries.length + (low ? 1 : 0),
+            itemBuilder: (context, i) => i == 1 + body.length + entries.length
                 ? foot
                 : i == 0
                 ? (stays
@@ -208,13 +235,13 @@ class _SalesPageState extends ConsumerState<SalesPage> {
       : tr('No connection: earlier days are in the back office.');
 
   Widget _quiet(BuildContext context, String words, {bool again = false}) => Padding(
-        padding: const EdgeInsets.only(top: 6),
+        padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
         child: Row(children: [
           Expanded(child: Text(words, style: receiptLetters(context).bodySmall?.copyWith(fontSize: 13, color: context.goMuted))),
           if (again)
             TextButton(
               style: TextButton.styleFrom(foregroundColor: context.goLimeInk, minimumSize: const Size(48, 48)),
-              onPressed: () => ref.invalidate(serverDayProvider),
+              onPressed: _fresh,
               child: Text(tr('Try again')),
             ),
         ]),
@@ -223,7 +250,7 @@ class _SalesPageState extends ConsumerState<SalesPage> {
   Widget _title(BuildContext context) => Text(tr('Receipts'), style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: 28));
 
   Widget _dayKey(BuildContext context) {
-    final yesterday = dayOf(DateTime.now().subtract(const Duration(days: 1)));
+    final yesterday = dayBefore(DateTime.now());
     final label = _day == null ? tr('Today') : (sameDay(_shown, yesterday) ? tr('Yesterday') : ddmmyy(_shown));
     return MenuAnchor(
       menuChildren: [
@@ -291,11 +318,36 @@ class _SalesPageState extends ConsumerState<SalesPage> {
   }
 }
 
+/// A day in the list: its name, how many of these receipts, and their total.
+class _DayHeading extends StatelessWidget {
+  const _DayHeading({required this.day, required this.sales, required this.first});
+  final DateTime day;
+  final bool first;
+  final List<SaleRecord> sales;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = receiptLetters(context);
+    final sum = dayFigures(sales);
+    final count = sum.count == 1 ? tr('{0} receipt', [1]) : tr('{0} receipts', [sum.count]);
+    return Padding(
+      key: ValueKey('day-${day.year}-${day.month}-${day.day}'),
+      padding: EdgeInsets.fromLTRB(12, first ? 8 : 20, 12, 8),
+      child: Semantics(
+        header: true,
+        child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, children: [
+          Text(dayName(day), style: t.bodyLarge?.copyWith(fontSize: 17, fontWeight: FontWeight.w800)),
+          Text('$count · ${moneyLong(sum.takenMinor)}', style: t.bodyMedium?.copyWith(color: context.goMuted, fontFeatures: Tp.tabular)),
+        ]),
+      ),
+    );
+  }
+}
+
 /// One sale: how it was paid, where, and what it came to.
 class _Row extends StatelessWidget {
-  const _Row({required this.sale, required this.day, required this.chosen, required this.onTap});
+  const _Row({required this.sale, required this.chosen, required this.onTap});
   final SaleRecord sale;
-  final DateTime day;
   final bool chosen;
   final VoidCallback onTap;
 
@@ -325,15 +377,14 @@ class _Row extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(receiptTitle(sale), maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w700)),
-                  Text(
+                  // The day is the list's own, or its heading's: only the time here.
+                  OneLine(
                     [
                       sale.label,
-                      if (sameDay(sale.at, day)) hhmm(sale.at) else '${ddmmyy(sale.at)} ${hhmm(sale.at)}',
+                      hhmm(sale.at),
                       if (n > 0) itemsWords(n),
-                      if (paidOnline(sale)) tr('Paid by QR') else if (sale.clerk.isNotEmpty) sale.clerk,
-                    ].join(' · '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                      if (paidOnline(sale)) tr('Paid by QR') else if (sale.clerk.trim().isNotEmpty) sale.clerk.trim().split(RegExp(r'\s+')).first,
+                    ],
                     style: t.bodyMedium?.copyWith(color: context.goMuted),
                   ),
                 ]),

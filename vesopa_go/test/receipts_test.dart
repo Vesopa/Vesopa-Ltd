@@ -84,6 +84,9 @@ class _Api extends TapApi {
   final posts = <(String, Map<String, Object?>)>[];
   final cardRefunds = <(String, int?)>[];
 
+  @override
+  Future<Uint8List> receiptPdf(String id, {bool reprint = false}) async => throw const TapApiError(404, 'No such receipt');
+
   static const cashId = 'a1b2c3d4-0000-4000-8000-000000000001';
   static const cardId = 'c0ffee00-0000-4000-8000-000000000002';
 
@@ -213,6 +216,30 @@ void main() {
       expect(found('', ReceiptFilter.cash), [207]);
       expect(found('', ReceiptFilter.refunded), [208]);
       expect(found('mei', ReceiptFilter.refunded), [208]);
+    });
+
+    test('by the number on the paper too', () {
+      final s = _sale(id: _tapId, number: 12);
+      expect(paperNumber(_tapId), '6F1C2B3A');
+      expect(findReceipts([s], query: '6f1c'), hasLength(1));
+      expect(findReceipts([s], query: '12'), hasLength(1));
+      expect(findReceipts([s], query: '7f1c'), isEmpty);
+    });
+
+    test('a day at a time, and since when there has been no End of day', () {
+      SaleRecord on(int daysAgo, int number) => _sale(id: 'd$number', number: number, at: DateTime(_now.year, _now.month, _now.day - daysAgo, 20, 5));
+      final week = [_small(9, 320), on(1, 8), on(1, 7), on(6, 6)];
+      final days = byDay(week);
+      expect([for (final d in days) d.sales.length], [1, 2, 1]);
+      expect(dayName(days[0].day), 'Today');
+      expect(dayName(days[1].day), 'Yesterday');
+      expect(dayName(DateTime(_now.year, 12, 19)), anyOf('Today', 'Yesterday', endsWith('day 19 December')));
+      expect(dayWords(DateTime(2020, 2, 29)), 'Saturday 29 February 2020');
+      expect(noEndOfDaySince(JournalState(sales: week)), week.last.at, reason: 'never run: the first sale kept');
+      final run = DateTime(_now.year, _now.month, _now.day - 7, 23);
+      expect(noEndOfDaySince(JournalState(sales: week, dayStarted: run)), run);
+      expect(noEndOfDaySince(JournalState(sales: [week.first], dayStarted: run)), isNull);
+      expect(noEndOfDaySince(const JournalState()), isNull);
     });
 
     test('the day: how many, taken, and back beside it', () {
@@ -394,8 +421,9 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20)); // its start, done
       box.read(tapProvider.notifier).debugLoad(const {'config': {}}, venue: _venue, clerk: _clerk);
       final text = receiptText(_sale(refunds: [refund(640, reason: 'Cold: 2× Flat white')]), box.read(tapProvider));
-      expect(text, contains('Receipt 208'));
-      expect(text, contains('Cold: 2x Flat'));
+      expect(text, contains('Receipt MINE208'), reason: 'the number the till and the back office print');
+      expect(text, contains('PART REFUNDED'));
+      expect(text, contains('Sam, Cold: 2x Flat white'));
       expect(text, contains('-£6.40'));
     });
   });
@@ -496,6 +524,92 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('receipts-search')), 'zzz');
       await tester.pumpAndSettle();
       expect(find.text('No receipt like that'), findsOneWidget);
+    });
+
+    testWidgets('sales from before midnight are under their own day; the figures are today\'s', (tester) async {
+      DateTime ago(int days, int h) => DateTime(_now.year, _now.month, _now.day - days, h, 5);
+      await open(tester, phone, GlobalKey(), sales: [
+        _small(9, 320, minute: 20),
+        _sale(id: 'old-8', number: 8, at: ago(1, 21), clerk: 'Meirion Hughes'),
+        _sale(id: 'old-7', number: 7, at: ago(1, 13)),
+        _sale(id: 'old-6', number: 6, at: ago(5, 13)),
+      ]);
+      // One here and the other till's three today; the old ones are not in it.
+      expect(find.text('4 receipts', findRichText: true), findsOneWidget);
+      expect(find.text('End of day has not been run since ${dayWords(ago(5, 13))}.'), findsOneWidget);
+      expect(find.text('Today'), findsNWidgets(2), reason: 'the day key and the heading');
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('receipt-8')), 80, scrollable: find.descendant(of: find.byKey(const ValueKey('receipts')), matching: find.byType(Scrollable)));
+      expect(find.text('Yesterday'), findsOneWidget);
+      expect(find.text('2 receipts · £49.20'), findsOneWidget);
+      expect(find.text('8 · 21:05 · 4 items · Meirion'), findsOneWidget, reason: 'the time only, and the first name');
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('receipt-6')), 80, scrollable: find.descendant(of: find.byKey(const ValueKey('receipts')), matching: find.byType(Scrollable)));
+      expect(find.text('1 receipt · £24.60'), findsOneWidget);
+    });
+
+    testWidgets('search and filters with days: a heading has only what was found, the figures stay today\'s', (tester) async {
+      DateTime ago(int days, int h) => DateTime(_now.year, _now.month, _now.day - days, h, 5);
+      await open(tester, ipad, GlobalKey(), sales: [
+        _small(9, 320, minute: 20),
+        _sale(id: 'old-8', number: 8, at: ago(1, 23), place: 'Table 21', refunds: [Refund(id: 'r', amountMinor: 640, kind: 'card', reason: 'Cold', by: 'Meirion', at: ago(0, 0))]),
+        _sale(id: 'old-7', number: 7, at: ago(1, 13), place: 'Table 21'),
+      ]);
+      String heading(DateTime d) => 'day-${d.year}-${d.month}-${d.day}';
+      expect(find.byKey(ValueKey(heading(_now))), findsOneWidget);
+      await press(tester, 'filter-refunded');
+      expect(find.byKey(ValueKey(heading(_now))), findsNothing, reason: 'nothing of today\'s went back');
+      expect(find.byKey(ValueKey(heading(ago(1, 1)))), findsOneWidget);
+      expect(find.text('1 receipt · £24.60'), findsOneWidget);
+      expect(find.text('4 receipts', findRichText: true), findsOneWidget);
+      expect(find.text('£6.40 back', findRichText: true), findsNothing, reason: 'it went back on yesterday\'s sale');
+      await press(tester, 'filter-all');
+      await tester.enterText(find.byKey(const ValueKey('receipts-search')), 'table 21');
+      await tester.pumpAndSettle();
+      expect(find.text('2 receipts · £49.20'), findsOneWidget);
+      expect(find.byKey(const ValueKey('receipt-9')), findsNothing);
+      // Picked from the menu, the day is every till's and needs no heading.
+      await tester.enterText(find.byKey(const ValueKey('receipts-search')), '');
+      await press(tester, 'receipts-day');
+      await press(tester, 'day-yesterday');
+      expect(find.byKey(ValueKey(heading(ago(1, 1)))), findsNothing);
+      expect(find.text('3 receipts', findRichText: true), findsOneWidget);
+      expect(find.text('£6.40 back', findRichText: true), findsOneWidget);
+      expect(find.textContaining('End of day has not been run'), findsNothing);
+    });
+
+    testWidgets('day headings and the quiet line fit, with letters twice the size', (tester) async {
+      final old = DateTime(_now.year, _now.month, _now.day - 6, 13);
+      for (final size in const [Size(320, 568), Size(844, 390), Size(810, 1080), Size(1080, 810)]) {
+        await open(tester, size, GlobalKey(), text: 2, sales: [_small(9, 320), _sale(id: 'old-8', number: 8, at: old, total: 1234567)]);
+        expect(tester.takeException(), isNull, reason: '$size');
+        await press(tester, 'receipt-8');
+        expect(tester.takeException(), isNull, reason: '$size');
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+      }
+    });
+
+    testWidgets('a refund on another till shows on the open receipt too, when the list is asked for again', (tester) async {
+      final (api, _) = await open(tester, ipad, GlobalKey());
+      await press(tester, 'receipt-207');
+      await press(tester, 'receipt-A1B2C3D4');
+      expect(find.text('£2.00 refunded'), findsNothing);
+      api.refunds[_Api.cashId] = [
+        {'id': 'x', 'amount_minor': 200, 'reason': 'Cold', 'staff_name': 'Sian', 'note': 'Receipt A1B2C3D4 (cash)', 'at': _today(0, 40).toUtc().toIso8601String()},
+      ];
+      await tester.pump(const Duration(minutes: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('-£2.00'), findsWidgets);
+      expect(find.text('£2.00 back in cash'), findsOneWidget, reason: 'the receipt beside the list says so as well');
+    });
+
+    test('the day before, by the calendar, with its own total', () {
+      // Half past midnight on the night after the clocks go forward: 24 hours
+      // earlier is two days ago by the calendar.
+      expect(dayBefore(DateTime(2026, 3, 30, 0, 30)), DateTime(2026, 3, 29));
+      expect(dayBefore(DateTime(2027, 1, 1, 0, 5)), DateTime(2026, 12, 31));
+      SaleRecord at(DateTime d) => _sale(id: '$d', at: d);
+      final days = byDay([at(DateTime(2026, 12, 25)), at(DateTime(2026, 12, 24, 23, 59, 59)), at(DateTime(2026, 12, 24)), at(DateTime(2026, 12, 23, 23, 59))]);
+      expect([for (final d in days) (d.day.day, d.sales.length)], [(25, 1), (24, 2), (23, 1)]);
     });
 
     testWidgets('yesterday comes from the back office, and opens like any other', (tester) async {

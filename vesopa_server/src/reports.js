@@ -729,7 +729,8 @@ async function financialSummary({ pool, office, from, to, siteName, terminal }) 
        FROM epos_order_lines l
        JOIN epos_orders o ON o.id = l.order_id
       WHERE ${window} AND COALESCE(l.discount_minor, 0) > 0
-      GROUP BY name
+      -- Not "GROUP BY name": that is the line's own name, one row a product.
+      GROUP BY COALESCE(NULLIF(TRIM(l.promotion_name), ''), 'Promotion')
       ORDER BY name`,
     params
   );

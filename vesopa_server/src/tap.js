@@ -221,7 +221,7 @@ function cleanMinor(v, { allowZero = false } = {}) {
 
 const PAYMENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
-function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
+function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broadcast = null }) {
   const regions = regionStore(pool);
   const router = express.Router();
   const terminal = requireTerminal(secret);
@@ -539,6 +539,9 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
     } catch (e) { send(res, e, next); }
   });
 
+  /** Somebody with no PIN has none to match: not "null", and not nothing. */
+  const pinMatches = (pin, typed) => pin != null && String(pin).trim() !== '' && String(pin) === String(typed ?? '');
+
   /**
    * The member of staff `body.clerk_id` with PIN `body.pin`, when they are a
    * manager of `office` (or in no group, which is every key, as on the till);
@@ -551,7 +554,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
          LEFT JOIN epos_permission_groups g ON g.id = c.permission_group_id AND g.email = c.email
         WHERE c.id = ? AND c.email = ? AND COALESCE(c.active, 1) = 1`,
       [Number(body.clerk_id) || 0, office]);
-    if (!clerk || String(clerk.pin) !== String(body.pin || '') || (clerk.grp != null && !Number(clerk.is_manager))) return null;
+    if (!clerk || !pinMatches(clerk.pin, body.pin) || (clerk.grp != null && !Number(clerk.is_manager))) return null;
     return clerk;
   }
 
@@ -600,14 +603,19 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
       if (!screen) return res.status(404).json({ error: 'No such screen at this venue.' });
       let buttons = null;
       if (Array.isArray(b.buttons)) {
-        const { normaliseButton, buttonToJson } = require('./screens');
+        const { normaliseButton, buttonToJson, BAR_KEYS } = require('./screens');
         const seen = new Set();
         buttons = [];
         for (const raw of b.buttons.slice(0, 400)) {
           const n = normaliseButton(raw, { rows: screen.grid_rows, cols: screen.grid_cols, surface: screen.surface });
           if (!n || seen.has(`${n.grid_row}:${n.grid_col}`)) continue;
           seen.add(`${n.grid_row}:${n.grid_col}`);
-          buttons.push(buttonToJson(n));
+          const json = buttonToJson(n);
+          // Pay, Void, Refund and the like are for a bar on the tills. Go's own
+          // layout may have them among the products (owner, 2026-12-25): kept,
+          // where they used to come back as a key that did nothing.
+          if (n.kind === 'function' && !n.function_key && BAR_KEYS.includes(raw.functionKey)) json.functionKey = raw.functionKey;
+          buttons.push(json);
         }
       }
       await saveGoLayout(pool, req.office, form, screenId, buttons, clerk.name);
@@ -697,7 +705,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
         'SELECT clark_name AS name, pin_code AS pin, NULL AS grp, 1 AS is_manager, 1 AS can_x_report FROM bo_clarks WHERE id = ? AND email = ?',
         [Number(b.clerk_id) || 0, office]);
     }
-    if (!clerk || String(clerk.pin) !== String(b.pin || '')) throw new TapError(403, 'Sign on again to read the reports.');
+    if (!clerk || !pinMatches(clerk.pin, b.pin)) throw new TapError(403, 'Sign on again to read the reports.');
     const allowed = clerk.grp == null || Number(clerk.is_manager) || Number(clerk.can_x_report)
       || (await goOptionsFor(pool, office)).reports_clerks;
     if (!allowed) throw new TapError(403, 'Reports are for managers at this venue.');
@@ -743,6 +751,12 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
         if (/No such report|date range/.test(e.message)) throw new TapError(400, e.message);
         throw e;
       }
+      // The printed text of each cell and, for Go's charts, its number.
+      const { rawCell } = require('./tap_overview');
+      const cells = (columns) => (row) => ({
+        values: columns.map((c) => r.formatCell(row, c)),
+        raw: columns.map((c) => rawCell(row, c)),
+      });
       res.json({
         ...report,
         from: report.from.toISOString(),
@@ -752,12 +766,17 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
         sections: report.sections.map((part) => ({
           title: part.title,
           columns: part.columns,
-          rows: part.rows.map((row) => ({ values: part.columns.map((c) => r.formatCell(row, c)) })),
-          total: part.total ? { values: part.columns.map((c) => r.formatCell(part.total, c)) } : null,
+          rows: part.rows.map(cells(part.columns)),
+          total: part.total ? cells(part.columns)(part.total) : null,
         })),
       });
     } catch (e) { send(res, e, next); }
   });
+
+  // Go's Reports over any period, and its counter pages (receipt PDF, the
+  // drawer, the venue's own screens): files of their own (owner, 2026-12-25).
+  router.use(require('./tap_overview').tapOverviewRoutes({ pool, terminal, send, reportReader, TapError }));
+  router.use(require('./tap_counter').tapCounterRoutes({ pool, secret, terminal, send, managerOf, reportReader, TapError, broadcast }));
 
   // ---- Today across the venue (owner, 2026-10-28: live reports on Go) ---------
   //
@@ -780,7 +799,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
       };
       const [totals] = await q(`SELECT COUNT(*) AS sales, COALESCE(SUM(o.total_minor), 0) AS net_minor,
           COALESCE(SUM(o.covers), 0) AS covers, COALESCE(SUM(o.gratuity_minor), 0) AS tips_minor,
-          COALESCE(SUM(o.voucher_minor + o.points_value_minor + o.promo_minor), 0) AS discount_minor,
+          COALESCE(SUM(COALESCE(o.discount_minor, 0) + o.voucher_minor + o.points_value_minor + o.promo_minor), 0) AS discount_minor,
           MIN(o.closed_at) AS first_at, MAX(o.closed_at) AS last_at
         FROM epos_orders o WHERE ${w}`);
       const payments = await q(`SELECT pay.method AS method, COUNT(*) AS count,
@@ -795,7 +814,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
           COALESCE(SUM(l.quantity * l.unit_price_minor), 0) AS total_minor
         FROM epos_order_lines l JOIN epos_orders o ON o.id = l.order_id
         LEFT JOIN bo_products p ON p.pluid = l.plu_id AND p.email = o.email
-        WHERE ${w} GROUP BY name ORDER BY total_minor DESC LIMIT 12`);
+        WHERE ${w} GROUP BY COALESCE(NULLIF(TRIM(p.department_name), ''), 'Unassigned') ORDER BY total_minor DESC LIMIT 12`);
       // The last five payments, newest first (owner, 2026-12-12): the Home of
       // a venue with no products shows them under the day's takings.
       const recent = await q(`SELECT pay.method AS method, COALESCE(pay.applied_minor, pay.amount_minor) AS amount_minor,

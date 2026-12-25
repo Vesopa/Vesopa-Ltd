@@ -17,6 +17,7 @@ import 'package:vesopa_go/ui/theme.dart';
 import '../data/journal.dart';
 import '../data/receipts.dart';
 import 'receipt_bits.dart';
+import 'receipt_paper.dart';
 import 'receipt_print.dart';
 import 'receipt_view.dart';
 import 'refund_page.dart';
@@ -80,8 +81,8 @@ class SaleDetailPage extends ConsumerWidget {
             tooltip: tr('More'),
             icon: const Icon(Icons.more_horiz_rounded),
             onSelected: (i) => switch (i) {
-              0 => _paper(context, sale),
-              1 => printReceipt(context, ref, sale),
+              0 => openReceiptPaper(context, sale),
+              1 => printReceipt(context, ref, sale, reprint: true),
               _ => emailReceipt(context, ref, sale.id),
             },
             itemBuilder: (_) => [
@@ -117,7 +118,7 @@ class SaleDetailPage extends ConsumerWidget {
                         minimumSize: const Size(48, 48),
                         textStyle: receiptLetters(context).bodyLarge?.copyWith(fontWeight: FontWeight.w700),
                       ),
-                      onPressed: () => _paper(context, sale),
+                      onPressed: () => openReceiptPaper(context, sale),
                       icon: const Icon(Icons.receipt_long_rounded),
                       label: Text(tr('See it as printed')),
                     ),
@@ -131,13 +132,6 @@ class SaleDetailPage extends ConsumerWidget {
       ]),
     );
   }
-
-  static void _paper(BuildContext context, SaleRecord sale) => Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(tr('Receipt {0}', [sale.label]), style: receiptHeading(context))),
-          body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [ReceiptView(sale: sale)])),
-        ),
-      ));
 }
 
 /// Nothing to show yet, or at all, and why.
@@ -386,7 +380,7 @@ class _Keys extends ConsumerWidget {
                 if (state.note != null) ...[_where(context, state.note!), const SizedBox(height: 10)],
                 Row(children: [
                   if (keyed) ...[Expanded(child: _RefundKey(sale: sale, state: state)), const SizedBox(width: 10)],
-                  key('receipt-print', Icons.print_outlined, tr('Print again'), () => printReceipt(context, ref, sale)),
+                  key('receipt-print', Icons.print_outlined, tr('Print again'), () => printReceipt(context, ref, sale, reprint: true)),
                   const SizedBox(width: 10),
                   key('receipt-email', Icons.mail_outline_rounded, tr('Email it'), () => emailReceipt(context, ref, sale.id)),
                 ]),
@@ -408,12 +402,14 @@ class ReceiptPane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final (:sale, :loading, :failed) = receiptNow(ref, saleId);
     if (sale == null) return ReceiptMissing(id: saleId, loading: loading, failed: failed);
-    final paper = ReceiptView(sale: sale);
-    final beside = _Beside(sale: sale);
+    final paper = ReceiptPaper(sale: sale);
+    final history = _History(sale: sale);
     return LayoutBuilder(builder: (context, box) {
       if (box.maxWidth < 600 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 1.3)) {
-        // An iPad held upright: the keys first, the paper under them.
-        return ListView(padding: const EdgeInsets.all(24), children: [beside, const SizedBox(height: 24), paper]);
+        // An iPad held upright: the keys first, then the paper, with what has
+        // happened to it under that, so the receipt is what is seen.
+        final paired = MediaQuery.textScalerOf(context).scale(1) <= 1.15;
+        return ListView(padding: const EdgeInsets.all(24), children: [_Beside(sale: sale, paired: paired), const SizedBox(height: 24), paper, const SizedBox(height: 24), history]);
       }
       return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         // A long receipt scrolls; its keys stay where they are.
@@ -421,20 +417,55 @@ class ReceiptPane extends ConsumerWidget {
           width: box.maxWidth >= 700 ? 396 : 336,
           child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(26, 22, 15, 40), child: paper),
         ),
-        Expanded(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(15, 22, 26, 24), child: beside)),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(15, 22, 26, 24),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_Beside(sale: sale), const SizedBox(height: 22), history]),
+          ),
+        ),
       ]);
     });
   }
 }
 
-class _Beside extends ConsumerWidget {
-  const _Beside({required this.sale});
+/// What has happened to it, and what can still go back.
+class _History extends StatelessWidget {
+  const _History({required this.sale});
   final SaleRecord sale;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _Card(padding: const EdgeInsets.all(18), child: _Happened(sale: sale)),
+        if (sale.refundedMinor > 0 && sale.refundableMinor > 0) ...[const SizedBox(height: 22), _Left(sale: sale)],
+      ]);
+}
+
+/// What it came to, and the keys.
+class _Beside extends ConsumerWidget {
+  const _Beside({required this.sale, this.paired = false});
+  final SaleRecord sale;
+
+  /// Print and Email on one line, where there is the width for both.
+  final bool paired;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = receiptLetters(context);
     final state = _refundState(ref, sale);
+    final print = OutlinedButton.icon(
+      key: const ValueKey('receipt-print'),
+      style: plainKey(context),
+      onPressed: () => printReceipt(context, ref, sale, reprint: true),
+      icon: const Icon(Icons.print_outlined),
+      label: Text(tr('Print again')),
+    );
+    final email = OutlinedButton.icon(
+      key: const ValueKey('receipt-email'),
+      style: plainKey(context),
+      onPressed: () => emailReceipt(context, ref, sale.id),
+      icon: const Icon(Icons.mail_outline_rounded),
+      label: Text(tr('Email it')),
+    );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(receiptTitle(sale), style: t.bodyMedium?.copyWith(fontSize: 15, color: context.goMuted)),
       Align(
@@ -455,24 +486,13 @@ class _Beside extends ConsumerWidget {
       const SizedBox(height: 22),
       if (state.open || state.shut != null) ...[_RefundKey(sale: sale, state: state), const SizedBox(height: 10)],
       if (state.note != null) ...[_where(context, state.note!), const SizedBox(height: 12)],
-      OutlinedButton.icon(
-        key: const ValueKey('receipt-print'),
-        style: plainKey(context),
-        onPressed: () => printReceipt(context, ref, sale),
-        icon: const Icon(Icons.print_outlined),
-        label: Text(tr('Print again')),
-      ),
-      const SizedBox(height: 10),
-      OutlinedButton.icon(
-        key: const ValueKey('receipt-email'),
-        style: plainKey(context),
-        onPressed: () => emailReceipt(context, ref, sale.id),
-        icon: const Icon(Icons.mail_outline_rounded),
-        label: Text(tr('Email it')),
-      ),
-      const SizedBox(height: 22),
-      _Card(padding: const EdgeInsets.all(18), child: _Happened(sale: sale)),
-      if (sale.refundedMinor > 0 && sale.refundableMinor > 0) ...[const SizedBox(height: 22), _Left(sale: sale)],
+      if (paired)
+        Row(children: [Expanded(child: print), const SizedBox(width: 10), Expanded(child: email)])
+      else ...[
+        print,
+        const SizedBox(height: 10),
+        email,
+      ],
     ]);
   }
 }

@@ -236,7 +236,8 @@ bool receiptMatches(SaleRecord s, String query) {
   if (q.isEmpty) return true;
   bool word(String v) => ' ${v.toLowerCase()}'.contains(' $q');
   if (word(receiptTitle(s)) || word(s.customer) || word(s.clerk)) return true;
-  if (s.label.toLowerCase().startsWith(q)) return true;
+  // This device's own number, or the one printed on the paper.
+  if (s.label.toLowerCase().startsWith(q) || (q.length > 2 && paperNumber(s.id).toLowerCase().startsWith(q))) return true;
   final amount = (s.totalMinor / 100).toStringAsFixed(2);
   // Whole pounds find that many pounds and any pence; "2" is not every £2x.
   return q.contains('.') ? amount.startsWith(q) : amount.split('.').first == q;
@@ -248,6 +249,13 @@ bool receiptMatches(SaleRecord s, String query) {
       takenMinor: sales.fold(0, (n, s) => n + s.totalMinor),
       backMinor: sales.fold(0, (n, s) => n + s.refundedMinor),
     );
+
+/// The number at the foot of the printed receipt: the first eight characters of
+/// the sale's id, as the till and the back office print it (receipt_pdf.js).
+String paperNumber(String id) {
+  final clean = id.replaceAll('-', '').toUpperCase();
+  return clean.length <= 8 ? clean : clean.substring(0, 8);
+}
 
 /// "£1,284.60": the day's money is long enough to need its comma.
 String moneyLong(int minor) => money(minor).replaceAllMapped(RegExp(r'\B(?=(\d{3})+\.)'), (_) => ',');
@@ -378,7 +386,45 @@ class ServerDay {
 }
 
 DateTime dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
+
+/// The day before, by the calendar: the night the clocks change is not 24 hours.
+DateTime dayBefore(DateTime d) => DateTime(d.year, d.month, d.day - 1);
 bool sameDay(DateTime a, DateTime b) => dayOf(a) == dayOf(b);
+
+const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/// "Saturday 19 December", with the year when it is not this one.
+String dayWords(DateTime d) =>
+    '${tr(_days[d.weekday - 1])} ${d.day} ${tr(_months[d.month - 1])}${d.year == DateTime.now().year ? '' : ' ${d.year}'}';
+
+/// "Today", "Yesterday", or the day.
+String dayName(DateTime d) {
+  final now = DateTime.now();
+  if (sameDay(d, now)) return tr('Today');
+  return sameDay(d, dayBefore(now)) ? tr('Yesterday') : dayWords(d);
+}
+
+/// [sales] (newest first) a day at a time. The list called Today is everything
+/// since the last End of day, which may be a week of them.
+List<({DateTime day, List<SaleRecord> sales})> byDay(List<SaleRecord> sales) {
+  final out = <({DateTime day, List<SaleRecord> sales})>[];
+  for (final s in sales) {
+    if (out.isEmpty || !sameDay(out.last.day, s.at)) out.add((day: dayOf(s.at), sales: []));
+    out.last.sales.add(s);
+  }
+  return out;
+}
+
+/// The day the last End of day was run (or the first sale kept, when it never
+/// was), for as long as a sale from an earlier day than today is still here.
+DateTime? noEndOfDaySince(JournalState j) {
+  final now = DateTime.now();
+  final oldest = j.sales.isEmpty ? null : j.sales.map((s) => s.at).reduce((a, b) => a.isBefore(b) ? a : b);
+  if (oldest == null || sameDay(oldest, now) || oldest.isAfter(now)) return null;
+  final started = j.dayStarted;
+  return started == null || started.isAfter(oldest) ? oldest : started;
+}
 
 /// Every till's sales on a day (local midnight to midnight). Nothing in the
 /// demo, and an error with no connection: the page then shows its own.
