@@ -52,7 +52,7 @@ Future<bool> askToSignOut(BuildContext context, WidgetRef ref, {required String 
         title: Text(title),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(body),
-          if (!left.hasData) const Padding(padding: EdgeInsets.only(top: 16), child: LinearProgressIndicator()),
+          if (left.connectionState != ConnectionState.done) const Padding(padding: EdgeInsets.only(top: 16), child: LinearProgressIndicator()),
           if ((left.data ?? 0) > 0) ...[
             const SizedBox(height: 12),
             Text(tr('Not sent to the back office yet: {0}. Nothing is lost: it stays on this device and goes when the device signs in to {1} again.', [left.data, s.venue?.name ?? tr('this venue')])),
@@ -60,7 +60,7 @@ Future<bool> askToSignOut(BuildContext context, WidgetRef ref, {required String 
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
-          FilledButton(onPressed: left.hasData ? () => Navigator.pop(c, true) : null, child: Text(yes)),
+          FilledButton(onPressed: left.connectionState == ConnectionState.done ? () => Navigator.pop(c, true) : null, child: Text(yes)),
         ],
       ),
     ),

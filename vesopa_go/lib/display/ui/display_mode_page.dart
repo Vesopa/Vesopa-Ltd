@@ -287,8 +287,8 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
       appVersion: 'go',
       cloudBase: apiBase,
     )
-      ..onBasket = _onBasket
-      ..onControl = _onControl
+      ..onBasket = ((raw) => run == _run ? _onBasket(raw) : null)
+      ..onControl = ((raw) => run == _run ? _onControl(raw) : null)
       ..onPaired = (terminal, name) async {
         final p = await SharedPreferences.getInstance();
         await p.setString('display.remote_pairing', jsonEncode({'terminal': terminal, 'terminalName': name}));

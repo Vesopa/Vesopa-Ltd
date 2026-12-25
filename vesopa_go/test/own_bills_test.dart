@@ -28,6 +28,7 @@ class _Plan extends TapApi {
   final bills = <String, Map<String, dynamic>>{};
   final removed = <String>{};
   final calls = <String>[];
+  final paid = <String>{}; // the sales it has
 
   void _up() {
     if (down) throw const TapApiError(0, 'No connection');
@@ -51,6 +52,13 @@ class _Plan extends TapApi {
     calls.add('save $id');
     bills[id] = {...jsonDecode(jsonEncode(bill)) as Map<String, dynamic>, 'rev': ++rev};
     return {'ok': true, 'rev': rev};
+  }
+
+  @override
+  Future<Map<String, dynamic>> receipt(String id) async {
+    _up();
+    if (!paid.contains(id)) throw const TapApiError(404, 'No such receipt');
+    return {'order': {'id': id}, 'lines': <Object>[]};
   }
 
   @override
@@ -185,6 +193,20 @@ void main() {
     expect(back.heldBy, isNull);
     expect(back.lines.last.choices.map((c) => (c.name, c.priceMinor, c.plu)), [('Rare', 0, null), ('Peppercorn sauce', 250, 9)]);
     expect(back.totalMinor, 3000);
+  });
+
+  test('one an older version left on the plan though it was paid is closed there, not brought back', () async {
+    final id = await serve();
+    plan.paid.add(id);
+    box!.dispose();
+    box = null;
+    SharedPreferences.setMockInitialValues({});
+    await open();
+    plan.calls.clear();
+    await session().pullBills();
+    await _rest();
+    expect(s().bills, isEmpty);
+    expect(plan.calls, ['read', 'close $id settled']);
   });
 
   test('paid here while the back office could not be told: not back, and it is told', () async {

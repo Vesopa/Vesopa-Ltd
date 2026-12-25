@@ -723,9 +723,10 @@ class TapSession extends Notifier<TapState> {
     if (_deviceId.isEmpty) _deviceId = _uuid.v4().replaceAll('-', '');
     if (token == null || venue == null) {
       await VenueKeep.enter('');
-      if (!ref.mounted || state.phase != Phase.booting) return;
-      await ref.read(journalProvider.notifier).toVenue('');
-      if (!ref.mounted || state.phase != Phase.booting) return;
+      if (!ref.mounted) return;
+      // Not over a day opened meanwhile, as tests do.
+      if (state.phase == Phase.booting) await ref.read(journalProvider.notifier).toVenue('');
+      if (!ref.mounted) return;
       state = state.copyWith(phase: Phase.welcome);
       return;
     }
@@ -1046,7 +1047,9 @@ class TapSession extends Notifier<TapState> {
   /// how many are left.
   Future<int> sendWaiting() async {
     if (state.demo) return 0;
-    await _flushOutbox().timeout(const Duration(seconds: 8), onTimeout: () {});
+    try {
+      await _flushOutbox().timeout(const Duration(seconds: 8));
+    } catch (_) {} // still trying, or it failed: they are kept either way
     return _outbox.pending();
   }
 
@@ -1342,7 +1345,7 @@ class TapSession extends Notifier<TapState> {
     final whole = _cursor == 0; // as Go starts: every bill on the plan
     try {
       final feed = await ref.read(apiProvider).openBills(since: _cursor);
-      final sold = whole ? await _outbox.sales() : const <String>{};
+      final sold = whole ? {...await _outbox.sales(), ...await _paidAlready(feed)} : const <String>{};
       if (visit != _visit) return;
       final bills = Map.of(state.bills);
       for (final b in feed['bills'] as List? ?? const []) {
@@ -1368,6 +1371,25 @@ class TapSession extends Notifier<TapState> {
     } on TapApiError catch (e) {
       state = state.copyWith(online: e.status != 0);
     }
+  }
+
+  /// Of the bills on the plan as ours that this device knows nothing of, those
+  /// that were paid: an older version told the plan only once, and with no
+  /// connection just then the bill stayed on it.
+  Future<Set<String>> _paidAlready(Map<String, dynamic> feed) async {
+    final ids = [
+      for (final b in (feed['bills'] as List? ?? const []).whereType<Map<dynamic, dynamic>>())
+        if (b['terminal'] == terminalName && !state.bills.containsKey(b['id']) && !_own.closed.containsKey(b['id'])) '${b['id']}',
+    ];
+    final paid = await Future.wait([
+      for (final id in ids)
+        ref.read(apiProvider).receipt(id).then((r) => r['order'] != null, onError: (Object e) {
+          // No answer: the plan is read again. No such receipt: it is open.
+          if (e is TapApiError && e.status == 0) throw e;
+          return false;
+        }),
+    ]);
+    return {for (final (i, id) in ids.indexed) if (paid[i]) id};
   }
 
   /// A bill on the venue's plan under this device's own name. What is open here
