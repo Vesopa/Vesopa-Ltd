@@ -183,6 +183,22 @@ Classic with its factory keys (`tag.h`).
 - A chip whose id can be changed can still be copied. For anything worth money use
   NTAG 424 DNA (below).
 
+## Cancel (firmware 0.12.1, Vesopa Go's next version)
+
+Owner, 2026-12-25: "sometimes the cancel button is not working". Whoever presses
+Cancel has their answer at once; the reader is told until it has heard:
+- Vesopa Go said it once over the Wi-Fi and lost it when the reader was busy; now it
+  says it again, and a new job waits for the reader to let go.
+- The server ends the job itself, tells the reader down the live link and at every
+  hello until it answers, and holds the next job back until then (2.5 s at most).
+- The reader answers the Wi-Fi from a task of its own, and its Wi-Fi no longer dozes
+  between packets, so it hears a Cancel while it is reading a card; what was cancelled
+  stays cancelled. Bench, a request every 60 ms for a minute: 0.12.0 lost 5 of 265 and
+  took up to 0.9 s with a card on it; 0.12.1 lost none of 904, at most 23 ms with a card.
+
+An update whose connection breaks off goes on from where it stopped (0.12.1), up to
+fifteen times: 300 ms from the server the file takes about three minutes.
+
 ## Which version, and when
 
 admin.vesopa.com > Readers (`vesopa_server/src/reader_policy.js`): one choice for

@@ -8,10 +8,11 @@
       method,
       headers: { Accept: 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: raw || (body ? JSON.stringify(body) : undefined),
+      signal: AbortSignal.timeout(raw ? 120000 : 10000),
     });
     let data = null;
     try { data = await res.json(); } catch { /* a page, not JSON: signed out */ }
-    if (!res.ok || !data) throw new Error((data && data.error) || 'That did not work. Reload the page and try again.');
+    if (!res.ok || !data) throw Object.assign(new Error((data && data.error) || 'That did not work. Reload the page and try again.'), { status: res.status });
     return data;
   }
 
@@ -80,12 +81,15 @@
     $('reader-state').classList.toggle('green', r.online);
     $('reader-count').textContent = r.read_count;
     drawReads(data.reads);
+    others(r.waiting || []);
     const u = r.update;
     if (u.state === 'wanted' || u.state === 'sent') $('reader-update').textContent = `Updating to ${u.version}. It takes about a minute: keep the reader plugged in.`;
     // A new version is running, or the update ended: the page's buttons follow.
     if (r.fw && r.fw !== firmware) { firmware = r.fw; if (!running) window.location.reload(); }
   }
-  let running = null;
+  let running = null;   // the job this page started, from the moment its button is pressed
+  let waiting = [];     // jobs on this reader started somewhere else (Vesopa Go, the back office)
+  let others = () => {};
   (async () => {
     for (;;) {
       if (!document.hidden) try { await refresh(); } catch { /* the next round tries again */ }
@@ -100,7 +104,14 @@
   const button = (name) => work.querySelector(`[data-do="${name}"]`);
   const busy = (on) => {
     for (const b of work.querySelectorAll('button')) if (b.dataset.do !== 'cancel') b.disabled = on;
-    button('cancel').hidden = !on;
+    button('cancel').hidden = !on && !waiting.length;
+  };
+  others = (jobs) => {
+    waiting = jobs.map((j) => j.id).filter((id) => !running || id !== running.id);
+    if (running) return;
+    button('cancel').hidden = !waiting.length;
+    if (waiting.length) say('This reader is waiting for a card, started somewhere else.');
+    else if ($('reader-say').textContent.startsWith('This reader is waiting')) say('');
   };
   const inWords = (job) => {
     const r = job.result || {};
@@ -116,31 +127,60 @@
   /** Starts something on the reader, and says how it went. */
   async function run(start, prompt) {
     if (running) return;
+    const mine = running = { id: null, cancelled: false };
     busy(true);
     say(prompt);
     try {
       const { job } = await start();
-      running = job.id;
+      mine.id = job.id;
+      if (mine.cancelled) return void letGo(job.id);  // Cancel was quicker than the server
       const until = Date.now() + 75 * 1000;
-      while (Date.now() < until) {
+      while (Date.now() < until && !mine.cancelled) {
         await wait(700);
-        const { job: now } = await ask(`${base}/jobs/${encodeURIComponent(job.id)}`);
+        if (mine.cancelled) return;
+        let now;
+        try { ({ job: now } = await ask(`${base}/jobs/${encodeURIComponent(job.id)}`)); } catch (e) {
+          if (e.status === 404) throw e;
+          continue;  // a moment without the network: the reader is still waiting, so ask again
+        }
+        if (mine.cancelled) return;
         if (now.state !== 'done') continue;
         const r = now.result || {};
         return say(inWords(now), ['error', 'timeout'].includes(r.status) || r.outcome === 'refused');
       }
-      say('The reader did not answer in time.', true);
+      if (!mine.cancelled) say('The reader did not answer in time.', true);
     } catch (e) {
-      say(e.message, true);
+      if (!mine.cancelled) say(e.message, true);
     } finally {
-      running = null;
-      busy(false);
+      if (running === mine) { running = null; busy(false); }
     }
   }
   const post = (path, body) => ask(`${base}${path}`, { method: 'POST', csrf, body: body || {} });
+  /** Tells the server a job is off, again if the network drops it. */
+  async function letGo(id) {
+    for (let i = 0; i < 6; i++) {
+      try { return void await post(`/jobs/${encodeURIComponent(id)}/cancel`); } catch (e) {
+        if (e.status === 404) return;
+        await wait(500 * (i + 1));
+      }
+    }
+    say('The server could not be reached to cancel. The reader stops by itself after a minute.', true);
+  }
 
   button('read').addEventListener('click', () => run(() => post('/jobs'), 'Hold the phone or the card on the reader now…'));
-  button('cancel').addEventListener('click', () => { if (running) post(`/jobs/${encodeURIComponent(running)}/cancel`).catch(() => {}); });
+  // Cancel answers at once; the reader hears of it behind the scenes.
+  button('cancel').addEventListener('click', () => {
+    const ids = [...waiting];
+    if (running) {
+      running.cancelled = true;
+      if (running.id) ids.push(running.id);
+      running = null;
+    }
+    waiting = [];
+    busy(false);
+    say('Cancelled.');
+    ids.forEach(letGo);
+  });
   if (!work.dataset.write) return;
   const replace = () => $('reader-replace').checked;
   button('wipe').addEventListener('click', () => {

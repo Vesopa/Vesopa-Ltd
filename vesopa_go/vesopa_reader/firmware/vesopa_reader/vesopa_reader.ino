@@ -47,7 +47,7 @@
 #include "smart_tap.h"
 #include "tag.h"
 
-#define FW_VERSION "0.12.0"
+#define FW_VERSION "0.12.1"
 // Found in the built file by tool/release_firmware.py, so a release is never named the wrong version.
 static const char FW_MARK[] = "vesopa-reader-fw:" FW_VERSION;
 
@@ -367,6 +367,8 @@ static bool findCard(pn532::Target &t, bool passes) {
 
 static bool startJob(const String &id, const String &kind, uint32_t amount, const String &currency, bool fromCloud,
                      const String &purpose = "", const String &prompt = "", const String &url = "", bool replace = false) {
+  // The job before was cancelled a moment ago: the loop is letting go of it (0.12.1). Never called from the loop.
+  for (int i = 0; i < 250 && job.cancel && job.state == WAITING && job.id != id; i++) delay(10);
   Guard g;
   if (updating) return false;
   if (job.state == WAITING) return job.id == id;  // the same job twice is fine
@@ -394,6 +396,8 @@ static bool startJob(const String &id, const String &kind, uint32_t amount, cons
 // phone: the id is a random one (4 bytes starting 0x08), as a phone or watch gives each tap, so it
 // names nobody and is no use as a member card.
 static void finish(const char *status, const char *message, const emv::Card *card, const String &uid, bool phone = false) {
+  // Cancelled while the card was being read: cancelled it is (0.12.1).
+  if (job.cancel) { status = "cancelled"; message = "Cancelled"; card = nullptr; }
   JsonDocument d;
   d["status"] = status;
   d["test"] = true;
@@ -405,7 +409,7 @@ static void finish(const char *status, const char *message, const emv::Card *car
     if (card->expiry[0]) c["expiry"] = card->expiry;
     if (card->label[0]) c["label"] = card->label;
     if (card->wallet) c["wallet"] = true;
-  } else if (uid.length()) {
+  } else if (uid.length() && !job.cancel) {
     JsonObject c = d["card"].to<JsonObject>();
     c["scheme"] = "tag";
     c["uid"] = uid;
@@ -424,6 +428,7 @@ static void finish(const char *status, const char *message, const emv::Card *car
 // {"status":"read","credential":{"type":"uid|sun|phone","value":"...","tech":"..."}}
 // asCard: also as a plain card's id, for a reader's user who asked to read any card.
 static void finishCredential(const char *type, const String &value, const char *tech, const String &uid = "", bool asCard = false) {
+  if (job.cancel) return finish("cancelled", "Cancelled", nullptr, "");
   JsonDocument d;
   d["status"] = "read";
   d["test"] = true;
@@ -481,7 +486,7 @@ static bool gtAsk(void *, const uint8_t *select, size_t len, gtap::Commands &out
   gtSelect = hexOf(select, len);
   gtState = GT_ASK;
   xSemaphoreGive(gtLock);
-  while (gtState < GT_ANSWER && millis() - start < GT_WAIT_MS && linkUp) delay(2);
+  while (gtState < GT_ANSWER && millis() - start < GT_WAIT_MS && linkUp && !job.cancel) delay(2);
   xSemaphoreTake(gtLock, portMAX_DELAY);
   const bool ok = gtState == GT_ANSWER;
   if (ok) out = gtCommands;
@@ -1034,6 +1039,15 @@ static void setupWeb() {
   web.begin();
 }
 
+// The little server has a task of its own (0.12.1): in the loop it could not answer while a card was being
+// read, a second or more, and Vesopa Go's Cancel was lost. What it touches of the job is under Guard.
+static void webTask(void *) {
+  for (;;) {
+    if (WiFi.status() == WL_CONNECTED) web.handleClient();
+    delay(4);
+  }
+}
+
 // ---- Vesopa server (when the local way does not answer) --------------------------------
 
 static WiFiClientSecure tls;
@@ -1411,46 +1425,65 @@ static void otaRun() {
   uint8_t *buf = (uint8_t *)malloc(4096);
   mbedtls_md_context_t md;
   mbedtls_md_init(&md);
-  HTTPClient http;
-  http.setReuse(false);
-  http.setTimeout(20000);
-  http.setConnectTimeout(8000);
   if (!buf || mbedtls_md_setup(&md, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 0) || mbedtls_md_starts(&md)) {
     why = "Not enough memory to update";
-  } else if (!http.begin(tls, server + "/api/reader/firmware/" + version)) {
-    why = "Could not reach the Vesopa server";
   } else {
-    http.addHeader("Authorization", "Bearer " + cloudToken);
-    const int code = http.GET();
-    if (code != 200) {
-      why = "The download did not start (" + String(code) + ")";
-    } else if (http.getSize() != (int)otaSize) {
-      why = "The download is not the size it should be";
-    } else if (!Update.begin(otaSize, U_FLASH)) {
-      why = String("Could not prepare the memory: ") + Update.errorString();
-      retry = false;
-    } else {
-      auto *in = http.getStreamPtr();
-      uint32_t got = 0, heard = millis();
-      int told = 0;
-      while (got < otaSize) {
-        const int ready = in->available();
-        if (ready <= 0) {
-          if (!in->connected() || millis() - heard > 20000 || millis() - started > 8 * 60 * 1000) break;
-          delay(5);
-          continue;
-        }
-        const size_t want = min((size_t)min((uint32_t)4096, otaSize - got), (size_t)ready);
-        const int n = in->read(buf, want);
-        if (n <= 0) { delay(5); if (millis() - heard > 20000) break; continue; }
-        mbedtls_md_update(&md, buf, n);
-        if (Update.write(buf, n) != (size_t)n) { why = String("Could not write the memory: ") + Update.errorString(); break; }
-        got += n;
-        heard = millis();
-        if ((int)(got * 4ULL / otaSize) > told) { told = got * 4ULL / otaSize; rlog("update: %d%%", told * 25); }
-        delay(1);
+    // A connection that breaks off is taken up where it stopped (0.12.1): far from the server the whole
+    // file takes minutes, and starting again each time might never finish.
+    uint32_t got = 0;
+    int told = 0;
+    bool begun = false;
+    for (int go = 0; go < 15 && got < otaSize && !why.length() && millis() - started < 20 * 60 * 1000; go++) {
+      if (go) {
+        rlog("update: the connection broke off at %lu KB, going on from there", (unsigned long)(got / 1024));
+        tls.stop();
+        delay(go < 5 ? go * 1000 : 5000);
+        for (int i = 0; i < 60 && WiFi.status() != WL_CONNECTED; i++) delay(500);
       }
-      if (!why.length() && got < otaSize) why = "The download stopped part way";
+      HTTPClient http;
+      http.setReuse(false);
+      http.setTimeout(20000);
+      http.setConnectTimeout(8000);
+      if (!http.begin(tls, server + "/api/reader/firmware/" + version)) continue;
+      http.addHeader("Authorization", "Bearer " + cloudToken);
+      if (got) http.addHeader("Range", "bytes=" + String(got) + "-");
+      const int code = http.GET();
+      if (code <= 0 || code == 502 || code == 503 || code == 504) { http.end(); continue; }  // not there just now
+      if (code != (got ? 206 : 200)) {
+        why = "The download did not start (" + String(code) + ")";
+      } else if (http.getSize() != (int)(otaSize - got)) {
+        why = "The download is not the size it should be";
+      } else if (!begun && !Update.begin(otaSize, U_FLASH)) {
+        why = String("Could not prepare the memory: ") + Update.errorString();
+        retry = false;
+      } else {
+        begun = true;
+        auto *in = http.getStreamPtr();
+        uint32_t heard = millis();
+        while (got < otaSize) {
+          const int ready = in->available();
+          if (ready <= 0) {
+            if (!in->connected() || millis() - heard > 15000) break;
+            delay(5);
+            continue;
+          }
+          const size_t want = min((size_t)min((uint32_t)4096, otaSize - got), (size_t)ready);
+          const int n = in->read(buf, want);
+          if (n <= 0) { delay(5); if (millis() - heard > 15000) break; continue; }
+          mbedtls_md_update(&md, buf, n);
+          if (Update.write(buf, n) != (size_t)n) { why = String("Could not write the memory: ") + Update.errorString(); break; }
+          got += n;
+          heard = millis();
+          if ((int)(got * 4ULL / otaSize) > told) { told = got * 4ULL / otaSize; rlog("update: %d%%", told * 25); }
+          delay(1);
+        }
+      }
+      http.end();
+    }
+    if (!why.length() && got < otaSize) why = begun ? "The download stopped part way" : "Could not reach the Vesopa server";
+    if (!begun) {
+      // nothing was written
+    } else {
       if (!why.length()) {
         uint8_t sum[32];
         mbedtls_md_finish(&md, sum);
@@ -1465,7 +1498,6 @@ static void otaRun() {
         prefs.putString("otaTo", version);
         if (Update.end()) {
           rlog("update written and checked in %lu s: restarting into %s", (unsigned long)((millis() - started) / 1000), version.c_str());
-          http.end();
           Serial.flush();
           delay(300);
           ESP.restart();
@@ -1475,7 +1507,6 @@ static void otaRun() {
         retry = false;
       }
     }
-    http.end();
   }
   mbedtls_md_free(&md);
   free(buf);
@@ -1646,6 +1677,9 @@ static void connectWifi() {
   wifiState = "connecting";
   WiFi.setHostname(("vesopa-reader-" + readerId.substring(3)).c_str());
   WiFi.mode(WIFI_STA);
+  // The Wi-Fi does not doze between packets (0.12.1): a reader is plugged in, and dozing made every answer
+  // to Vesopa Go wait 80 ms or more and lost some. With Bluetooth on it must doze: the two share the radio.
+  WiFi.setSleep(bleOn ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
   WiFi.begin(ssid.c_str(), wifiPass.c_str());
 }
 
@@ -1974,7 +2008,11 @@ void loop() {
       wifiState = "online";
       rlog("on Wi-Fi %s at %s (signal %d dBm)", ssid.c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
       static bool webUp = false;
-      if (!webUp) { setupWeb(); webUp = true; }
+      if (!webUp) {
+        setupWeb();
+        webUp = true;
+        xTaskCreatePinnedToCore(webTask, "web", 8192, nullptr, 1, nullptr, 1);
+      }
       startMdns();
     } else if (ssid.length()) {
       if (wifiState == "online") connectingSince = millis();
@@ -1983,7 +2021,7 @@ void loop() {
     }
     infoDirty = true;
   }
-  if (st == WL_CONNECTED) { web.handleClient(); startMdns(); }
+  if (st == WL_CONNECTED) startMdns();
   else if (ssid.length() && millis() - connectingSince > 30000) { connectingSince = millis(); WiFi.reconnect(); }
 
   // Off the Wi-Fi for 90 s (0.6.0, owner: "always connect to the last connected wifi and if not

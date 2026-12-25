@@ -273,6 +273,69 @@ test('live link: a cancel reaches the reader at once; logs come up it', async ()
   });
 });
 
+test('Cancel is over at once, the reader is told until it answers, and a new job waits for that', async () => {
+  await withServer(async (call) => {
+    const go = tillToken('kitchen@x');
+    const at = '/api/go/readers/VR-CANCEL';
+    const { body: { token } } = await call(go, 'POST', '/api/go/readers/pair', { reader_id: 'VR-CANCEL' });
+    const job = (id) => call(go, 'POST', `${at}/jobs`, { id, kind: 'read' });
+    const cancel = async (id) => (await call(go, 'POST', `${at}/jobs/${id}/cancel`)).body.job;
+    const state = async (id) => { const j = (await call(go, 'GET', `${at}/jobs/${id}`)).body.job; return [j.state, j.result.status]; };
+    const ws = await openLink(token);
+    try {
+      ws.say({ t: 'hello', fw: '0.12.0' });
+      await ws.next();
+      await job('job-can-1');
+      assert.equal((await ws.next()).id, 'job-can-1');
+      const c = await cancel('job-can-1');
+      assert.deepEqual([c.state, c.result.status], ['done', 'cancelled'], 'the clerk has the answer before the reader');
+      assert.deepEqual(await ws.next(), { t: 'cancel', id: 'job-can-1' });
+      // The reader missed it: every hello says it again.
+      ws.say({ t: 'hello', fw: '0.12.0' });
+      assert.deepEqual((await ws.next()).cancel, ['job-can-1']);
+
+      // Started again straight away: held back until the reader has let go, then sent at once.
+      await job('job-can-2');
+      const early = await Promise.race([ws.next().then((m) => m.t), new Promise((r) => setTimeout(() => r('nothing yet'), 300))]);
+      assert.equal(early, 'nothing yet');
+      ws.say({ t: 'result', id: 'job-can-1', status: 'read', card: { scheme: 'tag', uid: '04A1B2C3D4E5F6' } });
+    } finally {
+      ws.close();
+    }
+    assert.deepEqual(await state('job-can-1'), ['done', 'cancelled'], 'a card read as it was cancelled does not undo it');
+  });
+
+  // The same again, reading every message: the new job follows the reader's answer.
+  await withServer(async (call) => {
+    const go = tillToken('kitchen@x');
+    const { body: { token } } = await call(go, 'POST', '/api/go/readers/pair', { reader_id: 'VR-CANCE2' });
+    const at = '/api/go/readers/VR-CANCE2/jobs';
+    const ws = await openLink(token);
+    try {
+      ws.say({ t: 'hello', fw: '0.12.0' });
+      await ws.next();
+      await call(go, 'POST', at, { id: 'job-can-3', kind: 'read' });
+      await ws.next();
+      await call(go, 'POST', `${at}/job-can-3/cancel`);
+      assert.equal((await ws.next()).t, 'cancel');
+      await call(go, 'POST', at, { id: 'job-can-4', kind: 'read' });
+      ws.say({ t: 'result', id: 'job-can-3', status: 'cancelled' });
+      const two = [await ws.next(), await ws.next()].map((m) => [m.t, m.id]).sort();
+      assert.deepEqual(two, [['ack', 'job-can-3'], ['job', 'job-can-4']]);
+      ws.say({ t: 'hello', fw: '0.12.0' });
+      assert.deepEqual((await ws.next()).cancel, [], 'it has heard');
+      // A reader that never answers does not hold the next job for ever.
+      await call(go, 'POST', `${at}/job-can-4/cancel`);
+      await ws.next();
+      await call(go, 'POST', at, { id: 'job-can-5', kind: 'read' });
+      const next = await ws.next();
+      assert.deepEqual([next.t, next.id], ['job', 'job-can-5']);
+    } finally {
+      ws.close();
+    }
+  });
+});
+
 test('live link: another venue cannot see or drive the reader', async () => {
   await withServer(async (call) => {
     const { body: { token } } = await call(tillToken('kitchen@x'), 'POST', '/api/go/readers/pair', { reader_id: 'VR-LIVE03' });

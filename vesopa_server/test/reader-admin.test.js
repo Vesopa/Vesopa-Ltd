@@ -164,9 +164,19 @@ test('writing a card: named on the next tap, a copy refused, written again for s
   r = await tap(second.token);
   assert.deepEqual([r.reason, r.venue, r.holder], ['other_venue', 'Pontardawe RFC', undefined]);
 
-  const wiped = await write({ erase: true }, second.token);
+  // Cancelled, but the reader was already writing: the card is known all the same.
+  const { job: late } = (await call(ADMIN, 'POST', `${api}/write`, { holder_id: MEMBER, name: 'Ann Jones' })).body;
+  const lateUrl = (await call(token, 'GET', '/api/reader/jobs')).body.job.url;
+  assert.equal((await call(ADMIN, 'POST', `${api}/jobs/${late.id}/cancel`)).body.job.result.status, 'cancelled');
+  await call(token, 'POST', `/api/reader/jobs/${late.id}/result`, { status: 'written', old: second.token, credential: { type: 'uid', value: UID, tech: 'ntag215' } });
+  await new Promise((done) => setTimeout(done, 20));
+  assert.equal((await call(ADMIN, 'GET', `${api}/jobs/${late.id}`)).body.job.result.status, 'written');
+  const lateToken = lateUrl.split('/mc/')[1];
+  assert.equal((await tap(lateToken)).outcome, 'ok');
+
+  const wiped = await write({ erase: true }, lateToken);
   assert.match(wiped.result.message, /wiped/);
-  assert.equal((await tap(second.token)).reason, 'tag_unknown');
+  assert.equal((await tap(lateToken)).reason, 'tag_unknown');
   // A reader cannot answer an ordinary job with "written".
   await call(till(KITCHEN), 'POST', '/api/go/readers/VR-WRITE1/jobs', { id: 'job-rd99', kind: 'read' });
   await call(token, 'GET', '/api/reader/jobs');

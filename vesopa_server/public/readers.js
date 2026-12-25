@@ -225,14 +225,19 @@ async function readerRun(kind) {
   }
   const job = 'bo-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const out = $('readers-result');
+  // Known before it is asked for, so Cancel works from the first moment.
+  const mine = readerPage.job = { reader: id, id: job, cancelled: false };
+  $('readers-cancel').hidden = false;
+  out.textContent = 'Asking the reader…';
   try {
     await api('/backoffice/readers/' + encodeURIComponent(id) + '/jobs', { method: 'POST', body: JSON.stringify({ id: job, kind, amount_minor: amount }) });
   } catch (e) {
+    readerPage.job = null;
+    $('readers-cancel').hidden = true;
     out.textContent = e.message;
     return;
   }
-  readerPage.job = { reader: id, id: job };
-  $('readers-cancel').hidden = false;
+  if (mine.cancelled) { readerPage.job = null; readerLetGo(id, job); return; }
   out.textContent = kind === 'pay'
     ? 'Training payment £' + (amount / 100).toFixed(2) + ': unlock Apple Pay or Google Pay (or take a card) and hold it on the reader…'
     : 'Tap a card, fob or tag on the reader…';
@@ -240,13 +245,15 @@ async function readerRun(kind) {
     const until = Date.now() + 75 * 1000;
     while (Date.now() < until) {
       await new Promise((r) => setTimeout(r, 1000));
+      if (mine.cancelled) return;  // readerCancel has said so
       let j;
       try {
         j = (await api('/backoffice/readers/' + encodeURIComponent(id) + '/jobs/' + job)).job;
       } catch (e) {
-        out.textContent = e.message;
-        return;
+        if (/no such job/i.test(e.message)) { out.textContent = e.message; return; }
+        continue;  // a moment without the network: the reader is still waiting, so ask again
       }
+      if (mine.cancelled) return;
       if (j.state === 'done') {
         // An approved payment goes on to Stripe's sandbox: wait a little for it.
         const st = j.result && j.result.stripe;
@@ -257,22 +264,39 @@ async function readerRun(kind) {
     }
     out.textContent = 'No answer from the reader in time.';
   } finally {
-    readerPage.job = null;
+    if (readerPage.job === mine) readerPage.job = null;
     loadReaders().catch(() => {});
   }
 }
 
-async function readerCancel() {
-  const r = readerPage.rows.find((x) => x.reader_id === readerPage.open);
-  const ids = readerPage.job ? [readerPage.job.id] : ((r && r.waiting) || []).map((j) => j.id);
-  for (const job of ids) {
+/** Tells the server a job is off, again if the network drops it. */
+async function readerLetGo(reader, job) {
+  for (let i = 0; i < 6; i++) {
     try {
-      await api('/backoffice/readers/' + encodeURIComponent(readerPage.open) + '/jobs/' + encodeURIComponent(job) + '/cancel', { method: 'POST' });
+      return await api('/backoffice/readers/' + encodeURIComponent(reader) + '/jobs/' + encodeURIComponent(job) + '/cancel', { method: 'POST' });
     } catch (e) {
-      // already finished
+      if (/no such job/i.test(e.message)) return null;
+      await new Promise((r) => setTimeout(r, 500 * (i + 1)));
     }
   }
+  $('readers-result').textContent = 'The server could not be reached to cancel. The reader stops by itself after a minute.';
+  return null;
+}
+
+/** Cancel answers at once; the reader hears of it behind the scenes. */
+async function readerCancel() {
+  const id = readerPage.open;
+  const r = readerPage.rows.find((x) => x.reader_id === id);
+  const ids = ((r && r.waiting) || []).map((j) => j.id);
+  const mine = readerPage.job;
+  if (mine) {
+    mine.cancelled = true;
+    readerPage.job = null;
+    if (!ids.includes(mine.id)) ids.push(mine.id);
+  }
   $('readers-result').textContent = 'Cancelled';
+  $('readers-cancel').hidden = true;
+  await Promise.all(ids.map((job) => readerLetGo(mine && job === mine.id ? mine.reader : id, job)));
   loadReaders().catch(() => {});
 }
 

@@ -78,6 +78,10 @@ jobs:
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
+      # Talking to a Vesopa Reader: a lost Cancel is said again, and the encryption matches the reader's.
+      - name: Vesopa Reader tests
+        working-directory: vesopa_go
+        run: flutter test test/vesopa_reader_test.dart test/reader_lan_crypto_test.dart
 
   android:
     runs-on: ubuntu-latest
