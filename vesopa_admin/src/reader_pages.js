@@ -41,11 +41,24 @@ module.exports = function readerPages(router, { signedIn, csrf, allow, page, fla
 
   router.get('/readers', ...see, async (req, res, next) => {
     try {
-      let data = { readers: [], firmware: null };
+      let data = { readers: [], firmware: null, releases: [], policy: { version: 'none', from: '09:00', to: '23:00' } };
       let error = null;
       try { data = await epos.readers.list(req.me.email); } catch (e) { error = e.message; }
       page(req, res, 'readers', { title: 'Readers', ...data, error, ...words });
     } catch (e) { next(e); }
+  });
+
+  // Which version every registered reader runs, and the working hours outside which it takes it.
+  router.post('/readers/policy', ...change, async (req, res) => {
+    const b = req.body || {};
+    try {
+      const { policy } = await epos.readers.setPolicy({ version: b.version, from: b.from, to: b.to }, req.me.email);
+      await record(req, 'policy', null, policy);
+      const hours = policy.from === policy.to ? 'at any hour' : `outside ${policy.from} to ${policy.to}`;
+      flash(res, 'ok', policy.version === 'none' ? 'Saved. Readers change version only when somebody presses Update.'
+        : `Saved. Registered readers move to ${policy.version === 'newest' ? 'each new version' : policy.version} by themselves, ${hours} at their venue.`);
+    } catch (e) { flash(res, 'bad', e.message); }
+    res.redirect(303, '/readers');
   });
 
   router.post('/readers/update-all', ...change, async (req, res) => {

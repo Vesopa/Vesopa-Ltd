@@ -22,9 +22,39 @@
 <div class="tiles">
   <div class="tile"><span>Registered readers</span><b><%= known.length %></b></div>
   <div class="tile"><span>Online now</span><b><%= online %></b></div>
-  <div class="tile"><span>Newest firmware</span><b><%= firmware ? firmware.version : 'None' %></b><small><%= firmware ? (firmware.released_at ? 'Signed ' + when(firmware.released_at) : 'Signed') : 'Upload one below' %></small></div>
+  <div class="tile"><span>Newest firmware</span><b><%= firmware ? firmware.version : 'None' %></b><small><%= firmware ? (firmware.released_at ? 'Signed ' + when(firmware.released_at) : 'Signed') : 'None released yet' %></small></div>
   <div class="tile"><span>Can be updated</span><b><%= behind.length %></b></div>
 </div>
+
+<section class="card flush rules">
+  <form method="post" action="/readers/policy">
+    <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+    <div class="line">
+      <div class="what"><div><b>Version readers run</b>
+        <small class="muted block">For every registered reader. A reader only ever goes up, never back to an older version.<% if (policy.set_at) { %> Set by <%= String(policy.set_by || 'someone').replace(/ \(admin\.vesopa\.com\)$/, '') %> <span class="nowrap"><%= ago(policy.set_at) %>.</span><% } %></small>
+      </div></div>
+      <div class="do"><select name="version" aria-label="Version readers run">
+        <option value="newest"<%- policy.version === 'newest' || !policy.set_at ? ' selected' : '' %>>Newest, as it is released<%= firmware ? ' (now ' + firmware.version + ')' : '' %></option>
+        <% for (const x of releases) { %><option value="<%= x.version %>"<%- policy.version === x.version ? ' selected' : '' %>>Up to <%= x.version %></option><% } %>
+        <option value="none"<%- policy.version === 'none' && policy.set_at ? ' selected' : '' %>>Only when somebody presses Update</option>
+      </select></div>
+    </div>
+    <div class="line">
+      <div class="what"><div><b>Working hours</b>
+        <small class="muted block">Readers update outside these hours, by their own venue's clock, once unused for ten minutes. Update on a reader's page never waits.</small>
+      </div></div>
+      <div class="do reader-hours"><input type="time" name="from" value="<%= policy.from %>" aria-label="Working hours start" required><span>to</span><input type="time" name="to" value="<%= policy.to %>" aria-label="Working hours end" required><button class="btn primary" type="submit">Save</button></div>
+    </div>
+  </form>
+  <% if (!policy.set_at) { %><div class="line"><span class="state amber">Not saved yet: until then readers change version only when somebody presses Update.</span></div><% } %>
+  <% if (releases.length) { %>
+  <details class="more"><summary>Released versions <span class="count"><%= releases.length %></span></summary>
+    <table class="list fold"><thead><tr><th>Version</th><th>What is new</th><th>Released</th><th class="num">Readers on it</th></tr></thead><tbody>
+    <% for (const x of releases) { %><tr><td class="name"><b><%= x.version %></b></td><td data-label="What is new"><%= x.notes || '' %></td><td class="nowrap" data-label="Released"><%= when(x.released_at) %></td><td class="num" data-label="Readers on it"><%= readers.filter((r) => r.fw === x.version).length %></td></tr><% } %>
+    </tbody></table>
+  </details>
+  <% } %>
+</section>
 
 <% if (fresh.length) { %>
 <section class="card flush">
@@ -45,16 +75,16 @@
   <% } %>
 </section>
 
-<section class="card" id="reader-firmware" data-csrf="<%= me.csrf %>">
-  <h2>Put a new firmware version here</h2>
-  <p class="muted lead">Choose the two files that <code>release_firmware.py</code> made. They are signed with Vesopa's key, and both this server and every reader check that signature, so nothing else can be installed. No reader changes until you press Update, unless it updates automatically.</p>
+<details class="card" id="reader-firmware" data-csrf="<%= me.csrf %>">
+  <summary><b>Upload a version by hand</b> <span class="muted">New versions come here from GitHub by themselves</span></summary>
+  <p class="muted lead">Choose a version's two files: its .bin, and its .json (or latest.json). They are signed with Vesopa's key, and both this server and every reader check that signature, so nothing else can be installed. No reader changes until you press Update, unless it updates automatically.</p>
   <div class="grid-form">
     <label>The program (vesopa-reader-….bin) <input type="file" id="fw-bin" accept=".bin"></label>
-    <label>Its signature (latest.json) <input type="file" id="fw-json" accept=".json,application/json"></label>
+    <label>Its signature (.json) <input type="file" id="fw-json" accept=".json,application/json"></label>
     <button class="btn primary" type="button" id="fw-send">Upload</button>
   </div>
   <p class="reader-say" id="fw-say" role="status"></p>
-</section>
+</details>
 <script src="/readers.js?v=<%= locals.filesVersion || '1' %>" defer></script>
 <% } %>
 <%- include('_bottom') %>

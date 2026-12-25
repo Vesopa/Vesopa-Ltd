@@ -98,6 +98,7 @@ module.exports = {
     write: (id, body, as) => post(`/readers/${encodeURIComponent(id)}/write`, body, as),
     update: (id, as) => post(`/readers/${encodeURIComponent(id)}/update`, {}, as),
     updateAll: (as) => post('/readers-update', {}, as),
+    setPolicy: (body, as) => put('/readers-policy', body, as),
     putFirmware: (file, manifest, as) => call('epos', 'POST', '/api/admin/readers-firmware', { raw: file, extra: { 'X-Reader-Release': manifest }, as, timeout: 60000 }),
   },
   // What people say about the new back office at /v2/ (src/feedback.js there, 2026-12-09).

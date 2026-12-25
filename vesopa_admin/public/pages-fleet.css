@@ -276,3 +276,7 @@ details.dev > summary .muted { font-weight: 400; }
 .reader-tick { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--control); font-size: 14px; line-height: 20px; }
 .reader-members { margin: var(--sp-2) 0 var(--sp-3); }
 .reader-members .row-in { padding-inline: 0; justify-content: space-between; }
+.reader-hours input[type="time"] { width: auto; min-width: 112px; }
+.reader-hours span { color: var(--muted); }
+#reader-firmware > summary { cursor: pointer; }
+#reader-firmware[open] > summary { margin-bottom: var(--sp-3); }

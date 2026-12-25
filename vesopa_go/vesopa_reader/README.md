@@ -183,6 +183,15 @@ Classic with its factory keys (`tag.h`).
 - A chip whose id can be changed can still be copied. For anything worth money use
   NTAG 424 DNA (below).
 
+## Which version, and when
+
+admin.vesopa.com > Readers (`vesopa_server/src/reader_policy.js`): one choice for
+every registered reader (the newest as it is released, up to a named version, or
+only when somebody presses Update) and the **working hours**. A reader updates by
+itself only outside them, by its own venue's clock, once it has been unused for ten
+minutes. Nothing updates by itself until that is saved once. A reader never goes back
+to an older version, except by itself when a new one does not reach the server.
+
 ## Every reader on admin.vesopa.com
 
 **Readers** lists every reader that has ever reached the server. Register each one
