@@ -1,0 +1,243 @@
+{
+ "r1": {
+  "screens": [
+   [
+    "tl-a.png",
+    0
+   ],
+   [
+    "tl-a-down.png",
+    1.7043
+   ],
+   [
+    "tl-b.png",
+    1.871
+   ],
+   [
+    "tl-b-down.png",
+    2.5793
+   ],
+   [
+    "tl-c.png",
+    2.7877
+   ]
+  ],
+  "poster": 2.7,
+  "centre": [
+   0.5,
+   0.5
+  ],
+  "blend": 0
+ },
+ "r2": {
+  "screens": [
+   [
+    "display-1.png",
+    0
+   ],
+   [
+    "display-2.png",
+    2.4127
+   ]
+  ],
+  "poster": 3.4,
+  "blend": 0.12
+ },
+ "r3": {
+  "screens": [
+   [
+    "display-1.png",
+    0
+   ],
+   [
+    "display-3.png",
+    3.2043
+   ]
+  ],
+  "blue": [
+   [
+    "dojo-1.png",
+    0
+   ],
+   [
+    "dojo-2.png",
+    3.0377
+   ]
+  ],
+  "poster": 3.0,
+  "blend": 0
+ },
+ "r4": {
+  "screens": [
+   [
+    "kitchen-a.png",
+    0
+   ],
+   [
+    "kitchen-a-down.png",
+    1.7043
+   ],
+   [
+    "kitchen-b.png",
+    1.9127
+   ]
+  ],
+  "poster": 1.75,
+  "blend": 0
+ },
+ "r5": {
+  "screens": [
+   [
+    "go-phone-a.png",
+    0
+   ],
+   [
+    "go-phone-a-down.png",
+    3.121
+   ],
+   [
+    "go-phone-b.png",
+    3.246
+   ]
+  ],
+  "mode": "track",
+  "poster": 3.12,
+  "blend": 0
+ },
+ "r6": {
+  "screens": [
+   [
+    "go-ipad-2.png",
+    0
+   ],
+   [
+    "go-ipad-3.png",
+    3.3293
+   ]
+  ],
+  "poster": 3.0,
+  "blend": 0.1,
+  "force": [
+   [
+    0.004,
+    0.006,
+    0.8,
+    0.992
+   ]
+  ]
+ },
+ "r7": {
+  "screens": [
+   [
+    "play-a.png",
+    0
+   ],
+   [
+    "play-a-down.png",
+    1.6627
+   ],
+   [
+    "play-b.png",
+    1.871
+   ]
+  ],
+  "force": [
+   [
+    0.0,
+    0.84,
+    0.2,
+    1.0
+   ]
+  ],
+  "poster": 1.75,
+  "blend": 0.05
+ },
+ "r8": {
+  "screens": [
+   [
+    "go-tap-1.png",
+    0
+   ],
+   [
+    "go-tap-p.png",
+    2.3293
+   ],
+   [
+    "go-tap-2.png",
+    3.5377
+   ]
+  ],
+  "mode": "track",
+  "poster": 2.6,
+  "blend": 0.1
+ },
+ "r9": {
+  "screens": [
+   [
+    "kiosk-m-a.png",
+    0
+   ],
+   [
+    "kiosk-m-down.png",
+    1.7877
+   ],
+   [
+    "kiosk-m-open.png",
+    2.0793
+   ]
+  ],
+  "poster": 1.85,
+  "blend": 0.12
+ },
+ "r10": {
+  "screens": [
+   [
+    "member-s00.png",
+    0
+   ],
+   [
+    "member-s03.png",
+    2.496
+   ],
+   [
+    "member-s05.png",
+    2.5377
+   ],
+   [
+    "member-s06.png",
+    2.5793
+   ],
+   [
+    "member-s08.png",
+    2.621
+   ],
+   [
+    "member-s09.png",
+    2.6627
+   ],
+   [
+    "member-s10.png",
+    2.7043
+   ],
+   [
+    "member-s11.png",
+    2.746
+   ],
+   [
+    "member-s12.png",
+    2.7877
+   ],
+   [
+    "member-s13.png",
+    2.8293
+   ],
+   [
+    "member-s14.png",
+    2.871
+   ]
+  ],
+  "mode": "track",
+  "poster": 1.0,
+  "blend": 0
+ }
+}

@@ -1,0 +1,7 @@
+// the moving words of each scene, a transparent picture for every frame that differs
+const {launch}=require('E:/wt/g-merge/vesopa_server/test/lib/chrome.js'),fs=require('fs');const J=JSON.parse(fs.readFileSync('E:/wt/xmas/cards.json','utf8'));const [,, base,only,test]=process.argv;
+(async()=>{const b=await launch('about:blank'),s=async(m,p)=>{const r=await b.cdp.send(m,p);return r.result||r};await s('Page.enable',{});await s('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});await s('Emulation.setDefaultBackgroundColorOverride',{color:{r:0,g:0,b:0,a:0}});
+await s('Page.navigate',{url:base+'/card.html'});await new Promise(r=>setTimeout(r,900));await s('Runtime.evaluate',{expression:'document.fonts.load("800 90px Archivo").then(()=>1)',awaitPromise:true});
+for(const n of only.split(',')){const d='E:/wt/xmas/ov/'+n;fs.rmSync(d,{recursive:true,force:true});fs.mkdirSync(d,{recursive:true});await s('Runtime.evaluate',{expression:`load(${JSON.stringify(J[n])})`});let c=0,keep=null;
+for(const f of test?test.split(',').map(Number):[...Array(144).keys()]){const m=(await s('Runtime.evaluate',{expression:`at(${f/24})`,returnByValue:true})).result?.value;const p=(await s('Page.captureScreenshot',{format:'png',optimizeForSpeed:true}));if(m||keep!==0||test){fs.writeFileSync(d+'/'+String(f).padStart(3,'0')+'.png',Buffer.from(p.data,'base64'));c++}keep=m}
+console.log(n,c)}await b.close();process.exit(0)})().catch(e=>{console.error(e);process.exit(1)})
