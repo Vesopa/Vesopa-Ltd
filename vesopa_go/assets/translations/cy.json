@@ -2955,5 +2955,6 @@
  "Test card payment {0}: no money was taken": "Taliad cerdyn prawf {0}: ni chymerwyd arian",
  "Test payments (not counted)": "Taliadau prawf (heb eu cyfrif)",
  "Test card": "Cerdyn prawf",
- "TEST PAYMENT: NO MONEY WAS TAKEN": "TALIAD PRAWF: NI CHYMERWYD ARIAN"
+ "TEST PAYMENT: NO MONEY WAS TAKEN": "TALIAD PRAWF: NI CHYMERWYD ARIAN",
+ "Paid with a test card: no money was taken, so there is nothing to give back.": "Talwyd â cherdyn prawf: ni chymerwyd arian, felly does dim i'w roi'n ôl."
 }

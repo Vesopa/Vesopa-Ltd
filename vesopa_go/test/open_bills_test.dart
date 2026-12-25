@@ -370,6 +370,23 @@ void main() {
       expect(box.read(tapProvider).bills.containsKey('rhys'), isFalse);
     });
 
+    testWidgets('closing one the kitchen has is one void in the log, and the kitchen is told', (tester) async {
+      const burger = Product(id: 'p1', name: 'Burger', priceMinor: 1000, category: 'food', stations: ['kp1']);
+      final (api, box) = await open(tester, ipad, [
+        _b('mo', 'Mo', 0, lines: [const BillLine(id: 'l1', product: burger, quantity: 2, sent: true), _l('Lager', 550)]),
+      ]);
+      await press(tester, 'bill-mo');
+      await press(tester, 'bill-more');
+      await press(tester, 'bill-close');
+      await tester.tap(find.text('Customer left'));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(box.read(tapProvider).bills.containsKey('mo'), isFalse);
+      final log = [for (final (path, body) in api.posts) if (path == '/till/voids') body].single;
+      expect([log['scope'], log['items'], log['amount_minor'], log['clerk_pin']], ['sale', '2x Burger, 1x Lager (approved by Sam)', 2550, '1111']);
+      expect([for (final (path, body) in api.posts) if (path == '/till/kitchen/tickets') body['kind']], ['void']);
+    });
+
     testWidgets('on a phone, a bill paid in full goes back to the list', (tester) async {
       final (_, box) = await open(tester, phone, some());
       await press(tester, 'bill-rhys');

@@ -1643,12 +1643,18 @@ class TapSession extends Notifier<TapState> {
     await _flushOutbox();
   }
 
-  /// Into the outbox one after the other: put in at once, the second was written
-  /// over the first, so a member's sale was lost and only their points went.
+  /// Into the outbox together, each one in it before the next: put in at once,
+  /// the second was written over the first, so a member's sale was lost and only
+  /// their points went. None of them waits for the one before to be SENT: on a
+  /// poor connection that is up to 20 seconds, in which the app can be closed.
   Future<void> _file(List<(String, Map<String, Object?>)> posts) async {
+    await _outbox.pending(); // the device's storage is open from here on
+    final sending = <Future<void>>[];
     for (final (path, body) in posts) {
-      await _outbox.add(path, body);
+      sending.add(_outbox.add(path, body));
+      await _outbox.pending(); // reads it back, after it was written
     }
+    await Future.wait(sending);
     await _flushOutbox();
   }
 

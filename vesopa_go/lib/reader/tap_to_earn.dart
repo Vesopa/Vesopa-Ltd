@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/api.dart';
+import '../data/payloads.dart' show testMinorOf;
 import '../data/session.dart';
 import 'vesopa_reader.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -30,14 +31,18 @@ class _TapToEarnState extends ConsumerState<TapToEarn> {
   bool _done = false;
   bool _gone = false;
 
+  /// What of the sale earns: not what a test card paid, as no money came in.
+  int _spend = 0;
+
   @override
   void initState() {
     super.initState();
     final reader = VesopaReaders.current;
     final s = ref.read(tapProvider);
     // Not when there is no reader, in the demo, or when a member was on the bill (they earned already).
-    final closed = s.lastClosed;
-    if (reader == null || s.demo || widget.spendMinor <= 0 || (closed != null && closed.id == widget.orderId && closed.member != null)) {
+    final closed = s.lastClosed?.id == widget.orderId ? s.lastClosed : null;
+    _spend = widget.spendMinor - (closed == null ? 0 : testMinorOf(closed, practice: s.venue?.test ?? false));
+    if (reader == null || s.demo || _spend <= 0 || closed?.member != null) {
       _gone = true;
       return;
     }
@@ -58,9 +63,9 @@ class _TapToEarnState extends ConsumerState<TapToEarn> {
     if (res.outcome != 'ok' || res.holderKind != 'member' || res.holderId == null) return _say(tr('This card is not linked to a member yet.'));
     try {
       final m = await api.member(res.holderId!);
-      final points = m.pointsFor(widget.spendMinor);
+      final points = m.pointsFor(_spend);
       if (points <= 0) return _say(tr('{0}: this sale earns no points.', [m.name]));
-      final balance = await api.earnPoints(m.id, points: points, spendMinor: widget.spendMinor, orderId: widget.orderId);
+      final balance = await api.earnPoints(m.id, points: points, spendMinor: _spend, orderId: widget.orderId);
       _say(tr('{0} earned {1} points · {2} now', [m.name, points, balance.toStringAsFixed(balance % 1 == 0 ? 0 : 2)]));
     } on TapApiError catch (e) {
       _say(e.status == 409 ? tr('Points for this sale were already given.') : e.message);

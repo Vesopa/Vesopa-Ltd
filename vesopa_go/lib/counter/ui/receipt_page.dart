@@ -283,6 +283,7 @@ class _Happened extends ConsumerWidget {
               'cash' => tr('Paid {0} in cash', [money(p.amountMinor + p.tipMinor)]),
               'qr' || 'online' => tr('Paid {0} by QR', [money(p.amountMinor + p.tipMinor)]),
               _ when p.isCredit => '${payKind(p.kind)}: ${money(p.amountMinor)}',
+              _ when p.test => '${tr('Test card')}: ${money(p.amountMinor + p.tipMinor)}',
               _ => tr('Paid {0} by card', [money(p.amountMinor + p.tipMinor)]),
             },
             detail: line([hhmm(sale.at), where, sale.clerk]),

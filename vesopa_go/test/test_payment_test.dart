@@ -4,6 +4,10 @@
 // left out of the takings, the Z and the member's points, unless the venue is
 // a practice one. An item voided after the kitchen has it is in the back
 // office's void log, once.
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,21 +15,52 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_go/counter/data/day_report.dart';
 import 'package:vesopa_go/counter/data/journal.dart';
 import 'package:vesopa_go/counter/data/receipts.dart';
+import 'package:vesopa_go/counter/ui/refund_page.dart' show RefundRoute, refundRoutesFor;
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/payloads.dart';
 import 'package:vesopa_go/data/session.dart';
+import 'package:vesopa_go/reader/tap_to_earn.dart';
+import 'package:vesopa_go/reader/vesopa_reader.dart';
 
 class _Api extends TapApi {
   final sent = <({String path, Map<String, Object?> body})>[];
 
+  /// A connection that takes its time, while it is not done.
+  Completer<void>? slow;
+
   @override
   Future<Map<String, dynamic>> post(String path, Map<String, Object?> body) async {
     sent.add((path: path, body: body));
+    await slow?.future;
     return const {};
   }
 
   List<Map<String, Object?>> to(String path) => [for (final s in sent) if (s.path == path) s.body];
+
+  // The Vesopa Reader reads Mo's loyalty card, and the points are given.
+  int asked = 0;
+  final earned = <({int points, int spendMinor})>[];
+
+  @override
+  Future<Map<String, dynamic>> readerJob(String readerId, {required String id, required String kind, int amountMinor = 0, String? purpose, String? prompt}) async {
+    asked++;
+    return const {};
+  }
+
+  @override
+  Future<Map<String, dynamic>> readerJobStatus(String readerId, String id) async => const {
+        'job': {'state': 'done', 'result': {'status': 'read', 'outcome': 'ok', 'holder': {'kind': 'member', 'id': 'm1'}}},
+      };
+
+  @override
+  Future<Member> member(String number) async => _mo;
+
+  @override
+  Future<double> earnPoints(String customerId, {required int points, required int spendMinor, required String orderId}) async {
+    earned.add((points: points, spendMinor: spendMinor));
+    return 20;
+  }
 }
 
 const _burger = Product(id: 'p1', name: 'Burger', priceMinor: 1000, category: 'food', plu: 7, stations: ['kp1']);
@@ -48,7 +83,9 @@ void main() {
     // Read before the first sale, as it is in the app: two things put in the
     // outbox at once then lost the first of them, the sale itself.
     await SharedPreferences.getInstance();
-    api = _Api();
+    api = _Api()
+      ..token = 'signed in'
+      ..office = office;
     box = ProviderContainer(overrides: [apiProvider.overrideWithValue(api)]);
     addTearDown(box.dispose);
     tap = box.read(tapProvider.notifier);
@@ -91,6 +128,19 @@ void main() {
     }
   });
 
+  test('all of a sale is kept on the device at once, not as each is sent', () async {
+    await open();
+    api.slow = Completer();
+    await sell([_paid(1000, 'cash')]);
+    expect([for (final s in api.sent) s.path], ['/till/orders'], reason: 'the sale is still on its way');
+    final kept = jsonDecode((await SharedPreferences.getInstance()).getString('vesopa_go_outbox')!) as List;
+    expect([for (final e in kept) (e as Map)['path']], ['/till/orders', '/api/loyalty/points', '/api/vouchers/redeem']);
+    api.slow!.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect([for (final s in api.sent) s.path], ['/till/orders', '/api/loyalty/points', '/api/vouchers/redeem']);
+    expect(jsonDecode((await SharedPreferences.getInstance()).getString('vesopa_go_outbox')!), isEmpty);
+  });
+
   test('part test, part cash: only the cash is money', () async {
     await open();
     final bill = await sell([_paid(400, 'machine', 'test:pi_1', 100), _paid(600, 'cash', null, 50)]);
@@ -102,6 +152,81 @@ void main() {
     final earn = api.to('/api/loyalty/points').single;
     expect([earn['points'], earn['spend_minor']], [6, 600]);
     expect(bill.totalMinor, 1000);
+  });
+
+  test('items off after a test card paid a part: never less than nothing is filed', () async {
+    await open();
+    final id = tap.openTab('Sale').id;
+    tap.addLine(id, _burger);
+    tap.addTender(id, _paid(900, 'machine', 'test:pi_1'));
+    tap.setDiscount(id, fixedMinor: 500);
+    tap.addTender(id, _paid(1, 'cash'));
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    final sale = api.to('/till/orders').single;
+    expect([sale['total_minor'], sale['discount_minor']], [0, 1000]);
+    final kept = box.read(journalProvider.notifier).record(box.read(tapProvider).lastClosed!, categoryNames: const {});
+    final r = DayReport.of([kept]);
+    expect([kept.takenMinor, r.netMinor, r.grossMinor - r.discountMinor], [0, 0, 0]);
+  });
+
+  test('what goes back is only what came in', () async {
+    await open();
+    final journal = box.read(journalProvider.notifier);
+    final all = journal.record(await sell([_paid(1000, 'machine', 'test:pi_1')]), categoryNames: const {});
+    expect(refundElsewhere(all), 'Paid with a test card: no money was taken, so there is nothing to give back.');
+
+    // The real card is found behind the test one, for what it paid.
+    const real = '0b0f0b9c-6d9e-4c43-9a51-7c1f9f1e0a01';
+    final part = journal.record(await sell([_paid(400, 'machine', 'test:pi_1'), _paid(600, 'machine', real)]), categoryNames: const {});
+    expect(refundElsewhere(part), isNull);
+    expect(part.cardPayment!.reference, real);
+    expect(refundRoutesFor(part), contains(RefundRoute.toCard));
+    expect([part.refundableMinor, itemsMinor(part, [1]), cardLeft(part), lineValues(part).single], [600, 600, 600, 600]);
+  });
+
+  group('a loyalty card tapped after the sale', () {
+    Future<void> after(WidgetTester tester, List<Tender> tenders, {String office = 'arms@venue.test'}) async {
+      VesopaReaders.paired.value = const [PairedReader(id: 'r1', name: 'Bar', key: 'k')];
+      addTearDown(() => VesopaReaders.paired.value = const []);
+      final id = await tester.runAsync(() async {
+        await open(office);
+        final id = tap.openTab('Sale').id;
+        tap.addLine(id, _burger);
+        for (final t in tenders) {
+          tap.addTender(id, t);
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        return id;
+      });
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: box,
+        child: MaterialApp(home: Scaffold(body: TapToEarn(orderId: id!, spendMinor: 1000))),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 30));
+    }
+
+    testWidgets('earns nothing for a test card, and is not asked for', (tester) async {
+      await after(tester, [_paid(1000, 'machine', 'test:pi_1')]);
+      expect(find.byType(ListTile), findsNothing);
+      expect([api.asked, api.earned], [0, isEmpty]);
+    });
+
+    testWidgets('earns on the real money alone', (tester) async {
+      await after(tester, [_paid(400, 'machine', 'test:pi_1'), _paid(600, 'cash')]);
+      expect(api.earned, [(points: 6, spendMinor: 600)]);
+    });
+
+    testWidgets('earns as it did on a real sale', (tester) async {
+      await after(tester, [_paid(1000, 'cash')]);
+      expect(api.earned, [(points: 10, spendMinor: 1000)]);
+    });
+
+    testWidgets('and in a practice venue, where a pretend payment counts', (tester) async {
+      await after(tester, [_paid(1000, 'tap', 'test:1')], office: 'demo.1@vesopa.invalid');
+      expect(api.earned, [(points: 10, spendMinor: 1000)]);
+    });
   });
 
   test('a practice venue keeps its own sales as they are', () async {
@@ -187,6 +312,9 @@ void main() {
     test('however long it is, it fits what the back office keeps', () {
       final v = voidPayload('b1', id: 'v1', office: 'arms@venue.test', terminal: 'iPhone', reason: 'r' * 400, items: 'i' * 600, scope: 'item', amountMinor: 1);
       expect(['${v['reason']}'.length, '${v['items']}'.length], [255, 500]);
+      final by = voidPayload('b1', id: 'v1', office: 'arms@venue.test', terminal: 'iPhone', reason: 'r', items: 'i' * 600, scope: 'sale', amountMinor: 1, approvedBy: 'Sam');
+      expect('${by['items']}', hasLength(500));
+      expect(by['items'], endsWith('... (approved by Sam)'), reason: 'who approved it is never what is cut');
     });
   });
 }

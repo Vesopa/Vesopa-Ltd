@@ -292,7 +292,7 @@ List<int> itemsLeft(SaleRecord s) {
 List<int> lineValues(SaleRecord s) {
   final weights = [for (final l in s.lines) l.totalMinor < 0 ? 0 : l.totalMinor];
   final sum = weights.fold(0, (a, b) => a + b);
-  final total = s.totalMinor < 0 ? 0 : s.totalMinor;
+  final total = s.takenMinor < 0 ? 0 : s.takenMinor;
   if (sum == 0) return List.filled(weights.length, 0);
   final values = [for (final w in weights) w * total ~/ sum];
   var over = total - values.fold(0, (a, b) => a + b);
@@ -358,7 +358,11 @@ List<int> lineNumbers(SaleRecord s, Map<int, int> going) {
 /// card payment this app can send back itself (its own by Tap to Pay or the
 /// card machine, or Teya's), whose server refuses more than was paid. A card
 /// taken by a till's own Dojo, Stripe or QR Pay is held by that till's account.
+///
+/// One a test card paid is not refunded at all: nothing came in, and cash given
+/// for it would be the venue's own.
 String? refundElsewhere(SaleRecord sale, {String thisDevice = ''}) {
+  if (sale.isTest) return tr('Paid with a test card: no money was taken, so there is nothing to give back.');
   if (!sale.fromServer) return null;
   if (sale.payments.any((p) => !const {'cash', 'tap', 'machine', 'qr', 'online'}.contains(p.kind))) {
     return tr('Paid with a gift card, points or a deposit. Refund it on the till, under Receipts.');

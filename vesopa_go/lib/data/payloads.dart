@@ -7,6 +7,8 @@
 ///   void        POST /till/voids        (order_repository.dart voidLines)
 library;
 
+import 'dart:math' show max, min;
+
 import 'package:uuid/uuid.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 import 'models.dart';
@@ -16,10 +18,11 @@ import 'models.dart';
 /// says so itself: anything else is money.
 bool isTestTender(Tender t) => (t.kind == 'machine' || t.kind == 'tap') && (t.reference ?? '').startsWith('test:');
 
-/// How much of [bill] test cards paid. Nothing in a [practice] venue, where a
-/// pretend payment is meant to count.
+/// How much of [bill] test cards paid, and never more than it comes to (items
+/// can come off after a part of it was paid). Nothing in a [practice] venue,
+/// where a pretend payment is meant to count.
 int testMinorOf(Bill bill, {bool practice = false}) =>
-    practice ? 0 : bill.tenders.where(isTestTender).fold(0, (s, t) => s + t.amountMinor);
+    practice ? 0 : min(bill.tenders.where(isTestTender).fold(0, (s, t) => s + t.amountMinor), max(0, bill.totalMinor));
 
 /// The whole of [bill] paid with test cards: not a sale at all.
 bool isTestSale(Bill bill, {bool practice = false}) => !practice && bill.tenders.isNotEmpty && bill.tenders.every(isTestTender);
@@ -138,7 +141,8 @@ Map<String, Object?> voidPayload(String orderId,
       'order_id': orderId,
       if (by != null && by.pin.isNotEmpty) 'clerk_pin': by.pin,
       'reason': _clip(reason, 255),
-      'items': _clip(approvedBy.isEmpty ? items : tr('{0} (approved by {1})', [items, approvedBy]), 500),
+      // A long bill is cut short in its items, never in who approved it.
+      'items': approvedBy.isEmpty ? _clip(items, 500) : tr('{0} (approved by {1})', [_clip(items, 500 - tr('{0} (approved by {1})', ['', approvedBy]).length), approvedBy]),
       'scope': scope,
       'amount_minor': amountMinor,
       'voided_at': DateTime.now().toUtc().toIso8601String(),

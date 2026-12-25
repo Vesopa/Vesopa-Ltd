@@ -32,9 +32,10 @@ function leaveOutTestCards(order) {
   const test = paid.filter(isTestPayment);
   if (!test.length || test.length === paid.length || isPracticeOffice(order.email)) return;
   const sum = (key) => test.reduce((s, p) => s + (Number(p[key]) || 0), 0);
-  const off = sum('amount_minor');
+  const total = Number(order.total_minor) || 0;
+  const off = Math.min(sum('amount_minor'), Math.max(0, total)); // items may have come off since
   order.payments = paid.filter((p) => !isTestPayment(p));
-  order.total_minor = (Number(order.total_minor) || 0) - off;
+  order.total_minor = total - off;
   order.discount_minor = (Number(order.discount_minor) || 0) + off;
   if (order.gratuity_minor) order.gratuity_minor = Math.max(0, order.gratuity_minor - sum('gratuity_minor'));
   order.notes = [`Test card payment ${(off / 100).toFixed(2)}: no money was taken`, order.notes].filter(Boolean).join('\n').slice(0, 500);

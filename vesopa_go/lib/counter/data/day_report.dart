@@ -108,7 +108,7 @@ class DayReport {
       count++;
       gross += s.subtotalMinor;
       // The part a test card paid comes off, as in the back office.
-      discount += s.discountMinor + s.testMinor;
+      discount += s.discountMinor + s.totalMinor - s.takenMinor;
       net += s.takenMinor;
       for (final p in s.payments.where((p) => !p.test)) {
         if (p.isCard) {

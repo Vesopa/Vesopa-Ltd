@@ -234,8 +234,13 @@ function serve(router) {
     }
     // A bill still open stays on the shared plan, whatever has been paid of it.
     assert.strictEqual(await training.isTrainingSale(pool, ARMS, { id: 'open', payments: [testCard(400)] }), false);
-    // The points an older Go asks for afterwards.
+    // A deposit or a voucher somebody named "test:" is not a card.
+    assert.strictEqual(await training.isTrainingSale(pool, ARMS, { ...closed, id: 'real-sale', payments: [{ method: 'deposit', amount_minor: 1000, reference: 'test:1' }] }), false);
+    // The points an older Go asks for afterwards, or a loyalty card tapped after
+    // a newer one's, which marks its own.
     assert.strictEqual(training.wasTestSale('test-sale'), true);
+    assert.strictEqual(await training.isTrainingSale(pool, ARMS, { ...sale, id: 'marked-sale', training: true }), true);
+    assert.strictEqual(training.wasTestSale('marked-sale'), true);
     for (const id of ['practice-sale', 'real-sale', 'open', undefined, '']) assert.strictEqual(training.wasTestSale(id), false, String(id));
   });
 
@@ -276,6 +281,9 @@ function serve(router) {
     assert.deepStrictEqual(w.payments, [['cash', 1000, 600]]);
     // What server.js tells the phones and screens next is this same order.
     assert.deepStrictEqual([live.total_minor, live.gratuity_minor, live.payments.length], [600, 50, 1]);
+    // Items came off after a test card paid: nothing is filed below nothing.
+    const less = await written({ ...sale(ARMS), id: 'less', total_minor: 300 });
+    assert.deepStrictEqual([less.order[5], less.order[7]], [300, 0]);
     const practice = await written(sale(ARMS_TEST));
     assert.deepStrictEqual([practice.order[5], practice.order[7], practice.payments.length], [0, 1000, 2]);
     const plain = await written({ ...sale(ARMS), payments: [cash(1000)] });

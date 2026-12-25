@@ -93,10 +93,11 @@ async function isTrainingPin(db, office, pin) {
 /**
  * Whether a payment was made with a test card, so no money came in: Vesopa Go's
  * sandbox card reader and its pretend Tap to Pay say so in the reference
- * (pay_page.dart). Only these: anything less certain is money.
+ * (pay_page.dart). Only a card that says so: anything less certain is money,
+ * a deposit or a voucher somebody named "test:" among them.
  */
 function isTestPayment(payment) {
-  return String((payment && payment.reference) || '').startsWith('test:');
+  return Boolean(payment) && payment.method === 'card' && String(payment.reference || '').startsWith('test:');
 }
 
 /**
@@ -108,9 +109,9 @@ function isTestCardSale(body) {
   return paid.length > 0 && paid.every(isTestPayment);
 }
 
-// The test card sales just thrown away. An older Go asks for the member's
-// points in a request of its own straight after the sale, and that says nothing
-// about how it was paid. The last few are enough.
+// The test card sales just thrown away. The member's points are asked for in a
+// request of their own straight after the sale, and that says nothing about how
+// it was paid. The last few are enough.
 const testSales = new Set();
 
 function rememberTestSale(id) {
@@ -142,11 +143,13 @@ const wasTestSale = (orderId) => testSales.has(String(orderId || ''));
 async function isTrainingSale(db, office, body) {
   if (!body) return false;
   if (isPracticeOffice(office)) return false;
-  if (body.training === true || body.training === 1) return true;
+  // First, as a newer Go marks its own as training: points may be asked for
+  // those too, by a loyalty card tapped after the sale.
   if (isTestCardSale(body)) {
     rememberTestSale(body.id);
     return true;
   }
+  if (body.training === true || body.training === 1) return true;
   if (await isTrainingStaff(db, office, body.staff_id)) return true;
   if (await isTrainingPin(db, office, body.clerk_pin)) return true;
   return false;

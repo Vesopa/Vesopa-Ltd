@@ -12,6 +12,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -204,18 +205,22 @@ class SaleRecord {
 
   int get itemCount => items ?? lines.fold(0, (n, l) => n + l.quantity);
   int get refundedMinor => refunds.fold(refundedElsewhereMinor, (s, r) => s + r.amountMinor);
-  int get refundableMinor => totalMinor - refundedMinor;
+
+  /// What can still go back: of a sale a test card paid a part of, only what
+  /// was really taken, which is all the back office takes a refund for.
+  int get refundableMinor => (isTest ? totalMinor : takenMinor) - refundedMinor;
   int get tipsMinor => payments.fold(0, (s, p) => s + p.tipMinor);
 
   /// What test cards paid of it, and what was really taken.
   int get testMinor => payments.where((p) => p.test).fold(0, (s, p) => s + p.amountMinor);
-  int get takenMinor => totalMinor - testMinor;
+  int get takenMinor => testMinor == 0 ? totalMinor : max(0, totalMinor - testMinor);
 
   /// Paid with test cards alone: a test, not a sale.
   bool get isTest => payments.isNotEmpty && payments.every((p) => p.test);
 
   /// The card payment a refund goes back to, when the sale was paid by card.
-  Paid? get cardPayment => payments.where((p) => p.isCard && !p.isCredit && p.reference != null).firstOrNull;
+  /// Never a test card's: it would hide the real card behind it.
+  Paid? get cardPayment => payments.where((p) => p.isCard && !p.isCredit && !p.test && p.reference != null).firstOrNull;
 
   SaleRecord copyWith({List<Refund>? refunds, int? refundedElsewhereMinor}) => SaleRecord(
         id: id,
