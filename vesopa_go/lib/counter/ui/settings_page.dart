@@ -49,6 +49,7 @@ import 'package:vesopa_go/ui/theme.dart';
 import 'package:vesopa_go/ui/tv.dart' show GoDevice;
 import 'package:vesopa_go/ui/vesopa_reader_tile.dart';
 
+import '../../payments/payment_service.dart' show tapName;
 import '../../display/data/display_hub.dart';
 import '../../modes/device_mode.dart';
 import '../../modes/mode_chooser_page.dart';
@@ -253,7 +254,7 @@ List<SettingsSection> _sections(BuildContext context, WidgetRef ref, {required S
           : config.bangladesh
               ? tr('QR Pay with BosheBoshe')
               : switch (via) {
-                  'tap' => tr('Tap to Pay on this device'),
+                  'tap' => defaultTargetPlatform == TargetPlatform.iOS ? tapName() : tr('Tap to Pay on this device'),
                   'qr' => tr('QR Pay'),
                   _ => gateway == null ? tr('Card machine') : cardMachineTitle(gateway),
                 },

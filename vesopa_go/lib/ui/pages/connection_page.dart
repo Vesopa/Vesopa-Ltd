@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
+import '../../payments/payment_service.dart' show tapName;
 import '../../config/constants.dart' show apiBase;
 import '../../counter/data/lite_state.dart' show cardVia, liteSettingsProvider;
 import '../../counter/ui/receipt_print.dart' show receiptPrinter;
@@ -126,7 +127,7 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
       card = (title: cardMachineTitle(gateway!), text: m.text, ok: m.ok ?? true, page: cardMachinePage(gateway));
     } else {
       final why = await payments.whyUnavailable();
-      card = (title: via == 'tap' ? tr('Tap to Pay') : tr('Card machine'), text: why ?? tr('Ready'), ok: why == null, page: null);
+      card = (title: via == 'tap' ? tapName() : tr('Card machine'), text: why ?? tr('Ready'), ok: why == null, page: null);
     }
     if (mounted) {
       setState(() {
