@@ -127,7 +127,11 @@ test('on the live link: the reader is told to ask, "Read a card" names the membe
   assert.equal((await next()).gst, undefined, 'an older reader is left as it was');
   ws.send(JSON.stringify({ t: 'hello', fw: '0.12.0', roles: 1, gst: 1 }));
   await next();
-  assert.equal((await next()).gst, 1);
+  const older = await next();
+  assert.deepEqual([older.gst, older.whose], [1, undefined]);
+  ws.send(JSON.stringify({ t: 'hello', fw: '0.12.2', roles: 1, gst: 1, whose: 1 }));
+  await next();
+  assert.equal((await next()).whose, 1);
 
   const read = async (id, value) => {
     await call(go, 'POST', '/api/go/readers/VR-GTAP01/jobs', { id, kind: 'read' });
@@ -140,15 +144,61 @@ test('on the live link: the reader is told to ask, "Read a card" names the membe
     await new Promise((r) => setTimeout(r, 30));
     const { job } = await call(go, 'GET', `/api/go/readers/VR-GTAP01/jobs/${id}`);
     assert.equal(job.state, 'done');
-    assert.ok(!JSON.stringify(job).includes(value), 'the card number stays on the server');
     return job.result;
   };
   const mine = await read('job-g001', '105000123');
   assert.deepEqual([mine.outcome, mine.holder.id, mine.credential.type], ['ok', MEMBER, 'gst']);
   assert.match(mine.message, /Google Wallet: a member of this venue/);
+  assert.equal(mine.card.uid, '105000123', 'Vesopa Go takes it as it takes the QR code');
   const theirs = await read('job-g002', '500777');
   assert.deepEqual([theirs.outcome, theirs.reason, theirs.venue, theirs.holder], ['ok', 'other_venue', 'Pontardawe RFC', undefined]);
   assert.match(theirs.message, /Pontardawe RFC membership card in Google Wallet: read correctly/);
   const nobody = await read('job-g003', '999');
-  assert.deepEqual([nobody.outcome, nobody.reason], ['unknown', 'pass_no_member']);
+  assert.deepEqual([nobody.status, nobody.outcome, nobody.reason, nobody.card], ['error', 'unknown', 'pass_no_member', null]);
+
+  // Vesopa Go asked the reader over the Wi-Fi: no job here, so the reader asks whose card it is.
+  const whose = async (id, value) => {
+    const ph = phone(value);
+    const got = await tap(ph, async (tid, select) => { ws.send(JSON.stringify({ t: 'gtap', id: tid, select })); return next(); });
+    ph.close();
+    ws.send(JSON.stringify({ t: 'whose', id, credential: { type: 'gst', value: got.value, tech: 'googlepass' } }));
+    return next();
+  };
+  const a = await whose('0000a001', '105000123');
+  assert.deepEqual([a.t, a.id, a.outcome, a.number], ['whose', '0000a001', 'ok', '105000123']);
+  const b = await whose('0000a002', '500777');
+  assert.deepEqual([b.outcome, b.number], ['ok', '500777'], 'a test venue reads every venue');
+  assert.match(b.message, /belongs to Pontardawe RFC/);
+  const c = await whose('0000a003', '999');
+  assert.deepEqual([c.outcome, c.number], ['unknown', undefined]);
+  assert.match(c.message, /not a member of this venue/);
+  ws.send(JSON.stringify({ t: 'whose', id: '0000a004', credential: { type: 'uid', value: '04A1B2C3' } }));
+  const d = await next();
+  assert.deepEqual([d.id, d.outcome, d.number], ['0000a004', 'unknown', undefined], 'only cards of ours');
+});
+
+test('a trading venue\'s reader never gives another venue\'s number', async (t) => {
+  const taps = smartTaps({ env, findMember: async () => null });
+  const app = express();
+  const routes = vesopaReaderRoutes({ secret: 's', taps, passes: { enabled: false, hashes: [] }, isTestOffice: () => false, venueOfCard: async () => 'club@pontardawe', venueName: async () => 'Pontardawe RFC' });
+  app.use(routes);
+  const server = http.createServer(app);
+  server.on('upgrade', (req, s, head) => { if (!routes.upgrade(req, s, head)) s.destroy(); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(async () => { routes.close(); server.closeAllConnections?.(); await new Promise((r) => server.close(r)); });
+  const at = `127.0.0.1:${server.address().port}`;
+  const go = jwt.sign({ scope: 'terminal', office: 'club@shop', officeId: 1 }, 's');
+  const { token } = await (await fetch(`http://${at}/api/go/readers/pair`, { method: 'POST', headers: { Authorization: `Bearer ${go}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ reader_id: 'VR-GTAP02' }) })).json();
+  const ws = new WebSocket(`ws://${at}/api/reader/ws`, { headers: { Authorization: `Bearer ${token}` } });
+  await new Promise((r) => ws.on('open', r));
+  t.after(() => ws.terminate());
+  const next = () => new Promise((r) => ws.once('message', (m) => r(JSON.parse(m))));
+  const ph = phone('500777');
+  const got = await tap(ph, async (tid, select) => { const n = next(); ws.send(JSON.stringify({ t: 'gtap', id: tid, select })); return n; });
+  ph.close();
+  const n = next();
+  ws.send(JSON.stringify({ t: 'whose', id: '0000b001', credential: { type: 'gst', value: got.value } }));
+  const said = await n;
+  assert.deepEqual([said.outcome, said.number], ['unknown', undefined]);
+  assert.ok(!JSON.stringify(said).includes('500777') && !JSON.stringify(said).includes('Pontardawe'));
 });

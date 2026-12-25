@@ -47,7 +47,7 @@
 #include "smart_tap.h"
 #include "tag.h"
 
-#define FW_VERSION "0.12.1"
+#define FW_VERSION "0.12.2"
 // Found in the built file by tool/release_firmware.py, so a release is never named the wrong version.
 static const char FW_MARK[] = "vesopa-reader-fw:" FW_VERSION;
 
@@ -324,6 +324,18 @@ static gtap::Commands gtCommands;
 static gtap::Result gtCard;               // the loop's own
 static const uint32_t GT_WAIT_MS = 2500;
 
+// ---- Whose card, on a read Vesopa Go asked for over the Wi-Fi (0.12.2) -----------------------------
+// Until 0.12.2 such a read never asked a phone for its membership card, so an iPad saw nothing when a
+// phone was tapped: only jobs through the server did. Now the reader asks, and as only the server can open
+// a card, it asks the server whose it is ("whose" on the live link) while Go waits. The member's number
+// comes back and Go takes it as it takes their QR code. Under gtLock; never in the log.
+enum { WHO_IDLE = 0, WHO_ASK, WHO_SENT, WHO_ANSWER };
+static volatile bool whoOn = false;       // the server knows the question ("whose" in the config)
+static volatile int whoState = WHO_IDLE;
+static char whoId[9] = "";
+static String whoType, whoValue, whoTech, whoUid;  // the question
+static String whoNumber, whoText;                  // the answer
+
 static void takePasses(JsonArray a) {
   size_t n = 0;
   uint8_t got[4][32];
@@ -509,6 +521,49 @@ static gtap::Outcome readGoogle(String &value) {
   value += hexOf(gtCard.data, gtCard.dataLen);
   return o;
 }
+
+// Asks the server whose card it is. False: no answer in time.
+static bool askWhose(const char *type, const String &value, const char *tech, const String &uid, String &number, String &text) {
+  if (!linkUp || !whoOn) return false;
+  const uint32_t start = millis();
+  xSemaphoreTake(gtLock, portMAX_DELAY);
+  snprintf(whoId, sizeof(whoId), "%08lx", (unsigned long)esp_random());
+  whoType = type;
+  whoValue = value;
+  whoTech = tech;
+  whoUid = uid;
+  whoState = WHO_ASK;
+  xSemaphoreGive(gtLock);
+  while (whoState != WHO_ANSWER && millis() - start < 3000 && linkUp && !job.cancel) delay(2);
+  xSemaphoreTake(gtLock, portMAX_DELAY);
+  const bool ok = whoState == WHO_ANSWER;
+  if (ok) { number = whoNumber; text = whoText; }
+  whoState = WHO_IDLE;
+  whoValue = whoNumber = whoText = "";
+  xSemaphoreGive(gtLock);
+  return ok;
+}
+
+// A membership card on a read Go asked for itself: Go gets the member's number, or why there is none.
+static void finishWhose(const char *type, const String &value, const char *tech, const String &uid = "") {
+  String number, text;
+  const bool answered = askWhose(type, value, tech, uid, number, text);
+  if (job.cancel) return finish("cancelled", "Cancelled", nullptr, "");
+  // A card we wrote still has its chip's id, as any plain card.
+  if (!number.length() && uid.length()) number = uid;
+  if (!answered && !number.length()) {
+    rlog("the Vesopa server did not say whose card it is: tap it again");
+    Guard g;
+    job.prompt = "No answer from Vesopa. Take the phone away, then hold it on the reader again";
+    quietUntil = millis() + 700;
+    return;
+  }
+  rlog(answered ? "the Vesopa server knows that card: %s" : "the Vesopa server did not answer: %s", number.length() ? "given to Vesopa Go" : "not a member here");
+  if (number.length()) finish("read", text.c_str(), nullptr, number);
+  else finish("error", text.length() ? text.c_str() : "That membership card is not known here.", nullptr, "");
+  ledUntil = millis() + 800;
+}
+
 static const char *googleText(gtap::Outcome o) {
   return o == gtap::CHOOSE ? "locked, or asking which card to use" : o == gtap::NO_CARD ? "no membership card of ours on it"
          : o == gtap::REFUSED ? "it does not know Vesopa's reader key yet" : o == gtap::NO_SERVER ? "the Vesopa server did not answer in time" : "it moved away too soon";
@@ -626,10 +681,11 @@ static bool urlHex(const String &url, const char *const *names, uint8_t *out, si
 static void cardTick() {
   if (job.state != WAITING || !pn532Ok) return;
   if (job.cancel) { rlog("cancelled"); finish("cancelled", "Cancelled", nullptr, ""); return; }
-  const bool passes = passCount && job.fromCloud &&
-                      (job.kind == "read" || (job.kind == "identify" && (job.purpose == "member" || job.purpose == "loyalty" || job.purpose == "any")));
-  const bool google = gstOn && linkUp && job.fromCloud &&
-                      (job.kind == "read" || (job.kind == "identify" && (job.purpose == "member" || job.purpose == "loyalty" || job.purpose == "any")));
+  // Go's own read over the Wi-Fi: phones are asked too, while the server is there to say whose card it is.
+  const bool mine = !job.fromCloud && job.kind == "read" && whoOn && linkUp;
+  const bool member = mine || (job.fromCloud && (job.kind == "read" || (job.kind == "identify" && (job.purpose == "member" || job.purpose == "loyalty" || job.purpose == "any"))));
+  const bool passes = passCount && member;
+  const bool google = gstOn && linkUp && member;
   if (millis() - job.started > JOB_MS) { rlog("no card was tapped in time"); finish("timeout", "No card was tapped", nullptr, ""); return; }
   if ((int32_t)(quietUntil - millis()) > 0) return;
   pn532::Target t;
@@ -644,6 +700,7 @@ static void cardTick() {
       pn532::release();
       if (o == vas::READ) {
         rlog("Apple Wallet membership card read (the Vesopa server opens it)");
+        if (mine) return finishWhose("vas", hexOf(got.data, got.len), "applepass");
         finishCredential("vas", hexOf(got.data, got.len), "applepass");
         ledUntil = millis() + 800;
         return;
@@ -715,6 +772,7 @@ static void cardTick() {
     if (o == gtap::READ) {
       pn532::release();
       rlog("Google Wallet membership card read (the Vesopa server opens it)");
+      if (mine) return finishWhose("gst", value, "googlepass");
       finishCredential("gst", value, "googlepass");
       ledUntil = millis() + 800;
       return;
@@ -733,12 +791,13 @@ static void cardTick() {
     }
   }
   // A card one of our readers wrote: its code, tied to this chip.
-  const String own = job.fromCloud && job.kind != "pay" ? writtenCode(t) : String();
+  const String own = (job.fromCloud || mine) && job.kind != "pay" ? writtenCode(t) : String();
   if (own.length()) {
     bool phone;
     const char *tech = techOf(t, phone);
     pn532::release();
     rlog("written membership card read (%s)", tech);
+    if (mine) return finishWhose("tag", own, tech, uid);
     finishCredential("tag", own, tech, uid, job.kind == "read");
     ledUntil = millis() + 800;
     return;
@@ -1137,6 +1196,7 @@ static void takeOffer(JsonObject m) {
 // What this reader can do and what it is made of, for the server and admin.vesopa.com (0.12.0).
 static void aboutMe(JsonDocument &d) {
   d["gst"] = 1;    // reads Google Wallet cards
+  d["whose"] = 1;  // asks whose card it is on Vesopa Go's own reads (0.12.2)
   d["write"] = 1;  // writes cards
   static char key[17] = "";
   if (!key[0]) ota::fingerprint(key);
@@ -1221,7 +1281,17 @@ static void onLinkText(const char *text, size_t len) {
       gtState = gtCommands.negLen && gtCommands.getLen ? GT_ANSWER : GT_NO;
     }
     xSemaphoreGive(gtLock);
+  } else if (t == "whose") {
+    // Whose card it is, for finishWhose().
+    xSemaphoreTake(gtLock, portMAX_DELAY);
+    if (whoState == WHO_SENT && !strcmp(whoId, m["id"] | "")) {
+      whoNumber = m["number"] | "";
+      whoText = m["message"] | "";
+      whoState = WHO_ANSWER;
+    }
+    xSemaphoreGive(gtLock);
   } else if (t == "config") {
+    whoOn = (m["whose"] | 0) == 1;
     takePasses(m["passes"].as<JsonArray>());
     const bool gst = (m["gst"] | 0) == 1;
     if (gst != gstOn) { gstOn = gst; rlog(gst ? "Google Wallet membership cards: on" : "Google Wallet membership cards: off"); }
@@ -1306,6 +1376,25 @@ static void linkTick() {
     if (go) sendLink(d);
   }
   if (gtState == GT_SENT) return;  // the answer is on its way
+  // Vesopa Go is waiting to hear whose card is on the reader.
+  if (whoState == WHO_ASK) {
+    JsonDocument d;
+    d["t"] = "whose";
+    xSemaphoreTake(gtLock, portMAX_DELAY);
+    const bool go = whoState == WHO_ASK;
+    if (go) {
+      d["id"] = String(whoId);
+      JsonObject c = d["credential"].to<JsonObject>();
+      c["type"] = whoType;
+      c["value"] = whoValue;
+      c["tech"] = whoTech;
+      if (whoUid.length()) c["uid"] = whoUid;
+      whoState = WHO_SENT;
+    }
+    xSemaphoreGive(gtLock);
+    if (go) sendLink(d);
+  }
+  if (whoState == WHO_SENT) return;
   if (millis() - linkHello > 10000) linkHelloNow();
   // A Wallet card on an always-on reader: once, at once. It is only good for a short while, so it is
   // never kept for later.
@@ -1596,7 +1685,7 @@ static void cloudTask(void *) {
         cloudOk = false;
         linkRetryAt = millis() + 1000;
       }
-      delay(gtState == GT_IDLE ? 10 : 1);  // a phone on the reader is waiting for the server
+      delay(gtState == GT_IDLE && whoState == WHO_IDLE ? 10 : 1);  // a phone on the reader is waiting for the server
       continue;
     }
     if (millis() - lastHello > 10000 || lastHello == 0) {

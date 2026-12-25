@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       csr:
-        description: The certificate request, PEM, base64 on one line
+        description: The certificate request, PEM, base64 on one line (with a pass type, "look" only lists its certificates)
         required: true
       pass_type:
         description: For a Wallet pass's NFC certificate instead - the pass type ID (the request is then the Wallet passes' one)
@@ -84,9 +84,13 @@ jobs:
         run: |
           # From the event file, so neither is printed or run.
           export PASS_TYPE=$(jq -r .inputs.pass_type "$GITHUB_EVENT_PATH") CSR_FILE="$RUNNER_TEMP/pass.csr"
+          python3 -m venv "$RUNNER_TEMP/asc" && "$RUNNER_TEMP/asc/bin/pip" install --quiet "pyjwt[crypto]"
+          if [ "$(jq -r .inputs.csr "$GITHUB_EVENT_PATH")" = look ]; then
+            CSR_FILE= "$RUNNER_TEMP/asc/bin/python" vesopa_server/tool/pass-check/nfc_certificate.py -
+            exit 0
+          fi
           jq -r .inputs.csr "$GITHUB_EVENT_PATH" | base64 -d > "$CSR_FILE"
           openssl req -in "$CSR_FILE" -noout -verify
-          python3 -m venv "$RUNNER_TEMP/asc" && "$RUNNER_TEMP/asc/bin/pip" install --quiet "pyjwt[crypto]"
           "$RUNNER_TEMP/asc/bin/python" vesopa_server/tool/pass-check/nfc_certificate.py nfc_pass.cer
           openssl x509 -inform DER -in nfc_pass.cer -noout -subject -serial -enddate
       - uses: actions/upload-artifact@v4
