@@ -18,6 +18,10 @@
  *   vas        a member's card in Apple Wallet, still encrypted: opened by
  *              reader_apple_pass.js, which finds the member by its number. It
  *              is never linked by hand
+ *   gst        a member's card in Google Wallet (Smart Tap), still encrypted:
+ *              opened by reader_smart_tap.js, as vas
+ *   tag        a card a Vesopa Reader wrote for a member (reader_tags.js): the
+ *              code on it, bound to the chip's own id
  *   wallet_fp  (phase 6) a Stripe card fingerprint from a real payment
  *
  * Never kept as it was read: what is stored is HMAC-SHA256 over type and
@@ -34,9 +38,10 @@
  */
 
 const crypto = require('node:crypto');
+const tags = require('./reader_tags');
 
-const TYPES = new Set(['uid', 'sun', 'phone', 'vas', 'wallet_fp']);
-const TECHS = new Set(['ntag213', 'ntag215', 'ntag216', 'ntag', 'ultralight', 'ntag424', 'classic', 'isodep', 'phone', 'applepass', 'tag']);
+const TYPES = new Set(['uid', 'sun', 'phone', 'vas', 'gst', 'tag', 'wallet_fp']);
+const TECHS = new Set(['ntag213', 'ntag215', 'ntag216', 'ntag', 'ultralight', 'ntag424', 'classic', 'isodep', 'phone', 'applepass', 'googlepass', 'tag']);
 const PURPOSES = new Set(['member', 'loyalty', 'staff', 'enrol', 'any']);
 /** A tap's purpose in its history: an identify job's, or an always-on reader's role (reader_roles.js). */
 const TAP_PURPOSES = new Set([...PURPOSES, 'checkin', 'clock', 'kiosk']);
@@ -51,7 +56,17 @@ function credentialOf(v) {
   const type = clamp(v.type, 12).toLowerCase();
   if (!TYPES.has(type) || type === 'wallet_fp') return null;  // wallet_fp only comes from Stripe, never a reader
   const tech = clamp(v.tech, 12).toLowerCase();
+  // Google Wallet: this server's session, the phone's key, and the sealed card (reader_smart_tap.js).
+  if (type === 'gst') {
+    const sealed = String(v.value || '').slice(0, 9000).toLowerCase();
+    return /^[0-9a-f]{8}\.(?:[0-9a-f]{2}){20,600}\.(?:[0-9a-f]{2}){1,3000}$/.test(sealed) ? { type, value: sealed, tech: 'googlepass' } : null;
+  }
   let value = clamp(v.value, 330);
+  if (type === 'tag') {
+    const uid = clamp(v.uid, 20).toUpperCase();
+    if (!/^[A-Za-z0-9_-]{22}$/.test(value) || !/^(?:[0-9A-F]{8}|[0-9A-F]{14}|[0-9A-F]{20})$/.test(uid)) return null;
+    return { type, value, uid, identity: `${value}:${uid}`, tech: TECHS.has(tech) ? tech : 'tag' };
+  }
   if (type === 'vas') return /^(?:[0-9a-f]{2}){57,160}$/i.test(value) ? { type, value: value.toLowerCase(), tech: 'applepass' } : null;
   if (type === 'uid' || type === 'phone') {
     value = value.toUpperCase();
@@ -139,6 +154,9 @@ function credentialStore(pool, { now = () => Date.now() } = {}) {
   /** The stored form of a credential (a sun credential is hashed by its checked tag id: phase 5). */
   const hashOf = (office, cred) => crypto.createHmac('sha256', venueKey(office)).update(`${cred.type === 'sun' ? 'uid' : cred.type}:${cred.identity || cred.value}`).digest('hex');
 
+  /** What a venue's written cards are encrypted with (reader_tags.js): made from its key here, and never used for anything else. */
+  const cardKey = (office) => Buffer.from(crypto.hkdfSync('sha256', venueKey(office), Buffer.alloc(0), 'Vesopa written member card 1', 32));
+
   const publicRow = (r) => r && ({
     ref: refOf(r.hash), type: r.type, tech: r.tech, holder_kind: r.holderKind, holder_id: r.holderId,
     status: r.status, label: r.label, created_at: new Date(r.createdAt).toISOString(),
@@ -161,20 +179,44 @@ function credentialStore(pool, { now = () => Date.now() } = {}) {
      */
     resolve(office, cred) {
       if (!cred || cred.type === 'phone') return { outcome: 'unknown', reason: 'phone' };
-      if (cred.type === 'vas') return { outcome: 'unknown', reason: 'pass_unchecked' };
+      if (cred.type === 'vas' || cred.type === 'gst') return { outcome: 'unknown', reason: 'pass_unchecked' };
       // A SUN tap is only named once reader_sun.js has checked it.
       if (cred.type === 'sun' && !cred.verified) return { outcome: 'unknown', reason: 'sun_unchecked' };
       const r = rows.get(k(office, hashOf(office, cred)));
+      // A card we wrote, for somebody it no longer stands for, or a copy of one on another chip: its
+      // plain id may still be linked by hand.
+      if (!r && cred.type === 'tag') {
+        const plain = this.resolve(office, { type: 'uid', value: cred.uid, tech: cred.tech });
+        return plain.holder ? plain : { outcome: 'unknown', reason: 'tag_unknown' };
+      }
       if (!r) return { outcome: 'unknown', reason: 'not_linked' };
       // Linked by a checked NTAG 424 tap: its plain id alone (which a copy can show) is not enough.
       if (r.type === 'sun' && cred.type !== 'sun') return { outcome: 'refused', reason: 'needs_sun', holder: publicRow(r) };
       if (r.status !== 'active') return { outcome: 'refused', reason: r.status, holder: publicRow(r) };
       return { outcome: 'ok', holder: publicRow(r) };
     },
+    /** The code for a card of this venue: the number, encrypted; null when there is no number to put on it. */
+    seal: (office, number) => tags.seal(cardKey(office), number),
+    /** The number on a written card of this venue, decrypted, or null. Who may use it is resolve()'s to say. */
+    unseal: (office, cred) => (cred && cred.type === 'tag' && keys.has(office) ? tags.unseal(cardKey(office), cred.value) : null),
+    /** The venue, other than this one, a written card belongs to. For test venues only. */
+    elsewhere(office, cred) {
+      if (!cred || cred.type !== 'tag') return null;
+      for (const other of keys.keys()) if (other !== office && rows.has(k(other, hashOf(other, cred)))) return other;
+      return null;
+    },
+    /** A written card was wiped or written again: what it stood for is gone, whichever venue it was at. */
+    async forget(cred) {
+      for (const office of keys.keys()) {
+        const hash = hashOf(office, cred);
+        if (!rows.delete(k(office, hash))) continue;
+        await q('DELETE FROM bo_reader_credentials WHERE office = ? AND cred_hash = ?', [office, hash]);
+      }
+    },
     /** A tap, for the card's history and "last seen". */
     noteTap(office, readerId, cred, purpose, outcome, holder) {
       const at = now();
-      const hash = cred && cred.type !== 'phone' && (cred.type !== 'vas' || cred.identity) ? hashOf(office, cred) : null;
+      const hash = cred && cred.type !== 'phone' && (!['vas', 'gst'].includes(cred.type) || cred.identity) ? hashOf(office, cred) : null;
       const r = hash && rows.get(k(office, hash));
       if (r) {
         r.lastSeenAt = at;
@@ -192,7 +234,7 @@ function credentialStore(pool, { now = () => Date.now() } = {}) {
     async link(office, cred, { holderKind, holderId, label = null, by = null, move = false }) {
       if (!cred) return { status: 400, error: 'No card was read.' };
       if (cred.type === 'phone') return { status: 400, error: 'A phone gives a new id on every tap, so it cannot be a member or staff card. Use the app QR instead.' };
-      if (cred.type === 'vas') return { status: 400, error: 'A card in Apple Wallet finds its member by itself: there is nothing to link.' };
+      if (cred.type === 'vas' || cred.type === 'gst') return { status: 400, error: `A card in ${cred.type === 'vas' ? 'Apple' : 'Google'} Wallet finds its member by itself: there is nothing to link.` };
       if (cred.type === 'sun' && !cred.verified) return { status: 400, error: 'This secure tag could not be checked. Set the secure-tag keys first.' };
       if (!HOLDERS.has(holderKind) || !clamp(holderId, 64)) return { status: 400, error: 'Link it to whom?' };
       if (holderKind === 'member' && !UUID.test(holderId)) return { status: 400, error: 'Which member?' };

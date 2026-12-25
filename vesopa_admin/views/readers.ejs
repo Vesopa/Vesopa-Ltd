@@ -1,0 +1,90 @@
+<%- include('_top') %>
+<% if (error) { %>
+<section class="card away">
+  <h2>The back office did not answer</h2>
+  <p class="muted">The readers cannot be shown until it does. The reason given: <%= String(error).replace(/^the back office: /i, '') %></p>
+  <a class="btn primary" href="/readers">Try again</a>
+</section>
+<% } else {
+  const known = readers.filter((r) => r.registered_at);
+  const fresh = readers.filter((r) => !r.registered_at);
+  const online = readers.filter((r) => r.online).length;
+  const behind = known.filter((r) => r.update.available);
+  const row = (r) => { const o = r.last_read && outcomes[r.last_read.outcome]; %>
+      <tr>
+        <td class="name"><a href="/readers/<%= r.reader_id %>"><%= r.name || r.reader_id %></a><small class="muted block"><%= r.name ? r.reader_id : '' %><%= r.venue ? (r.name ? ' · ' : '') + r.venue : '' %></small></td>
+        <td data-label="State"><span class="state <%= r.online ? 'green' : '' %>"><%= r.online ? 'Online' : 'Offline' %></span><small class="muted block"><%= r.online ? (r.live ? 'Live link' : 'Asks every few seconds') : 'Seen ' + ago(r.seen_at) %></small></td>
+        <td data-label="Firmware"><%= r.fw || 'Not known' %><% if (r.update.state === 'wanted' || r.update.state === 'sent') { %><small class="muted block">Updating to <%= r.update.version %></small><% } else if (r.update.available) { %><small class="block"><span class="state amber"><%= r.update.latest %> is ready</span></small><% } %></td>
+        <td data-label="Last read"><% if (r.last_read) { %><%= kinds[r.last_read.kind] || r.last_read.kind %><%= r.last_read.card ? ' ' + r.last_read.card : '' %><small class="muted block"><%= ago(r.last_read_at) %><%= o ? ' · ' + o[1] : '' %></small><% } else { %><span class="muted">Nothing yet</span><% } %></td>
+        <td class="do"><a class="btn small<%= r.registered_at ? '' : ' primary' %>" href="/readers/<%= r.reader_id %>"><%= r.registered_at ? 'Open' : 'Register' %></a></td>
+      </tr>
+<% }; %>
+<div class="tiles">
+  <div class="tile"><span>Registered readers</span><b><%= known.length %></b></div>
+  <div class="tile"><span>Online now</span><b><%= online %></b></div>
+  <div class="tile"><span>Newest firmware</span><b><%= firmware ? firmware.version : 'None' %></b><small><%= firmware ? (firmware.released_at ? 'Signed ' + when(firmware.released_at) : 'Signed') : 'None released yet' %></small></div>
+  <div class="tile"><span>Can be updated</span><b><%= behind.length %></b></div>
+</div>
+
+<section class="card flush rules">
+  <form method="post" action="/readers/policy">
+    <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+    <div class="line">
+      <div class="what"><div><b>Version readers run</b>
+        <small class="muted block">For every registered reader. A reader only ever goes up, never back to an older version.<% if (policy.set_at) { %> Set by <%= String(policy.set_by || 'someone').replace(/ \(admin\.vesopa\.com\)$/, '') %> <span class="nowrap"><%= ago(policy.set_at) %>.</span><% } %></small>
+      </div></div>
+      <div class="do"><select name="version" aria-label="Version readers run">
+        <option value="newest"<%- policy.version === 'newest' || !policy.set_at ? ' selected' : '' %>>Newest, as it is released<%= firmware ? ' (now ' + firmware.version + ')' : '' %></option>
+        <% for (const x of releases) { %><option value="<%= x.version %>"<%- policy.version === x.version ? ' selected' : '' %>>Up to <%= x.version %></option><% } %>
+        <option value="none"<%- policy.version === 'none' && policy.set_at ? ' selected' : '' %>>Only when somebody presses Update</option>
+      </select></div>
+    </div>
+    <div class="line">
+      <div class="what"><div><b>Working hours</b>
+        <small class="muted block">Readers update outside these hours, by their own venue's clock, once unused for ten minutes. Update on a reader's page never waits.</small>
+      </div></div>
+      <div class="do reader-hours"><input type="time" name="from" value="<%= policy.from %>" aria-label="Working hours start" required><span>to</span><input type="time" name="to" value="<%= policy.to %>" aria-label="Working hours end" required><button class="btn primary" type="submit">Save</button></div>
+    </div>
+  </form>
+  <% if (!policy.set_at) { %><div class="line"><span class="state amber">Not saved yet: until then readers change version only when somebody presses Update.</span></div><% } %>
+  <% if (releases.length) { %>
+  <details class="more"><summary>Released versions <span class="count"><%= releases.length %></span></summary>
+    <table class="list fold"><thead><tr><th>Version</th><th>What is new</th><th>Released</th><th class="num">Readers on it</th></tr></thead><tbody>
+    <% for (const x of releases) { %><tr><td class="name"><b><%= x.version %></b></td><td data-label="What is new"><%= x.notes || '' %></td><td class="nowrap" data-label="Released"><%= when(x.released_at) %></td><td class="num" data-label="Readers on it"><%= readers.filter((r) => r.fw === x.version).length %></td></tr><% } %>
+    </tbody></table>
+  </details>
+  <% } %>
+</section>
+
+<% if (fresh.length) { %>
+<section class="card flush">
+  <div class="card-head pad"><h2>New, not registered <span class="count"><%= fresh.length %></span></h2></div>
+  <p class="pad muted">These readers reached the Vesopa server. Register each one once: it stays registered from then on.</p>
+  <table class="list fold"><thead><tr><th>Reader</th><th>State</th><th>Firmware</th><th>Last read</th><th class="do"></th></tr></thead><tbody><% fresh.forEach(row); %></tbody></table>
+</section>
+<% } %>
+
+<section class="card flush">
+  <div class="card-head pad"><h2>Registered readers <span class="count"><%= known.length %></span></h2>
+    <% if (behind.length) { %><form method="post" action="/readers/update-all"><input type="hidden" name="_csrf" value="<%= me.csrf %>"><button class="btn primary" type="submit" data-confirm="Update every registered reader that is online to <%= firmware.version %>? Each is away for about a minute.">Update all to <%= firmware.version %></button></form><% } %>
+  </div>
+  <% if (!known.length) { %>
+  <div class="empty"><b>No reader is registered yet</b><p>A reader shows above the first time it is on the Wi-Fi and paired with a venue. Then press Register.</p></div>
+  <% } else { %>
+  <table class="list fold"><thead><tr><th>Reader</th><th>State</th><th>Firmware</th><th>Last read</th><th class="do"></th></tr></thead><tbody><% known.forEach(row); %></tbody></table>
+  <% } %>
+</section>
+
+<details class="card" id="reader-firmware" data-csrf="<%= me.csrf %>">
+  <summary><b>Upload a version by hand</b> <span class="muted">New versions come here from GitHub by themselves</span></summary>
+  <p class="muted lead">Choose a version's two files: its .bin, and its .json (or latest.json). They are signed with Vesopa's key, and both this server and every reader check that signature, so nothing else can be installed. No reader changes until you press Update, unless it updates automatically.</p>
+  <div class="grid-form">
+    <label>The program (vesopa-reader-….bin) <input type="file" id="fw-bin" accept=".bin"></label>
+    <label>Its signature (.json) <input type="file" id="fw-json" accept=".json,application/json"></label>
+    <button class="btn primary" type="button" id="fw-send">Upload</button>
+  </div>
+  <p class="reader-say" id="fw-say" role="status"></p>
+</details>
+<script src="/readers.js?v=<%= locals.filesVersion || '1' %>" defer></script>
+<% } %>
+<%- include('_bottom') %>

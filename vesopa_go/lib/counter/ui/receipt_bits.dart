@@ -116,3 +116,28 @@ class HappenedRow extends StatelessWidget {
     ]);
   }
 }
+
+/// Facts on one line, the last left off when there is no room for it: a whole
+/// line of fewer words reads better than a name cut in half.
+class OneLine extends StatelessWidget {
+  const OneLine(this.parts, {super.key, this.style});
+  final List<String> parts;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        var full = DefaultTextStyle.of(context).style.merge(style);
+        // The device's own Bold Text setting makes every word wider.
+        if (MediaQuery.boldTextOf(context)) full = full.copyWith(fontWeight: FontWeight.bold);
+        final painter = TextPainter(textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context), maxLines: 1);
+        var n = parts.length;
+        for (; n > 1; n--) {
+          painter
+            ..text = TextSpan(text: parts.take(n).join(' · '), style: full)
+            ..layout();
+          if (painter.width <= box.maxWidth) break;
+        }
+        painter.dispose();
+        return Text(parts.take(n).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: style, semanticsLabel: parts.join(', '));
+      });
+}

@@ -76,4 +76,19 @@ inline bool genuine(const char *version, uint32_t size, const char *sha256, cons
   return ok;
 }
 
+// The key above in short: the start of the SHA-256 of its bytes, as admin.vesopa.com shows it (0.12.0).
+inline bool fingerprint(char out[17], const char *key = PUBLIC_KEY) {
+  char body[200];
+  size_t n = 0;
+  const char *p = strchr(key, '\n');
+  for (p = p ? p + 1 : key; *p && *p != '-'; p++) if (*p != '\n' && n < sizeof(body) - 1) body[n++] = *p;
+  unsigned char der[128], hash[32];
+  size_t derLen = 0;
+  out[0] = 0;
+  if (mbedtls_base64_decode(der, sizeof(der), &derLen, (const unsigned char *)body, n) || !derLen) return false;
+  if (mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), der, derLen, hash)) return false;
+  for (int i = 0; i < 8; i++) snprintf(out + i * 2, 3, "%02x", hash[i]);
+  return true;
+}
+
 }  // namespace ota

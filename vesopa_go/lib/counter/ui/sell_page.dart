@@ -287,9 +287,9 @@ class _SellPageState extends ConsumerState<SellPage> {
         if (standalone) return _say(tr('Tables are for venues with tills.'));
         _open(tr('Tables'), const TablesPage());
       case 'go_receipts' || 'last_bill' || 'refund':
-        _open(tr('Sales'), const SalesPage());
+        _open('', const SalesPage()); // it has its own heading
       case 'go_reports':
-        _open(tr('Reports'), const ReportsPage());
+        _open('', const ReportsPage());
       case 'go_tickets':
         _open(tr('Events & tickets'), const EventsGate());
       case 'go_settings':

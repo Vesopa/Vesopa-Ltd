@@ -1285,10 +1285,16 @@ class TapSession extends Notifier<TapState> {
     return theirs == null || !theirs.isAfter(ours.add(const Duration(seconds: 2)));
   }
 
+  /// Bills of another till with something paid on them already. What was paid
+  /// does not come across, so finished here they would be charged in full.
+  final Set<String> _partPaid = {};
+
   Bill? _billFromFeed(Map<String, dynamic> row) {
     final p = row['payload'];
     if (p is! Map) return null;
     final payload = Map<String, dynamic>.from(p);
+    final paid = [for (final x in payload['payments'] as List? ?? const []) ((x as Map)['amount_minor'] as num?) ?? 0].fold<num>(0, (a, b) => a + b);
+    paid > 0 ? _partPaid.add('${row['id']}') : _partPaid.remove('${row['id']}');
     final number = (row['table_number'] as num?)?.toInt();
     final table = number == null ? null : state.tables.where((t) => t.number == number).firstOrNull;
     final lines = <BillLine>[];
@@ -1328,6 +1334,10 @@ class TapSession extends Notifier<TapState> {
     if (state.demo) {
       _put(bill.copyWith(clearHeldBy: true));
       return true;
+    }
+    if (_partPaid.contains(billId)) {
+      state = state.copyWith(message: tr('Part of this bill is paid on {0}. Take the rest there.', [bill.heldBy!]));
+      return false;
     }
     try {
       await ref.read(apiProvider).claimBill(billId, terminalName);

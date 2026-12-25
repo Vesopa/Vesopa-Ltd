@@ -43,6 +43,7 @@ import 'card_pay_screen.dart';
 import 'check_view.dart';
 import 'qr_pay_page.dart';
 import 'receipt_print.dart';
+import 'receipt_paper.dart';
 import 'receipt_view.dart';
 import 'sale_panel.dart' show discountBill;
 import 'split_sheet.dart';
@@ -1194,7 +1195,7 @@ class _Approved extends ConsumerWidget {
                   showDragHandle: true,
                   useSafeArea: true,
                   builder: (c) => ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), shrinkWrap: true, children: [
-                    ReceiptView(sale: sale),
+                    ReceiptPaper(sale: sale),
                     const SizedBox(height: 16),
                     Row(children: [
                       Expanded(

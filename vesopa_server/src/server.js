@@ -423,6 +423,7 @@ const expressKiosk = expressKioskRoutes({ pool, broadcast, secret: JWT_SECRET })
 // the webhook below can finish a payment whose phone went away mid-tap.
 const tapPhones = require('./tap').tapRoutes({
   pool,
+  broadcast,
   secret: JWT_SECRET,
   verifyIdToken: require('./terminal_vesopa').verifyTillToken,
   signInDevice: licences.signInDevice,
@@ -909,7 +910,9 @@ app.post('/till/events', tillToken, async (req, res, next) => {
     return res.status(200).json({ ok: true, recorded_as: 'void' });
   }
   // paid_in since 2026-10-26: money put into the drawer that is not a sale.
-  if (!['refund', 'no_sale', 'expense', 'cashback', 'paid_in'].includes(ev.kind)) {
+  // float since 2026-12-25: what a till started the day with. Not money in: the
+  // newest one today is the float, and no report adds it up (tap_counter.js).
+  if (!['refund', 'no_sale', 'expense', 'cashback', 'paid_in', 'float'].includes(ev.kind)) {
     return res.status(400).json({ error: 'That is not a kind of till event.' });
   }
   try {

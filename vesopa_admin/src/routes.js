@@ -75,6 +75,7 @@ function describe(action) {
   if (parts[0] === 'admin') return `Admin ${parts[1] || ''}`.trim();
   if (parts[0] === 'catalogue') return 'Catalogue price or switch changed';
   if (parts[0] === 'bd') return `Bangladesh: ${String(parts.slice(1).join(' ')).replace(/_/g, ' ')}`;
+  if (parts[0] === 'reader') return { register: 'Reader registered', settings: 'Reader settings changed', update: 'Reader updated', update_all: 'All readers updated', policy: 'Reader version or working hours set', firmware: 'Reader firmware uploaded', write_card: 'Member card written', wipe_card: 'Member card wiped' }[parts[1]] || 'Reader changed';
   if (parts[0] === 'hosting') return `Hosting service ${DID[parts[1]] || parts[1]}`;
   if (parts[0] === 'subscription') return `Subscription: ${String(parts[1] || '').replace(/_/g, ' ')}`;
   if (parts[0] === 'release') return `Installer ${{ download: 'downloaded', withdraw: 'withdrawn', restore: 'put back' }[parts[1]] || parts[1]}`;
@@ -1460,5 +1461,8 @@ router.post('/versions/updates', signedIn, csrf, allow('versions.manage', 'epos'
   } catch (e) { flash(res, 'bad', e.message); }
   res.redirect(303, `/versions?app=${encodeURIComponent(req.body.app || 'till')}`);
 });
+
+// Vesopa Readers: registered once, their keys, what they read, updates over the Wi-Fi.
+require('./reader_pages')(router, { signedIn, csrf, allow, page, flash, audit, epos });
 
 module.exports = { router, oidc };

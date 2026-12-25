@@ -340,6 +340,40 @@ class VesopaReaders {
     return m;
   }
 
+  /// Readers still being told that a job is off, by reader id.
+  static final _lettingGo = <String, Future<void>>{};
+
+  /// Cancel (owner, 2026-12-25: "sometimes the cancel button is not working"):
+  /// it was said to the reader once, and lost when the reader was busy reading.
+  /// Now the clerk has their answer at once, and the reader is told until it
+  /// has heard. A new job waits for that, so it is not answered "busy".
+  static void _letGo(TapApi api, PairedReader r, String id, {required bool wifi}) {
+    Future<void> tell() async {
+      for (var i = 0; i < 12; i++) {
+        if (wifi) {
+          final a = await _secure(r, 'cancel', {'id': id});
+          if (a != null && a['_status'] == 200) return;
+        } else {
+          try {
+            await api.cancelReaderJob(r.id, id);
+            return;
+          } on TapApiError catch (e) {
+            if (e.status == 404) return;
+          } catch (_) {
+            // no network for a moment
+          }
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+      }
+    }
+
+    late final Future<void> telling;
+    telling = tell().whenComplete(() {
+      if (identical(_lettingGo[r.id], telling)) _lettingGo.remove(r.id);
+    });
+    _lettingGo[r.id] = telling;
+  }
+
   /// Asks the reader to read a card (`read`) or take a TEST payment (`pay`),
   /// on the Wi-Fi first and through Vesopa when that does not answer.
   /// [onPrompt] hears what the reader is asking for ("Tap a card or phone",
@@ -360,26 +394,36 @@ class VesopaReaders {
     if (limit <= Duration.zero) return ReaderResult('timeout', message: tr('No card was tapped.'));
     final id = const Uuid().v4();
     var cancelled = false;
-    unawaited(cancel?.then((_) => cancelled = true));
+    final pressed = Completer<void>();
+    unawaited(cancel?.then((_) {
+      cancelled = true;
+      pressed.complete();
+    }));
+    // A turn of the loops below, cut short by Cancel.
+    Future<void> turn(int ms) => Future.any([Future<void>.delayed(Duration(milliseconds: ms)), pressed.future]);
+    ReaderResult off(String via) => ReaderResult('cancelled', message: tr('Cancelled'), via: via, jobId: id);
     // A cancel that has already happened lands here, before anything is started.
     await Future<void>.delayed(Duration.zero);
     if (cancelled) return ReaderResult('cancelled', message: tr('Cancelled'));
+    // The last job was cancelled a moment ago: the reader lets go of it first.
+    final before = _lettingGo[r.id];
+    if (before != null) await Future.any([before, Future<void>.delayed(const Duration(seconds: 3)), pressed.future]);
+    if (cancelled) return off('');
     final until = DateTime.now().add(limit);
 
     // 1. Straight to it on the venue's Wi-Fi. Not for identify: who a card belongs to is the
     // server's to say, so that tap goes through Vesopa (the live link: about as quick).
     final started = kind == 'identify' ? null : await _secure(r, 'job', {'id': id, 'kind': kind, 'amount_minor': amountMinor, 'currency': 'GBP'});
     if (started != null && started['_status'] == 200) {
-      onPrompt?.call('${started['prompt'] ?? 'Tap a card or phone'}', 'wifi');
+      if (!cancelled) onPrompt?.call('${started['prompt'] ?? 'Tap a card or phone'}', 'wifi');
       var misses = 0;
-      var cancelSent = false;
       while (DateTime.now().isBefore(until)) {
-        if (cancelled && !cancelSent) {
-          cancelSent = true;
-          await _secure(r, 'cancel', {'id': id});
+        await turn(400);
+        final s = cancelled ? null : await Future.any([_secure(r, 'status', {'id': id}), pressed.future.then((_) => null)]);
+        if (cancelled) {
+          _letGo(api, r, id, wifi: true);
+          return off('wifi');
         }
-        await Future<void>.delayed(const Duration(milliseconds: 400));
-        final s = await _secure(r, 'status', {'id': id});
         if (s == null || s['_status'] != 200) {
           if (++misses >= 8) return ReaderResult('error', message: tr('Lost the reader on the Wi-Fi. Check it is plugged in.'), via: 'wifi');
           continue;
@@ -389,7 +433,7 @@ class VesopaReaders {
         if (s['prompt'] is String) onPrompt?.call(s['prompt'] as String, 'wifi');
       }
       // Out of time: let the reader go, as the server path does.
-      await _secure(r, 'cancel', {'id': id});
+      _letGo(api, r, id, wifi: true);
       return ReaderResult('timeout', message: tr('No card was tapped.'), via: 'wifi');
     }
     if (started != null && started['_status'] == 401) {
@@ -405,19 +449,13 @@ class VesopaReaders {
     } on TapApiError catch (e) {
       return ReaderResult('error', message: e.message, via: 'vesopa');
     }
-    onPrompt?.call(kind == 'pay' ? tr('Tap a card or phone') : (prompt ?? tr('Tap a card')), 'vesopa');
-    var cancelSent = false;
+    if (!cancelled) onPrompt?.call(kind == 'pay' ? tr('Tap a card or phone') : (prompt ?? tr('Tap a card')), 'vesopa');
     while (DateTime.now().isBefore(until)) {
-      if (cancelled && !cancelSent) {
-        cancelSent = true;
-        try {
-          await api.cancelReaderJob(r.id, id);
-        } on TapApiError {
-          // asked again on the next turn of the loop
-          cancelSent = false;
-        }
+      await turn(800);
+      if (cancelled) {
+        _letGo(api, r, id, wifi: false);
+        return off('vesopa');
       }
-      await Future<void>.delayed(const Duration(milliseconds: 800));
       try {
         final j = (await api.readerJobStatus(r.id, id))['job'];
         if (j is Map && j['state'] == 'done') return ReaderResult.fromJson(j['result'], via: 'vesopa', jobId: id);
@@ -425,11 +463,7 @@ class VesopaReaders {
         if (e.status == 404) return ReaderResult('error', message: tr('The reader lost the job.'), via: 'vesopa');
       }
     }
-    try {
-      await api.cancelReaderJob(r.id, id);
-    } on TapApiError {
-      // it runs out on the server by itself
-    }
+    _letGo(api, r, id, wifi: false);
     return ReaderResult('timeout', message: tr('No card was tapped.'), via: 'vesopa');
   }
 }

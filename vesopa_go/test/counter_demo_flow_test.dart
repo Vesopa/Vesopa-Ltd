@@ -101,11 +101,12 @@ void main() {
       expect(find.text('Payment approved!'), findsOneWidget);
       await tapKey(tester, 'new-sale');
 
-      // Sales: refund the card sale (Sam is a manager: no PIN asked).
+      // Bills, Receipts: refund the card sale (Sam is a manager: no PIN asked).
       await tester.tap(find.byTooltip('Open navigation menu'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Sales').last);
+      await tester.tap(find.text('Bills').last);
       await tester.pumpAndSettle();
+      await tapKey(tester, 'bills-page-1');
       await tapKey(tester, 'receipt-2');
       await tapKey(tester, 'refund');
       // The three steps (2026-12-24): the one item is chosen already, back to
@@ -128,10 +129,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Reports').last);
       await tester.pumpAndSettle();
+      // On a phone the reports are a list first, and each opens as a page.
+      if (name == 'phone') await tapKey(tester, 'reports-headline');
       expect(find.text('£18.61'), findsWidgets);
-      // Below the hourly chart on a phone: scroll to it.
       await tester.scrollUntilVisible(find.text('Beers & cider'), 300, scrollable: find.byType(Scrollable).last);
-      expect(find.text('Beers & cider'), findsOneWidget);
+      expect(find.text('Beers & cider'), findsWidgets);
+      if (name == 'phone') {
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('report-device-z')), 300,
+          scrollable: find.descendant(of: find.byKey(const ValueKey('reports-list')), matching: find.byType(Scrollable)).first);
+      await tapKey(tester, 'report-device-z');
       await tester.scrollUntilVisible(find.byKey(const ValueKey('end-of-day')), 300, scrollable: find.byType(Scrollable).last);
       await tapKey(tester, 'end-of-day');
       expect(find.textContaining('Count £15.61 in the drawer'), findsOneWidget);

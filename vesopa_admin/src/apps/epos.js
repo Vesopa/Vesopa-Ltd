@@ -84,6 +84,23 @@ module.exports = {
     sticker: (office, format, as) => call('epos', 'GET', `/api/admin/bd/merchants/${encodeURIComponent(office)}/sticker?format=${encodeURIComponent(format)}`, { as, timeout: 30000 }),
     decideFeature: (id, approve, note, as) => post(`/bd/feature-requests/${Number(id)}/${approve ? 'approve' : 'decline'}`, { note }, as),
   },
+  // Vesopa Readers: every device, its keys, what it read, updates over the Wi-Fi (src/reader_admin.js there, 2026-12-25).
+  readers: {
+    list: (as) => get('/readers', as),
+    one: (id, as) => get(`/readers/${encodeURIComponent(id)}`, as),
+    live: (id, after, as) => get(`/readers/${encodeURIComponent(id)}/live?after=${Number(after) || 0}`, as),
+    register: (id, body, as) => post(`/readers/${encodeURIComponent(id)}/register`, body, as),
+    change: (id, body, as) => call('epos', 'PATCH', `/api/admin/readers/${encodeURIComponent(id)}`, { body, as }),
+    read: (id, as) => post(`/readers/${encodeURIComponent(id)}/jobs`, { kind: 'read' }, as),
+    job: (id, job, as) => get(`/readers/${encodeURIComponent(id)}/jobs/${encodeURIComponent(job)}`, as),
+    cancel: (id, job, as) => post(`/readers/${encodeURIComponent(id)}/jobs/${encodeURIComponent(job)}/cancel`, {}, as),
+    members: (id, q, as) => get(`/readers/${encodeURIComponent(id)}/members?q=${encodeURIComponent(String(q || '').slice(0, 60))}`, as),
+    write: (id, body, as) => post(`/readers/${encodeURIComponent(id)}/write`, body, as),
+    update: (id, as) => post(`/readers/${encodeURIComponent(id)}/update`, {}, as),
+    updateAll: (as) => post('/readers-update', {}, as),
+    setPolicy: (body, as) => put('/readers-policy', body, as),
+    putFirmware: (file, manifest, as) => call('epos', 'POST', '/api/admin/readers-firmware', { raw: file, extra: { 'X-Reader-Release': manifest }, as, timeout: 60000 }),
+  },
   // What people say about the new back office at /v2/ (src/feedback.js there, 2026-12-09).
   feedback: (q, as) => get(`/feedback?${new URLSearchParams(Object.entries(q || {})
     .filter(([k, v]) => ['office', 'view'].includes(k) && v)).toString()}`, as),

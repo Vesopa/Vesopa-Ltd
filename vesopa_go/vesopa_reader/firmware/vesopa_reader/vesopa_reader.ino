@@ -44,8 +44,10 @@
 #include "ble_crypto.h"
 #include "ota_sign.h"
 #include "vas.h"
+#include "smart_tap.h"
+#include "tag.h"
 
-#define FW_VERSION "0.11.0"
+#define FW_VERSION "0.12.3"
 // Found in the built file by tool/release_firmware.py, so a release is never named the wrong version.
 static const char FW_MARK[] = "vesopa-reader-fw:" FW_VERSION;
 
@@ -142,6 +144,8 @@ struct Job {
   volatile bool cancel = false;
   JobState state = IDLE;
   String prompt;
+  String url;            // write: what goes on the card; "" wipes it
+  bool replace = false;  // write: also over something that is not ours
   String result;  // JSON
 };
 static Job job;
@@ -173,7 +177,7 @@ static bool buzzerPinOk(int p) {
   return false;
 }
 
-static const char *TECHS[] = {"tag", "phone", "classic", "ntag213", "ntag215", "ntag216", "ntag", "ultralight", "isodep", "ntag424"};
+static const char *TECHS[] = {"tag", "phone", "classic", "ntag213", "ntag215", "ntag216", "ntag", "ultralight", "isodep", "ntag424"};  // new ones at the end: a kept tap holds the place
 static uint8_t techIndex(const char *t) {
   for (uint8_t i = 0; i < sizeof(TECHS) / sizeof(*TECHS); i++) if (!strcmp(TECHS[i], t)) return i;
   return 0;
@@ -183,11 +187,11 @@ struct Tap {           // 48 bytes, as kept in NVS
   uint32_t ts;         // when, in seconds (NTP), or 0 when the clock was not set
   uint32_t id;         // random: the server answers a tap sent twice only once
   uint8_t tech;        // TECHS
-  uint8_t flags;       // 1: phone, 2: kept offline (queued), 4: an NTAG 424 SUN message (picc, mac)
+  uint8_t flags;       // 1: phone, 2: kept offline (queued), 4: an NTAG 424 SUN message (picc, mac), 8: a card we wrote (picc)
   uint8_t len;
   uint8_t uid[10];
   uint8_t pad[3];
-  uint8_t picc[16];    // NTAG 424 DNA: the encrypted id and counter
+  uint8_t picc[16];    // NTAG 424 DNA: the encrypted id and counter; a card we wrote: its code (tag.h)
   uint8_t mac[8];      // and its CMAC (reader_sun.js on the server checks both)
 };
 static const size_t TAPQ_MAX = 200;
@@ -302,9 +306,35 @@ static uint8_t passTypes[4][32];
 static volatile size_t passCount = 0;
 static uint32_t passQuietUntil = 0;       // after a pass is read by an always-on reader: not the same phone again
 // A card that never answers the question (four goes in a row) is read the usual way instead.
-static uint8_t passMisses = 0;
+static uint8_t passMisses = 0, googleMisses = 0;
 static String passTap;                    // an always-on reader's pass, for the link (under TapGuard; not kept offline)
+static bool passTapGoogle = false;        // it is from Google Wallet
 static uint32_t passTapId = 0;
+
+// ---- Membership cards in Google Wallet (0.12.0; smart_tap.h) ---------------------------------------
+// The server says to ask ("gst" in the config) when it holds the key. The loop has the phone on the reader
+// and asks (gtAsk); cloudTask sends the question up the live link and takes the answer.
+enum { GT_IDLE = 0, GT_ASK, GT_SENT, GT_ANSWER, GT_NO };
+static volatile bool gstOn = false;
+static volatile int gtState = GT_IDLE;
+static SemaphoreHandle_t gtLock = xSemaphoreCreateMutex();
+static String gtSelect;                   // under gtLock, as the two below
+static char gtId[9] = "";
+static gtap::Commands gtCommands;
+static gtap::Result gtCard;               // the loop's own
+static const uint32_t GT_WAIT_MS = 2500;
+
+// ---- Whose card, on a read Vesopa Go asked for over the Wi-Fi (0.12.2) -----------------------------
+// Until 0.12.2 such a read never asked a phone for its membership card, so an iPad saw nothing when a
+// phone was tapped: only jobs through the server did. Now the reader asks, and as only the server can open
+// a card, it asks the server whose it is ("whose" on the live link) while Go waits. The member's number
+// comes back and Go takes it as it takes their QR code. Under gtLock; never in the log.
+enum { WHO_IDLE = 0, WHO_ASK, WHO_SENT, WHO_ANSWER };
+static volatile bool whoOn = false;       // the server knows the question ("whose" in the config)
+static volatile int whoState = WHO_IDLE;
+static char whoId[9] = "";
+static String whoType, whoValue, whoTech, whoUid;  // the question
+static String whoNumber, whoText;                  // the answer
 
 static void takePasses(JsonArray a) {
   size_t n = 0;
@@ -331,6 +361,7 @@ static void takePasses(JsonArray a) {
 // Looks for a card. With passes wanted, iPhones nearby are asked for the membership card in between.
 static bool findCard(pn532::Target &t, bool passes) {
   static bool asking = false;
+  static uint32_t fresh = 0;
   if (passes != asking) {
     asking = passes;
     pn532::findRetries(passes ? 0x00 : 0x05);
@@ -338,7 +369,13 @@ static bool findCard(pn532::Target &t, bool passes) {
   }
   if (pn532::find(t)) {
     if (passes) pn532::thruTimeout(0x0A);  // a tag's own questions need the usual time
+    fresh = millis();
     return true;
+  }
+  // Nothing for a while: the field goes off for a moment, which wakes a card left half way through a read.
+  if (millis() - fresh > 1500) {
+    pn532::fieldReset();
+    fresh = millis();
   }
   if (passes) {
     pn532::thruTimeout(0x05);  // nothing answers it: 1.6 ms
@@ -348,7 +385,9 @@ static bool findCard(pn532::Target &t, bool passes) {
 }
 
 static bool startJob(const String &id, const String &kind, uint32_t amount, const String &currency, bool fromCloud,
-                     const String &purpose = "", const String &prompt = "") {
+                     const String &purpose = "", const String &prompt = "", const String &url = "", bool replace = false) {
+  // The job before was cancelled a moment ago: the loop is letting go of it (0.12.1). Never called from the loop.
+  for (int i = 0; i < 250 && job.cancel && job.state == WAITING && job.id != id; i++) delay(10);
   Guard g;
   if (updating) return false;
   if (job.state == WAITING) return job.id == id;  // the same job twice is fine
@@ -361,11 +400,14 @@ static bool startJob(const String &id, const String &kind, uint32_t amount, cons
   job.reported = false;
   job.started = millis();
   job.cancel = false;
-  job.prompt = kind == "pay" ? "Tap a card or phone" : (kind == "identify" && prompt.length()) ? prompt.substring(0, 60) : "Tap a card";
+  job.url = url;
+  job.replace = replace;
+  job.prompt = kind == "write" ? "Hold the card still on the reader" : kind == "pay" ? "Tap a card or phone" : (kind == "identify" && prompt.length()) ? prompt.substring(0, 60) : "Tap a card";
   job.result = "";
   job.state = WAITING;
   if (kind == "pay") rlog("test payment of %lu.%02lu %s started (%s): waiting for a tap", (unsigned long)(amount / 100), (unsigned long)(amount % 100), job.currency.c_str(), fromCloud ? "through Vesopa" : "on the Wi-Fi");
   else if (kind == "identify") rlog("identify (%s) started (%s): waiting for a tap", job.purpose.c_str(), fromCloud ? "through Vesopa" : "on the Wi-Fi");
+  else if (kind == "write") rlog(url.length() ? "write a membership card: waiting for a card" : "wipe a card: waiting for a card");
   else rlog("card read started (%s): waiting for a tap", fromCloud ? "through Vesopa" : "on the Wi-Fi");
   return true;
 }
@@ -373,6 +415,8 @@ static bool startJob(const String &id, const String &kind, uint32_t amount, cons
 // phone: the id is a random one (4 bytes starting 0x08), as a phone or watch gives each tap, so it
 // names nobody and is no use as a member card.
 static void finish(const char *status, const char *message, const emv::Card *card, const String &uid, bool phone = false) {
+  // Cancelled while the card was being read: cancelled it is (0.12.1).
+  if (job.cancel) { status = "cancelled"; message = "Cancelled"; card = nullptr; }
   JsonDocument d;
   d["status"] = status;
   d["test"] = true;
@@ -384,7 +428,7 @@ static void finish(const char *status, const char *message, const emv::Card *car
     if (card->expiry[0]) c["expiry"] = card->expiry;
     if (card->label[0]) c["label"] = card->label;
     if (card->wallet) c["wallet"] = true;
-  } else if (uid.length()) {
+  } else if (uid.length() && !job.cancel) {
     JsonObject c = d["card"].to<JsonObject>();
     c["scheme"] = "tag";
     c["uid"] = uid;
@@ -401,10 +445,17 @@ static void finish(const char *status, const char *message, const emv::Card *car
 
 // An identify job's answer: what was tapped, never who (the server decides that).
 // {"status":"read","credential":{"type":"uid|sun|phone","value":"...","tech":"..."}}
-static void finishCredential(const char *type, const String &value, const char *tech, const String &uid = "") {
+// asCard: also as a plain card's id, for a reader's user who asked to read any card.
+static void finishCredential(const char *type, const String &value, const char *tech, const String &uid = "", bool asCard = false) {
+  if (job.cancel) return finish("cancelled", "Cancelled", nullptr, "");
   JsonDocument d;
   d["status"] = "read";
   d["test"] = true;
+  if (asCard) {
+    JsonObject card = d["card"].to<JsonObject>();
+    card["scheme"] = "tag";
+    card["uid"] = uid;
+  }
   JsonObject c = d["credential"].to<JsonObject>();
   c["type"] = type;
   c["value"] = value;
@@ -443,6 +494,119 @@ static String hexOf(const uint8_t *b, size_t n) {
   String s;
   for (size_t i = 0; i < n; i++) { s += H[b[i] >> 4]; s += H[b[i] & 0x0F]; }
   return s;
+}
+
+// The loop asks the Vesopa server what to say to this phone, and waits for the answer.
+static bool gtAsk(void *, const uint8_t *select, size_t len, gtap::Commands &out) {
+  if (!linkUp || !gstOn) return false;
+  const uint32_t start = millis();
+  xSemaphoreTake(gtLock, portMAX_DELAY);
+  snprintf(gtId, sizeof(gtId), "%08lx", (unsigned long)esp_random());
+  gtSelect = hexOf(select, len);
+  gtState = GT_ASK;
+  xSemaphoreGive(gtLock);
+  while (gtState < GT_ANSWER && millis() - start < GT_WAIT_MS && linkUp && !job.cancel) delay(2);
+  xSemaphoreTake(gtLock, portMAX_DELAY);
+  const bool ok = gtState == GT_ANSWER;
+  if (ok) out = gtCommands;
+  gtState = GT_IDLE;
+  xSemaphoreGive(gtLock);
+  if (ok) rlog("Google Wallet phone: the server answered in %lu ms", (unsigned long)(millis() - start));
+  return ok;
+}
+
+// The Google Wallet card in the field; its value for the server when the answer is READ.
+static gtap::Outcome readGoogle(String &value) {
+  const gtap::Outcome o = gtap::read(apduFn, gtAsk, nullptr, gtCard);
+  if (o != gtap::READ) return o;
+  value = "";
+  value.reserve(12 + 2 * (gtCard.negLen + gtCard.dataLen));
+  value += gtId;
+  value += '.';
+  value += hexOf(gtCard.neg, gtCard.negLen);
+  value += '.';
+  value += hexOf(gtCard.data, gtCard.dataLen);
+  return o;
+}
+
+// Asks the server whose card it is. False: no answer in time.
+static bool askWhose(const char *type, const String &value, const char *tech, const String &uid, String &number, String &text) {
+  if (!linkUp || !whoOn) return false;
+  const uint32_t start = millis();
+  xSemaphoreTake(gtLock, portMAX_DELAY);
+  snprintf(whoId, sizeof(whoId), "%08lx", (unsigned long)esp_random());
+  whoType = type;
+  whoValue = value;
+  whoTech = tech;
+  whoUid = uid;
+  whoState = WHO_ASK;
+  xSemaphoreGive(gtLock);
+  while (whoState != WHO_ANSWER && millis() - start < 3000 && linkUp && !job.cancel) delay(2);
+  xSemaphoreTake(gtLock, portMAX_DELAY);
+  const bool ok = whoState == WHO_ANSWER;
+  if (ok) { number = whoNumber; text = whoText; }
+  whoState = WHO_IDLE;
+  whoValue = whoNumber = whoText = "";
+  xSemaphoreGive(gtLock);
+  return ok;
+}
+
+// A membership card on a read Go asked for itself: Go gets the member's number, or why there is none.
+static void finishWhose(const char *type, const String &value, const char *tech, const String &uid = "") {
+  String number, text;
+  const bool answered = askWhose(type, value, tech, uid, number, text);
+  if (job.cancel) return finish("cancelled", "Cancelled", nullptr, "");
+  // A card we wrote still has its chip's id, as any plain card.
+  if (!number.length() && uid.length()) number = uid;
+  if (!answered && !number.length()) {
+    rlog("the Vesopa server did not say whose card it is: tap it again");
+    Guard g;
+    job.prompt = "No answer from Vesopa. Take the phone away, then hold it on the reader again";
+    quietUntil = millis() + 700;
+    return;
+  }
+  rlog(answered ? "the Vesopa server knows that card: %s" : "the Vesopa server did not answer: %s", number.length() ? "given to Vesopa Go" : "not a member here");
+  if (number.length()) finish("read", text.c_str(), nullptr, number);
+  else finish("error", text.length() ? text.c_str() : "That membership card is not known here.", nullptr, "");
+  ledUntil = millis() + 800;
+}
+
+static const char *googleText(gtap::Outcome o) {
+  return o == gtap::CHOOSE ? "locked, or asking which card to use" : o == gtap::NO_CARD ? "no membership card of ours on it"
+         : o == gtap::REFUSED ? "it does not know Vesopa's reader key yet" : o == gtap::NO_SERVER ? "the Vesopa server did not answer in time" : "it moved away too soon";
+}
+
+// ---- Cards a Vesopa Reader writes (0.12.0; tag.h) ----------------------------------------------------
+static pn532::Target *tagField = nullptr;
+static bool tagAgain(void *) {
+  // A MIFARE Classic that refused a key is found again; only the same card will do.
+  pn532::release();
+  pn532::Target t;
+  for (int i = 0; i < 3; i++) {
+    if (pn532::find(t)) return tagField && t.uidLen == tagField->uidLen && !memcmp(t.uid, tagField->uid, t.uidLen);
+  }
+  return false;
+}
+static tag::Card tagCard(pn532::Target &t) {
+  tagField = &t;
+  return {apduFn, tagAgain, nullptr, tag::kindOf(t.sak, t.uidLen), t.uid, t.uidLen};
+}
+// The code on a card we wrote, or "". again: the card could not be read this time. Held loosely, a card of
+// ours looks like one with its own keys, and was taken for a plain card (0.12.3): it gets five goes.
+static String writtenCode(pn532::Target &t, bool &again) {
+  static uint8_t goes = 0;
+  again = false;
+  if (t.isoDep()) return String();
+  char c[tag::CODE + 1];
+  const tag::Outcome o = tag::look(tagCard(t), c);
+  if (o == tag::DONE || o == tag::WRONG_CARD) goes = 0;
+  else if (++goes < 5) again = true;
+  else goes = 0;
+  if (again) {
+    pn532::release();
+    pn532::fieldReset();  // so the card starts afresh
+  }
+  return String(c);
 }
 
 static void bcdDate(uint8_t out[3]) {
@@ -536,12 +700,15 @@ static bool urlHex(const String &url, const char *const *names, uint8_t *out, si
 static void cardTick() {
   if (job.state != WAITING || !pn532Ok) return;
   if (job.cancel) { rlog("cancelled"); finish("cancelled", "Cancelled", nullptr, ""); return; }
-  const bool passes = passCount && job.fromCloud &&
-                      (job.kind == "read" || (job.kind == "identify" && (job.purpose == "member" || job.purpose == "loyalty" || job.purpose == "any")));
+  // Go's own read over the Wi-Fi: phones are asked too, while the server is there to say whose card it is.
+  const bool mine = !job.fromCloud && job.kind == "read" && whoOn && linkUp;
+  const bool member = mine || (job.fromCloud && (job.kind == "read" || (job.kind == "identify" && (job.purpose == "member" || job.purpose == "loyalty" || job.purpose == "any"))));
+  const bool passes = passCount && member;
+  const bool google = gstOn && linkUp && member;
   if (millis() - job.started > JOB_MS) { rlog("no card was tapped in time"); finish("timeout", "No card was tapped", nullptr, ""); return; }
   if ((int32_t)(quietUntil - millis()) > 0) return;
   pn532::Target t;
-  if (!findCard(t, passes)) { passMisses = 0; return; }
+  if (!findCard(t, passes)) { passMisses = googleMisses = 0; return; }
   const String uid = hexOf(t.uid, t.uidLen);
   rlog("card in the field: id %s, %s", uid.c_str(), t.isoDep() ? "bank card or phone" : "tag or plain card");
   if (passes && t.isoDep() && passMisses < 4) {
@@ -552,6 +719,7 @@ static void cardTick() {
       pn532::release();
       if (o == vas::READ) {
         rlog("Apple Wallet membership card read (the Vesopa server opens it)");
+        if (mine) return finishWhose("vas", hexOf(got.data, got.len), "applepass");
         finishCredential("vas", hexOf(got.data, got.len), "applepass");
         ledUntil = millis() + 800;
         return;
@@ -564,6 +732,102 @@ static void cardTick() {
       quietUntil = millis() + (o == vas::FAILED ? 150 : 600);
       return;
     }
+  }
+  if (job.kind == "write") {
+    if (t.isoDep()) {
+      pn532::release();
+      Guard g;
+      job.prompt = "That is a phone or a bank card. Use a plain NFC card or tag.";
+      quietUntil = millis() + 1000;
+      return;
+    }
+    const bool wipe = !job.url.length();
+    char old[tag::CODE + 1];
+    const tag::Outcome o = tag::write(tagCard(t), job.url.c_str(), job.replace, old);
+    const char *tech = "classic";
+    if (o == tag::DONE && tag::kindOf(t.sak, t.uidLen) == tag::TYPE2) { bool phone; tech = techOf(t, phone); }
+    pn532::release();
+    if (o == tag::MOVED) {
+      rlog("the card moved while it was being written: trying again");
+      Guard g;
+      job.prompt = "Hold the card flat and still on the reader";
+      quietUntil = millis() + 150;
+      return;
+    }
+    if (o != tag::DONE) {
+      const char *why = o == tag::FOREIGN ? "This card already holds something else. Tick \"Replace what is on it\" to use it anyway."
+                        : o == tag::TOO_SMALL ? "This card has too little memory. Use an NTAG213, 215 or 216."
+                        : o == tag::PROTECTED ? "This card is write-protected or has its own keys, so it cannot be written."
+                                              : "This kind of card cannot be written. Use an NTAG213, 215 or 216, or a MIFARE Classic.";
+      rlog("not written: %s", why);
+      finish("error", why, nullptr, "");
+      beep("refused");
+      return;
+    }
+    rlog(wipe ? "card wiped (%s)" : "membership card written and read back (%s)", tech);
+    JsonDocument d;
+    d["status"] = "written";
+    d["test"] = true;
+    if (old[0]) d["old"] = old;
+    JsonObject c = d["credential"].to<JsonObject>();
+    c["type"] = "uid";
+    c["value"] = uid;
+    c["tech"] = tech;
+    String out;
+    serializeJson(d, out);
+    beep("ok");
+    ledUntil = millis() + 800;
+    Guard g;
+    job.result = out;
+    job.state = DONE;
+    job.prompt = "";
+    quietUntil = millis() + 2000;
+    return;
+  }
+  if (google && t.isoDep() && googleMisses < 4) {
+    String value;
+    const gtap::Outcome o = readGoogle(value);
+    googleMisses = o == gtap::FAILED ? googleMisses + 1 : 0;
+    if (o == gtap::READ) {
+      pn532::release();
+      rlog("Google Wallet membership card read (the Vesopa server opens it)");
+      if (mine) return finishWhose("gst", value, "googlepass");
+      finishCredential("gst", value, "googlepass");
+      ledUntil = millis() + 800;
+      return;
+    }
+    if (o != gtap::NOT_GOOGLE) {
+      rlog("Google Wallet phone: %s (%04X)", googleText(o), gtCard.sw);
+      pn532::release();
+      if (o == gtap::CHOOSE) pn532::fieldReset();
+      Guard g;
+      job.prompt = o == gtap::CHOOSE ? "Unlock the phone, or choose the card on it, and hold it on the reader again"
+                   : o == gtap::NO_CARD ? "No membership card in Google Wallet on that phone. Add it, or scan its QR code"
+                   : o == gtap::REFUSED ? "Open Google Wallet on that phone while it is online, then hold it on the reader again"
+                                        : "Hold the phone on the reader a little longer";
+      quietUntil = millis() + (o == gtap::FAILED ? 150 : 700);
+      return;
+    }
+  }
+  // A card one of our readers wrote: its code, tied to this chip.
+  bool again = false;
+  const String own = (job.fromCloud || mine) && job.kind != "pay" ? writtenCode(t, again) : String();
+  if (again) {
+    rlog("the card could not be read whole: trying again");
+    Guard g;
+    job.prompt = "Hold the card flat and still on the reader";
+    quietUntil = millis() + 60;
+    return;
+  }
+  if (own.length()) {
+    bool phone;
+    const char *tech = techOf(t, phone);
+    pn532::release();
+    rlog("written membership card read (%s)", tech);
+    if (mine) return finishWhose("tag", own, tech, uid);
+    finishCredential("tag", own, tech, uid, job.kind == "read");
+    ledUntil = millis() + 800;
+    return;
   }
   if (job.kind == "identify") {
     bool phone;
@@ -653,7 +917,7 @@ static void roleTick() {
   const bool passes = passCount && (r == ROLE_CHECKIN || r == ROLE_KIOSK) && (int32_t)(passQuietUntil - millis()) <= 0;
   nextPoll = millis() + (passes ? 60 : 150);
   pn532::Target t;
-  if (!findCard(t, passes)) { passMisses = 0; return; }
+  if (!findCard(t, passes)) { passMisses = googleMisses = 0; return; }
   if (passes && t.isoDep() && passMisses < 4) {
     vas::Result got;
     const vas::Outcome o = vas::read(apduFn, nullptr, passTypes, passCount, got);
@@ -670,10 +934,35 @@ static void roleTick() {
       passQuietUntil = millis() + 5000;
       TapGuard g;
       passTap = hexOf(got.data, got.len);
+      passTapGoogle = false;
       passTapId = liveTapId = esp_random() | 1;
       liveTapAt = millis();
       ledUntil = millis() + 300;
       rlog("%s tap: Apple Wallet membership card", ROLE_NAMES[r]);
+      return;
+    }
+  }
+  if (gstOn && linkUp && (r == ROLE_CHECKIN || r == ROLE_KIOSK) && (int32_t)(passQuietUntil - millis()) <= 0 && t.isoDep() && googleMisses < 4) {
+    String value;
+    const gtap::Outcome o = readGoogle(value);
+    googleMisses = o == gtap::FAILED ? googleMisses + 1 : 0;
+    if (o != gtap::NOT_GOOGLE) {
+      pn532::release();
+      if (o != gtap::READ) {
+        static uint32_t said = 0;
+        if (millis() - said > 3000) { said = millis(); rlog("Google Wallet phone: %s (%04X)", googleText(o), gtCard.sw); }
+        if (o == gtap::CHOOSE) pn532::fieldReset();
+        nextPoll = millis() + (o == gtap::FAILED ? 100 : 600);
+        return;
+      }
+      passQuietUntil = millis() + 5000;
+      TapGuard g;
+      passTap = value;
+      passTapGoogle = true;
+      passTapId = liveTapId = esp_random() | 1;
+      liveTapAt = millis();
+      ledUntil = millis() + 300;
+      rlog("%s tap: Google Wallet membership card", ROLE_NAMES[r]);
       return;
     }
   }
@@ -683,6 +972,9 @@ static void roleTick() {
     if ((int32_t)(passQuietUntil - millis()) < 1500) passQuietUntil = millis() + 1500;  // until it is taken away
     return;
   }
+  bool again = false;
+  const String own = writtenCode(t, again);  // a card one of our readers wrote
+  if (again) return;
   bool phone;
   const char *tech = techOf(t, phone);
   // An NTAG 424 DNA's SUN message, kept as its two parts (the queue keeps 48 bytes a tap).
@@ -715,6 +1007,7 @@ static void roleTick() {
   tap.len = t.uidLen;
   memcpy(tap.uid, t.uid, t.uidLen);
   if (sun) { memcpy(tap.picc, picc, 16); memcpy(tap.mac, mac, 8); }
+  else if (own.length() && tag::pack(own.c_str(), tap.picc)) tap.flags |= 8;
   {
     TapGuard g;
     if (tapN == TAPQ_MAX) { dropTap(0); rlog("tap queue full: the oldest tap was dropped"); }
@@ -834,6 +1127,15 @@ static void setupWeb() {
   web.begin();
 }
 
+// The little server has a task of its own (0.12.1): in the loop it could not answer while a card was being
+// read, a second or more, and Vesopa Go's Cancel was lost. What it touches of the job is under Guard.
+static void webTask(void *) {
+  for (;;) {
+    if (WiFi.status() == WL_CONNECTED) web.handleClient();
+    delay(4);
+  }
+}
+
 // ---- Vesopa server (when the local way does not answer) --------------------------------
 
 static WiFiClientSecure tls;
@@ -920,6 +1222,36 @@ static void takeOffer(JsonObject m) {
   rlog("update to %s offered and genuine: it starts when the reader is idle", version.c_str());
 }
 
+// What this reader can do and what it is made of, for the server and admin.vesopa.com (0.12.0).
+static void aboutMe(JsonDocument &d) {
+  d["gst"] = 1;    // reads Google Wallet cards
+  d["whose"] = 1;  // asks whose card it is on Vesopa Go's own reads (0.12.2)
+  d["write"] = 1;  // writes cards
+  static char key[17] = "";
+  if (!key[0]) ota::fingerprint(key);
+  static const char *reset = [] {
+    switch (esp_reset_reason()) {
+      case ESP_RST_POWERON: return "power on";
+      case ESP_RST_SW: return "restart";
+      case ESP_RST_PANIC: return "crash";
+      case ESP_RST_BROWNOUT: return "low power";
+      case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: return "watchdog";
+      default: return "other";
+    }
+  }();
+  JsonObject b = d["board"].to<JsonObject>();
+  b["chip"] = ESP.getChipModel();
+  b["mac"] = WiFi.macAddress();
+  b["flash_kb"] = ESP.getFlashChipSize() / 1024;
+  b["heap"] = ESP.getFreeHeap();
+  b["block"] = ESP.getMaxAllocHeap();
+  b["rssi"] = WiFi.RSSI();
+  b["up"] = millis() / 1000;
+  b["reset"] = reset;
+  b["ota_key"] = key;
+  b["nfc"] = pn532Ok;
+}
+
 static void linkHelloNow() {
   JsonDocument d;
   d["t"] = "hello";
@@ -928,9 +1260,22 @@ static void linkHelloNow() {
   d["port"] = LOCAL_PORT;
   d["roles"] = 1;  // 0.8.0: send this reader its role ({"t":"config"})
   d["passes"] = 1;  // 0.11.0: and the Apple Wallet pass types to ask for
+  aboutMe(d);
   otaHello(d);
   if (sendLink(d)) otaError = "";
   linkHello = millis();
+}
+
+static size_t unhex(const String &s, uint8_t *out, size_t cap) {
+  const size_t n = s.length() / 2;
+  if (s.length() % 2 || n > cap) return 0;
+  for (size_t i = 0; i < n; i++) {
+    const char h[3] = {s[i * 2], s[i * 2 + 1], 0};
+    char *end;
+    out[i] = (uint8_t)strtoul(h, &end, 16);
+    if (*end) return 0;
+  }
+  return n;
 }
 
 static void onLinkText(const char *text, size_t len) {
@@ -939,7 +1284,7 @@ static void onLinkText(const char *text, size_t len) {
   const String t = m["t"] | "";
   if (t == "job") {
     const String id = m["id"] | "";
-    if (!startJob(id, m["kind"] | "pay", m["amount_minor"] | 0, m["currency"] | "GBP", true, m["purpose"] | "", m["prompt"] | "")) {
+    if (!startJob(id, m["kind"] | "pay", m["amount_minor"] | 0, m["currency"] | "GBP", true, m["purpose"] | "", m["prompt"] | "", m["url"] | "", m["replace"] | false)) {
       JsonDocument d;
       d["t"] = "result";
       d["id"] = id;
@@ -954,8 +1299,31 @@ static void onLinkText(const char *text, size_t len) {
     } else {
       for (JsonVariant c : m["cancel"].as<JsonArray>()) if (job.state == WAITING && job.id == c.as<String>()) job.cancel = true;
     }
+  } else if (t == "gtap") {
+    // The commands for the Google Wallet phone on the reader now.
+    const String neg = m["neg"] | "", get = m["get"] | "";
+    xSemaphoreTake(gtLock, portMAX_DELAY);
+    if (gtState == GT_SENT && !strcmp(gtId, m["id"] | "")) {
+      gtCommands.negLen = unhex(neg, gtCommands.neg, sizeof(gtCommands.neg));
+      gtCommands.getLen = unhex(get, gtCommands.get, sizeof(gtCommands.get));
+      gtCommands.seq = m["seq"] | 0;
+      gtState = gtCommands.negLen && gtCommands.getLen ? GT_ANSWER : GT_NO;
+    }
+    xSemaphoreGive(gtLock);
+  } else if (t == "whose") {
+    // Whose card it is, for finishWhose().
+    xSemaphoreTake(gtLock, portMAX_DELAY);
+    if (whoState == WHO_SENT && !strcmp(whoId, m["id"] | "")) {
+      whoNumber = m["number"] | "";
+      whoText = m["message"] | "";
+      whoState = WHO_ANSWER;
+    }
+    xSemaphoreGive(gtLock);
   } else if (t == "config") {
+    whoOn = (m["whose"] | 0) == 1;
     takePasses(m["passes"].as<JsonArray>());
+    const bool gst = (m["gst"] | 0) == 1;
+    if (gst != gstOn) { gstOn = gst; rlog(gst ? "Google Wallet membership cards: on" : "Google Wallet membership cards: off"); }
     const String r = m["role"] | "till";
     int want = ROLE_TILL;
     for (int i = 0; i < 4; i++) if (r == ROLE_NAMES[i]) want = i;
@@ -1022,16 +1390,51 @@ static void linkTick() {
   if (liveLink.connected() && millis() - liveLink.lastHeard() > 45000) liveLink.close();
   linkUp = liveLink.connected();
   if (!linkUp) return;
+  // A Google Wallet phone is held on the reader: before anything else.
+  if (gtState == GT_ASK) {
+    JsonDocument d;
+    d["t"] = "gtap";
+    xSemaphoreTake(gtLock, portMAX_DELAY);
+    const bool go = gtState == GT_ASK;
+    if (go) {
+      d["id"] = String(gtId);
+      d["select"] = gtSelect;
+      gtState = GT_SENT;
+    }
+    xSemaphoreGive(gtLock);
+    if (go) sendLink(d);
+  }
+  if (gtState == GT_SENT) return;  // the answer is on its way
+  // Vesopa Go is waiting to hear whose card is on the reader.
+  if (whoState == WHO_ASK) {
+    JsonDocument d;
+    d["t"] = "whose";
+    xSemaphoreTake(gtLock, portMAX_DELAY);
+    const bool go = whoState == WHO_ASK;
+    if (go) {
+      d["id"] = String(whoId);
+      JsonObject c = d["credential"].to<JsonObject>();
+      c["type"] = whoType;
+      c["value"] = whoValue;
+      c["tech"] = whoTech;
+      if (whoUid.length()) c["uid"] = whoUid;
+      whoState = WHO_SENT;
+    }
+    xSemaphoreGive(gtLock);
+    if (go) sendLink(d);
+  }
+  if (whoState == WHO_SENT) return;
   if (millis() - linkHello > 10000) linkHelloNow();
   // A Wallet card on an always-on reader: once, at once. It is only good for a short while, so it is
   // never kept for later.
   {
     static uint32_t sent = 0;
     String pass;
+    bool google = false;
     uint32_t id = 0;
     {
       TapGuard g;
-      if (passTapId && passTapId != sent) { id = passTapId; pass = passTap; }
+      if (passTapId && passTapId != sent) { id = passTapId; pass = passTap; google = passTapGoogle; }
     }
     if (id) {
       JsonDocument d;
@@ -1040,9 +1443,9 @@ static void linkTick() {
       d["t"] = "tap";
       d["id"] = idHex;
       JsonObject c = d["credential"].to<JsonObject>();
-      c["type"] = "vas";
+      c["type"] = google ? "gst" : "vas";
       c["value"] = pass;
-      c["tech"] = "applepass";
+      c["tech"] = google ? "googlepass" : "applepass";
       d["ts"] = (uint32_t)time(nullptr);
       if (sendLink(d)) sent = id;
     }
@@ -1068,6 +1471,12 @@ static void linkTick() {
         // "PICC:CMAC" (the CMAC over nothing, as NXP's example tags are set up: reader_sun.js).
         c["type"] = "sun";
         c["value"] = hexOf(head.picc, 16) + ":" + hexOf(head.mac, 8);
+        c["uid"] = hexOf(head.uid, head.len);
+      } else if (head.flags & 8) {
+        char code[tag::CODE + 1];
+        tag::unpack(head.picc, code);
+        c["type"] = "tag";
+        c["value"] = code;
         c["uid"] = hexOf(head.uid, head.len);
       } else {
         c["type"] = head.flags & 1 ? "phone" : "uid";
@@ -1134,46 +1543,65 @@ static void otaRun() {
   uint8_t *buf = (uint8_t *)malloc(4096);
   mbedtls_md_context_t md;
   mbedtls_md_init(&md);
-  HTTPClient http;
-  http.setReuse(false);
-  http.setTimeout(20000);
-  http.setConnectTimeout(8000);
   if (!buf || mbedtls_md_setup(&md, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 0) || mbedtls_md_starts(&md)) {
     why = "Not enough memory to update";
-  } else if (!http.begin(tls, server + "/api/reader/firmware/" + version)) {
-    why = "Could not reach the Vesopa server";
   } else {
-    http.addHeader("Authorization", "Bearer " + cloudToken);
-    const int code = http.GET();
-    if (code != 200) {
-      why = "The download did not start (" + String(code) + ")";
-    } else if (http.getSize() != (int)otaSize) {
-      why = "The download is not the size it should be";
-    } else if (!Update.begin(otaSize, U_FLASH)) {
-      why = String("Could not prepare the memory: ") + Update.errorString();
-      retry = false;
-    } else {
-      auto *in = http.getStreamPtr();
-      uint32_t got = 0, heard = millis();
-      int told = 0;
-      while (got < otaSize) {
-        const int ready = in->available();
-        if (ready <= 0) {
-          if (!in->connected() || millis() - heard > 20000 || millis() - started > 8 * 60 * 1000) break;
-          delay(5);
-          continue;
-        }
-        const size_t want = min((size_t)min((uint32_t)4096, otaSize - got), (size_t)ready);
-        const int n = in->read(buf, want);
-        if (n <= 0) { delay(5); if (millis() - heard > 20000) break; continue; }
-        mbedtls_md_update(&md, buf, n);
-        if (Update.write(buf, n) != (size_t)n) { why = String("Could not write the memory: ") + Update.errorString(); break; }
-        got += n;
-        heard = millis();
-        if ((int)(got * 4ULL / otaSize) > told) { told = got * 4ULL / otaSize; rlog("update: %d%%", told * 25); }
-        delay(1);
+    // A connection that breaks off is taken up where it stopped (0.12.1): far from the server the whole
+    // file takes minutes, and starting again each time might never finish.
+    uint32_t got = 0;
+    int told = 0;
+    bool begun = false;
+    for (int go = 0; go < 15 && got < otaSize && !why.length() && millis() - started < 20 * 60 * 1000; go++) {
+      if (go) {
+        rlog("update: the connection broke off at %lu KB, going on from there", (unsigned long)(got / 1024));
+        tls.stop();
+        delay(go < 5 ? go * 1000 : 5000);
+        for (int i = 0; i < 60 && WiFi.status() != WL_CONNECTED; i++) delay(500);
       }
-      if (!why.length() && got < otaSize) why = "The download stopped part way";
+      HTTPClient http;
+      http.setReuse(false);
+      http.setTimeout(20000);
+      http.setConnectTimeout(8000);
+      if (!http.begin(tls, server + "/api/reader/firmware/" + version)) continue;
+      http.addHeader("Authorization", "Bearer " + cloudToken);
+      if (got) http.addHeader("Range", "bytes=" + String(got) + "-");
+      const int code = http.GET();
+      if (code <= 0 || code == 502 || code == 503 || code == 504) { http.end(); continue; }  // not there just now
+      if (code != (got ? 206 : 200)) {
+        why = "The download did not start (" + String(code) + ")";
+      } else if (http.getSize() != (int)(otaSize - got)) {
+        why = "The download is not the size it should be";
+      } else if (!begun && !Update.begin(otaSize, U_FLASH)) {
+        why = String("Could not prepare the memory: ") + Update.errorString();
+        retry = false;
+      } else {
+        begun = true;
+        auto *in = http.getStreamPtr();
+        uint32_t heard = millis();
+        while (got < otaSize) {
+          const int ready = in->available();
+          if (ready <= 0) {
+            if (!in->connected() || millis() - heard > 15000) break;
+            delay(5);
+            continue;
+          }
+          const size_t want = min((size_t)min((uint32_t)4096, otaSize - got), (size_t)ready);
+          const int n = in->read(buf, want);
+          if (n <= 0) { delay(5); if (millis() - heard > 15000) break; continue; }
+          mbedtls_md_update(&md, buf, n);
+          if (Update.write(buf, n) != (size_t)n) { why = String("Could not write the memory: ") + Update.errorString(); break; }
+          got += n;
+          heard = millis();
+          if ((int)(got * 4ULL / otaSize) > told) { told = got * 4ULL / otaSize; rlog("update: %d%%", told * 25); }
+          delay(1);
+        }
+      }
+      http.end();
+    }
+    if (!why.length() && got < otaSize) why = begun ? "The download stopped part way" : "Could not reach the Vesopa server";
+    if (!begun) {
+      // nothing was written
+    } else {
       if (!why.length()) {
         uint8_t sum[32];
         mbedtls_md_finish(&md, sum);
@@ -1188,7 +1616,6 @@ static void otaRun() {
         prefs.putString("otaTo", version);
         if (Update.end()) {
           rlog("update written and checked in %lu s: restarting into %s", (unsigned long)((millis() - started) / 1000), version.c_str());
-          http.end();
           Serial.flush();
           delay(300);
           ESP.restart();
@@ -1198,7 +1625,6 @@ static void otaRun() {
         retry = false;
       }
     }
-    http.end();
   }
   mbedtls_md_free(&md);
   free(buf);
@@ -1288,7 +1714,7 @@ static void cloudTask(void *) {
         cloudOk = false;
         linkRetryAt = millis() + 1000;
       }
-      delay(20);
+      delay(gtState == GT_IDLE && whoState == WHO_IDLE ? 10 : 1);  // a phone on the reader is waiting for the server
       continue;
     }
     if (millis() - lastHello > 10000 || lastHello == 0) {
@@ -1297,6 +1723,7 @@ static void cloudTask(void *) {
       d["ip"] = WiFi.localIP().toString();
       d["port"] = LOCAL_PORT;
       d["passes"] = 1;
+      aboutMe(d);
       otaHello(d);
       String body;
       serializeJson(d, body);
@@ -1349,7 +1776,7 @@ static void cloudTask(void *) {
       if (!deserializeJson(r, reply) && r["job"].is<JsonObject>()) {
         JsonObject j = r["job"];
         const String id = j["id"] | "";
-        if (!startJob(id, j["kind"] | "pay", j["amount_minor"] | 0, j["currency"] | "GBP", true, j["purpose"] | "", j["prompt"] | "")) {
+        if (!startJob(id, j["kind"] | "pay", j["amount_minor"] | 0, j["currency"] | "GBP", true, j["purpose"] | "", j["prompt"] | "", j["url"] | "", j["replace"] | false)) {
           String b = String("{\"status\":\"error\",\"message\":\"") + busyText() + "\"}";
           cloudCall("POST", "/api/reader/jobs/" + id + "/result", b, reply, 10000);
         }
@@ -1368,6 +1795,9 @@ static void connectWifi() {
   wifiState = "connecting";
   WiFi.setHostname(("vesopa-reader-" + readerId.substring(3)).c_str());
   WiFi.mode(WIFI_STA);
+  // The Wi-Fi does not doze between packets (0.12.1): a reader is plugged in, and dozing made every answer
+  // to Vesopa Go wait 80 ms or more and lost some. With Bluetooth on it must doze: the two share the radio.
+  WiFi.setSleep(bleOn ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
   WiFi.begin(ssid.c_str(), wifiPass.c_str());
 }
 
@@ -1696,7 +2126,11 @@ void loop() {
       wifiState = "online";
       rlog("on Wi-Fi %s at %s (signal %d dBm)", ssid.c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
       static bool webUp = false;
-      if (!webUp) { setupWeb(); webUp = true; }
+      if (!webUp) {
+        setupWeb();
+        webUp = true;
+        xTaskCreatePinnedToCore(webTask, "web", 8192, nullptr, 1, nullptr, 1);
+      }
       startMdns();
     } else if (ssid.length()) {
       if (wifiState == "online") connectingSince = millis();
@@ -1705,7 +2139,7 @@ void loop() {
     }
     infoDirty = true;
   }
-  if (st == WL_CONNECTED) { web.handleClient(); startMdns(); }
+  if (st == WL_CONNECTED) startMdns();
   else if (ssid.length() && millis() - connectingSince > 30000) { connectingSince = millis(); WiFi.reconnect(); }
 
   // Off the Wi-Fi for 90 s (0.6.0, owner: "always connect to the last connected wifi and if not

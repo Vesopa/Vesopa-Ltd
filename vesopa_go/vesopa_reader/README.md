@@ -62,6 +62,10 @@ keeps the `.bin` files as a download.
 - `vas.h`: reads a membership card from Apple Wallet. Tested by
   `test/vas_test.cpp` with a recording of a real iPhone.
 - `ota_sign.h`: is an update genuine and newer? Tested by `test/ota_test.cpp`.
+- `smart_tap.h`: reads a membership card from Google Wallet. Tested by
+  `test/smart_tap_test.cpp`.
+- `tag.h`: writes a membership onto an NFC card and reads it. Tested by
+  `test/tag_test.cpp`.
 
 ## Updates (firmware 0.10.0)
 
@@ -85,14 +89,24 @@ was sent back is only tried again when someone presses Update.
 
 **Signing.** Every reader holds Vesopa's public key and installs nothing else.
 The private key is Vesopa's, outside this public repository
-(Documents/Vesopa-Keys/VesopaReaderFirmware). If it is lost, every reader needs
-a USB cable again.
+(Documents/Vesopa-Keys/VesopaReaderFirmware), and the secret
+`READER_FIRMWARE_SIGNING_KEY` of the GitHub environment "App Store Connect API",
+for the signing workflow. If it is lost, every reader needs a USB cable
+again.
 
-**Releasing a version:** raise `FW_VERSION`, merge, wait for the workflow, then
+**Releasing a version:** raise `FW_VERSION` and merge. The workflow **Vesopa Reader -
+release** signs the build from main, keeps it as the GitHub release
+`reader-v<version>` and puts it on the server. An older build, or by hand:
+
+    gh workflow run vesopa-reader-release.yml -R Vesopa/Vesopa-Ltd -f build=<run id> -f notes="What is new"
+
+Or on the PC with the key:
 
     python vesopa_go/vesopa_reader/tool/release_firmware.py --run <run id> --notes "What is new"
 
-and put the two files it names on the server with the line it prints. A program
+and upload the two files it names in admin.vesopa.com > Readers (or put them on the
+server with the line it prints). The server checks the signature, as every reader
+does, then press **Update** there. A program
 may be up to 0x1F0000 bytes (0.10.0 is 95% of that; the workflow stops one that
 is bigger).
 
@@ -127,6 +141,111 @@ Waiting on Apple: a card with tap must be signed with Apple's NFC pass
 certificate (case 24212344). Apple's programme also expects certified readers,
 which this one is not; ask Apple before using it with members. The protocol is
 written from public descriptions, not from Apple's own documents.
+
+## Membership cards in Google Wallet (firmware 0.12.0)
+
+Owner, 2026-12-25: "Google Wallet already showing the Hold near reader ... we
+need that read". While a member's card is awaited (as for Apple Wallet above) an
+Android phone held on the reader is asked for its Google Wallet card (Smart Tap;
+`smart_tap.h`). The phone answers only a reader that signs its random number with
+the key uploaded in the Google Pay & Wallet Console, so:
+
+- the key is on the Vesopa server only, never in a reader
+  (`vesopa_server/src/reader_smart_tap.js`, the same `.env` keys as Vesopa Go:
+  `GOOGLE_SMART_TAP_KEY`, `_KEY_VERSION` 2, `_COLLECTOR_ID` 55414480)
+- during the tap the reader asks the server once, over its live link
+  (`{"t":"gtap"}`), then finishes with the phone and sends on what it said, still
+  encrypted. Without the live link Google Wallet cards are not read
+- only the server can open the answer, once, within 15 seconds
+
+Version 1 in the console has no private half anywhere, so no reader can use it:
+delete it there. Google certifies Smart Tap readers and this one is not: ask
+Google (the support form on the Smart Tap page) before using it with members.
+Tested by `test/smart_tap_test.cpp` and `vesopa_server/test/reader-smart-tap.test.js`
+against the simulated Wallet phone in `vesopa_go/tool/smarttap`.
+
+## Wallet cards on Vesopa Go's own reads (firmware 0.12.2)
+
+Owner, 2026-12-25: "Put everything necessary to the reader". On an iPad, **Whose card
+is it?** (Customers), **Read a card** (Vesopa Reader) and the gift card box ask the
+reader directly over the venue's Wi-Fi. Until 0.12.2 such a read never asked a phone for
+its membership card, only jobs that came through the server did, so a phone held there
+did nothing.
+
+- The reader now asks for Apple Wallet, Google Wallet and written cards there too. Only
+  the server can open them, so it asks whose card it is on the live link (`{"t":"whose"}`,
+  `ownRead()` in `vesopa_server/src/vesopa_reader.js`) while Vesopa Go waits.
+- Vesopa Go gets the member's number, as from their QR code, sealed with the pairing key.
+  No app release is needed. It is never in the reader's log. A card of another venue gives
+  words, not a number, except at a test venue.
+- Without the live link such a read takes plain cards only, as before.
+
+Are the cards themselves right? Actions > **Vesopa Reader - card test**, steps `check`
+(`vesopa_server/tool/wallet-tap-check.js`): Google's key, class and cards, and Apple's
+certificate. It changes nothing.
+
+## Membership cards written onto an NFC card (firmware 0.12.0)
+
+Owner, 2026-12-25: "writing capabilities for the membership card like Google
+Wallet and Apple Wallet ... I have a NFC card there we can write but not
+permanently". From admin.vesopa.com > Readers > a reader: find the member, press
+**Write to a card**, hold the card on the reader. On NTAG213/215/216 and on MIFARE
+Classic with its factory keys (`tag.h`).
+
+- What goes on is `https://go.vesopaepos.com/mc/<22 characters>`: the member's card
+  number, encrypted (AES-256; owner, 2026-12-25: "encrypted, similar like Google
+  Smart Tap ... it just decrypts and it reads the data"). The key is on the Vesopa
+  server only, one for each venue (`seal()` in `vesopa_server/src/reader_tags.js`), so
+  the reader passes on what it cannot read, as with a Wallet card. A member with no
+  number gets random characters instead, as cards written before did; those still work.
+- The server also keeps whom each card was written for, tied to the chip's own id, so a
+  copy on another card is refused, and blocking or removing a card works at once. A
+  phone that taps the card sees a page that says it is a member card and nothing about
+  whose.
+- It is not Smart Tap: a plain card always says the same thing, where a phone proves
+  itself anew at every tap. It tests all of the way from the card to the member except
+  the phone's own part.
+- Held loosely, a card of ours used to be taken for a plain one now and then. From
+  0.12.3 the reader asks it again, five times, before it believes that.
+- Nothing is locked: the card can be written again, or wiped. A card that holds
+  something else is left alone unless **Replace what is on it** is ticked.
+- Every reader from 0.12.0 on reads them, in every job and role; check-in taps are
+  kept offline like any other.
+- A chip whose id can be changed can still be copied. For anything worth money use
+  NTAG 424 DNA (below).
+
+## Cancel (firmware 0.12.1, Vesopa Go's next version)
+
+Owner, 2026-12-25: "sometimes the cancel button is not working". Whoever presses
+Cancel has their answer at once; the reader is told until it has heard:
+- Vesopa Go said it once over the Wi-Fi and lost it when the reader was busy; now it
+  says it again, and a new job waits for the reader to let go.
+- The server ends the job itself, tells the reader down the live link and at every
+  hello until it answers, and holds the next job back until then (2.5 s at most).
+- The reader answers the Wi-Fi from a task of its own, and its Wi-Fi no longer dozes
+  between packets, so it hears a Cancel while it is reading a card; what was cancelled
+  stays cancelled. Bench, a request every 60 ms for a minute: 0.12.0 lost 5 of 265 and
+  took up to 0.9 s with a card on it; 0.12.1 lost none of 904, at most 23 ms with a card.
+
+An update whose connection breaks off goes on from where it stopped (0.12.1), up to
+fifteen times: 300 ms from the server the file takes about three minutes.
+
+## Which version, and when
+
+admin.vesopa.com > Readers (`vesopa_server/src/reader_policy.js`): one choice for
+every registered reader (the newest as it is released, up to a named version, or
+only when somebody presses Update) and the **working hours**. A reader updates by
+itself only outside them, by its own venue's clock, once it has been unused for ten
+minutes. Nothing updates by itself until that is saved once. A reader never goes back
+to an older version, except by itself when a new one does not reach the server.
+
+## Every reader on admin.vesopa.com
+
+**Readers** lists every reader that has ever reached the server. Register each one
+once: it is known by its chip, so it stays registered whatever happens to it. Its
+page shows its keys (public halves), what it read, its hardware and its live log,
+and updates it over the Wi-Fi. At a test venue (`READER_TEST_OFFICES`) a reader also
+reads the cards of every other Vesopa venue, and says which venue they belong to.
 
 ## Live log and set-up over USB
 

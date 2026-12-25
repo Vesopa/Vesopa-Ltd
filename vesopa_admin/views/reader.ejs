@@ -1,0 +1,136 @@
+<%- include('_top', { back: { href: '/readers', text: 'Readers' } }) %>
+<% if (error || !data) { %>
+<section class="card away">
+  <h2>The back office did not answer</h2>
+  <p class="muted">This reader cannot be shown until it does. The reason given: <%= String(error || '').replace(/^the back office: /i, '') %></p>
+  <a class="btn primary" href="/readers/<%= id %>">Try again</a>
+</section>
+<% } else {
+  const r = data.reader; const k = data.keys; const u = r.update; const b = r.board || {};
+  const busy = u.state === 'wanted' || u.state === 'sent';
+  const yes = (on, text) => `<span class="state ${on ? 'green' : ''}">${text}</span>`;
+%>
+<% if (!r.registered_at) { %>
+<section class="card">
+  <h2>Register this reader</h2>
+  <p class="muted lead">Once. It is known by the chip inside it (<%= r.reader_id %>), so it stays registered when it restarts, updates or moves to another venue.</p>
+  <form method="post" action="/readers/<%= id %>/register" class="grid-form">
+    <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+    <label>Name <input name="name" maxlength="60" required placeholder="Bar reader" value="<%= r.venue_label && r.venue_label !== 'Vesopa Reader' ? r.venue_label : '' %>"></label>
+    <label>Note <input name="note" maxlength="200" placeholder="Where it is, who has it"></label>
+    <button class="btn primary" type="submit">Register</button>
+  </form>
+</section>
+<% } %>
+
+<section class="card flush">
+  <div class="pad head">
+    <div class="is-who"><span class="label"><%= r.venue ? 'At ' + r.venue + (r.test_venue ? ' (test venue)' : '') : 'No venue' %></span><b><%= r.name || r.reader_id %></b><p class="muted"><%= r.reader_id %><%= r.note ? ' · ' + r.note : '' %></p></div>
+    <span class="state <%= r.online ? 'green' : '' %>" id="reader-state"><%= r.online ? 'Online' : 'Offline, seen ' + ago(r.seen_at) %></span>
+  </div>
+  <div class="pad facts fleet-facts">
+    <div><span>Firmware</span><b id="reader-fw"><%= r.fw || 'Not known' %></b></div>
+    <div><span>Address</span><b><%= r.ip || 'Not known' %></b></div>
+    <div><span>Wi-Fi signal</span><b><%= b.rssi != null ? b.rssi + ' dBm' : 'Not known' %></b></div>
+    <div><span>Cards read</span><b class="num" id="reader-count"><%= r.read_count %></b></div>
+    <% if (r.registered_at) { %><div><span>Registered</span><b><%= when(r.registered_at) %></b><small><%= String(r.registered_by || '').replace(/ \(admin\.vesopa\.com\)$/, '') %></small></div><% } %>
+  </div>
+  <div class="line">
+    <div class="what"><div><b>Firmware</b>
+      <small class="muted block" id="reader-update"><% if (busy) { %>Updating to <%= u.version %>. It takes about a minute: keep the reader plugged in.<% } else if (u.available && !u.over_wifi) { %>Version <%= u.latest %> is ready, but this reader needs one update by USB cable first.<% } else if (u.available && u.by_itself && u.state !== 'failed') { %>Version <%= u.latest %> goes on by itself <%= !data.policy.set_at || data.policy.from === data.policy.to ? 'when the reader is not in use' : 'outside working hours (' + data.policy.from + ' to ' + data.policy.to + ' at the venue)' %>, or press Update now.<% } else if (u.available) { %><%= u.state === 'failed' ? 'The last update did not work, and the reader kept its old version. ' + (u.note || '') + ' ' : '' %>Version <%= u.latest %> is ready<%= u.notes ? ': ' + u.notes : '.' %><% } else { %><%= u.latest ? 'This reader has the newest version.' : 'No firmware has been put on the server yet.' %><% } %></small>
+    </div></div>
+    <div class="do"><% if (r.registered_at && u.available && u.over_wifi && !busy) { %>
+      <form method="post" action="/readers/<%= id %>/update"><input type="hidden" name="_csrf" value="<%= me.csrf %>"><button class="btn primary" type="submit"<%- r.online ? '' : ' disabled' %> data-confirm="Update this reader to <%= u.latest %> now? It cannot read cards for about a minute.">Update over Wi-Fi</button></form>
+    <% } %></div>
+  </div>
+</section>
+
+<% if (r.registered_at) { %>
+<section class="card" id="reader-work" data-reader="<%= id %>" data-csrf="<%= me.csrf %>" data-write="<%= r.can.write ? 1 : '' %>">
+  <h2>Try it</h2>
+  <div class="row">
+    <button class="btn primary" type="button" data-do="read">Read a card</button>
+    <button class="btn" type="button" data-do="cancel" hidden>Cancel</button>
+  </div>
+  <p class="reader-say" id="reader-say" role="status">Press Read a card, then hold a phone with its Wallet card, or an NFC card, on the reader.</p>
+  <hr>
+  <h3>Write a membership onto an NFC card</h3>
+  <% if (!r.can.write) { %><p class="muted">This reader needs firmware 0.12.0 or newer to write cards.</p><% } else { %>
+  <p class="muted">Use an NTAG213, 215 or 216, or a MIFARE Classic card. The card is never locked: it can be written again for someone else, or wiped.</p>
+  <div class="stack reader-find">
+    <label>Member <input type="search" id="reader-find" placeholder="Name or card number" autocomplete="off"></label>
+  </div>
+  <label class="reader-tick"><input type="checkbox" id="reader-replace"> Replace what is on it, if it holds something else</label>
+  <ul class="rows reader-members" id="reader-members"></ul>
+  <div class="row"><button class="btn red" type="button" data-do="wipe">Wipe a card</button></div>
+  <% } %>
+</section>
+<% } %>
+
+<div class="cols">
+  <section class="card flush">
+    <div class="card-head pad"><h2>What it read</h2></div>
+    <table class="list fold top-align">
+      <thead><tr><th>Card</th><th>Result</th><th>When</th></tr></thead>
+      <tbody id="reader-reads">
+      <% for (const x of data.reads) { const o = outcomes[x.outcome] || ['grey', x.outcome]; %>
+        <tr><td class="name"><b><%= kinds[x.kind] || x.kind %></b> <%= x.card || '' %><small class="muted block"><%= x.message || '' %></small></td>
+          <td data-label="Result"><span class="state <%= o[0] %>"><%= o[1] %></span></td><td class="nowrap" data-label="When"><%= ago(x.at) %></td></tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% if (!data.reads.length) { %><div class="empty" id="reader-none"><b>Nothing read yet</b></div><% } %>
+    <p class="pad muted small rest"><%= r.test_venue ? 'This is a test venue, so card numbers show in full.' : 'Only the last four digits of a card number show.' %> A bank card never shows more than its last four. Kept for 90 days.</p>
+  </section>
+
+  <div>
+    <section class="card">
+      <h2>Keys it works with</h2>
+      <div class="reader-keys">
+        <div><h3>Google Wallet</h3>
+          <% if (k.google) { %><p><%- yes(k.google.used, k.google.used ? 'Reads Google Wallet cards' : 'Needs firmware 0.12.0') %></p>
+          <p>Collector ID <b><%= k.google.collector_id %></b>, key version <b><%= k.google.version %></b></p><code><%= k.google.public_key %></code><% } else { %><p class="muted">Not set up on the server.</p><% } %></div>
+        <div><h3>Apple Wallet</h3>
+          <% if (k.apple.length) { %><p><%- yes(k.apple[0].used, k.apple[0].used ? 'Reads Apple Wallet cards' : 'Needs firmware 0.11.0') %></p>
+          <p>Asks for <% k.apple_types.forEach((t, i) => { %><%= i ? ', ' : '' %><b><%= t %></b><% }); %></p><% for (const a of k.apple) { %><code><%= a.public_key %></code><% } %><% } else { %><p class="muted">Not set up on the server.</p><% } %></div>
+        <div><h3>Firmware updates</h3>
+          <p><% if (k.update.matches === true) { %><%- yes(true, 'The reader holds this key') %><% } else if (k.update.matches === false) { %><span class="state red">The reader holds another key (<%= k.update.reported %>)</span><% } else { %><span class="state">It says from firmware 0.12.0 on</span><% } %></p>
+          <code><%= k.update.public_key %></code></div>
+      </div>
+      <p class="muted small">These are the public halves, safe to show. The private keys stay on the server, or with Vesopa for updates: a reader never holds one.</p>
+    </section>
+
+    <% if (r.registered_at) { %>
+    <section class="card">
+      <h2>Settings</h2>
+      <form method="post" action="/readers/<%= id %>/settings" class="stack">
+        <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+        <label>Name <input name="name" maxlength="60" value="<%= r.name || '' %>"></label>
+        <label>Note <input name="note" maxlength="200" value="<%= r.note || '' %>"></label>
+        <label>What it does <select name="role"><% for (const x of data.roles) { %><option value="<%= x %>"<%- r.role === x ? ' selected' : '' %>><%= roleNames[x] || x %></option><% } %></select></label>
+        <label>Buzzer <select name="buzzer"><option value="">None</option><% for (const p of data.buzzer_pins) { %><option value="<%= p %>"<%- r.buzzer === p ? ' selected' : '' %>>On GPIO <%= p %></option><% } %></select></label>
+        <label>Updates <select name="auto_update"><option value="0">As set on the Readers page</option><option value="1"<%- u.auto ? ' selected' : '' %>>Always by itself, outside working hours</option></select></label>
+        <div class="row"><button class="btn primary" type="submit">Save</button></div>
+      </form>
+    </section>
+    <% } %>
+
+    <section class="card">
+      <h2>The device</h2>
+      <p><%= [b.chip, b.flash_kb ? Math.round(b.flash_kb / 1024) + ' MB flash' : ''].filter(Boolean).join(', ') || 'It says more about itself from firmware 0.12.0 on.' %></p>
+      <% if (b.mac) { %><p>MAC address <%= b.mac %></p><% } %>
+      <% if (b.nfc != null) { %><p><%- b.nfc ? yes(true, 'NFC board answers') : '<span class="state red">NFC board does not answer: check its wiring</span>' %></p><% } %>
+      <% if (b.heap) { %><p>Free memory <%= Math.round(b.heap / 1024) %> KB, largest piece <%= Math.round((b.block || 0) / 1024) %> KB</p><% } %>
+      <% if (b.reset) { %><p>Last start: <%= b.reset %></p><% } %>
+      <p class="muted">First seen <%= when(r.first_seen_at) %></p>
+    </section>
+  </div>
+</div>
+
+<section class="card">
+  <h2>Live log</h2>
+  <pre class="reader-log" id="reader-log" data-reader="<%= id %>" tabindex="0" aria-label="Live log">Waiting for the reader…</pre>
+</section>
+<script src="/readers.js?v=<%= locals.filesVersion || '1' %>" defer></script>
+<% } %>
+<%- include('_bottom') %>

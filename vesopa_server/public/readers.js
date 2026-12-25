@@ -16,6 +16,9 @@ const readerPage = { rows: [], open: null, seq: 0, timer: null, lines: [], job: 
 
 const READER_SCHEMES = { visa: 'Visa', mastercard: 'Mastercard', maestro: 'Maestro', amex: 'American Express', discover: 'Discover', jcb: 'JCB', unionpay: 'UnionPay', diners: 'Diners Club' };
 
+/** Membership cards the server names by itself (src/vesopa_reader.js). */
+const READER_OWN = { vas: 'in Apple Wallet', gst: 'in Google Wallet', tag: 'on an NFC card' };
+
 /** What a reader's answer means, in words. */
 function readerResultText(job) {
   const res = (job && job.result) || {};
@@ -27,10 +30,11 @@ function readerResultText(job) {
         + (c.last4 ? ' •••• ' + c.last4 : '') + (c.expiry ? ', expires ' + c.expiry : '') + (c.wallet ? ', Apple Pay / Google Pay' : '');
     case 'read':
       if (job && job.kind === 'identify') return readerIdentifyText(res);
-      if ((res.credential || {}).type === 'vas') return res.message || 'Membership card in Apple Wallet';
+      if (READER_OWN[(res.credential || {}).type]) return res.message || 'Membership card ' + READER_OWN[res.credential.type];
       return c.phone
         ? 'A phone or watch (its ID ' + (c.uid || '') + ' changes every tap, so it is not a card number). Use Training payment for Apple Pay or Google Pay.'
         : 'Card or tag ' + (c.uid || '?');
+    case 'written': return res.message || 'Card written';
     case 'declined': return 'Not approved' + (res.message ? ': ' + res.message : '');
     case 'cancelled': return 'Cancelled';
     case 'timeout': return 'No card was tapped in time';
@@ -133,7 +137,7 @@ function renderReaders() {
     + '<b>' + esc(r.name) + '</b> <span class="muted small">' + esc(r.reader_id) + (r.fw ? ' &middot; firmware ' + esc(r.fw) : '')
     + (r.local ? ' &middot; ' + esc(r.local.ip) : '') + ' &middot; heard ' + esc(readerAgo(r.seen_at)) + '</span> '
     + (r.online ? '<span class="pill on">Connected' + (r.live ? ' (live link)' : '') + '</span>' : '<span class="pill bad">Offline</span>')
-    + (r.wallet ? ' <span class="pill">Reads Apple Wallet cards</span>' : '')
+    + (r.wallet || r.google_wallet ? ' <span class="pill">Reads ' + (r.wallet && r.google_wallet ? 'Apple and Google' : r.wallet ? 'Apple' : 'Google') + ' Wallet cards</span>' : '')
     + ((r.waiting || []).length ? ' <span class="pill">Waiting for a card</span>' : '')
     + '</div>').join('');
   const r = readerPage.rows.find((x) => x.reader_id === readerPage.open);
@@ -161,7 +165,7 @@ function renderReaders() {
   const recent = (r && r.recent) || [];
   $('readers-recent').innerHTML = recent.length
     ? '<h4 style="margin:12px 0 6px">Recent results</h4><table class="table small"><tbody>' + recent.map((h) => '<tr><td class="muted">'
-      + esc(new Date(h.at).toLocaleTimeString('en-GB')) + '</td><td>' + esc(h.kind === 'pay' ? 'Training payment' : h.kind === 'identify' ? 'Identify' : 'Read') + '</td><td>'
+      + esc(new Date(h.at).toLocaleTimeString('en-GB')) + '</td><td>' + esc(h.kind === 'pay' ? 'Training payment' : h.kind === 'identify' ? 'Identify' : h.kind === 'write' ? 'Write' : 'Read') + '</td><td>'
       + esc(readerResultText(h)) + readerStripeHtml(r.reader_id, h) + '</td></tr>').join('') + '</tbody></table>' + tapsHtml
     : tapsHtml;
   // A pairing code that has been used (a new reader appeared) or has run out is taken off the page.
@@ -221,14 +225,19 @@ async function readerRun(kind) {
   }
   const job = 'bo-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const out = $('readers-result');
+  // Known before it is asked for, so Cancel works from the first moment.
+  const mine = readerPage.job = { reader: id, id: job, cancelled: false };
+  $('readers-cancel').hidden = false;
+  out.textContent = 'Asking the reader…';
   try {
     await api('/backoffice/readers/' + encodeURIComponent(id) + '/jobs', { method: 'POST', body: JSON.stringify({ id: job, kind, amount_minor: amount }) });
   } catch (e) {
+    readerPage.job = null;
+    $('readers-cancel').hidden = true;
     out.textContent = e.message;
     return;
   }
-  readerPage.job = { reader: id, id: job };
-  $('readers-cancel').hidden = false;
+  if (mine.cancelled) { readerPage.job = null; readerLetGo(id, job); return; }
   out.textContent = kind === 'pay'
     ? 'Training payment £' + (amount / 100).toFixed(2) + ': unlock Apple Pay or Google Pay (or take a card) and hold it on the reader…'
     : 'Tap a card, fob or tag on the reader…';
@@ -236,13 +245,15 @@ async function readerRun(kind) {
     const until = Date.now() + 75 * 1000;
     while (Date.now() < until) {
       await new Promise((r) => setTimeout(r, 1000));
+      if (mine.cancelled) return;  // readerCancel has said so
       let j;
       try {
         j = (await api('/backoffice/readers/' + encodeURIComponent(id) + '/jobs/' + job)).job;
       } catch (e) {
-        out.textContent = e.message;
-        return;
+        if (/no such job/i.test(e.message)) { out.textContent = e.message; return; }
+        continue;  // a moment without the network: the reader is still waiting, so ask again
       }
+      if (mine.cancelled) return;
       if (j.state === 'done') {
         // An approved payment goes on to Stripe's sandbox: wait a little for it.
         const st = j.result && j.result.stripe;
@@ -253,22 +264,39 @@ async function readerRun(kind) {
     }
     out.textContent = 'No answer from the reader in time.';
   } finally {
-    readerPage.job = null;
+    if (readerPage.job === mine) readerPage.job = null;
     loadReaders().catch(() => {});
   }
 }
 
-async function readerCancel() {
-  const r = readerPage.rows.find((x) => x.reader_id === readerPage.open);
-  const ids = readerPage.job ? [readerPage.job.id] : ((r && r.waiting) || []).map((j) => j.id);
-  for (const job of ids) {
+/** Tells the server a job is off, again if the network drops it. */
+async function readerLetGo(reader, job) {
+  for (let i = 0; i < 6; i++) {
     try {
-      await api('/backoffice/readers/' + encodeURIComponent(readerPage.open) + '/jobs/' + encodeURIComponent(job) + '/cancel', { method: 'POST' });
+      return await api('/backoffice/readers/' + encodeURIComponent(reader) + '/jobs/' + encodeURIComponent(job) + '/cancel', { method: 'POST' });
     } catch (e) {
-      // already finished
+      if (/no such job/i.test(e.message)) return null;
+      await new Promise((r) => setTimeout(r, 500 * (i + 1)));
     }
   }
+  $('readers-result').textContent = 'The server could not be reached to cancel. The reader stops by itself after a minute.';
+  return null;
+}
+
+/** Cancel answers at once; the reader hears of it behind the scenes. */
+async function readerCancel() {
+  const id = readerPage.open;
+  const r = readerPage.rows.find((x) => x.reader_id === id);
+  const ids = ((r && r.waiting) || []).map((j) => j.id);
+  const mine = readerPage.job;
+  if (mine) {
+    mine.cancelled = true;
+    readerPage.job = null;
+    if (!ids.includes(mine.id)) ids.push(mine.id);
+  }
   $('readers-result').textContent = 'Cancelled';
+  $('readers-cancel').hidden = true;
+  await Promise.all(ids.map((job) => readerLetGo(mine && job === mine.id ? mine.reader : id, job)));
   loadReaders().catch(() => {});
 }
 
@@ -368,13 +396,13 @@ async function readerSetup(change) {
 // venue's readers, block it, mark it lost, or remove it. The server keeps only
 // a keyed hash of the card's id; what is shown is its type and a short ref.
 
-const READER_TECH = { ntag213: 'NTAG213 tag', ntag215: 'NTAG215 tag', ntag216: 'NTAG216 tag', ntag: 'NTAG tag', ultralight: 'Ultralight tag', ntag424: 'NTAG 424 DNA (secure)', classic: 'MIFARE Classic card', isodep: 'Smart card', phone: 'Phone or watch', applepass: 'Apple Wallet card', tag: 'Card or tag' };
+const READER_TECH = { ntag213: 'NTAG213 tag', ntag215: 'NTAG215 tag', ntag216: 'NTAG216 tag', ntag: 'NTAG tag', ultralight: 'Ultralight tag', ntag424: 'NTAG 424 DNA (secure)', classic: 'MIFARE Classic card', isodep: 'Smart card', phone: 'Phone or watch', applepass: 'Apple Wallet card', googlepass: 'Google Wallet card', tag: 'Card or tag' };
 const READER_STATUS = { active: 'Active', blocked: 'Blocked', lost: 'Lost' };
 
 /** An identify job's answer in words. */
 function readerIdentifyText(res) {
   const what = READER_TECH[(res.credential || {}).tech] || 'Card or tag';
-  if ((res.credential || {}).type === 'vas' && res.outcome !== 'ok') return res.message || 'That Wallet card could not be read.';
+  if (READER_OWN[(res.credential || {}).type] && res.outcome !== 'ok') return res.message || 'That membership card could not be read.';
   if (res.reason === 'phone') return 'A phone or watch: its ID changes on every tap, so it cannot be a member card. Use the member QR in the app.';
   if (res.outcome === 'ok') return what + ': linked to ' + (res.holder.kind === 'staff' ? 'a member of staff' : 'a member');
   if (res.outcome === 'refused') return what + ': ' + (READER_STATUS[res.reason] || res.reason) + ' — refused';
