@@ -19,6 +19,8 @@ const audit = require('./audit');
 const catalogue = require('./catalogue');
 const licences = require('./licences');
 const venueAccess = require('./venue_access');
+const groups = require('./venue_groups');
+const stars = require('./venue_stars');
 const serverStats = require('./server_stats');
 const goSite = require('./go_site');
 const season = require('./season');
@@ -88,7 +90,7 @@ function page(req, res, view, data = {}) {
     flash: takeFlash(req, res),
     roles,
     can: (p, app) => roles.can(req.me, p, app),
-    money, ago, when, describe, size: releases.size,
+    money, ago, when, describe, size: releases.size, which: groups,
     path: req.path,
     ...data,
   });
@@ -101,12 +103,17 @@ router.use(async (req, _res, next) => {
   next();
 });
 
+// The last overview, or the one being asked for now, for what is asked while
+// somebody is typing (loadOverview). Any change made here forgets both.
+const kept = { at: 0, o: null, asking: null };
+
 // Every change made with a signed-in session carries that session's token
 // (a form's _csrf, or the X-CSRF-Token header), whichever route it goes to;
 // the routes' own csrf checks stay as a second line. A request with no
 // session has nothing to borrow, and signedIn sends it to sign in.
 router.use(function csrfProtection(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !req.me) return next();
+  Object.assign(kept, { at: 0, asking: null });
   return csrf(req, res, next);
 });
 
@@ -185,10 +192,21 @@ router.get('/healthz', (_req, res) => res.json({ ok: true, epos: connected('epos
 
 // ---- Home: the live overview ----------------------------------------------
 
-async function loadOverview(req) {
+/**
+ * The live overview. `within`: an answer this many milliseconds old will do, and
+ * so will the one on its way, so a slow back office is not asked at every letter.
+ */
+async function loadOverview(req, { within = 0 } = {}) {
+  if (Date.now() - kept.at < within) return { o: kept.o, error: null };
+  const asking = (within && kept.asking) || licences.overview(req.me.email);
+  kept.asking = asking;
+  const answered = (last) => { if (kept.asking === asking) Object.assign(kept, last, { asking: null }); };
   try {
-    return { o: await licences.overview(req.me.email), error: null };
+    const o = await asking;
+    answered({ at: Date.now(), o });
+    return { o, error: null };
   } catch (e) {
+    answered({});
     return { o: null, error: e.message };
   }
 }
@@ -198,13 +216,24 @@ const aiOnly = (req, res, next) => (roles.can(req.me, 'licences.view') || !roles
 
 router.get('/', signedIn, aiOnly, allow('licences.view'), async (req, res, next) => {
   try {
-    const { o, error } = await loadOverview(req);
-    const recent = await audit.recent({ limit: 12 }).catch(() => []);
-    const quiet = o ? o.venues.filter((v) => v.status === 'active' && v.device_count > 0 && v.online === 0) : [];
-    const grace = o ? o.venues.flatMap((v) => v.holds.filter((h) => !h.stopped).map((h) => ({ venue: v, hold: h }))) : [];
-    const owing = o ? o.venues.filter((v) => v.overdue.count > 0) : [];
-    const top = o ? [...o.venues].sort((a, b) => b.today.total_minor - a.today.total_minor).slice(0, 8) : [];
-    page(req, res, 'overview', { title: 'Overview', o, error, recent, quiet, grace, owing, top, label: (k) => labelOf(k) });
+    const [{ o, error }, recent, mine] = await Promise.all([
+      loadOverview(req), audit.recent({ limit: 12 }).catch(() => []), stars.of(req.me.email)]);
+    const all = o ? o.venues : [];
+    // What needs a look is at a venue in use (or paused). One that is not active or
+    // never started is left alone, unless it owes an invoice or pays and has not started.
+    const known = groups.sorted(o);
+    const live = known ? all.filter((v) => ['in_use', 'paused'].includes(groups.groupOf(v))) : all;
+    const activated = known ? all.filter(groups.activated) : all;
+    page(req, res, 'overview', {
+      title: 'Overview', o, error, recent, label: (k) => labelOf(k),
+      quiet: live.filter((v) => v.status === 'active' && v.device_count > 0 && v.online === 0),
+      grace: live.flatMap((v) => v.holds.filter((h) => !h.stopped).map((h) => ({ venue: v, hold: h }))),
+      owing: all.filter((v) => v.overdue.count > 0),
+      unstarted: known ? all.filter(groups.paysUnstarted) : [],
+      top: [...activated].sort((a, b) => (b.today.total_minor - a.today.total_minor) || (known ? groups.busiest(a, b) : 0)).slice(0, 8),
+      yours: all.filter((v) => mine.has(Number(v.id))),
+      known: known ? { activated: activated.length, inUse: activated.filter((v) => groups.groupOf(v) === 'in_use').length, rest: all.length - activated.length } : null,
+    });
   } catch (e) { next(e); }
 });
 
@@ -256,15 +285,42 @@ function labelOf(holdItem) {
 
 router.get('/venues', signedIn, allow('licences.view', 'epos'), async (req, res, next) => {
   try {
-    const { o, error } = await loadOverview(req);
-    const q = String(req.query.q || '').trim().toLowerCase();
-    const show = String(req.query.show || 'all');
-    let list = o ? o.venues : [];
-    if (q) list = list.filter((v) => `${v.name} ${v.email} ${v.id}`.toLowerCase().includes(q));
-    if (show === 'paused') list = list.filter((v) => v.status === 'paused' || v.holds.length);
-    if (show === 'offline') list = list.filter((v) => v.device_count > 0 && v.online === 0);
-    if (show === 'owing') list = list.filter((v) => v.overdue.count > 0);
-    page(req, res, 'venues', { title: 'Venues', o, error, list, q, show, items: catalogue.ITEMS, label: labelOf });
+    // Asked again at each pause in typing (admin.js), the last answer will do.
+    const [{ o, error }, mine] = await Promise.all([
+      loadOverview(req, { within: req.get('x-typing') ? 15000 : 0 }), stars.of(req.me.email)]);
+    const q = String(req.query.q || '').trim().toLowerCase().slice(0, 100);
+    const known = groups.sorted(o);
+    const asked = String(req.query.show || '');
+    const show = !known ? (['paused', 'offline', 'owing'].includes(asked) ? asked : 'all')
+      : asked === groups.NEW || Object.hasOwn(groups.SHOW, asked) ? asked : 'in-use';
+    const only = show === groups.NEW && groups.EITHER.includes(req.query.only) ? req.query.only : '';
+    const list = !o ? null : known ? groups.lists(o.venues, { q, show, only, stars: mine })
+      // A back office that does not say who has started: one list, as before 2026-12-25.
+      : { lists: [{ area: null, rows: o.venues.filter((v) => (!q || groups.matches(v, q)) && groups.SHOW[show].has(v)) }] };
+    page(req, res, 'venues', { title: 'Venues', o, error, known, list, q, show, only, mine, items: catalogue.ITEMS, label: labelOf });
+  } catch (e) { next(e); }
+});
+
+// What the "Find a venue" box in the top bar looks through, fetched when it is
+// first used (admin.js). Names, addresses and groups only.
+router.get('/venues/find', signedIn, allow('licences.view', 'epos'), async (req, res) => {
+  const [{ o, error }, mine] = await Promise.all([loadOverview(req, { within: 60000 }), stars.of(req.me.email)]);
+  if (!o) return res.status(502).json({ error });
+  res.json({ venues: groups.finder(o.venues, mine, groups.sorted(o)) });
+});
+
+/** Where a button on a venue list goes back to: only ever a page of this console with venues on it. */
+const listAddress = (raw) => (/^\/(venues(\/\d+)?)?(\?[\w=&%.+'()!*~-]*)?$/.test(String(raw || '')) ? String(raw) : '/venues');
+
+/** Keep a venue at the top for this admin, or stop. */
+router.post('/venues/:id/star', signedIn, csrf, allow('licences.view', 'epos'), async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0 || id > 4294967295) return next();
+    const on = String((req.body || {}).on) === '1';
+    await stars.set(req.me.email, id, on);
+    if (req.accepts(['html', 'json']) === 'json') return res.json({ on });
+    res.redirect(303, listAddress((req.body || {}).back));
   } catch (e) { next(e); }
 });
 
@@ -283,7 +339,8 @@ router.get('/venues/:id', signedIn, allow('licences.view', 'epos'), async (req, 
       } catch (e) { access.error = e.message; }
     }
     const history = await audit.recent({ limit: 30, venueId: Number(req.params.id) }).catch(() => []);
-    page(req, res, 'venue', { title: 'Venues', data, error, history, access, groups: catalogue.GROUPS, grace: catalogue.GRACE_HOURS });
+    const starred = (await stars.of(req.me.email)).has(Number(req.params.id));
+    page(req, res, 'venue', { title: 'Venues', data, error, history, access, starred, groups: catalogue.GROUPS, grace: catalogue.GRACE_HOURS });
   } catch (e) { next(e); }
 });
 
@@ -539,9 +596,10 @@ router.post('/venues/bulk', signedIn, csrf, async (req, res) => {
   const b = req.body || {};
   const ids = [].concat(b.ids || []).map(Number).filter(Boolean);
   const action = String(b.action || '');
+  const back = listAddress(b.back);
   if (!ids.length || !['pause', 'resume'].includes(action) || !catalogue.BY_KEY[b.item]) {
     flash(res, 'bad', 'Tick at least one venue, then choose what to pause or resume.');
-    return res.redirect(303, '/venues');
+    return res.redirect(303, back);
   }
   let ok = 0;
   const failed = [];
@@ -549,7 +607,7 @@ router.post('/venues/bulk', signedIn, csrf, async (req, res) => {
     try { await licences.act(req.me, id, b.item, action, { reason: b.reason }); ok += 1; } catch (e) { failed.push(`${id}: ${e.message}`); }
   }
   flash(res, failed.length ? 'bad' : 'ok', `${catalogue.BY_KEY[b.item].label}: ${action === 'pause' ? 'paused' : 'resumed'} at ${ok} venue${ok === 1 ? '' : 's'}.${failed.length ? ` Not done: ${failed.join('; ')}` : ''}`);
-  res.redirect(303, '/venues');
+  res.redirect(303, back);
 });
 
 // ---- Catalogue: prices and platform switches -------------------------------
@@ -1081,25 +1139,43 @@ function venueVersion(venue, pins, devices, byId) {
     choice: !own ? 'follow' : own.version ? String(releaseId ? releaseId.id : 'unknown') : 'none' };
 }
 
+/**
+ * Fleet and Versions show the activated venues, those in use first; the others
+ * are behind their own button (show=not-activated). `rest`: the ones not on show.
+ */
+function areaOf(venues, known, show) {
+  if (!known) return { known, list: venues, rest: [] };
+  const rank = (v) => groups.ORDER.indexOf(groups.groupOf(v));
+  const on = venues.filter(groups.activated).sort((a, b) => rank(a) - rank(b));
+  const off = venues.filter((v) => !groups.activated(v));
+  return show === groups.NEW ? { known, list: off, rest: on } : { known, list: on, rest: off };
+}
+
 router.get('/versions', signedIn, allow('versions.manage', 'epos'), async (req, res, next) => {
   try {
     const app = VERSION_APPS.find((a) => a.key === req.query.app) || VERSION_APPS[0];
     const q = String(req.query.q || '').trim().toLowerCase();
     const show = String(req.query.show || 'all');
     let venues = [];
+    let sorted = false;
     let data = { enabled: false, pins: [], devices: [] };
     let error = null;
     try {
-      [{ venues }, data] = await Promise.all([epos.overview(req.me.email), epos.appVersions(app.key, req.me.email)]);
+      const [o, versions] = await Promise.all([epos.overview(req.me.email), epos.appVersions(app.key, req.me.email)]);
+      ({ venues } = o);
+      sorted = groups.sorted(o);
+      data = versions;
     } catch (e) { error = e.message; }
     const list = await releases.list({ app: app.key });
     const byId = Object.fromEntries(list.map((r) => [`v:${r.version}`, r]));
-    let rows = app.key === 'loyalty' ? [] : venues.map((v) => ({ venue: v, ...venueVersion(v, data.pins, data.devices, byId) }));
-    if (q) rows = rows.filter((r) => `${r.venue.name} ${r.venue.email} ${r.venue.id}`.toLowerCase().includes(q));
-    if (show !== 'all') rows = rows.filter((r) => r.status === show);
+    const { list: here, rest, known } = areaOf(venues, sorted, show);
+    let rows = app.key === 'loyalty' ? [] : here.map((v) => ({ venue: v, ...venueVersion(v, data.pins, data.devices, byId) }));
+    if (q) rows = rows.filter((r) => groups.matches(r.venue, q));
+    if (show !== 'all' && show !== groups.NEW) rows = rows.filter((r) => r.status === show);
     const def = data.pins.find((p) => p.default) || null;
     page(req, res, 'versions', {
-      title: 'Versions', apps: VERSION_APPS, app, rows, list, q, show, error, enabled: data.enabled,
+      title: 'Versions', apps: VERSION_APPS, app, rows, list, q, show, error, enabled: data.enabled, known,
+      elsewhere: q ? rest.filter((v) => groups.matches(v, q)).length : 0,
       def, defChoice: def && def.version && byId[`v:${releases.normalise(def.version)}`] ? String(byId[`v:${releases.normalise(def.version)}`].id) : 'none',
       ready: !!config.RELEASES_SECRET, norm: releases.normalise, reach: releases.reach,
     });
@@ -1248,11 +1324,18 @@ router.get('/fleet', signedIn, allow('versions.manage', 'epos'), async (req, res
     const show = String(req.query.show || 'all');
     let data = { venues: [], defaults: [], updates_on: false };
     let error = null;
-    try { data = await epos.fleet(null, req.me.email); } catch (e) { error = e.message; }
+    const [{ o }] = await Promise.all([
+      loadOverview(req, { within: 15000 }),
+      epos.fleet(null, req.me.email).then((d) => { data = d; }, (e) => { error = e.message; }),
+    ]);
+    // What the overview knows of each venue. A practice venue is not in it: then its devices say.
+    const facts = new Map((o ? o.venues : []).map((v) => [Number(v.id), v]));
     let venues = data.venues.map((v) => {
       const states = v.devices.map(deviceState);
+      const { status, device_ever, sale_ever, last_used_at } = facts.get(Number(v.office_id))
+        || { device_ever: v.devices.length > 0, last_used_at: v.devices.map((d) => d.last_seen_at).filter(Boolean).sort().pop() };
       return {
-        ...v,
+        ...v, id: v.office_id, email: v.office, status, device_ever, sale_ever, last_used_at,
         count: v.devices.length,
         errors: v.errors_day,
         warnings: v.devices.reduce((s, d) => s + ((d.health && d.health.warnings) || 0), 0),
@@ -1260,11 +1343,13 @@ router.get('/fleet', signedIn, allow('versions.manage', 'epos'), async (req, res
         versions: [...new Set(v.devices.flatMap((d) => d.apps.map((a) => `${a.app} ${a.version}`)))].sort(),
       };
     });
-    if (show !== 'all') venues = venues.filter((v) => v.count > 0);
-    if (q) venues = venues.filter((v) => `${v.name} ${v.office} ${v.office_id}`.toLowerCase().includes(q));
+    venues.sort((a, b) => (b.errors - a.errors) || (b.warnings - a.warnings) || (b.count - a.count) || String(a.name).localeCompare(String(b.name)));
+    const { list, rest, known } = areaOf(venues, groups.sorted(o), show);
+    venues = list;
+    if (['devices', 'problems', 'offline'].includes(show)) venues = venues.filter((v) => v.count > 0);
+    if (q) venues = venues.filter((v) => groups.matches(v, q));
     if (show === 'problems') venues = venues.filter((v) => v.errors || v.warnings);
     if (show === 'offline') venues = venues.filter((v) => v.offline);
-    venues.sort((a, b) => (b.errors - a.errors) || (b.warnings - a.warnings) || (b.count - a.count) || String(a.name).localeCompare(String(b.name)));
     const totals = {
       venues: venues.length,
       devices: venues.reduce((s, v) => s + v.count, 0),
@@ -1273,7 +1358,7 @@ router.get('/fleet', signedIn, allow('versions.manage', 'epos'), async (req, res
       offline: venues.reduce((s, v) => s + v.offline, 0),
     };
     page(req, res, 'fleet', {
-      title: 'Fleet', venues, totals, q, show, error, updatesOn: data.updates_on, reach: releases.reach,
+      title: 'Fleet', venues, totals, q, show, error, known, elsewhere: q ? rest.filter((v) => groups.matches(v, q)).length : 0, updatesOn: data.updates_on, reach: releases.reach,
       apps: VERSION_APPS.filter((x) => x.key !== 'loyalty'), lists: await releaseLists(),
     });
   } catch (e) { next(e); }

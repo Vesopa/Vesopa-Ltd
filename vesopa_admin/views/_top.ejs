@@ -20,13 +20,14 @@
 <meta property="og:description" content="One place to run every Vesopa app, venue and licence.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://admin.vesopa.com/">
-<meta property="og:image" content="https://admin.vesopa.com/og.png">
+<meta property="og:image" content="https://admin.vesopa.com/og.png?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://admin.vesopa.com/og.png">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="twitter:image" content="https://admin.vesopa.com/og.png?v=2">
+<link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -43,7 +44,7 @@
 <div class="frame">
   <aside class="rail" id="rail" aria-label="Menu">
     <div class="rail-top">
-      <a class="brand" href="/"><img class="mark" src="/vesopa-mark.svg" alt="" width="30" height="30"><span>vesopa <b>admin</b></span></a>
+      <a class="brand" href="/"><%- include('_logo') %></a>
       <button class="rail-close" type="button" data-close="rail" aria-label="Close the menu"><%- include('_icon', { name: 'close' }) %></button>
     </div>
     <nav aria-label="Pages">
@@ -97,11 +98,14 @@
   <div class="page" id="page" data-page="<%= path.split('/')[1] || 'home' %>">
     <header class="top">
       <button class="menu" type="button" data-toggle="rail" aria-controls="rail" aria-expanded="false" aria-label="Menu"><%- include('_icon', { name: 'menu', px: 22 }) %></button>
+      <a class="top-mark" href="/"><img src="/favicon.svg?v=2" alt="Vesopa Admin, to the overview" width="30" height="30"></a>
       <div class="top-title">
         <% if (locals.back) { %><a class="crumb" href="<%= back.href %>"><%- include('_icon', { name: 'back', px: 14 }) %><%= back.text %></a><% } %>
         <h1 title="<%= pageTitle || 'Admin' %>"><%= pageTitle || 'Admin' %></h1>
       </div>
-      <form class="search" method="get" action="/venues" role="search"><%- include('_icon', { name: 'search', px: 18 }) %><input name="q" type="search" placeholder="Find a venue…" aria-label="Find a venue" value="<%= locals.q || '' %>" enterkeyhint="search"></form>
+      <% if (can('licences.view', 'epos')) { %>
+      <form class="search" method="get" action="/venues" role="search" data-finder="/venues/find"><%- include('_icon', { name: 'search', px: 18 }) %><input name="q" type="search" placeholder="Find a venue…" aria-label="Find a venue" enterkeyhint="search" autocomplete="off"></form>
+      <% } %>
     </header>
     <main class="main" id="main" tabindex="-1">
     <% if (locals.flash) { %><div class="flash <%= flash.kind %>" role="<%= flash.kind === 'bad' ? 'alert' : 'status' %>"><%= flash.text %></div><% } %>

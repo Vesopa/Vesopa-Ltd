@@ -1,0 +1,2 @@
+<%# Keeps a venue at the top for this admin: include('_star', { v, on }). Its form is on the page once: _star_form.ejs. -%>
+<button class="star" type="submit" form="star-form" formaction="/venues/<%= v.id %>/star" name="on" value="<%= on ? 0 : 1 %>" aria-pressed="<%= on ? 'true' : 'false' %>" aria-label="Keep <%= v.name %> in your venues" title="Keep in your venues"><%- include('_icon', { name: 'star', px: 20 }) %></button>

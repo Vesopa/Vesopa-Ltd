@@ -1,4 +1,6 @@
-<%- include('_top', { heading: data ? data.venue.name : title, back: { href: '/venues', text: 'Venues' } }) %>
+<% // Back to the list this venue is in.
+   const from = data && 'last_used_at' in data.venue ? which.groupOf(data.venue) : 'in_use'; -%>
+<%- include('_top', { heading: data ? data.venue.name : title, back: { href: '/venues' + (from === 'in_use' ? '' : '?show=' + from.replace('_', '-')), text: 'Venues' } }) %>
 <% if (error) { %>
 <section class="card away">
   <h2>This venue could not be opened</h2>
@@ -9,20 +11,26 @@
 <% if (data) { const v = data.venue;
      const count = (n) => Number(n || 0).toLocaleString('en-GB');
      const cap = (s) => String(s || '').replace(/^./, (c) => c.toUpperCase());
-     const seatsWord = (n) => `${n} seat${Number(n) === 1 ? '' : 's'}`; %>
+     const seatsWord = (n) => `${n} seat${Number(n) === 1 ? '' : 's'}`;
+     // An older back office does not say who has started: then the status alone, as before.
+     const known = 'last_used_at' in v;
+     const group = known && v.status !== 'archived' ? which.groupOf(v) : null; %>
+<%- include('_star_form', { back: '/venues/' + v.id }) %>
 <section class="card v-head">
   <h2 class="sr">At a glance</h2>
   <dl class="v-figs">
-    <div><dt>Status</dt><dd><span class="state <%= v.status === 'active' ? 'green' : 'red' %>"><%= cap(v.status) %></span></dd></div>
+    <div><dt>Status</dt><dd><span class="state <%= group ? { in_use: 'green', paused: 'red' }[group] || '' : v.status === 'active' ? 'green' : 'red' %>"><%= group ? which.WORDS[group] : cap(v.status) %></span><% if (known) { %><small><%= which.lastUsed(v) %><%= group === 'not_activated' && v.status !== 'active' ? ' · ' + cap(v.status) : '' %></small><% } %></dd></div>
     <div><dt>Devices online</dt><dd><span class="<%= v.device_count > 0 && !v.online ? 'state red' : '' %>"><%= v.online %>&nbsp;<em>/ <%= v.device_count %></em></span><small><%= v.last_seen_at ? 'Last heard ' + ago(v.last_seen_at) : 'Never heard from' %></small></dd></div>
-    <div><dt>Taken today</dt><dd><%= money(v.today.total_minor) %><small><%= count(v.today.orders) %> bill<%= v.today.orders === 1 ? '' : 's' %></small></dd></div>
+    <div><dt>Taken today</dt><dd><%= money(v.today.total_minor) %><small><%= known ? `${money(v.recent.total_minor)} in ${which.DAYS} days` : `${count(v.today.orders)} bill${v.today.orders === 1 ? '' : 's'}` %></small></dd></div>
     <div><dt>Overdue invoices</dt><dd><span class="<%= v.overdue.count ? 'state amber' : '' %>"><%= v.overdue.count %></span><small><%= money(v.overdue.amount_minor) %><%= v.overdue.count ? ' owed' : '' %></small></dd></div>
   </dl>
   <dl class="v-who">
-    <div class="wide"><dt>Venue</dt><dd><%= v.name %></dd></div>
+    <div class="wide v-own"><%- include('_star', { v, on: starred }) %><div><dt>Venue</dt><dd><%= v.name %></dd></div></div>
     <div class="wide"><dt>Email</dt><dd><%= v.email %></dd></div>
     <div><dt>Venue number</dt><dd class="num"><%= v.id %></dd></div>
     <% if (v.plan) { %><div><dt>Plan</dt><dd><%= v.plan %></dd></div><% } %>
+    <% if (known) { %><div><dt>Payment</dt><dd><%= which.planWords(v) %></dd></div>
+    <% if (v.created_at) { %><div><dt>Signed up</dt><dd><%= which.day(v.created_at) %></dd></div><% } %><% } %>
   </dl>
 </section>
 

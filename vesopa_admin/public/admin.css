@@ -165,10 +165,11 @@ main:focus { outline: 0; }
   position: sticky; top: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
   background: var(--side); border-right: 1px solid var(--line);
 }
-.rail-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); height: 72px; padding: 0 var(--sp-4) 0 var(--sp-5); }
-.brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-size: 17px; line-height: 24px; font-weight: 500; letter-spacing: -.01em; border-radius: 8px; }
-.brand b { font-weight: 700; }
-.mark { width: 30px; height: 30px; object-fit: contain; flex: none; }
+.rail-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); height: 72px; padding: 0 var(--sp-3) 0 var(--sp-6); }
+/* The official wordmark and, a fifth of its width away (the brand book's clear space), what this site is. */
+.brand { display: inline-flex; align-items: center; gap: 28px; text-decoration: none; color: var(--muted); font-size: 14px; line-height: 18px; font-weight: 500; border-radius: 8px; }
+.brand picture { flex: none; display: block; }
+.logo { flex: none; display: block; width: 138px; height: 18px; }
 .rail-close { display: none; }
 .rail nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px var(--sp-3) 28px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; -webkit-mask: linear-gradient(#000 calc(100% - 24px), transparent); mask: linear-gradient(#000 calc(100% - 24px), transparent); }
 :is(.rail nav.up, .rail nav.down) { --up: 0px; --down: 24px; -webkit-mask: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); mask: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); }
@@ -227,11 +228,21 @@ header.top {
 .crumb:hover { color: var(--ink); text-decoration: underline; }
 .main { flex: 1; min-width: 0; width: 100%; padding: var(--sp-6) max(var(--pad), calc((100% - 1240px) / 2)) var(--sp-8); }
 
-.menu { display: none; }
+.menu, .top-mark { display: none; }
+.top-mark img { display: block; width: 30px; height: 30px; }
 .search { position: relative; flex: 0 1 300px; margin: 0; }
 .search .icon { position: absolute; left: 14px; top: 50%; translate: 0 -50%; color: var(--muted); pointer-events: none; }
 .search input { width: 100%; padding-left: 40px; border-radius: 999px; }
 .search input::-webkit-search-cancel-button { -webkit-appearance: none; }
+/* What it finds, under it as you type */
+.finder { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 380px; max-width: calc(100vw - 2 * var(--pad)); max-height: min(440px, 60vh); max-height: min(440px, 60dvh); overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 6px; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--float); }
+.finder li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-3); align-items: center; min-height: 52px; align-content: center; padding: 6px var(--sp-3); border-radius: var(--radius-s); font-size: 14px; line-height: 20px; cursor: pointer; }
+.finder b { overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.finder small { grid-column: 1 / -1; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.finder span { color: var(--muted); font-size: var(--fs-small); white-space: nowrap; }
+.finder li[aria-selected="true"] { background: var(--soft); }
+.finder .none { color: var(--muted); cursor: default; }
+@media (hover: hover) { .finder li:not(.none):hover { background: var(--panel-2); } .finder li[aria-selected="true"]:hover { background: var(--soft); } }
 
 .scrim { display: none; }
 @media (max-width: 900px) {
@@ -249,6 +260,7 @@ header.top {
   }
   .rail-close { background: var(--panel); border: 1px solid var(--line); }
   .menu { margin-left: -10px; }
+  .top-mark { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-left: -8px; border-radius: 10px; }
   .scrim { display: block; position: fixed; inset: 0; z-index: 55; background: var(--scrim); opacity: 0; pointer-events: none; cursor: pointer; /* or Safari on touch sends no click */ transition: opacity .26s ease; }
   .rail.open ~ .scrim { opacity: 1; pointer-events: auto; }
   .menu-open, .menu-open body { overflow: hidden; }
@@ -267,6 +279,7 @@ header.top {
   .search:focus-within .icon { right: auto; left: calc(var(--pad) + 14px); color: var(--muted); }
   .search:focus-within input { position: absolute; inset: calc(6px + env(safe-area-inset-top, 0px)) var(--pad) auto; width: calc(100% - 2 * var(--pad)); padding: 0 16px 0 42px; color: var(--ink); cursor: text; }
   .search:focus-within input::placeholder { color: var(--muted); }
+  .finder { left: var(--pad); right: var(--pad); top: calc(100% + 1px); width: auto; max-width: none; }
 }
 @media (pointer: coarse) {
   .rail nav a, .me-actions button, .brand { min-height: 44px; }
@@ -293,6 +306,13 @@ header.top {
 .btn.wide { width: 100%; min-height: 48px; font-size: 15px; }
 .btn:focus-visible { border-radius: 999px; }
 .btn[disabled], .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
+/* Keeps a venue at the top: a star that fills */
+.star { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.star[aria-pressed="true"] { color: var(--brand-deep); }
+.star[aria-pressed="true"] .icon { fill: currentColor; }
+.star:focus-visible { border-radius: 50%; outline-offset: -2px; }
+@media (hover: hover) { .star:hover { background: var(--soft); color: var(--ink); } }
+@media (pointer: coarse) { .star { width: 44px; height: 44px; } }
 .link { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; }
 @media (hover: hover) {
   .btn:hover:not([disabled]) { background: var(--panel-2); border-color: var(--muted); }
@@ -491,6 +511,8 @@ tr.off td, tr.off td b { color: var(--muted); }
 }
 .chip.on, .chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 600; }
 .chip:focus-visible { border-radius: 999px; }
+.chip .n { margin-left: 2px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chip.on .n { color: inherit; }
 /* A few short choices, one always chosen: how long, which app */
 .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 22px; background: var(--soft); }
 .seg > :is(a, button) { display: inline-flex; align-items: center; min-height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--ink); font: 500 13.5px/20px var(--font-body); text-decoration: none; white-space: nowrap; cursor: pointer; }
@@ -507,6 +529,8 @@ tr.off td, tr.off td b { color: var(--muted); }
 }
 @media (pointer: coarse) { .chip { line-height: 42px; padding: 0 16px; } .seg > :is(a, button) { min-height: 44px; } .seg { border-radius: 26px; } }
 
+/* Under a list, when more of what was looked for is in the other area */
+.card p.elsewhere { margin: 0; padding-bottom: var(--card-pad); font-size: 14px; line-height: 20px; }
 /* What to do with the ticked rows, at a list's foot */
 .bulk { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding: var(--sp-3) var(--card-pad); border-top: 1px solid var(--line); background: var(--panel-2); border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px); font-size: 14px; line-height: 20px; }
 /* .stay: once a row is ticked, it waits at the foot of the screen. */
@@ -703,6 +727,17 @@ fieldset.apps legend { padding: 0 6px; font-size: var(--fs-small); color: var(--
 .today .rows .n { display: inline-flex; align-items: center; gap: var(--sp-2); font: 650 20px/26px var(--font-head); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
 .today .rows a > .icon:last-child { margin-left: 0; }
 
+.today .rows a.quiet { min-height: 44px; font-size: var(--fs-small); line-height: 18px; color: var(--muted); }
+.today .rows a.quiet > .icon:last-child { margin-left: auto; }
+
+/* Starred: name, when it was used, what it took today */
+.yours { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); overflow: hidden; border-radius: 0 0 var(--radius) var(--radius); }
+.yours > li, .yours > li + li { border-top: 0; box-shadow: -1px 0 0 var(--line-2), 0 -1px 0 var(--line-2); }
+.yours > li > a { height: 100%; font-size: 14px; line-height: 20px; }
+.yours .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.yours small { display: block; font-weight: 400; color: var(--muted); }
+.yours .sum { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+
 .busiest { list-style: none; margin: 0; padding: 0 0 6px; }
 .busiest a { display: grid; grid-template-columns: minmax(0, 1fr) minmax(82px, auto); gap: 1px var(--sp-3); align-items: start; padding: 9px var(--card-pad); color: var(--ink); text-decoration: none; }
 .busiest .name { font-weight: 500; font-size: 14px; line-height: 20px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -741,8 +776,9 @@ fieldset.apps legend { padding: 0 6px; font-size: var(--fs-small); color: var(--
 .lone { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: var(--sp-6) var(--sp-4); }
 .lone .card { width: 100%; margin: 0; }
 .signin { max-width: 420px; padding: var(--sp-7); display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-3); text-align: center; }
-.brand.big { align-self: center; font-size: 22px; line-height: 30px; }
-.brand.big .mark { width: 40px; height: 40px; }
+/* The wordmark on its own line, what this site is under it */
+.brand.big { align-self: center; flex-direction: column; gap: 10px; padding: 8px 36px 0; font-size: 15px; line-height: 20px; }
+.brand.big .logo { width: 184px; height: 24px; }
 .signin h1 { margin-top: var(--sp-5); font-size: 26px; line-height: 32px; letter-spacing: -.02em; }
 .signin p { text-wrap: balance; }
 .signin .lead { margin: 0 0 var(--sp-3); color: var(--muted); }

@@ -1,13 +1,19 @@
 <%- include('_top') %>
 <%
   const count = (n) => Number(n || 0).toLocaleString('en-GB');
+  const some = (n) => `${count(n)} venue${n === 1 ? '' : 's'}`;
   const cap = (s) => String(s || '').replace(/^./, (c) => c.toUpperCase());
-  const filters = [['all', 'All'], ['paused', 'Paused'], ['offline', 'No device online'], ['owing', 'Invoice overdue']];
-  // Nothing in the list: say why, in words.
-  const none = q ? [`No venue matches “${q}”`, 'Try part of the name, the email address or the venue number.']
-    : { paused: ['Nothing is paused', 'No venue is paused, and nor is anything a venue has.'],
-        offline: ['Every venue is online', 'Each venue with devices has at least one online.'],
-        owing: ['No overdue invoices', 'Every venue is up to date.'] }[show] || ['No venues yet', 'A venue shows here as soon as it has signed up.'];
+  const { NEW } = which;
+  const find = q ? '&q=' + encodeURIComponent(q) : '';
+  const here = `/venues?show=${show}${only ? '&only=' + only : ''}${find}`;
+  const venue = !known ? 'venue' : show === NEW ? 'venue here' : 'activated venue';
+  const nobody = { 'in-use': ['No venue is in use', `No device was on and nothing was sold in the last ${which.DAYS} days.`],
+    'not-active': ['Every activated venue is in use', `Each one was used in the last ${which.DAYS} days, or is paused.`],
+    paused: ['Nothing is paused', `No ${venue} is paused, and nor is anything it has.`],
+    offline: ['Every venue is online', 'Each venue with devices has at least one online.'],
+    owing: ['No overdue invoices', `Every ${venue} is up to date.`],
+    [NEW]: ['Every venue has started', 'Each one has had a device sign in, or has made a sale.'] }[only || show] || ['No venues yet', 'A venue shows here as soon as it has signed up.'];
+  const total = list ? list.lists.reduce((n, l) => n + l.rows.length, 0) : 0;
 %>
 <% if (error) { %>
 <section class="card away">
@@ -16,51 +22,96 @@
   <a class="btn primary" href="/venues">Try again</a>
 </section>
 <% } else { %>
+<% const pills = (v) => { %>
+  <% if (v.status !== 'active') { %><span class="pill red"><%= cap(v.status) %></span><% } %>
+  <% for (const h of v.holds) { %><span class="pill <%= h.stopped ? 'red' : 'amber' %>"><%= label(h.item) %> <%= h.stopped ? h.state : (h.state === 'removed' ? 'removing' : 'pausing') %></span><% } %>
+  <% if (v.overdue.count) { %><span class="pill amber"><%= v.overdue.count %> overdue</span><% } %>
+<% };
+const name = (v) => { %>
+  <td class="tick"><label class="hit"><input type="checkbox" name="ids" value="<%= v.id %>" aria-label="Tick <%= v.name %>"></label></td>
+  <td class="name"><div class="v-name"><%- include('_star', { v, on: mine.has(Number(v.id)) }) %><div><a href="/venues/<%= v.id %>"><%= v.name %></a><small class="muted block"><%- include('_address', { text: v.email }) %></small></div></div></td>
+<% };
+// The activated: what is taken and when it was last used. (An older back office
+// does not say when, so the devices online stand there, as they did.)
+const used = (v) => { const asleep = v.device_count > 0 && !v.online; const group = known ? which.groupOf(v) : null; const quiet = v.status === 'active' && !v.holds.length && !v.overdue.count; %>
+  <tr><% name(v); %>
+    <td data-label="Status"><span class="v-pills">
+      <% if (known ? group !== 'paused' && v.status !== 'archived' : quiet) { %><span class="state <%= known ? (group === 'in_use' ? 'green' : '') : asleep ? '' : 'green' %>"><%= known ? which.WORDS[group] : 'Active' %></span><% } %>
+      <% pills(v); %>
+    </span><% if (v.trial) { %><small class="muted block"><%= v.trial.over ? 'Trial ended' : 'Free trial' %></small><% } %></td>
+    <% if (known) { %>
+    <td class="v-used" data-label="Used"><%= which.lastUsed(v).replace(/(\d) (?=[A-Z])/, '$1\u00a0') %><small class="muted block"><% if (!v.device_count) { %><%= v.device_ever ? 'No devices lately' : 'No device yet' %><% } else if (asleep && group === 'in_use') { %><span class="state red">No device online</span><% } else { %><span class="num"><%= v.online %> of <%= v.device_count %></span> online<% } %></small></td>
+    <% } else { %>
+    <td data-label="Devices online"><% if (!v.device_count) { %><span class="muted">No devices</span><% } else { %><span class="state <%= asleep ? 'red' : 'green' %>"><span class="num"><%= v.online %> of <%= v.device_count %></span></span><small class="muted block nowrap"><%= v.last_seen_at ? 'Last heard ' + ago(v.last_seen_at) : 'Never heard from' %></small><% } %></td>
+    <% } %>
+    <td class="num" data-label="Taken today"><%= money(v.today.total_minor) %></td>
+    <% if (known) { %><td class="num" data-label="In <%= which.DAYS %> days"><%= money(v.recent.total_minor) %></td><% } %>
+  </tr>
+<% };
+// The not activated: when it signed up and what it is on.
+const waiting = (v) => { %>
+  <tr><% name(v); %>
+    <td class="nowrap" data-label="Signed up"><%= v.created_at ? which.day(v.created_at) : 'Not known' %></td>
+    <td data-label="Plan"><span class="v-pills"><% if (which.paysUnstarted(v)) { %><span class="pill red">Paying, not started</span><% } else { %><span><%= which.planWords(v) %></span><% } %><% pills(v); %></span></td>
+  </tr>
+<% };
+const table = ({ area, rows }) => { const fresh = area === NEW; const yours = rows.filter((v) => mine.has(Number(v.id))); const others = rows.filter((v) => !mine.has(Number(v.id))); const wide = fresh ? 4 : known ? 6 : 5; %>
+  <form method="post" action="/venues/bulk" class="card flush v-list-card">
+    <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="back" value="<%= here %>">
+    <% if (known && q) { %><h2 class="pad"><%= fresh ? 'Not activated' : 'Activated' %> <span class="count"><%= count(rows.length) %></span></h2><% } %>
+    <div class="scroll">
+    <table class="list fold v-venues<%= fresh ? ' v-new' : '' %>">
+      <thead><tr><th class="tick"><label class="hit"><input type="checkbox" data-all="ids" aria-label="Tick every venue in this list"></label></th><th>Venue</th>
+        <% if (fresh) { %><th>Signed up</th><th>Plan</th><% } else { %><th>Status</th><th><%= known ? 'Used' : 'Devices online' %></th><th class="num">Taken today</th><% if (known) { %><th class="num"><%= which.DAYS %> days</th><% } } %></tr></thead>
+      <% if (yours.length) { %><tbody><tr class="v-part"><th colspan="<%= wide %>" scope="rowgroup">Your venues</th></tr><% yours.forEach(fresh ? waiting : used); %></tbody><% } %>
+      <tbody><% if (yours.length && others.length) { %><tr class="v-part"><th colspan="<%= wide %>" scope="rowgroup">The others</th></tr><% } %><% others.forEach(fresh ? waiting : used); %></tbody>
+    </table>
+    </div>
+    <% if (can('licences.run')) { %>
+    <div class="bulk stay v-bulk">
+      <b>With the ticked venues</b>
+      <label class="check tick-all"><input type="checkbox" data-all="ids"> Tick all <%= count(rows.length) %></label>
+      <select name="action" aria-label="Pause or resume"><option value="pause">Pause</option><option value="resume">Resume</option></select>
+      <select name="item" aria-label="What to pause or resume"><% for (const i of items) { %><option value="<%= i.key %>"><%= i.label %></option><% } %></select>
+      <input name="reason" placeholder="Reason, for the log" aria-label="Reason, shown in the log">
+      <button class="btn" type="submit" data-confirm="Change the venues ticked in this list? Anything you pause keeps working for a day first.">Apply</button>
+    </div>
+    <% } %>
+  </form>
+<% }; %>
+<%- include('_star_form', { back: here }) %>
+<% if (known) { %>
+<nav class="tabs v-areas" id="venue-areas" data-live aria-label="Activated or not">
+  <a href="/venues"<%- !q && list.area !== NEW ? ' class="on" aria-current="page"' : '' %>>Activated <span class="count"><%= count(list.counts.activated) %></span></a>
+  <a href="/venues?show=<%= NEW %>"<%- !q && list.area === NEW ? ' class="on" aria-current="page"' : '' %>>Not activated <span class="count"><%= count(list.counts[NEW]) %></span></a>
+</nav>
+<% } %>
+<form class="v-find" method="get" action="/venues" role="search" data-typing>
+  <span class="seek"><%- include('_icon', { name: 'search', px: 18 }) %><input name="q" type="search" value="<%= q %>" placeholder="Name, email or number" aria-label="Search every venue" enterkeyhint="search" autocomplete="off"></span>
+</form>
+<div class="v-lists" id="venue-lists" data-live>
+<% if (q) { %>
+<p class="v-says"><span aria-live="polite"><%= some(total) %> match<%= total === 1 ? 'es' : '' %> “<%= q %>”<%= known && list.narrow ? ' ' + list.narrow.says : '' %></span> <a href="<%= known && !list.narrow ? '/venues' : `/venues?show=${show}` %>">Clear the search</a><% if (known && list.narrow) { %> <a href="/venues?q=<%= encodeURIComponent(q) %>">Search every venue</a><% } %></p>
+<% } else if (!known || list.area !== NEW) { %>
 <div class="bar">
   <nav class="chips" aria-label="Which venues">
-    <% for (const [k, t] of filters) { %>
-      <a class="chip <%= show === k ? 'on' : '' %>" href="/venues?show=<%= k %><%= q ? '&q=' + encodeURIComponent(q) : '' %>"<%- show === k ? ' aria-current="true"' : '' %>><%= t %></a>
+    <% for (const c of known ? list.chips : ['all', 'paused', 'offline', 'owing'].map((key) => ({ key, label: key === 'all' ? 'All' : which.SHOW[key].label }))) { %>
+      <a class="chip <%= show === c.key ? 'on' : '' %>" href="/venues?show=<%= c.key %>"<%- show === c.key ? ' aria-current="true"' : '' %>><%= c.label %><% if (known) { %> <span class="n"><%= count(c.n) %></span><% } %></a>
     <% } %>
   </nav>
-  <span class="muted small"><%= count(list.length) %> venue<%= list.length === 1 ? '' : 's' %><% if (q) { %> matching “<%= q %>” · <a href="/venues?show=<%= show %>">Clear the search</a><% } %></span>
+  <span class="muted small"><%= some(list.lists[0].rows.length) %><%= known ? ' ' + list.filter.says : '' %></span>
 </div>
-<% if (!list.length) { %>
-<section class="card"><div class="empty"><b><%= none[0] %></b><p><%= none[1] %></p></div></section>
-<% } else { %>
-<form method="post" action="/venues/bulk" class="card flush">
-  <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-  <div class="scroll">
-  <table class="list fold v-venues">
-    <thead><tr><th class="tick"><label class="hit"><input type="checkbox" data-all="ids" aria-label="Tick every venue"></label></th><th>Venue</th><th>Status</th><th>Devices online</th><th class="num">Taken today</th></tr></thead>
-    <tbody>
-    <% for (const v of list) { const asleep = v.device_count > 0 && !v.online; %>
-      <tr>
-        <td class="tick"><label class="hit"><input type="checkbox" name="ids" value="<%= v.id %>" aria-label="Tick <%= v.name %>"></label></td>
-        <td class="name"><a href="/venues/<%= v.id %>"><%= v.name %></a><small class="muted block"><%- include('_address', { text: v.email }) %></small></td>
-        <td data-label="Status"><span class="v-pills">
-          <% if (v.status !== 'active') { %><span class="pill red"><%= cap(v.status) %></span><% } %>
-          <% for (const h of v.holds) { %><span class="pill <%= h.stopped ? 'red' : 'amber' %>"><%= label(h.item) %> <%= h.stopped ? h.state : (h.state === 'removed' ? 'removing' : 'pausing') %></span><% } %>
-          <% if (v.overdue.count) { %><span class="pill amber"><%= v.overdue.count %> overdue</span><% } %>
-          <% if (v.status === 'active' && !v.holds.length && !v.overdue.count) { %><span class="state <%= asleep ? '' : 'green' %>">Active</span><% } %>
-        </span></td>
-        <td data-label="Devices online"><% if (!v.device_count) { %><span class="muted">No devices</span><% } else { %><span class="state <%= asleep ? 'red' : 'green' %>"><span class="num"><%= v.online %> of <%= v.device_count %></span></span><small class="muted block nowrap"><%= v.last_seen_at ? 'Last heard ' + ago(v.last_seen_at) : 'Never heard from' %></small><% } %></td>
-        <td class="num" data-label="Taken today"><%= money(v.today.total_minor) %></td>
-      </tr>
-    <% } %>
-    </tbody>
-  </table>
-  </div>
-  <% if (can('licences.run')) { %>
-  <div class="bulk stay v-bulk">
-    <b>With the ticked venues</b>
-    <label class="check tick-all"><input type="checkbox" data-all="ids"> Tick all <%= count(list.length) %></label>
-    <select name="action" aria-label="Pause or resume"><option value="pause">Pause</option><option value="resume">Resume</option></select>
-    <select name="item" aria-label="What to pause or resume"><% for (const i of items) { %><option value="<%= i.key %>"><%= i.label %></option><% } %></select>
-    <input name="reason" placeholder="Reason, for the log" aria-label="Reason, shown in the log">
-    <button class="btn" type="submit" data-confirm="Change every ticked venue? Paused items keep working for a day first.">Apply</button>
-  </div>
-  <% } %>
-</form>
+<% } else if (list.part) { %>
+<p class="v-says"><%= some(total) %> <%= list.part.says %>. <a href="/venues?show=<%= NEW %>">Show all <%= count(list.counts[NEW]) %> not activated</a></p>
+<% } else { const unstarted = list.lists[0].rows.filter(which.paysUnstarted).length; %>
+<p class="v-says">They signed up, but no device has signed in and nothing has been sold. Most are free trials that never started.<% if (unstarted) { %> <b><%= some(unstarted) %> here <%= unstarted === 1 ? 'pays' : 'pay' %> and <%= unstarted === 1 ? 'has' : 'have' %> not started.</b><% } %></p>
 <% } %>
+<% if (!total) { %>
+<section class="card"><div class="empty"><% if (q) { %><b>No venue matches “<%= q %>”</b><p>Try part of the name, the email address or the venue number.</p><% } else { %><b><%= nobody[0] %></b><p><%= nobody[1] %></p><% } %></div></section>
+<% } else { list.lists.forEach(table); } %>
+<% if (known && list.others) { const n = list.others; %>
+<p class="v-says"><a href="/venues?show=<%= NEW %>&only=<%= show %>"><%= count(n) %> <%= total ? 'more ' : '' %><%= show === 'owing' ? 'with an invoice overdue ' : '' %><%= n === 1 ? 'is' : 'are' %> <%= show === 'paused' ? 'paused, but ' : '' %>not activated</a></p>
+<% } %>
+</div>
 <% } %>
 <%- include('_bottom') %>
