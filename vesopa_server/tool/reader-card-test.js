@@ -12,6 +12,10 @@
  * "What it read". The card must be on the reader, which must be registered and
  * online.
  *
+ * What goes on the card is the member's number, encrypted (src/reader_tags.js).
+ * A read says whether it was decrypted, and whether the number that came off the
+ * card is the test member's: yes or no, never the number.
+ *
  * The member is the app stores' reviewer at Pontardawe RFC
  * (tool/make_review_member.py), nobody else. The repository and the workflow's
  * logs are public, so no name, card number or card id is printed.
@@ -41,15 +45,15 @@ async function api(method, path, body) {
 
 async function testMember() {
   // For trying this tool without a database: READER_TEST_MEMBER=<office>|<member id>
-  if (process.env.READER_TEST_MEMBER) { const [office, id] = process.env.READER_TEST_MEMBER.split('|'); return { office, id }; }
+  if (process.env.READER_TEST_MEMBER) { const [office, id, number] = process.env.READER_TEST_MEMBER.split('|'); return { office, id, number }; }
   const pool = require('mysql2/promise').createPool({
     host: process.env.DB_HOST || '127.0.0.1', port: Number(process.env.DB_PORT) || 3306,
     user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME,
   });
   try {
-    const [rows] = await pool.query('SELECT id FROM epos_customers WHERE email_key = ? AND LOWER(email) = ? ORDER BY created_at LIMIT 2', [TEST_MEMBER.office, TEST_MEMBER.email]);
+    const [rows] = await pool.query('SELECT id, card_number FROM epos_customers WHERE email_key = ? AND LOWER(email) = ? ORDER BY created_at LIMIT 2', [TEST_MEMBER.office, TEST_MEMBER.email]);
     if (rows.length !== 1) throw new Error(`${rows.length ? 'more than one' : 'no'} test member at Pontardawe RFC (tool/make_review_member.py makes one)`);
-    return { office: TEST_MEMBER.office, id: rows[0].id };
+    return { office: TEST_MEMBER.office, id: rows[0].id, number: String(rows[0].card_number || '') };
   } finally { await pool.end(); }
 }
 
@@ -63,6 +67,12 @@ async function step(name, start) {
   const ok = now.state === 'done' && r.outcome === 'ok' && (name === 'read' ? (r.credential || {}).type === 'tag' : r.status === 'written');
   console.log(`${ok ? 'OK    ' : 'FAILED'} ${name}: ${now.state !== 'done' ? 'no answer from the reader in time' : safe(r.message) || r.status}`);
   console.log(`       status ${r.status || '-'}, outcome ${r.outcome || '-'}${r.reason ? `, reason ${r.reason}` : ''}${r.credential ? `, card ${r.credential.type}/${r.credential.tech}` : ''}${r.venue ? `, venue ${r.venue}` : ''}`);
+  if (r.sealed) console.log(`       ${name === 'read' ? 'it was encrypted, and this server decrypted it' : 'what is on the card is encrypted'}`);
+  if (ok && name === 'read' && r.sealed) {
+    const [last] = (await api('GET', '/live')).reads;
+    const same = !!last && last.kind === 'written' && last.card === (await testMember()).number;
+    console.log(`${same ? 'OK    ' : 'NO    '} the number that came off the card is the test member's`);
+  }
   return ok;
 }
 

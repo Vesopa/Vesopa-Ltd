@@ -600,16 +600,25 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     const { office } = reader;
     const who = cred.type === 'vas' ? await passes.check(office, cred.value)
       : cred.type === 'gst' ? await taps.check(office, reader.id, cred.value)
-        : credentials.resolve(office, cred);
+        : writtenWho(office, cred);
     if (who.outcome === 'ok') return who;
     if (who.outcome === 'unknown' && isTestOffice(office)) {
       const other = cred.type === 'tag' ? credentials.elsewhere(office, cred) : who.reason === 'pass_no_member' ? await venueOfCard(who.identity) : null;
       if (other && other !== office) {
         const venue = await venueName(other);
-        return { outcome: 'unknown', reason: 'other_venue', identity: who.identity, venue, message: `${venue} membership card ${OWN_WHERE[cred.type]}: read correctly. It belongs to ${venue}, not to this venue.` };
+        const number = credentials.unseal(other, cred);
+        return { outcome: 'unknown', reason: 'other_venue', identity: number || who.identity, ...(number ? { sealed: true } : {}), venue, message: `${venue} membership card ${OWN_WHERE[cred.type]}: ${number ? 'decrypted and ' : ''}read correctly. It belongs to ${venue}, not to this venue.` };
       }
     }
     return { ...who, message: who.outcome === 'refused' && cred.type === 'tag' ? `That card is ${who.reason}.` : OWN_TEXT[who.reason] || null };
+  }
+
+  /** A card a reader wrote: whose it is, and the number on it, decrypted (reader_tags.js). */
+  function writtenWho(office, cred) {
+    const who = credentials.resolve(office, cred);
+    // A copy, or a card since written again, opens just as well: its number is not used.
+    const number = who.holder ? credentials.unseal(office, cred) : null;
+    return number ? { ...who, identity: number, sealed: true } : who;
   }
 
   /**
@@ -629,8 +638,9 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
         outcome: who.reason === 'other_venue' ? 'ok' : who.outcome,
         ...(who.reason ? { reason: who.reason } : {}),
         ...(who.venue ? { venue: who.venue } : {}),
+        ...(who.sealed ? { sealed: true } : {}),
         ...(h ? { holder: { kind: h.holder_kind, id: h.holder_id, status: h.status || 'active', ref: h.ref || null } } : {}),
-        message: who.outcome === 'ok' ? `Membership card ${OWN_WHERE[own.type]}: a ${h && h.holder_kind === 'staff' ? 'member of staff' : 'member'} of this venue.` : who.message || null,
+        message: who.outcome === 'ok' ? `Membership card ${OWN_WHERE[own.type]}${who.sealed ? ', decrypted' : ''}: a ${h && h.holder_kind === 'staff' ? 'member of staff' : 'member'} of this venue.` : who.message || null,
       };
     } catch (e) {
       console.warn('[vesopa_reader] membership card:', e.message);
@@ -672,7 +682,8 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     if (out.error) throw new Error(out.error);
     job.result.outcome = 'ok';
     job.result.holder = { kind: w.holderKind, id: w.holderId, status: 'active', ref: out.row.ref };
-    job.result.message = `Written${w.name ? ` for ${w.name}` : ''}. Tap it on a reader to check it. It can be written again or wiped.`;
+    if (w.sealed) job.result.sealed = true;
+    job.result.message = `Written${w.name ? ` for ${w.name}` : ''}${w.sealed ? ', encrypted' : ''}. Tap it on a reader to check it. It can be written again or wiped.`;
   }
 
   /** Asks a reader to write a member's card, or to wipe one: [http status, body]. */
@@ -692,10 +703,13 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       if (!there) return [404, { error: holderKind === 'member' ? 'No such member.' : 'No such member of staff.' }];
     }
     prune(reader);
+    // The member's number goes on the card encrypted; without one, random bits stand for them.
+    await credentials.ready;
+    const sealed = !erase && holderKind === 'member' ? credentials.seal(holderOffice, await numberOf(holderOffice, holderId)) : null;
     const jid = `wr-${crypto.randomBytes(9).toString('hex')}`;
     const job = {
       id: jid, kind: 'write', amount_minor: 0, currency: 'GBP', state: 'pending', at: now(),
-      write: { token: newToken(), erase, replace: b.replace === true, office: holderOffice, holderKind, holderId, name: clamp(b.name, 60) || null, label: clamp(b.label, 60) || 'Written card', by },
+      write: { token: sealed || newToken(), sealed: !!sealed, erase, replace: b.replace === true, office: holderOffice, holderKind, holderId, name: clamp(b.name, 60) || null, label: clamp(b.label, 60) || 'Written card', by },
     };
     reader.jobs.set(jid, job);
     wake(reader);
@@ -735,6 +749,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       job.identity = who.identity;
       if (who.outcome !== 'ok') r.message = who.message || null;
       if (who.venue) r.venue = who.venue;
+      if (who.sealed) r.sealed = true;
     } else who = credentials.resolve(reader.office, cred);
     // Not linked here: a staff card the back office already keeps (bo_clarks.swipe_card).
     if (who.outcome === 'unknown' && ['uid', 'tag'].includes(cred.type) && ['staff', 'any'].includes(job.purpose)) {

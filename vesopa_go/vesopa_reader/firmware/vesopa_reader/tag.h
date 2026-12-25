@@ -187,6 +187,18 @@ inline bool readCode(const Card &c, char out[CODE + 1]) {
   return load(c, b, n) == DONE && code(b, n, out);
 }
 
+// The same, saying whether the card could be read at all: DONE (out is "" when it is not one of ours), or
+// not this time. A card held loosely fails as one with its own keys does, so ask again before believing it.
+inline Outcome look(const Card &c, char out[CODE + 1]) {
+  out[0] = 0;
+  if (c.kind == OTHER) return WRONG_CARD;
+  uint8_t b[ROOM];
+  size_t n;
+  const Outcome o = load(c, b, n);
+  if (o == DONE && !code(b, n, out)) out[0] = 0;
+  return o;
+}
+
 inline bool blank(const uint8_t *b, size_t n) {
   const int at = wrapper(b, n);
   if (at >= 0) return b[at + 1] == 0;
