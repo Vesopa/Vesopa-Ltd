@@ -44,7 +44,8 @@ String? tapToPayWhyNot(TapConfig c, {bool? tablet}) {
 /// "a changing option from the devices ... like 3 top tab bar"):
 ///
 ///   Tap to Pay | Card Machines | QR Pay
-///   and under Card Machines:  Teya | Dojo | Vesopa Reader
+///   and under Card Machines:  Teya | Dojo | Vesopa Pay (it was "Vesopa Reader",
+///   the small reader's name; the owner, 2026-12-25)
 ///
 /// The same on Android, iPhone and iPad. A tab the device or the venue cannot
 /// use stays, greyed, and says why, so nothing moves between devices. The
@@ -77,7 +78,7 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
   /// Tap to Pay is set up on this iPhone; null where that is not a question.
   bool? _setUp;
 
-  static const _machineNames = {'teya': 'Teya', 'dojo': 'Dojo', 'stripe': 'Vesopa Reader'};
+  static const _machineNames = {'teya': 'Teya', 'dojo': 'Dojo', 'stripe': 'Vesopa Pay'};
 
   @override
   void didChangeDependencies() {
@@ -262,11 +263,11 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
       }
       if (_there == true) {
         return _name.isEmpty
-            ? (tr('Cards go to the venue\'s Vesopa Pay card reader.'), false)
-            : (tr('Cards go to {0}, the venue\'s Vesopa Pay card reader.', [_name]), false);
+            ? (tr('Cards go to the venue\'s Vesopa Pay card machine.'), false)
+            : (tr('Cards go to {0}, the venue\'s Vesopa Pay card machine.', [_name]), false);
       }
       if (_there == null) {
-        return (_asked ? tr('Could not check which card reader this device uses. Try again when it is online.') : tr('Checking the card reader…'), false);
+        return (_asked ? tr('Could not check which card machine this device uses. Try again when it is online.') : tr('Checking the card machine…'), false);
       }
       final small = VesopaReaders.current != null;
       if (small && StripeMachines.environment == 'sandbox') return (tr('Test payments go to the Vesopa Reader. No real money is taken.'), false);
@@ -277,7 +278,7 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
               ? tr('The Card key on this device opens QR Pay.')
               : tr('This device cannot take a card yet.');
       return (
-        '${small ? tr('The Vesopa Reader takes test payments only, never a real card.') : tr('No card reader is set up for this venue.')} $then',
+        '${small ? tr('The Vesopa Reader takes test payments only, never a real card.') : tr('No card machine is set up for this venue.')} $then',
         true,
       );
     }
@@ -287,17 +288,21 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(tr('How this device takes a card'), style: t.titleSmall),
         const SizedBox(height: 8),
-        SegmentedButton<String>(
-          key: const ValueKey('pay-tabs'),
-          showSelectedIcon: false,
-          segments: [
-            ButtonSegment(value: 'tap', icon: const Icon(Icons.contactless_rounded), label: Text(tapName(), textAlign: TextAlign.center), enabled: tapWhy == null),
-            ButtonSegment(value: 'machine', icon: Icon(Icons.point_of_sale_rounded), label: Text(tr('Card Machines'))),
-            ButtonSegment(value: 'qr', icon: const Icon(Icons.qr_code_2_rounded), label: Text(tr('QR Pay')), enabled: qrWhy == null),
-          ],
-          selected: {tab},
-          onSelectionChanged: _busy ? null : (v) => pickTab(v.first),
-        ),
+        LayoutBuilder(builder: (context, box) {
+          // No icons on a phone: beside them "Machines" broke in two.
+          Widget? icon(Widget i) => box.maxWidth < 440 ? null : i;
+          return SegmentedButton<String>(
+            key: const ValueKey('pay-tabs'),
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: 'tap', icon: icon(const Icon(Icons.contactless_rounded)), label: Text(tapName(), textAlign: TextAlign.center), enabled: tapWhy == null),
+              ButtonSegment(value: 'machine', icon: icon(const Icon(Icons.point_of_sale_rounded)), label: Text(tr('Card Machines'), textAlign: TextAlign.center)),
+              ButtonSegment(value: 'qr', icon: icon(const Icon(Icons.qr_code_2_rounded)), label: Text(tr('QR Pay'), textAlign: TextAlign.center), enabled: qrWhy == null),
+            ],
+            selected: {tab},
+            onSelectionChanged: _busy ? null : (v) => pickTab(v.first),
+          );
+        }),
         const SizedBox(height: 8),
         if (tab == 'machine') ...[
           SegmentedButton<String>(

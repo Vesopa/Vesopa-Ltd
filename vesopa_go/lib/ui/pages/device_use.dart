@@ -64,7 +64,7 @@ enum DeviceUse {
         epos => tr('Sell at the counter and the tables.'),
         kitchen => tr('Tickets for the kitchen, marked done here.'),
         display => tr('The bill, your adverts and how to pay.'),
-        terminal => tr('This device is the card reader for a till.'),
+        terminal => tr('This device takes card payments for a till.'),
         own => tr('No tills here: a simple menu or a typed amount, and card payments.'),
       };
 

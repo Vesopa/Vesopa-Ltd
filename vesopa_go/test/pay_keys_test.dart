@@ -128,7 +128,7 @@ void main() {
       final tap = await open(tester, platform: TargetPlatform.iOS, size: size, config: const {'qr_pay': {'available': false}});
       await tester.tap(on('pay-card', 'Card'));
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.textContaining('This venue has no card reader Vesopa Go can send a payment to'), findsOneWidget);
+      expect(find.textContaining('This venue has no card machine Vesopa Go can send a payment to'), findsOneWidget);
       expect(find.textContaining('Take cash, or let another phone take the card'), findsOneWidget);
       expect(find.textContaining('Use Tap to Pay'), findsNothing);
       expect(tap.asked, isEmpty);

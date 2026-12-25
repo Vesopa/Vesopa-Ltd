@@ -31,7 +31,7 @@ import 'package:vesopa_go/ui/tv.dart';
 import 'fake_push.dart';
 
 const _tv = CastTv(id: 'ab', name: 'Counter TV', host: '192.168.1.40', port: 8009);
-const _eposNames = ['Sales', 'Refunds and voids', 'New orders', 'Till or card reader offline', 'Day\'s takings'];
+const _eposNames = ['Sales', 'Refunds and voids', 'New orders', 'Till or card machine offline', 'Day\'s takings'];
 
 Future<void> _fonts() async {
   final root = Platform.environment['FLUTTER_ROOT'] ?? '';

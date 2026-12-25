@@ -1,5 +1,5 @@
 // Settings, Card payments (owner, 2026-12-20): Tap to Pay | Card Machines |
-// QR Pay, and Teya | Dojo | Vesopa Reader under Card Machines, the same on
+// QR Pay, and Teya | Dojo | Vesopa Pay under Card Machines, the same on
 // Android and iPad. A tab the device cannot use stays, greyed, with why.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -72,7 +72,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     StripeMachines.usable.value = null;
     StripeMachines.environment = null;
-    VesopaReaders.paired.value = const [];
+    VesopaReaders.debugReset();
     debugTapGranted = null;
     tapSupported.value = null;
   });
@@ -109,8 +109,9 @@ void main() {
       container: box,
       child: MaterialApp(theme: Tp.theme(Brightness.light), home: const Scaffold(body: SingleChildScrollView(child: PaymentTabs()))),
     ));
-    await tester.pump();
-    await tester.pump();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(); // the paired readers, then the venue's machines
+    }
     return (api, box);
   }
 
@@ -121,7 +122,7 @@ void main() {
     return seg.segments.firstWhere((s) => (s.label as Text?)?.data == label).enabled;
   }
 
-  testWidgets('Android phone: three tabs, Card Machines shows Teya | Dojo | Vesopa Reader', (tester) async {
+  testWidgets('Android phone: three tabs, Card Machines shows Teya | Dojo | Vesopa Pay', (tester) async {
     final (api, box) = await open(tester, size: const Size(420, 900), platform: TargetPlatform.android);
     for (final l in ['Tap to Pay', 'Card Machines', 'QR Pay']) {
       expect(find.text(l), findsOneWidget);
@@ -133,7 +134,7 @@ void main() {
     await tester.tap(find.text('Card Machines'));
     await tester.pump();
     expect(box.read(liteSettingsProvider).cardVia, 'machine');
-    for (final l in ['Teya', 'Dojo', 'Vesopa Reader']) {
+    for (final l in ['Teya', 'Dojo', 'Vesopa Pay']) {
       expect(find.text(l), findsOneWidget);
     }
     expect(enabled(tester, 'Teya'), isFalse, reason: 'Teya is not set up for this venue');
@@ -184,11 +185,11 @@ void main() {
     expect(enabled(tester, 'Tap to Pay on iPhone'), isFalse);
     expect(find.text(noTapInThisBuild), findsOneWidget);
     // So it goes to the card machine by itself, and the machines are in sight.
-    for (final l in ['Teya', 'Dojo', 'Vesopa Reader']) {
+    for (final l in ['Teya', 'Dojo', 'Vesopa Pay']) {
       expect(find.text(l), findsOneWidget);
     }
     // Nowhere to send a card, so the Card key is QR Pay, and it says so.
-    expect(machineLine(tester), 'No card reader is set up for this venue. The Card key on this device opens QR Pay.');
+    expect(machineLine(tester), 'No card machine is set up for this venue. The Card key on this device opens QR Pay.');
     expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
   });
@@ -225,14 +226,14 @@ void main() {
             {'id': 'tmr_1', 'label': 'M2', 'device_type': 'stripe_m2', 'status': 'online'},
             {'id': 'tmr_2', 'label': 'Bar S700', 'device_type': 'stripe_s700', 'status': 'online'},
           ]);
-      expect(machineLine(tester), 'Cards go to Bar S700, the venue\'s Vesopa Pay card reader.');
+      expect(machineLine(tester), 'Cards go to Bar S700, the venue\'s Vesopa Pay card machine.');
       expect(find.byKey(const ValueKey('pay-tabs-qr')), findsNothing);
       debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets('none: it says so, and offers what does work', (tester) async {
       final (_, box) = await open(tester, size: ipad, platform: TargetPlatform.iOS);
-      expect(machineLine(tester), 'No card reader is set up for this venue. The Card key on this device opens QR Pay.');
+      expect(machineLine(tester), 'No card machine is set up for this venue. The Card key on this device opens QR Pay.');
       expect(find.byKey(const ValueKey('pay-tabs-phone')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('pay-tabs-qr')));
       await tester.pump();
@@ -242,7 +243,7 @@ void main() {
 
     testWidgets('none and no QR Pay: this device cannot take a card', (tester) async {
       await open(tester, size: ipad, platform: TargetPlatform.iOS, qr: false);
-      expect(machineLine(tester), 'No card reader is set up for this venue. This device cannot take a card yet.');
+      expect(machineLine(tester), 'No card machine is set up for this venue. This device cannot take a card yet.');
       expect(find.byKey(const ValueKey('pay-tabs-qr')), findsNothing);
       debugDefaultTargetPlatformOverride = null;
     });
@@ -261,7 +262,7 @@ void main() {
 
     testWidgets('the back office does not answer: nothing is made up', (tester) async {
       await open(tester, size: ipad, platform: TargetPlatform.iOS, back: (api) => api.listed = null);
-      expect(machineLine(tester), 'Could not check which card reader this device uses. Try again when it is online.');
+      expect(machineLine(tester), 'Could not check which card machine this device uses. Try again when it is online.');
       debugDefaultTargetPlatformOverride = null;
     });
 
@@ -287,7 +288,7 @@ void main() {
       await tester.pump();
       expect(GoTerminalChoice.current, isNull);
       expect(api.unpaired, hasLength(1));
-      expect(machineLine(tester), startsWith('No card reader is set up'));
+      expect(machineLine(tester), startsWith('No card machine is set up'));
       debugDefaultTargetPlatformOverride = null;
     });
 

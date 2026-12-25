@@ -830,13 +830,13 @@ extension on StripeTapToPay {
     if (reader == null && all.isNotEmpty) {
       return PaymentOutcome(
         PayResult.unavailable,
-        message: '${tr('This venue\'s card reader can\'t take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can).')} ${otherWaysToPay()}',
+        message: '${tr('This venue\'s card machine can\'t take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can).')} ${otherWaysToPay()}',
       );
     }
     if (reader == null) {
       return PaymentOutcome(
         PayResult.unavailable,
-        message: tr('This venue has no Vesopa card reader yet. Add one in Settings, Card reader.'),
+        message: tr('This venue has no Vesopa card machine yet. Add one in Settings, Card machine.'),
       );
     }
     final readerId = '${reader['id']}';

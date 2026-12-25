@@ -386,7 +386,7 @@ class _PayPageState extends ConsumerState<PayPage> {
         if (_readerSaleReady(ref.read(tapProvider).config)) return _readerSale(amount ?? bill.dueMinor);
         setState(() => _problem = '${VesopaReaders.current != null && StripeMachines.environment == 'live'
             ? tr('The Vesopa Reader takes test payments only: it is not a certified card machine, so it can\'t take real money.')
-            : tr('This venue has no card reader Vesopa Go can send a payment to (a WisePOS E, S700 or S710).')} ${_otherWays(ref.read(tapProvider).config)}');
+            : tr('This venue has no card machine Vesopa Go can send a payment to (a WisePOS E, S700 or S710).')} ${_otherWays(ref.read(tapProvider).config)}');
         return;
       }
     }
@@ -407,7 +407,7 @@ class _PayPageState extends ConsumerState<PayPage> {
             if (mounted) setState(() => _problem = why);
             return;
           }
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} Taking it on the Stripe card reader.', [why]))));
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} Taking it on the Stripe card machine.', [why]))));
           return _card('machine', amount: amount);
         }
         // A test venue (the Kitchen, a practice copy) may pretend, so the
@@ -460,7 +460,7 @@ class _PayPageState extends ConsumerState<PayPage> {
               ref.read(apiProvider),
               terminal: terminal,
               amountMinor: _cardAmount + tip,
-              from: ref.read(tapProvider.notifier).terminalName,
+              from: ref.read(tapProvider.notifier).terminalLabel,
               billRef: bill.id,
               clerk: ref.read(tapProvider).clerk?.name,
               onStep: onStep,
@@ -706,7 +706,7 @@ class _PayPageState extends ConsumerState<PayPage> {
       heading: _facing ? (ref.read(tapProvider).venue?.name ?? tr('Pay by card')) : (machine ? tr('Card machine') : tapName()),
       step: step,
       detail: _facing && step == CardStep.present ? tr('Hold your card or phone flat against the top of this device') : words,
-      device: _facing ? null : (machine ? "The venue's card machine" : ref.read(tapProvider.notifier).terminalName),
+      device: _facing ? null : (machine ? "The venue's card machine" : ref.read(tapProvider.notifier).terminalLabel),
       partner: _facing || config.softwareHouseId.isEmpty || ref.read(cardGatewayProvider) == CardGateway.stripe ? null : tr('Software house {0}{1}', [config.softwareHouseId, config.resellerId.isEmpty ? '' : ' · Reseller ${config.resellerId}']),
       result: _result,
       resultNote: _facing ? null : _resultNote,

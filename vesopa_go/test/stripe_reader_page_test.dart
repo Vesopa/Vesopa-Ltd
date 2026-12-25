@@ -26,7 +26,7 @@ void main() {
   testWidgets('a sandbox with no reader offers a test reader in one tap, and the guide', (tester) async {
     await show(tester, '{"environment": "test", "readers": []}');
     expect(find.byKey(const ValueKey('add-test-reader')), findsOneWidget);
-    expect(find.text('Connect a Stripe reader'), findsOneWidget);
+    expect(find.text('Connect a Stripe card machine'), findsOneWidget);
   });
 
   testWidgets("the venue's reader is ticked for this device without asking", (tester) async {
