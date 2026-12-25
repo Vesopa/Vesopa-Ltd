@@ -18,3 +18,11 @@ Plain files in `site/`; nothing runs on the server.
   menu and made-up customers, put on the devices afterwards. `r1`...`r10` in two
   sizes, a still, and a small still.
 - `site/opening.js` is a copy of `shared/season/opening.js`.
+- **Sound** (2026-12-25): no sound from the filmed scenes at all. A close British voice
+  (Gemini TTS, Achernar) read a sentence at a time, one composed score (Lyria, in C) that
+  steps back under it, and a few small bells and taps in the same key, on the frame of
+  each press (`tool/taps.json`). `tool/xfilm.py` makes the pieces the page plays and the
+  whole; `show.js` holds the voice to the film and lets the music set the pace.
+- **Words:** `SAY` in `show.js` is what the voice says and when, so the words come up as
+  they are spoken. The film in one piece has the same words drawn in
+  (`tool/card.html`, `open.html`, `cards.js`, `opens.js`, `film2.py`).

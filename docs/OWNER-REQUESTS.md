@@ -21,6 +21,11 @@ secrets only).
   as deep-link files are fine.
 - **Every workflow** runs from GitHub Actions, and everything is pushed to
   main through a pull request.
+- **Merging** (owner, 2026-12-25; asked "Shall I merge #405 into main once its
+  checks pass, and do the same from now on for work you've asked me to put
+  live?", answered "Yes go on"): Claude may merge its own pull request without
+  asking again once the owner has asked for that work to be live, it is live,
+  and every check has passed. Anything else still needs the owner's OK.
 - **iOS builds** use the newest **stable** Xcode, never a beta (owner,
   2026-11-26: "App Store never publishes applications built with the beta
   Xcode versions"): the `xcode-27` runner, with the iOS 27 SDK that
