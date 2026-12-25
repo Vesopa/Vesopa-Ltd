@@ -1568,7 +1568,8 @@ class TapSession extends Notifier<TapState> {
   /// A Bangladesh bill part paid by QR Pay: only Vesopa can take from it.
   bool lockedOnline(Bill bill) => state.config.bangladesh && bill.paidOnline;
 
-  void voidLine(String billId, String lineId, {required int quantity, required String reason, required Clerk approvedBy}) {
+  /// [logged] is false when the whole bill's own void says it already.
+  void voidLine(String billId, String lineId, {required int quantity, required String reason, required Clerk approvedBy, bool logged = true}) {
     final bill = state.bills[billId]!;
     if (lockedOnline(bill)) return;
     final line = bill.lines.firstWhere((l) => l.id == lineId);
@@ -1588,7 +1589,14 @@ class TapSession extends Notifier<TapState> {
     _put(bill.copyWith(lines: lines, voids: [...bill.voids, record]));
     final ticket = kitchenTicket(bill, [line.copyWith(quantity: q, note: tr('VOID: {0}', [reason]))],
         id: _uuid.v4(), office: state.venue?.office ?? '', kind: 'void', terminal: terminalName);
-    if (ticket != null && !state.demo) unawaited(_outbox.add('/till/kitchen/tickets', ticket).then((_) => _flushOutbox()));
+    if (state.demo) return;
+    unawaited(_file([
+      if (ticket != null) ('/till/kitchen/tickets', ticket),
+      if (logged)
+        ('/till/voids', voidPayload(bill.id,
+            id: _uuid.v4(), office: state.venue?.office, terminal: terminalName, by: state.clerk, approvedBy: approvedBy.name,
+            reason: reason, items: '${q}x ${line.product.name}', scope: 'item', amountMinor: record.amountMinor)),
+    ]));
   }
 
   /// Send what is new (not held) to the kitchen and bar. Returns how many lines went.
@@ -1635,6 +1643,21 @@ class TapSession extends Notifier<TapState> {
     await _flushOutbox();
   }
 
+  /// Into the outbox together, each one in it before the next: put in at once,
+  /// the second was written over the first, so a member's sale was lost and only
+  /// their points went. None of them waits for the one before to be SENT: on a
+  /// poor connection that is up to 20 seconds, in which the app can be closed.
+  Future<void> _file(List<(String, Map<String, Object?>)> posts) async {
+    await _outbox.pending(); // the device's storage is open from here on
+    final sending = <Future<void>>[];
+    for (final (path, body) in posts) {
+      sending.add(_outbox.add(path, body));
+      await _outbox.pending(); // reads it back, after it was written
+    }
+    await Future.wait(sending);
+    await _flushOutbox();
+  }
+
   void setServiceCharge(String billId, double percent) =>
       _put(state.bills[billId]!.copyWith(serviceChargePercent: percent));
 
@@ -1666,23 +1689,27 @@ class TapSession extends Notifier<TapState> {
       final bills = Map.of(state.bills)..remove(billId);
       state = state.copyWith(bills: bills, lastClosed: next);
       if (!state.demo) {
-        final sale = salePayload(next, office: state.venue?.office ?? '', terminal: terminalName, clerkPin: null);
-        unawaited(_outbox.add('/till/orders', sale).then((_) => _flushOutbox()));
+        final practice = state.venue?.test ?? false;
+        final sale = salePayload(next, office: state.venue?.office ?? '', terminal: terminalName, clerkPin: null, practice: practice);
         // The member's points, credited now the bill is paid (Go filed them on the sale and
         // never credited them; owner 2026-12-08, Vesopa Reader loyalty). One earn per sale:
         // the server refuses a second (409, dropped by the outbox).
         final member = next.member;
-        final earned = member?.pointsFor(next.totalMinor - next.serviceMinor) ?? 0;
-        if (member != null && earned > 0) {
-          unawaited(_outbox.add('/api/loyalty/points', {
-            'office': state.venue?.office, 'customer_id': member.id, 'kind': 'earn', 'points': earned,
-            'spend_minor': next.totalMinor - next.serviceMinor, 'order_id': next.id,
-          }));
-        }
-        // The voucher is used up only now that the bill is paid, as on the till.
-        if (next.voucherCode != null) {
-          unawaited(_outbox.add('/api/vouchers/redeem', {'id': next.voucherCode, 'office': state.venue?.office, 'code': next.voucherCode}));
-        }
+        final spent = earningMinor(next, practice: practice);
+        final earned = member?.pointsFor(spent) ?? 0;
+        // A test card's sale earns nothing and uses nothing up: no money came in.
+        final test = isTestSale(next, practice: practice);
+        unawaited(_file([
+          ('/till/orders', sale),
+          if (!test && member != null && earned > 0)
+            ('/api/loyalty/points', {
+              'office': state.venue?.office, 'customer_id': member.id, 'kind': 'earn', 'points': earned,
+              'spend_minor': spent, 'order_id': next.id,
+            }),
+          // The voucher is used up only now that the bill is paid, as on the till.
+          if (!test && next.voucherCode != null)
+            ('/api/vouchers/redeem', {'id': next.voucherCode, 'office': state.venue?.office, 'code': next.voucherCode}),
+        ]));
         if (_connected) unawaited(ref.read(apiProvider).retireBill(billId).then((_) {}, onError: (Object _) {}));
       }
     } else {

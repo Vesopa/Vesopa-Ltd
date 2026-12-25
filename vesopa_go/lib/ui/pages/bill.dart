@@ -16,6 +16,7 @@ import '../../counter/ui/sales_page.dart' show SalesPage;
 import '../../data/api.dart' show TapApiError;
 import '../../data/bill_math.dart';
 import '../../data/models.dart';
+import '../../data/payloads.dart' show voidPayload;
 import '../../data/session.dart';
 import '../theme.dart';
 import 'member_sheet.dart';
@@ -340,17 +341,9 @@ Future<void> _close(BuildContext context, WidgetRef ref, Bill bill, {bool page =
   }
   final s = ref.read(tapProvider);
   final api = ref.read(apiProvider);
-  void log() => unawaited(session.queue('/till/voids', {
-        'id': 'go-${DateTime.now().microsecondsSinceEpoch}',
-        'office': s.venue?.office,
-        'order_id': now.id,
-        'reason': why,
-        'items': [for (final l in now.lines) '${l.quantity}x ${l.product.name}'].join(', '),
-        'scope': 'sale',
-        'amount_minor': now.totalMinor,
-        'voided_at': DateTime.now().toUtc().toIso8601String(),
-        'terminal': session.terminalName,
-      }));
+  void log() => unawaited(session.queue('/till/voids', voidPayload(now.id,
+      id: 'go-${DateTime.now().microsecondsSinceEpoch}', office: s.venue?.office, terminal: session.terminalName, by: s.clerk, approvedBy: by,
+      reason: why, items: [for (final l in now.lines) '${l.quantity}x ${l.product.name}'].join(', '), scope: 'sale', amountMinor: now.totalMinor)));
 
   if (now.heldBy != null && !s.demo) {
     _say(messenger, tr('Closing {0}', [name]));
@@ -376,7 +369,7 @@ Future<void> _close(BuildContext context, WidgetRef ref, Bill bill, {bool page =
   // What went to the kitchen comes off as any void does, so it is told.
   if (manager != null) {
     for (final l in sent) {
-      session.voidLine(now.id, l.id, quantity: l.quantity, reason: why, approvedBy: manager);
+      session.voidLine(now.id, l.id, quantity: l.quantity, reason: why, approvedBy: manager, logged: false);
     }
   }
   // Those voids go to the shared list first; the bill's end must not overtake them.

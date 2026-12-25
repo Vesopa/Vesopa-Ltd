@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_go/counter/data/day_report.dart';
 import 'package:vesopa_go/counter/data/journal.dart';
 import 'package:vesopa_go/counter/data/receipts.dart';
 import 'package:vesopa_go/counter/ui/receipt_paper.dart';
@@ -377,6 +378,12 @@ void main() {
         at = next;
       }
       expect([for (final l in receiptLines(_sale(), s)) l.left], isNot(contains(contains('REPRINT'))));
+      expect([for (final l in receiptLines(_sale(), s)) l.left], isNot(contains('TEST PAYMENT: NO MONEY WAS TAKEN')));
+
+      // Paid with a test card: said on the paper, on its payment and on the Z.
+      final test = SaleRecord.fromJson({..._sale().toJson(), 'pay': const [{'k': 'machine', 'a': 500, 'r': 'test:pi_1', 'x': true}]});
+      expect([for (final l in receiptLines(test, s)) l.left], containsAll(['TEST PAYMENT: NO MONEY WAS TAKEN', 'Test card']));
+      expect([for (final l in reportLines(DayReport.of([test]), s, title: 'X report')) l.text()], contains(allOf(startsWith('Test payments (not counted)'), endsWith('£5.00'))));
     });
 
     test("the back office's PDF: the first copy plain, another marked, none when it cannot be had", () async {

@@ -163,6 +163,14 @@ void main() {
       expect(h.totalMinor, 28000);
       expect(h.recent!.length, 5);
       expect(h.recent!.first.amountMinor, 7000);
+
+      // A test card brought nothing in: not in the figure, nor in the list.
+      final t = SaleRecord.fromJson({
+        ...sale(1, DateTime(2026, 12, 12, 9), 'cash', 1000).toJson(),
+        'pay': const [{'k': 'cash', 'a': 600}, {'k': 'machine', 'a': 400, 'r': 'test:pi_1', 'x': true}],
+      });
+      final part = takingsFromJournal([t], now);
+      expect([part.totalMinor, part.count, part.recent!.single.method], [600, 1, 'cash']);
     });
 
     test('payment methods in words', () {

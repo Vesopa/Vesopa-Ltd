@@ -23,6 +23,8 @@ const jwt = require('jsonwebtoken');
 
 const demo = require('../src/demo_venue');
 const training = require('../src/training');
+const { recordSale } = require('../src/sales');
+const { commerceRoutes } = require('../src/commerce');
 const { goVenueRoutes, TRIES } = require('../src/go_venues');
 const { issueTerminalToken, issueToken } = require('../src/auth');
 
@@ -210,6 +212,82 @@ function serve(router) {
     assert.strictEqual(await training.isTrainingSale(pool, ARMS, { staff_id: 20 }), false);
     // Only the reserved address is a practice one, not a venue that mentions it.
     assert.strictEqual(training.isPracticeOffice('vesopa.invalid@venue.test'), false);
+  });
+
+  // A test card brings no money in (2026-12-25): its sale was in the takings,
+  // the Z and the member's points like any other.
+  const testCard = (minor, tip = 0) => ({ method: 'card', amount_minor: minor, reference: 'test:pi_1', gratuity_minor: tip });
+  const cash = (minor) => ({ method: 'cash', amount_minor: minor, reference: null });
+  const closed = { closed_at: '2026-12-25T12:00:00Z', total_minor: 1000 };
+
+  await check('a sale paid with test cards alone is thrown away live, and kept in the practice venue', async () => {
+    const pool = world();
+    const sale = { ...closed, id: 'test-sale', payments: [testCard(400), testCard(600)] };
+    assert.strictEqual(await training.isTrainingSale(pool, ARMS, sale), true);
+    assert.strictEqual(await training.isTrainingSale(pool, ARMS_TEST, { ...sale, id: 'practice-sale' }), false);
+    // Real money in any part of it, or no way to tell: it counts.
+    for (const payments of [
+      [testCard(400), cash(600)], [cash(1000)], [{ method: 'card', amount_minor: 1000, reference: 'pi_1' }],
+      [{ method: 'card', amount_minor: 1000, reference: null }], [{ method: 'card', amount_minor: 1000, reference: 'manual:test:1' }], [], undefined,
+    ]) {
+      assert.strictEqual(await training.isTrainingSale(pool, ARMS, { ...closed, id: 'real-sale', payments }), false, JSON.stringify(payments));
+    }
+    // A bill still open stays on the shared plan, whatever has been paid of it.
+    assert.strictEqual(await training.isTrainingSale(pool, ARMS, { id: 'open', payments: [testCard(400)] }), false);
+    // A deposit or a voucher somebody named "test:" is not a card.
+    assert.strictEqual(await training.isTrainingSale(pool, ARMS, { ...closed, id: 'real-sale', payments: [{ method: 'deposit', amount_minor: 1000, reference: 'test:1' }] }), false);
+    // The points an older Go asks for afterwards, or a loyalty card tapped after
+    // a newer one's, which marks its own.
+    assert.strictEqual(training.wasTestSale('test-sale'), true);
+    assert.strictEqual(await training.isTrainingSale(pool, ARMS, { ...sale, id: 'marked-sale', training: true }), true);
+    assert.strictEqual(training.wasTestSale('marked-sale'), true);
+    for (const id of ['practice-sale', 'real-sale', 'open', undefined, '']) assert.strictEqual(training.wasTestSale(id), false, String(id));
+  });
+
+  await check('no points for a sale a test card paid, and the rest go through', async () => {
+    const pool = world();
+    await training.isTrainingSale(pool, ARMS, { ...closed, id: 'test-sale-2', payments: [testCard(1000)] });
+    let asked = 0;
+    const app = express();
+    app.use(express.json());
+    app.use('/api', commerceRoutes({ pool: { getConnection: async () => { asked++; return { rollback: async () => {}, release: () => {} }; } }, broadcast: () => {}, secret: SECRET }));
+    const server = await new Promise((ok) => { const s = app.listen(0, () => ok(s)); });
+    const till = issueTerminalToken({ officeEmail: ARMS, officeId: 1, email: 'owner@venue.test' }, SECRET);
+    const earn = (orderId) => fetch(`http://127.0.0.1:${server.address().port}/api/loyalty/points`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${till}` }, body: JSON.stringify({ kind: 'earn', points: 10, order_id: orderId }),
+    }).then((r) => r.status);
+    try {
+      assert.strictEqual(await earn('test-sale-2'), 409);
+      assert.strictEqual(asked, 0);
+      await earn('a-real-sale');
+      assert.strictEqual(asked, 1);
+    } finally { server.close(); }
+  });
+
+  await check('part paid with a test card: only the money that came in is filed', async () => {
+    const written = async (order) => {
+      const rows = [];
+      await recordSale({ execute: async (sql, p) => { rows.push([sql, p]); return [{ affectedRows: 1 }]; }, query: async () => [[]] }, order);
+      return {
+        order: rows.find(([sql]) => sql.includes('INTO epos_orders'))[1],
+        payments: rows.filter(([sql]) => sql.includes('INTO epos_payments')).map(([, p]) => [p[1], p[2], p[8]]),
+      };
+    };
+    const sale = (email) => ({ ...closed, id: 'part', email, subtotal_minor: 1000, discount_minor: 0, gratuity_minor: 150, notes: 'Void 1x Cola', payments: [testCard(400, 100), cash(1000)] });
+    const live = sale(ARMS);
+    const w = await written(live);
+    // discount, total, notes; a tenner handed over for the six pounds left.
+    assert.deepStrictEqual([w.order[5], w.order[7], w.order[9]], [400, 600, 'Test card payment 4.00: no money was taken\nVoid 1x Cola']);
+    assert.deepStrictEqual(w.payments, [['cash', 1000, 600]]);
+    // What server.js tells the phones and screens next is this same order.
+    assert.deepStrictEqual([live.total_minor, live.gratuity_minor, live.payments.length], [600, 50, 1]);
+    // Items came off after a test card paid: nothing is filed below nothing.
+    const less = await written({ ...sale(ARMS), id: 'less', total_minor: 300 });
+    assert.deepStrictEqual([less.order[5], less.order[7]], [300, 0]);
+    const practice = await written(sale(ARMS_TEST));
+    assert.deepStrictEqual([practice.order[5], practice.order[7], practice.payments.length], [0, 1000, 2]);
+    const plain = await written({ ...sale(ARMS), payments: [cash(1000)] });
+    assert.deepStrictEqual([plain.order[5], plain.order[7], plain.order[9]], [0, 1000, 'Void 1x Cola']);
   });
 
   await check('making one copies the setup and the training accounts, and no sales or real PINs', async () => {

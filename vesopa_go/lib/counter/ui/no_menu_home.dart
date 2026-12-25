@@ -100,10 +100,10 @@ HomeTakings takingsFromJournal(List<SaleRecord> sales, DateTime now) {
   ]..sort((a, b) => b.at.compareTo(a.at));
   final payments = [
     for (final s in today)
-      for (final p in s.payments) HomePayment(method: p.kind, amountMinor: p.amountMinor, at: s.at, clerk: s.clerk.isEmpty ? null : s.clerk),
+      for (final p in s.payments.where((p) => !p.test)) HomePayment(method: p.kind, amountMinor: p.amountMinor, at: s.at, clerk: s.clerk.isEmpty ? null : s.clerk),
   ];
   return HomeTakings(
-    totalMinor: today.fold<int>(0, (n, s) => n + s.totalMinor),
+    totalMinor: today.fold<int>(0, (n, s) => n + s.takenMinor),
     count: payments.length,
     recent: payments.take(5).toList(),
   );

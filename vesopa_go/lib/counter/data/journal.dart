@@ -12,11 +12,14 @@
 library;
 
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_go/data/models.dart';
+import 'package:vesopa_go/data/payloads.dart' show isTestTender;
+import 'package:vesopa_go/data/session.dart' show tapProvider;
 
 @immutable
 class SoldLine {
@@ -59,7 +62,7 @@ class SoldLine {
 
 @immutable
 class Paid {
-  const Paid({required this.kind, required this.amountMinor, this.tipMinor = 0, this.reference});
+  const Paid({required this.kind, required this.amountMinor, this.tipMinor = 0, this.reference, this.test = false});
 
   /// `cash`, `tap` (on this device) or `machine` (a Dojo card machine).
   final String kind;
@@ -68,6 +71,10 @@ class Paid {
 
   /// Dojo's payment id, which a card refund goes back against.
   final String? reference;
+
+  /// A test card, so no money came in: set as the sale is made, and never in a
+  /// practice venue, where a pretend payment is meant to count.
+  final bool test;
   bool get isCard => kind != 'cash';
 
   /// Paid with a gift card, a deposit, points or a voucher: not the drawer and
@@ -77,9 +84,9 @@ class Paid {
   /// Paid online by the customer: a QR code, or the venue's page.
   bool get isOnline => kind == 'qr' || kind == 'online';
 
-  Map<String, Object?> toJson() => {'k': kind, 'a': amountMinor, if (tipMinor > 0) 'tip': tipMinor, if (reference != null) 'r': reference};
+  Map<String, Object?> toJson() => {'k': kind, 'a': amountMinor, if (tipMinor > 0) 'tip': tipMinor, if (reference != null) 'r': reference, if (test) 'x': true};
   factory Paid.fromJson(Map<String, dynamic> j) =>
-      Paid(kind: j['k'] as String, amountMinor: (j['a'] as num).toInt(), tipMinor: (j['tip'] as num?)?.toInt() ?? 0, reference: j['r'] as String?);
+      Paid(kind: j['k'] as String, amountMinor: (j['a'] as num).toInt(), tipMinor: (j['tip'] as num?)?.toInt() ?? 0, reference: j['r'] as String?, test: j['x'] == true);
 }
 
 @immutable
@@ -198,11 +205,22 @@ class SaleRecord {
 
   int get itemCount => items ?? lines.fold(0, (n, l) => n + l.quantity);
   int get refundedMinor => refunds.fold(refundedElsewhereMinor, (s, r) => s + r.amountMinor);
-  int get refundableMinor => totalMinor - refundedMinor;
+
+  /// What can still go back: of a sale a test card paid a part of, only what
+  /// was really taken, which is all the back office takes a refund for.
+  int get refundableMinor => (isTest ? totalMinor : takenMinor) - refundedMinor;
   int get tipsMinor => payments.fold(0, (s, p) => s + p.tipMinor);
 
+  /// What test cards paid of it, and what was really taken.
+  int get testMinor => payments.where((p) => p.test).fold(0, (s, p) => s + p.amountMinor);
+  int get takenMinor => testMinor == 0 ? totalMinor : max(0, totalMinor - testMinor);
+
+  /// Paid with test cards alone: a test, not a sale.
+  bool get isTest => payments.isNotEmpty && payments.every((p) => p.test);
+
   /// The card payment a refund goes back to, when the sale was paid by card.
-  Paid? get cardPayment => payments.where((p) => p.isCard && !p.isCredit && p.reference != null).firstOrNull;
+  /// Never a test card's: it would hide the real card behind it.
+  Paid? get cardPayment => payments.where((p) => p.isCard && !p.isCredit && !p.test && p.reference != null).firstOrNull;
 
   SaleRecord copyWith({List<Refund>? refunds, int? refundedElsewhereMinor}) => SaleRecord(
         id: id,
@@ -262,7 +280,7 @@ class SaleRecord {
       );
 
   /// A paid bill as the journal keeps it.
-  factory SaleRecord.fromBill(Bill bill, {required int number, required Map<String, String> categoryNames, int changeMinor = 0, DateTime? at}) =>
+  factory SaleRecord.fromBill(Bill bill, {required int number, required Map<String, String> categoryNames, int changeMinor = 0, DateTime? at, bool practice = false}) =>
       SaleRecord(
         id: bill.id,
         number: number,
@@ -283,7 +301,7 @@ class SaleRecord {
         subtotalMinor: bill.subtotalMinor,
         discountMinor: bill.discountMinor,
         totalMinor: bill.totalMinor,
-        payments: [for (final t in bill.tenders) Paid(kind: t.kind, amountMinor: t.amountMinor, tipMinor: t.tipMinor, reference: t.reference)],
+        payments: [for (final t in bill.tenders) Paid(kind: t.kind, amountMinor: t.amountMinor, tipMinor: t.tipMinor, reference: t.reference, test: !practice && isTestTender(t))],
         changeMinor: changeMinor,
         place: bill.tableNumber != null ? bill.name : '',
         customer: bill.member?.name ?? (bill.tableNumber == null ? customerName(bill.name) : ''),
@@ -472,7 +490,12 @@ class Journal extends Notifier<JournalState> {
   SaleRecord record(Bill bill, {required Map<String, String> categoryNames, int changeMinor = 0}) {
     final had = state.sales.where((x) => x.id == bill.id).firstOrNull;
     if (had != null) return had;
-    final rec = SaleRecord.fromBill(bill, number: state.nextNumber, categoryNames: categoryNames, changeMinor: changeMinor);
+    var practice = false;
+    if (bill.tenders.any(isTestTender)) {
+      final s = ref.read(tapProvider);
+      practice = s.demo || (s.venue?.test ?? false);
+    }
+    final rec = SaleRecord.fromBill(bill, number: state.nextNumber, categoryNames: categoryNames, changeMinor: changeMinor, practice: practice);
     state = state.copyWith(sales: [rec, ...state.sales], dayStarted: state.dayStarted ?? rec.at);
     _save();
     return rec;

@@ -2994,5 +2994,12 @@
  "The answer to this payment was lost, so the card may have been charged. Check the payment before taking it again.": "Collwyd yr ateb i'r taliad hwn, felly efallai fod tâl wedi'i godi ar y cerdyn. Gwiriwch y taliad cyn ei gymryd eto.",
  "Asking {0} what happened to this payment…": "Yn gofyn i {0} beth ddigwyddodd i'r taliad hwn…",
  "{0} is still waiting on it. Check again in a moment.": "Mae {0} yn dal i aros amdano. Gwiriwch eto mewn munud.",
- "{0} could not say just now. Look at the card machine, or check again in a moment.": "Ni allai {0} ddweud ar hyn o bryd. Edrychwch ar y peiriant cardiau, neu gwiriwch eto mewn munud."
+ "{0} could not say just now. Look at the card machine, or check again in a moment.": "Ni allai {0} ddweud ar hyn o bryd. Edrychwch ar y peiriant cardiau, neu gwiriwch eto mewn munud.",
+ "{0} (approved by {1})": "{0} (cymeradwywyd gan {1})",
+ "Part test": "Rhan yn brawf",
+ "Test card payment {0}: no money was taken": "Taliad cerdyn prawf {0}: ni chymerwyd arian",
+ "Test payments (not counted)": "Taliadau prawf (heb eu cyfrif)",
+ "Test card": "Cerdyn prawf",
+ "TEST PAYMENT: NO MONEY WAS TAKEN": "TALIAD PRAWF: NI CHYMERWYD ARIAN",
+ "Paid with a test card: no money was taken, so there is nothing to give back.": "Talwyd â cherdyn prawf: ni chymerwyd arian, felly does dim i'w roi'n ôl."
 }
