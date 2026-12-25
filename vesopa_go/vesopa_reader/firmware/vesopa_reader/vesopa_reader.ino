@@ -497,67 +497,6 @@ static void ledTick() {
 
 // ---- Reading cards ----------------------------------------------------------------
 
-// {"op":"signal"} over USB (0.12.4): what is lying on the reader, looked for in different ways, to tell why
-// a reader does not see a phone. About 25 seconds. For each way: how often it was found; how often it
-// answered at all, cleanly or not (WUPA), of how many times asked.
-struct Way { const char *name; size_t ear; int announce; bool doze, steady; };
-static void signalTest() {
-  if (job.state == WAITING || updating) { rlog("signal test: the reader is busy"); return; }
-  static const Way WAYS[] = {
-      {"as in December", 0, -1, true, true},
-      {"Wi-Fi awake", 0, -1, false, true},
-      {"listening hard", 3, -1, false, true},
-      {"field off and on", 3, -1, false, false},
-      {"payment signal", 3, pn532::PAYMENT, false, false},
-      {"payment or pass signal", 3, pn532::PASS_OR_PAYMENT, true, false},
-      {"passes signal", 3, pn532::PASSES, true, false},
-  };
-  rlog("signal test: leave the phone or card on the reader");
-  pn532::thruTimeout(0x05);
-  pn532::findRetries(0x00);
-  for (const Way &w : WAYS) {
-    WiFi.setSleep(w.doze || bleOn ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
-    pn532::listen(pn532::EARS[w.ear]);
-    pn532::fieldReset();
-    int found = 0, asked = 0, clean = 0, garbled = 0, lastError = 0;
-    uint8_t atqa[2] = {0, 0};
-    pn532::Target t, last;
-    uint32_t off = millis();
-    const uint32_t until = millis() + 3500;
-    while ((int32_t)(until - millis()) > 0) {
-      if (!w.steady && millis() - off > 700) { pn532::fieldReset(); off = millis(); }
-      if (pn532::find(t)) {
-        found++;
-        last = t;
-        pn532::release();
-        pn532::fieldReset();
-        off = millis();
-        continue;
-      }
-      if (w.announce >= 0) pn532::announce((pn532::Wanted)w.announce);
-      asked++;
-      const int st = pn532::wake(atqa);
-      if (st == 0) clean++;
-      else if (st > 1) { garbled++; lastError = st; }
-    }
-    rlog("signal test: %s: found %d%s; answered %d and garbled %d of %d (%02X%02X, %d)", w.name, found,
-         !found ? "" : last.isoDep() ? " (phone or bank card)" : " (plain card)", clean, garbled, asked, atqa[0], atqa[1], lastError);
-  }
-  int b = 0, f = 0;
-  pn532::fieldReset();
-  for (int i = 0; i < 6; i++) if (pn532::answersOther(false)) { b++; pn532::release(); }
-  pn532::fieldReset();
-  for (int i = 0; i < 6; i++) if (pn532::answersOther(true)) { f++; pn532::release(); }
-  rlog("signal test: type B answered %d of 6, FeliCa %d of 6. Done", b, f);
-  WiFi.setSleep(bleOn ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
-  ear = 0;
-  pn532::listen(pn532::EARS[ear]);
-  asking = false;
-  pn532::thruTimeout(0x0A);
-  pn532::findRetries(0x05);
-  pn532::fieldReset();
-}
-
 // {"op":"hunt"} over USB (0.12.4): for ten minutes the reader looks for anything, as in a payment, and its
 // blue light is on while it sees something. To find where on a phone, and how close, it is seen.
 static uint32_t huntUntil = 0;
@@ -793,8 +732,10 @@ static bool urlHex(const String &url, const char *const *names, uint8_t *out, si
 }
 
 static void cardTick() {
-  if (job.state != WAITING || !pn532Ok) return;
+  if (job.state != WAITING) return;
   if (job.cancel) { rlog("cancelled"); finish("cancelled", "Cancelled", nullptr, ""); return; }
+  // Said at once, where it used to say that no card was tapped (0.12.4).
+  if (!pn532Ok) { finish("error", "The reader's NFC board is not answering. Unplug the reader for ten seconds.", nullptr, ""); return; }
   // Go's own read over the Wi-Fi: phones are asked too, while the server is there to say whose card it is.
   const bool mine = !job.fromCloud && job.kind == "read" && whoOn && linkUp;
   const bool member = mine || (job.fromCloud && (job.kind == "read" || (job.kind == "identify" && (job.purpose == "member" || job.purpose == "loyalty" || job.purpose == "any"))));
@@ -1194,7 +1135,7 @@ static void setupWeb() {
       if (id.length() < 4 || id.length() > 40 || (kind != "pay" && kind != "read" && kind != "identify") || (kind == "pay" && amount == 0)) {
         code = 400, out = "{\"error\":\"Which job?\"}";
       } else if (!pn532Ok) {
-        code = 503, out = "{\"error\":\"The reader's NFC board is not answering. Check its wiring.\"}";
+        code = 503, out = "{\"error\":\"The reader's NFC board is not answering. Unplug the reader for ten seconds.\"}";
       } else if (!startJob(id, kind, amount, d["currency"] | "GBP", false, d["purpose"] | "", d["prompt"] | "")) {
         code = 409, out = String("{\"error\":\"") + busyText() + "\"}";
       } else {
@@ -1987,7 +1928,6 @@ static void handleConfig(const String &msg, bool usb = false) {
     return;
   }
   if (op == "info") { Serial.println(infoJson()); return; }
-  if (op == "signal" && usb) { signalTest(); return; }
   if (op == "hunt" && usb) { huntUntil = (millis() + 600000) | 1; rlog("hunt: on for ten minutes, the blue light shows what is seen"); return; }
   if (op == "claim") {
     const String code = d["code"] | "";
@@ -2318,10 +2258,16 @@ void loop() {
   // The NFC board did not answer when the reader started: asked again every five seconds, so a wire put
   // back or a chip that has come to its senses needs no restart (0.12.4).
   static uint32_t boardAt = 0;
+  if (pn532Ok && pn532::deaf > 12) {
+    pn532Ok = false;
+    boardAt = millis();
+    rlog("NFC board: it has stopped answering. If it does not come back in a minute, unplug the reader for ten seconds");
+  }
   if (!pn532Ok && millis() - boardAt > 5000) {
     boardAt = millis();
     if (pn532::begin(PIN_SDA, PIN_SCL)) {
       pn532Ok = true;
+      pn532::deaf = 0;
       asking = false;
       ear = 0;
       rlog("NFC board: found again");

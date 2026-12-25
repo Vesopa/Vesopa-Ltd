@@ -87,8 +87,12 @@ inline int readReply(uint8_t command, uint8_t *out, size_t cap, uint32_t ms) {
   return (int)n;
 }
 
+// Questions in a row the chip did not even take. It takes every one, card or no card, so a run of these
+// means it has frozen, or lost its power (0.12.4; seen on the bench, 2026-12-26).
+static uint16_t deaf = 0;
 inline int call(const uint8_t *cmd, size_t len, uint8_t *out, size_t cap, uint32_t ms = 1000) {
-  if (!sendCommand(cmd, len)) return -1;
+  if (!sendCommand(cmd, len)) { if (deaf < 1000) deaf++; return -1; }
+  deaf = 0;
   return readReply(cmd[0], out, cap, ms);
 }
 
@@ -208,28 +212,6 @@ inline bool listen(const Ear &e) {
   const uint8_t cmd[] = {0x32, 0x0A, (uint8_t)(0x09 | e.gain << 4), 0xF4, 0x3F, 0x11, 0x4D, (uint8_t)(e.level << 4 | 0x05), 0x61, 0x6F, 0x26, 0x62, 0x87};
   uint8_t r[4];
   return call(cmd, sizeof(cmd), r, sizeof(r), 100) >= 0;
-}
-
-// Wakes whatever is there (WUPA, 7 bits, no checksum) and says how it went, for the signal test: 0 a clean
-// answer (in atqa), 1 silence, any other number an answer the chip could not make out (UM0701-02, 7.1).
-// find() shows nothing of those. -1: the chip did not answer.
-inline int wake(uint8_t atqa[2]) {
-  const uint8_t set[] = {0x08, 0x63, 0x02, 0x00, 0x63, 0x03, 0x00, 0x63, 0x3D, 0x07};  // TxMode, RxMode, BitFraming
-  uint8_t r[16];
-  if (call(set, sizeof(set), r, sizeof(r), 100) < 0) return -1;
-  const uint8_t ask[] = {0x42, 0x52};
-  const int n = call(ask, sizeof(ask), r, sizeof(r), 300);
-  if (n < 1) return -1;
-  if (n >= 3) { atqa[0] = r[1]; atqa[1] = r[2]; }
-  return r[0] & 0x3F;
-}
-
-// Does anything answer the other two ways of asking, type B or FeliCa? Some phones answer only those.
-inline bool answersOther(bool felica) {
-  const uint8_t b[] = {0x4A, 0x01, 0x03, 0x00}, f[] = {0x4A, 0x01, 0x01, 0x00, 0xFF, 0xFF, 0x01, 0x00};
-  uint8_t r[64];
-  const int n = felica ? call(f, sizeof(f), r, sizeof(r), 400) : call(b, sizeof(b), r, sizeof(r), 400);
-  return n >= 1 && r[0] == 1;
 }
 
 // The field off for a moment: a phone held on the reader takes it for a new tap.
