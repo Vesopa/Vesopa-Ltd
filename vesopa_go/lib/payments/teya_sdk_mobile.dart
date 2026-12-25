@@ -315,7 +315,7 @@ class TeyaMobilePayments implements PaymentService {
     try {
       final p = await _ready();
       if (p == null || !p.paired) {
-        return tr('This device is not paired with a Teya card machine yet. Go to Settings, Card machine, Teya, and tap Pair.');
+        return tr('This device is not paired with a Teya card machine yet. Go to Settings, Teya card machine, and tap Pair.');
       }
       return null;
     } on PlatformException catch (e) {

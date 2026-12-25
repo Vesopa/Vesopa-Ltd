@@ -9,16 +9,18 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform, visibleForTesting;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform, ValueNotifier, visibleForTesting;
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:mek_stripe_terminal/mek_stripe_terminal.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/constants.dart' show goAppVersion, iosTapToPayGranted;
 import '../data/api.dart';
 import 'payment_service.dart';
 import 'stripe_machines.dart';
 import '../ui/pages/stripe_reader_page.dart' show deviceStripeReader;
+import '../ui/tv.dart' show GoDevice;
 import 'package:vesopa_go/l10n/tr.dart';
 
 /// The verdict the server gives on a Stripe payment.
@@ -133,7 +135,7 @@ String tapProblemWords(TerminalException e) {
     TerminalExceptionCode.tapToPayReaderTOSNotYetAccepted ||
     TerminalExceptionCode.tapToPayReaderTOSAcceptanceFailed ||
     TerminalExceptionCode.tapToPayReaderTOSAcceptanceRequiresiCloudSignIn =>
-      tr('Apple\'s Tap to Pay terms have to be accepted on this iPhone first (signed in to iCloud). Open More, Set up Tap to Pay on this iPhone.'),
+      tr('Apple\'s terms for Tap to Pay on iPhone have to be accepted on this iPhone first (signed in to iCloud). A manager does it in Settings, Set up Tap to Pay on iPhone.'),
     TerminalExceptionCode.tapToPayReaderMerchantBlocked ||
     TerminalExceptionCode.tapToPayReaderInvalidMerchant ||
     TerminalExceptionCode.tapToPayReaderAccountDeactivated ||
@@ -142,7 +144,7 @@ String tapProblemWords(TerminalException e) {
       tr('The venue\'s account cannot take Vesopa Tap to Pay on this device right now. Use the card machine and contact Vesopa.'),
     // iOS itself refused (2026-12-23): a build Apple has not allowed to take
     // Tap to Pay, or, rarely, an allowed one until it is opened afresh.
-    TerminalExceptionCode.commandNotAllowed => iosTapToPayGranted
+    TerminalExceptionCode.commandNotAllowed => tapInThisBuild
         ? tr('This iPhone did not let Vesopa Go start Tap to Pay. Nothing was taken. Close Vesopa Go completely, open it again and try once more. Until then use the card machine or QR Pay.')
         : noTapInThisBuild,
     TerminalExceptionCode.readerNotAccessibleInBackground =>
@@ -161,20 +163,48 @@ String tapProblemWords(TerminalException e) {
 /// app by app, and has not allowed this build (TestFlight's and the App
 /// Store's until Apple grants it; the test build for registered iPhones has it).
 String get noTapInThisBuild =>
-    tr('Apple has not switched on Tap to Pay for this version of Vesopa Go yet. Use the card machine or QR Pay.');
+    tr('Tap to Pay on iPhone is waiting for Apple\'s approval, so it is not in this copy of Vesopa Go yet. There is nothing to change on this iPhone. Use the card machine or QR Pay.');
+
+/// Why an iPad never takes Tap to Pay, whatever Apple approves.
+String get noTapOnIpad =>
+    tr('Tap to Pay on iPhone needs an iPhone XS or later. An iPad cannot take it. Use the card machine or QR Pay on this iPad.');
+
+/// Why Tap to Pay cannot work here before Stripe is even asked: an iPad, or a
+/// copy of Go without Apple's permission. Null when it may.
+String? get noTapHere => GoDevice.isIpad
+    ? noTapOnIpad
+    : tapInThisBuild
+        ? null
+        : noTapInThisBuild;
 
 /// A phone that can never take Tap to Pay, said for the phone it is.
 String get unsupportedPhone => defaultTargetPlatform == TargetPlatform.iOS
-    ? tr('This device cannot take Tap to Pay. Apple needs an iPhone XS or newer, up to date and with a passcode set (not an iPad). Use the card machine or QR Pay.')
+    ? tr('Tap to Pay on iPhone needs an iPhone XS or later, with iOS up to date and a passcode set. Use the card machine or QR Pay.')
     : tr('This phone cannot take Tap to Pay (it needs NFC and an up-to-date system). Use the card machine.');
+
+/// Apple 3.8 and 3.8.1: only a manager sets Tap to Pay up, because that is
+/// when Apple's terms are accepted for the venue. Said to anyone else on an
+/// iPhone nobody has set up yet.
+String get tapNeedsManager =>
+    tr('Tap to Pay on iPhone isn\'t set up on this iPhone yet. Ask a manager to set it up in Settings, or to sign on and take this payment.');
+
+/// The venue's reader that takes a payment sent from this device: the one
+/// [chosen] here, else one that is on, else the first. Null when it has none
+/// a server can drive (stripe_machines.dart).
+Map<String, dynamic>? readerFor(Iterable<Map<String, dynamic>> all, String? chosen) {
+  final readers = all.where(StripeMachines.serverDriven);
+  return readers.where((r) => r['id'] == chosen).firstOrNull ??
+      readers.where((r) => r['status'] == 'online').firstOrNull ??
+      readers.firstOrNull;
+}
 
 class StripeTapToPay implements PaymentService {
   StripeTapToPay(this.api);
 
   final TapApi api;
 
-  /// The reader delegate has nothing to do: Apple's sheet and the SDK's own
-  /// Android screen tell the customer what to do.
+  /// The reader delegate only passes on how far set-up has got: Apple's sheet
+  /// and the SDK's own Android screen tell the customer what to do.
   static final _delegate = _Delegate();
 
   Future<void> _init() async {
@@ -182,21 +212,49 @@ class StripeTapToPay implements PaymentService {
     await _sdk(() => Terminal.init(fetchToken: () async => (await api.stripeConnectionToken())['secret'] as String));
   }
 
+  /// Whether Tap to Pay has been set up on this iPhone for this venue. Stripe
+  /// cannot be asked whether Apple's terms were accepted, so what is remembered
+  /// is that this iPhone once got ready here. There are no terms on Android, nor
+  /// with the sandbox's simulated reader.
+  Future<bool> isSetUp() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS || StripeMachines.environment == 'sandbox') return true;
+    try {
+      return (await SharedPreferences.getInstance()).getBool(_readyKey) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  String get _readyKey => 'go_ttp_ready_${api.office ?? ''}';
+
+  Future<void> _noteSetUp() async {
+    if (_connectedFor?.startsWith('live') != true || await isSetUp()) return;
+    try {
+      await (await SharedPreferences.getInstance()).setBool(_readyKey, true);
+    } catch (_) {}
+  }
+
+  /// [manager]: whoever asks may accept Apple's terms, so an iPhone nobody has
+  /// set up yet is not a reason.
   @override
-  Future<String?> whyUnavailable() async {
-    if (!tapToPayOnThisPlatform) return noTapInThisBuild;
+  Future<String?> whyUnavailable({bool manager = false}) async {
+    final never = noTapHere;
+    if (never != null) return never;
     try {
       final config = await api.stripeConfig();
       if (config['enabled'] != true || config['ready'] != true) {
-        return tr('This venue\'s Vesopa Tap to Pay account is not ready to take cards yet. Finish Account checks.');
+        return tr('This venue\'s Vesopa Tap to Pay account is not ready to take cards yet. Finish Account checks in Settings.');
       }
       await _init();
       final simulated = config['environment'] != 'live';
+      StripeMachines.environment = simulated ? 'sandbox' : 'live';
       final ok = await _sdk(() => Terminal.instance.supportsReadersOfType(
             deviceType: DeviceType.tapToPay,
             discoveryConfiguration: TapToPayDiscoveryConfiguration(isSimulated: simulated),
           ));
-      return ok ? null : unsupportedPhone;
+      tapSupported.value = ok;
+      if (!ok) return unsupportedPhone;
+      return manager || await isSetUp() ? null : tapNeedsManager;
     } on TapApiError catch (e) {
       return e.message;
     } on TerminalException catch (e) {
@@ -215,6 +273,11 @@ class StripeTapToPay implements PaymentService {
   /// Where the reader delegate reports Apple's first-time set-up (terms, then
   /// getting this iPhone ready), so the screen says so instead of sitting still.
   static void Function(PayStep step)? _onSetup;
+
+  /// How far this iPhone's set-up has got, from 0 to 1, as the reader itself
+  /// reports it (Apple 3.9.1: a progress screen driven by it). Null while
+  /// nothing is reported.
+  static final setUpProgress = ValueNotifier<double?>(null);
 
   /// What happened, for the server's log: every step of a Tap to Pay try, so a
   /// payment that goes wrong on a phone can be followed afterwards. Never card data.
@@ -264,11 +327,14 @@ class StripeTapToPay implements PaymentService {
   }
 
   /// Ready Tap to Pay before a sale (Apple's guide: prepare early). The first
-  /// time on an iPhone this shows Apple's terms for the venue's manager.
-  Future<String?> prepare({void Function(PayStep step)? onStep}) async {
+  /// time on an iPhone this shows Apple's terms, so then it only starts for a
+  /// [manager]: Go readies itself at every opening, for whoever is signed on.
+  Future<String?> prepare({void Function(PayStep step)? onStep, bool manager = false}) async {
     // Never where it cannot work: iOS refuses a build Apple has not allowed,
     // every time, and Go asked again at each opening (2026-12-23).
-    if (!tapToPayOnThisPlatform) return noTapInThisBuild;
+    final never = noTapHere;
+    if (never != null) return never;
+    if (!manager && !await isSetUp()) return tapNeedsManager;
     _onSetup = onStep;
     try {
       await _connect();
@@ -292,13 +358,15 @@ class StripeTapToPay implements PaymentService {
   /// needs re-initialisation then give a way in Vesopa Go"): let go of the
   /// reader and Stripe's cached sign-in, then set it up afresh. Null when it is
   /// ready again, else what went wrong, in words.
-  Future<String?> reset({void Function(PayStep step)? onStep}) async {
-    if (!tapToPayOnThisPlatform) return noTapInThisBuild;
+  Future<String?> reset({void Function(PayStep step)? onStep, bool manager = false}) async {
+    final never = noTapHere;
+    if (never != null) return never;
+    if (!manager && !await isSetUp()) return tapNeedsManager;
     _log('reset');
     await _forget();
     // A set-up still running is the stuck one: the next starts afresh.
     _connecting = null;
-    return prepare(onStep: onStep);
+    return prepare(onStep: onStep, manager: manager);
   }
 
   static Future<void> _forget() async {
@@ -346,7 +414,10 @@ class StripeTapToPay implements PaymentService {
       _log('connect-retry', code: e.code.name, message: e.message, error: e);
       await _forget();
       await _connectOnce();
+    } finally {
+      setUpProgress.value = null;
     }
+    await _noteSetUp();
   }
 
   Future<void> _connectOnce() => _sdk(_connectSteps);
@@ -753,24 +824,19 @@ extension on StripeTapToPay {
     }
     final all = [for (final r in (listed['readers'] as List? ?? const [])) Map<String, dynamic>.from(r as Map)];
     // Only a reader Stripe lets a server drive (stripe_machines.dart).
-    final readers = all.where(StripeMachines.serverDriven).toList();
-    StripeMachines.usable.value = readers.isNotEmpty;
+    final reader = readerFor(all, await deviceStripeReader());
+    StripeMachines.usable.value = reader != null;
     StripeMachines.environment = listed['environment'] as String? ?? StripeMachines.environment;
-    if (readers.isEmpty && all.isNotEmpty) {
+    if (reader == null && all.isNotEmpty) {
       return PaymentOutcome(
         PayResult.unavailable,
-        message: tr('This venue\'s Stripe reader can\'t take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can). Use Tap to Pay, QR Pay or cash.'),
+        message: '${tr('This venue\'s card reader can\'t take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can).')} ${otherWaysToPay()}',
       );
     }
-    final chosen = await deviceStripeReader();
-    final reader =
-        readers.where((r) => r['id'] == chosen).firstOrNull ??
-        readers.where((r) => r['status'] == 'online').firstOrNull ??
-        readers.firstOrNull;
     if (reader == null) {
       return PaymentOutcome(
         PayResult.unavailable,
-        message: tr('This venue has no Vesopa card reader yet. Add one under Cards, Card reader.'),
+        message: tr('This venue has no Vesopa card reader yet. Add one in Settings, Card reader.'),
       );
     }
     final readerId = '${reader['id']}';
@@ -809,7 +875,7 @@ class _Delegate extends TapToPayReaderDelegate {
       StripeTapToPay._onSetup?.call(PayStep.activating);
 
   @override
-  void onReportReaderSoftwareUpdateProgress(double progress) {}
+  void onReportReaderSoftwareUpdateProgress(double progress) => StripeTapToPay.setUpProgress.value = progress.clamp(0, 1).toDouble();
 
   @override
   void onFinishInstallingUpdate(ReaderSoftwareUpdate? update, TerminalException? exception) {}
