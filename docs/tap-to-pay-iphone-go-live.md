@@ -58,7 +58,7 @@ account can be unlinked to film them again. Payments at The Vesopa Kitchen are r
 
 1. **New user.** Open Vesopa Go, Register a new venue, the business and identity steps. Then sign on as a
    manager: the "Tap to Pay on iPhone" introduction opens by itself. Tap Set up, let the
-   progress run to the end, accept Apple's terms when they appear, go through Apple's teaching screens. Last, Settings, Card payments, "How to
+   progress run to the end, accept Apple's terms when they appear, go through Apple's teaching screens. Last, Settings, Cards and payments, "How to
    use Tap to Pay on iPhone".
 2. **Existing user.** An iPhone where it is not set up yet. Sign on, show the introduction, tap Not now. Ring
    up an item, Pay: "Tap to Pay on iPhone" is the first key. Then Settings, Set up Tap to Pay on iPhone, terms,

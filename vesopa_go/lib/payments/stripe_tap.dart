@@ -96,9 +96,11 @@ PaymentOutcome stripeFailure(TerminalException e, {String? paymentId, bool befor
 /// act on (2026-11-09: an iPhone's Apple Pay on the Kitchen's Android phone
 /// timed out, then broke off, and Go only said Stripe's own sentence).
 String tapProblemWords(TerminalException e) {
-  const hold =
-      'Hold the card, phone or watch flat on the back of this device, near the top, and keep it still until the tick.';
-  const wallet = 'On an iPhone or Apple Watch, double-click the side button and look at it (or enter the passcode) first.';
+  // An iPhone reads a card at its top edge, an Android phone on its back.
+  final hold = defaultTargetPlatform == TargetPlatform.iOS
+      ? tr('Hold the card, phone or watch at the top of this iPhone and keep it still until the tick.')
+      : tr('Hold the card, phone or watch flat on the back of this device, near the top, and keep it still until the tick.');
+  final wallet = tr('On an iPhone or Apple Watch, double-click the side button and look at it (or enter the passcode) first.');
   return switch (e.code) {
     TerminalExceptionCode.cardReadTimedOut => tr('No card or phone was read in time. Nothing was taken. {0} {1}', [hold, wallet]),
     TerminalExceptionCode.cardRemoved ||
@@ -177,10 +179,10 @@ String? get noTapHere => GoDevice.isIpad
         ? null
         : noTapInThisBuild;
 
-/// A phone that can never take Tap to Pay, said for the phone it is.
+/// A device that can never take Tap to Pay, said for what it is.
 String get unsupportedPhone => defaultTargetPlatform == TargetPlatform.iOS
     ? tr('Tap to Pay on iPhone needs an iPhone XS or later, with iOS up to date and a passcode set. Use the card machine or QR Pay.')
-    : tr('This phone cannot take Tap to Pay (it needs NFC and an up-to-date system). Use the card machine.');
+    : tr('This device cannot take Tap to Pay (it needs NFC and an up-to-date system). Use the card machine or QR Pay.');
 
 /// Apple 3.8 and 3.8.1: only a manager sets Tap to Pay up, because that is
 /// when Apple's terms are accepted for the venue. Said to anyone else on an
@@ -259,6 +261,9 @@ class StripeTapToPay implements PaymentService {
       return e.message;
     } on TerminalException catch (e) {
       return tapProblemWords(e);
+    } catch (e) {
+      // Any other error is an answer too: thrown on, the key did nothing.
+      return tr('Tap to Pay could not start: {0}', [e]);
     }
   }
 
