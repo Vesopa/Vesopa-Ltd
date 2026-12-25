@@ -31,12 +31,17 @@ button{font:inherit;color:inherit;cursor:pointer}
 .pill b,.pill u{position:absolute;inset:0;font-weight:700;text-decoration:none;white-space:nowrap}
 .pill u{background:linear-gradient(90deg,var(--lime) 0,var(--lime) 42%,var(--gold) 62%,var(--red) 88%,#B3141F 100%);color:#10130C;clip-path:inset(0 calc(100% - var(--p,0)*100%) 0 0)}
 
-/* Sound: above everything, also above the opening */
-#sound{position:fixed;z-index:2147483640;top:max(18px,env(safe-area-inset-top));left:18px;height:44px;padding:0 20px;border:0;border-radius:99px;background:rgba(242,239,230,.16);color:var(--paper);font-weight:700;font-size:16px;-webkit-tap-highlight-color:transparent}
+/* Sound: above everything, also above the opening. Until it is on it asks, in the middle where nobody misses it */
+#sound{position:fixed;z-index:2147483640;left:50%;bottom:calc(max(6vh,30px) + 78px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;height:56px;padding:0 26px 0 22px;border:0;border-radius:99px;background:rgba(242,239,230,.16);color:var(--paper);font-weight:700;font-size:18px;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+#sound[hidden]{display:none}
+#sound svg{width:24px;height:24px;flex:none}#sound .w,#sound.off .x{display:block}#sound .x,#sound.off .w{display:none}
 #sound.off{background:var(--lime);color:#10130C;animation:ask 2.4s ease-in-out infinite}
 @keyframes ask{0%,100%{box-shadow:0 0 0 0 rgba(165,199,21,.55)}60%{box-shadow:0 0 0 14px rgba(165,199,21,0)}}
-.showing #sound{position:absolute;left:auto;top:max(26px,calc(env(safe-area-inset-top) + 14px));right:calc(clamp(20px,4vw,56px) + 92px)}
-.showing .wish{margin-right:128px}
+.showing #sound{position:absolute;left:auto;bottom:auto;transform:none;height:44px;padding:0 16px 0 13px;gap:8px;font-size:16px;top:max(26px,calc(env(safe-area-inset-top) + 14px));right:calc(clamp(20px,4vw,56px) + 92px)}
+.showing #sound svg{width:20px;height:20px}
+.showing .wish{margin-right:186px}
+@media (max-height:480px){html:not(.showing) #sound{left:max(18px,env(safe-area-inset-left));bottom:auto;top:18px;transform:none;height:44px;font-size:16px;padding:0 18px 0 14px}}
+@media (max-width:430px){.showing #sound{padding:0 12px 0 10px;gap:5px;font-size:15px;right:calc(20px + 84px)}}
 
 /* The clock that runs down to Christmas Day */
 #clock{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#000 radial-gradient(60% 55% at 50% 46%,#1c2611,#000 78%);text-align:center;padding:24px;transition:opacity .65s ease}
@@ -66,6 +71,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 #all{padding:clamp(56px,9vw,120px) clamp(20px,4vw,56px);max-width:1360px;margin:auto}
 h2{font-weight:800;font-stretch:110%;font-size:clamp(32px,4vw,56px);line-height:1.05;letter-spacing:-.022em}
+#whole{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:18px;background:#000;margin:28px 0 clamp(56px,8vw,104px)}
 .year{list-style:none;padding:0;margin:28px 0 clamp(56px,8vw,104px);display:grid;gap:0 48px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
 .year li{padding:16px 0;border-bottom:1px solid rgba(242,239,230,.16)}.year b{color:var(--lime);font-weight:700}
 .grid{margin-top:30px;display:grid;gap:34px 22px;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}
