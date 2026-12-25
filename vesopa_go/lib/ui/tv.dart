@@ -17,6 +17,7 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -63,6 +64,25 @@ class GoDevice {
   /// A touchscreen. False on a television: only the remote.
   static bool get hasTouch => _touch;
 
+  static bool? _ipad;
+
+  /// An iPad, not an iPhone. The device says so itself ("iPad14,1"); the size
+  /// of the screen is only asked when it does not answer, because an iPad in a
+  /// narrow split window is as narrow as an iPhone.
+  static bool get isIpad {
+    if (defaultTargetPlatform != TargetPlatform.iOS || kIsWeb) return false;
+    final known = _ipad;
+    if (known != null) return known;
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return false;
+    final view = views.first;
+    return view.physicalSize.shortestSide / view.devicePixelRatio >= 600;
+  }
+
+  /// Set by tests. Null asks the size of the screen again.
+  @visibleForTesting
+  static set debugIpad(bool? value) => _ipad = value;
+
   @visibleForTesting
   static void debugHardware({bool camera = true, bool nfc = true, bool touch = true}) {
     _camera = camera;
@@ -78,9 +98,22 @@ class GoDevice {
     // Every iPad, and an iPod touch, has no NFC: without this Go would offer
     // to read a tapped card on them (owner, 2026-12-23).
     if (Platform.isIOS) {
-      try {
-        _nfc = await nfcState().timeout(const Duration(seconds: 2)) != NfcState.none;
-      } catch (_) {}
+      await Future.wait([
+        () async {
+          try {
+            _nfc = await nfcState().timeout(const Duration(seconds: 2)) != NfcState.none;
+          } catch (_) {}
+        }(),
+        () async {
+          try {
+            final info = await const MethodChannel('com.vesopa.go/device')
+                .invokeMapMethod<String, Object?>('deviceInfo')
+                .timeout(const Duration(seconds: 2));
+            final model = '${info?['model'] ?? ''}';
+            if (model.startsWith('iP')) _ipad = model.startsWith('iPad');
+          } catch (_) {}
+        }(),
+      ]);
       return;
     }
     if (!Platform.isAndroid) return;
