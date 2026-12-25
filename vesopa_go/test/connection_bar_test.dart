@@ -14,6 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_go/counter/ui/card_pay_screen.dart';
+import 'package:vesopa_go/counter/ui/settings_page.dart';
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/connection.dart';
 import 'package:vesopa_go/data/models.dart';
@@ -243,6 +245,32 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(pressed, 1);
     expect(find.text('Read it'), findsNothing);
+    expect(now().nudges, 0);
+    await close(tester);
+  });
+
+  testWidgets('a payment on its screen keeps its Cancel, and Settings works', (tester) async {
+    await open(tester);
+    await down(tester);
+    var cancelled = 0;
+    goNavigator.currentState!.push(MaterialPageRoute<void>(
+      builder: (_) => CardPayScreen(amountMinor: 1000, heading: 'Card machine', machine: true, onCancel: () => cancelled++),
+    )).ignore();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byKey(const ValueKey('cancel-payment')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect((cancelled, now().nudges), (1, 0));
+    goNavigator.currentState!.pop();
+    await tester.pump(const Duration(seconds: 1));
+
+    goNavigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: SettingsPage()))).ignore();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byKey(const ValueKey('settings-language')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Cymraeg'), findsWidgets, reason: 'the row opened');
     expect(now().nudges, 0);
     await close(tester);
   });

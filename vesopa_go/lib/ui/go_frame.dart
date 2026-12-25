@@ -39,6 +39,7 @@ import 'fit_text.dart';
 import 'idle_sketch.dart';
 import 'pages/card_machine_page.dart' show deviceMachine;
 import 'pages/connection_page.dart';
+import 'pay_motion.dart' show ApprovedBurst;
 import 'pages/play_bubble.dart' show PlayTopBarButton;
 import 'pages/play_page.dart' show PlayPage;
 import 'sounds.dart';
@@ -366,9 +367,9 @@ class _SellingWaitsState extends State<SellingWaits> {
 
   /// Everything works while one of these is open: Settings and what it opens,
   /// the menu that leads there, and a payment already running, which keeps its
-  /// Cancel and its result.
+  /// Cancel and its result, and the receipt after it.
   static bool _opens(Widget w) =>
-      w is SettingsPage || w is ConnectionPage || w is NavigationDrawer || w is CardPayScreen || w is QrPayPage || w is WorksOffline;
+      w is SettingsPage || w is ConnectionPage || w is NavigationDrawer || w is CardPayScreen || w is QrPayPage || w is ApprovedBurst || w is WorksOffline;
 
   /// On any other page only the ways out of it do: the menu, Back, the lights
   /// in the bar, and a tap outside an open sheet.

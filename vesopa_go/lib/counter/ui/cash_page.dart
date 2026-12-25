@@ -27,6 +27,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:vesopa_go/data/api.dart';
+import 'package:vesopa_go/data/connection.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -381,6 +382,9 @@ class _CashPageState extends ConsumerState<CashPage> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(tapProvider.select((s) => (demo: s.demo, clerk: s.clerk, clerks: s.config.go.reportsClerks)));
+    whenBack(ref, () {
+      if (_trouble != null) unawaited(_load());
+    });
     // Somebody else at the device: their own figures, or none.
     ref.listen(tapProvider.select((s) => s.clerk?.id), (_, _) {
       _shift = null;

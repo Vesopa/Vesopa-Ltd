@@ -110,7 +110,7 @@ class _ConnectionBarState extends ConsumerState<ConnectionBar> with SingleTicker
     }
     // Read out once for each state, and for a touch turned away.
     final mode = _as;
-    if (now.line == Line.ok || mode == null || mode == DeviceMode.display || ConnectionWait._open.value > 0) return;
+    if (now.line == Line.ok || mode == null || mode == DeviceMode.display || ConnectionHush._open.value > 0) return;
     final (title, words) = _words(now, mode);
     unawaited(SemanticsService.sendAnnouncement(View.of(context), words == null ? title : '$title. $words', Directionality.of(context)));
   }
@@ -125,11 +125,10 @@ class _ConnectionBarState extends ConsumerState<ConnectionBar> with SingleTicker
       widget.child,
       if (mode != null)
         ValueListenableBuilder<int>(
-          valueListenable: ConnectionWait._open,
-          builder: (context, waiting, _) {
-            // A customer has no use for "slow" or "back", nor a screen that
-            // says it waits already for the same words under it.
-            final up = c.line != Line.ok && waiting == 0 && (mode != DeviceMode.display || c.down);
+          valueListenable: ConnectionHush._open,
+          builder: (context, hushed, _) {
+            // A customer has no use for "slow" or "back".
+            final up = c.line != Line.ok && hushed == 0 && (mode != DeviceMode.display || c.down);
             return Positioned(
               left: 16,
               right: 16,
@@ -277,6 +276,27 @@ class _Pill extends StatelessWidget {
   }
 }
 
+/// For a page that says itself how it is with the connection, or that a customer
+/// reads: the bar stays down while it is on screen.
+mixin ConnectionHush<T extends StatefulWidget> on State<T> {
+  static final _open = ValueNotifier<int>(0);
+
+  // After the frame: the bar above is being built in the same one.
+  void _count(int by) => WidgetsBinding.instance.addPostFrameCallback((_) => _open.value += by);
+
+  @override
+  void initState() {
+    super.initState();
+    _count(1);
+  }
+
+  @override
+  void dispose() {
+    _count(-1);
+    super.dispose();
+  }
+}
+
 /// A screen that has nothing to show yet, for want of a connection: the same
 /// plug, and [again] every few seconds until it is let in. No button.
 class ConnectionWait extends ConsumerStatefulWidget {
@@ -286,30 +306,22 @@ class ConnectionWait extends ConsumerStatefulWidget {
   final String? words;
   final VoidCallback? again;
 
-  /// How many are on screen: the bar leaves it to them.
-  static final _open = ValueNotifier<int>(0);
-
   @override
   ConsumerState<ConnectionWait> createState() => _ConnectionWaitState();
 }
 
-class _ConnectionWaitState extends ConsumerState<ConnectionWait> {
+class _ConnectionWaitState extends ConsumerState<ConnectionWait> with ConnectionHush {
   Timer? _again;
-
-  // After the frame: the bar above is being built in the same one.
-  void _count(int by) => WidgetsBinding.instance.addPostFrameCallback((_) => ConnectionWait._open.value += by);
 
   @override
   void initState() {
     super.initState();
-    _count(1);
     if (widget.again != null) _again = Timer.periodic(const Duration(seconds: 5), (_) => widget.again!());
   }
 
   @override
   void dispose() {
     _again?.cancel();
-    _count(-1);
     super.dispose();
   }
 
