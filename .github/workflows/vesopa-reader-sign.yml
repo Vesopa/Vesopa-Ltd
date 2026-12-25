@@ -1,0 +1,76 @@
+# Signs a Vesopa Reader firmware build for updates over the Wi-Fi (owner,
+# 2026-12-25: updates "without the help of any USB", and the key kept as a
+# GitHub secret). Actions > "Vesopa Reader - sign a release" > Run workflow.
+#
+# It signs only what "Vesopa Reader - firmware" built from main after a merge,
+# never a pull request's build. The two files it makes are kept as a download:
+# upload both in admin.vesopa.com > Readers. No reader changes until somebody
+# presses Update there.
+#
+# The key: secret READER_FIRMWARE_SIGNING_KEY, the whole .pem file, in the
+# "App Store Connect API" environment with the others (owner, 2026-12-25). The
+# repository and its logs are public: the key is never printed, and only this
+# repository's own code runs next to it.
+name: Vesopa Reader - sign a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: What is new, in a few words (shown beside the Update button)
+        required: true
+        default: ''
+      build:
+        description: The run id of a "Vesopa Reader - firmware" run on main (empty = the newest)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: vesopa-reader-sign
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: App Store Connect API
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The build from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ inputs.build }}
+        run: |
+          set -euo pipefail
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/vesopa-reader.yml/runs"
+          if [ -z "$BUILD" ]; then
+            BUILD=$(gh api "$runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          fi
+          printf '%s' "$BUILD" | grep -qE '^[0-9]{1,15}$' || { echo "::error::No such build."; exit 1; }
+          is=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" --jq '[.path, .event, .head_branch, .conclusion, .head_repository.full_name] | join(" ")')
+          [ "$is" = ".github/workflows/vesopa-reader.yml push main success $GITHUB_REPOSITORY" ] \
+            || { echo "::error::Run $BUILD is not a finished firmware build from main."; exit 1; }
+          gh run download "$BUILD" -R "$GITHUB_REPOSITORY" -n vesopa-reader-firmware -D "$RUNNER_TEMP/build"
+          echo "build $BUILD, $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" --jq '.head_sha[0:8]')"
+
+      - name: Sign it
+        env:
+          READER_FIRMWARE_SIGNING_KEY: ${{ secrets.READER_FIRMWARE_SIGNING_KEY }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          [ -n "$READER_FIRMWARE_SIGNING_KEY" ] || { echo "::error::READER_FIRMWARE_SIGNING_KEY is not set in the 'App Store Connect API' environment."; exit 1; }
+          node vesopa_server/tool/sign-reader-firmware.js "$RUNNER_TEMP/build/vesopa_reader.ino.bin" "$RUNNER_TEMP/release" "$NOTES" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vesopa-reader-release
+          path: ${{ runner.temp }}/release/*
+          if-no-files-found: error
+          retention-days: 90

@@ -89,10 +89,14 @@ was sent back is only tried again when someone presses Update.
 
 **Signing.** Every reader holds Vesopa's public key and installs nothing else.
 The private key is Vesopa's, outside this public repository
-(Documents/Vesopa-Keys/VesopaReaderFirmware). If it is lost, every reader needs
-a USB cable again.
+(Documents/Vesopa-Keys/VesopaReaderFirmware), and the secret
+`READER_FIRMWARE_SIGNING_KEY` of the GitHub environment "App Store Connect API",
+for the signing workflow. If it is lost, every reader needs a USB cable
+again.
 
-**Releasing a version:** raise `FW_VERSION`, merge, wait for the workflow, then
+**Releasing a version:** raise `FW_VERSION`, merge, wait for the workflow, then run
+Actions > **Vesopa Reader - sign a release**: it signs the newest build from main and
+keeps the two files as a download. Or on the PC with the key:
 
     python vesopa_go/vesopa_reader/tool/release_firmware.py --run <run id> --notes "What is new"
 
