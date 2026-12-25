@@ -335,7 +335,7 @@ async function getByPublicId(publicId) {
   const request = await db.one('SELECT * FROM deletion_requests WHERE public_id = ?', [String(publicId || '')]);
   if (!request) return null;
   request.items = await db.query(
-    `SELECT i.*, a.name AS application_name
+    `SELECT i.*, a.name AS application_name, a.logo_path AS application_logo
        FROM deletion_request_items i
        LEFT JOIN applications a ON a.id = i.application_id
       WHERE i.request_id = ? ORDER BY i.id`,

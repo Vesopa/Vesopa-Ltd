@@ -6,6 +6,7 @@ recolour, crop or redraw them.
 | File | Source |
 | --- | --- |
 | `spotify-logo-{green,black,white}.svg` | Spotify full logo, from https://developer.spotify.com/images/guidelines/design/2024-spotify-full-logo.zip (Design Guidelines, https://developer.spotify.com/documentation/design), downloaded 2026-12-19 |
+| `spotify-logo-white.png` | The same white logo at 858 px, from Spotify's own PNG in that zip: an Echo cannot draw an svg |
 | `spotify-icon-{green,black,white}.svg` | Spotify icon, from https://developer.spotify.com/images/guidelines/design/2024-spotify-logo-icon.zip |
 | `apple-music-badge.svg` | Apple's "Listen on Apple Music" badge, https://toolbox.marketingtools.apple.com/api/assets/featured-content/music/badges/badge-2/en-us.svg (Apple Services Marketing Tools), downloaded 2026-12-19 |
 | `apple-music-icon.svg` | Apple Music icon, https://toolbox.marketingtools.apple.com/api/assets/featured-content/music/badges/badge-1/en-us.svg; EPOS uses a 256 px PNG render of it |

@@ -44,9 +44,9 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Which server app (website = vesopaepos.com, files under vesopa_web; auth = auth.vesopa.com, files under vesopa_auth)
+        description: Which server app (website = vesopaepos.com, files under vesopa_web; auth = auth.vesopa.com, files under vesopa_auth; pontardawe = pontardawerfc.com, files under PontardaweRFC/website)
         type: choice
-        options: [staging, live, website, auth]
+        options: [staging, live, website, auth, pontardawe]
         default: staging
       files:
         description: Files under vesopa_server (vesopa_web for website) to copy, space-separated (empty = settings only)
@@ -62,12 +62,12 @@ on:
         required: false
         default: ''
       run:
-        description: After the deploy, run one of the server's set-up tools (back office targets only; blog-publish and blog-true-dates are for website)
+        description: After the deploy, run one of the server's set-up tools (back office targets only; blog-publish and blog-true-dates are for website, auth-app-logos for auth)
         type: choice
-        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, grant-backoffice, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors, claude-sso, test-venue-check, blog-publish, blog-true-dates]
+        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, grant-backoffice, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors, claude-sso, test-venue-check, blog-publish, blog-true-dates, auth-app-logos]
         default: none
       email:
-        description: For runs grant-venue-apps, grant-backoffice (the back office only), venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
+        description: For runs grant-venue-apps, grant-backoffice (the back office only), venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk. For auth-app-logos, the slugs whose logo to replace (empty = none)
         required: false
         default: ''
       overwrite:
@@ -133,6 +133,10 @@ jobs:
             # auth.vesopa.com, same box and Hestia user, pm2 "auth.vesopa.com"
             # (vesopa_auth/scripts/deploy.py). Code files only: never .env or schema.
             auth) domain=auth.vesopa.com; src=vesopa_auth ;;
+            # Pontardawe RFC's website (owner, 2026-12-25), pm2
+            # "pontardawerfc.com". Named files only: the club's news, photos,
+            # venue, mail and accounts are not touched (club-site.yml does those).
+            pontardawe) domain=pontardawerfc.com; src=PontardaweRFC/website ;;
           esac
           {
             echo "SRC=$src"
@@ -990,6 +994,28 @@ jobs:
               R "rm -rf '$tmp'"
               [ "$rc" = 0 ] || { echo "::error::$RUN_TOOL did not finish (see above); the posts are as they were"; exit 1; }
               echo "The posts as they were: $keep"
+              ;;
+            auth-app-logos)
+              # The logo of each of Vesopa's own applications on auth.vesopa.com
+              # that has none (owner, 2026-12-25; vesopa_auth/scripts/app-logos.js).
+              # The script and its pictures go up with it. A logo somebody has set
+              # is only replaced when its slug is in the email box. Prints slugs
+              # and set, has one or not here: this log is public.
+              [ "$TARGET" = auth ] || { echo "::error::$RUN_TOOL is for auth.vesopa.com (target auth)"; exit 1; }
+              replace=""
+              for s in $(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH"); do
+                printf '%s' "$s" | grep -qE '^[a-z0-9-]+$' && [ -f "vesopa_auth/scripts/app-logos/$s.png" ] \
+                  || { echo "::error::The email box may only name slugs in vesopa_auth/scripts/app-logos"; exit 1; }
+                replace="$replace --replace $s"
+              done
+              R "mkdir -p /root/vesopa-backups && chmod 700 /root/vesopa-backups && set -o pipefail && mysqldump --single-transaction vesopasoftware_authdb applications | gzip > /root/vesopa-backups/authdb-applications-$ts.sql.gz" \
+                || { echo "::error::the applications could not be backed up; no logo was set"; exit 1; }
+              echo "The applications as they were: /root/vesopa-backups/authdb-applications-$ts.sql.gz"
+              R "mkdir -p '$app/scripts'"
+              tar -C vesopa_auth/scripts -cf - app-logos.js app-logos \
+                | ssh "$SERVER" "tar -C '$app/scripts' --no-same-owner -xf - && chown -R $APP_USER:$APP_USER '$app/scripts/app-logos.js' '$app/scripts/app-logos'"
+              R "su - $APP_USER -c \"cd '$app' && node scripts/app-logos.js$replace\"" \
+                || { echo "::error::$RUN_TOOL did not finish (see above); the logos already set stay"; exit 1; }
               ;;
             *) echo "::error::Unknown tool $RUN_TOOL"; exit 1 ;;
           esac

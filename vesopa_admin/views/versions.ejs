@@ -25,7 +25,7 @@
 <section class="card flush rules">
   <div class="line">
     <div class="what"><div><b><%= app.key === 'loyalty' ? 'Version for every member' : 'Default version' %></b>
-      <small class="muted block"><% if (app.key !== 'loyalty') { %>For venues without their own choice. <% } %><% if (def) { %>Set by <%= def.set_by || 'someone' %> <span class="nowrap"><%= ago(def.set_at) %>.</span><% } %></small>
+      <small class="muted block"><% if (app.key !== 'loyalty') { %>For every venue without its own choice<%= known ? ', activated or not' : '' %>. <% } %><% if (def) { %>Set by <%= def.set_by || 'someone' %> <span class="nowrap"><%= ago(def.set_at) %>.</span><% } %></small>
     </div></div>
     <form method="post" action="/versions/default" class="inline do">
       <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="app" value="<%= app.key %>">
@@ -38,7 +38,7 @@
   </div>
   <div class="line">
     <div class="what"><div><b class="state <%= enabled ? 'green' : '' %>"><%= enabled ? 'Update prompts on' : 'Update prompts off' %></b>
-      <small class="muted block">For every app and venue. <%= enabled ? 'Devices are told when their version changes.' : 'No device is told to change version.' %></small>
+      <small class="muted block">For every app and every venue<%= known ? ', activated or not' : '' %>. <%= enabled ? 'Devices are told when their version changes.' : 'No device is told to change version.' %></small>
     </div></div>
     <form method="post" action="/versions/updates" class="inline do">
       <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="app" value="<%= app.key %>">
@@ -64,7 +64,7 @@
 <% if (app.key !== 'loyalty') { %>
 <div class="bar">
   <nav class="chips" aria-label="Which venues">
-    <% for (const [k, t] of [['all', 'All venues'], ['ok', 'All on version'], ['some', 'Some on version'], ['behind', 'None on version'], ['hold', 'No auto updates'], ['store', 'Store copies'], ['none', 'No devices']]) { %>
+    <% for (const [k, t] of [['all', known ? 'All activated' : 'All venues'], ['ok', 'All on version'], ['some', 'Some on version'], ['behind', 'None on version'], ['hold', 'No auto updates'], ['store', 'Store copies'], ['none', 'No devices'], ...(known ? [[which.NEW, 'Not activated']] : [])]) { %>
       <a class="chip <%= show === k ? 'on' : '' %>"<%- show === k ? ' aria-current="true"' : '' %> href="/versions?app=<%= app.key %>&show=<%= k %><%= find %>"><%= t %></a>
     <% } %>
   </nav>
@@ -75,11 +75,11 @@
   <input type="hidden" name="q" value="<%= q %>"><input type="hidden" name="show" value="<%= show %>">
   <div class="card-head pad"><h2><%= app.short %>s by venue <span class="count"><%= count(rows.length) %> venue<%= rows.length === 1 ? '' : 's' %></span></h2></div>
   <% if (!rows.length) { %>
-  <div class="empty"><% if (q || show !== 'all') { %><b>No venues match</b><p><a href="/versions?app=<%= app.key %>">Show every venue</a></p><% } else { %><b>No venues yet</b><p>A venue shows here once it is in the back office.</p><% } %></div>
+  <div class="empty"><% if (q || show !== 'all') { %><b>No venues match</b><p><a href="/versions?app=<%= app.key %>"><%= known ? 'Show every activated venue' : 'Show every venue' %></a></p><% } else { %><b>No venues yet</b><p>A venue shows here once it is in the back office.</p><% } %></div>
   <% } else { %>
   <div class="scroll">
   <table class="list fold vers-list">
-    <thead><tr><th class="tick"><label class="hit"><input type="checkbox" data-all="ids" aria-label="Tick every venue"></label></th><th>Venue</th><th>Status</th><th>Version</th><th class="do"><%= app.short %>s</th></tr></thead>
+    <thead><tr><th class="tick"><label class="hit"><input type="checkbox" data-all="ids" aria-label="Tick every venue in this list"></label></th><th>Venue</th><th>Status</th><th>Version</th><th class="do"><%= app.short %>s</th></tr></thead>
     <tbody>
     <% for (const r of rows) { const v = r.venue; const [tone, word] = STATUS[r.status]; %>
       <tr>
@@ -121,6 +121,7 @@
   </table>
   </div>
   <% } %>
+  <% if (elsewhere) { %><p class="pad elsewhere"><a href="/versions?app=<%= app.key %>&show=<%= show === which.NEW ? 'all' : which.NEW %><%= find %>"><%= elsewhere %> <%= elsewhere === 1 ? 'venue' : 'venues' %> like that <%= elsewhere === 1 ? 'is' : 'are' %> <%= show === which.NEW ? '' : 'not ' %>activated</a></p><% } %>
   <div class="bulk stay foot">
     <% if (rows.length) { %><label class="check tick-all"><input type="checkbox" data-all="ids"> Tick all <%= count(rows.length) %></label><% } %>
     <label class="when"><span>When they install</span>
@@ -147,7 +148,7 @@
             </select>
           </label>
           <button class="btn" type="submit" name="bulk" value="ticked">Apply to the ticked venues</button>
-          <button class="btn amber" type="submit" name="bulk" value="shown" data-confirm="Apply this version to every venue shown?">Apply to all <%= count(rows.length) %> shown</button>
+          <button class="btn amber" type="submit" name="bulk" value="shown" data-confirm="Apply this version to the <%= count(rows.length) %> venue<%= rows.length === 1 ? '' : 's' %> in this list, and to no other?">Apply to all <%= count(rows.length) %> shown</button>
         </div>
       </details>
     </div>

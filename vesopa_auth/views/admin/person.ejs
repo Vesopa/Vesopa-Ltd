@@ -60,7 +60,7 @@
         <% if (!row.verified_at && !row.revoked_at) { %><span class="pill pill-bad">unverified</span><% } %>
       </span>
       <span class="row-sub">
-        <%= row.type %><%= row.provider_id ? ' · linked account' : '' %>
+        <%= row.type %><%= ['email', 'phone'].includes(row.type) ? '' : ' · linked account' %>
         <% if (row.verified_at) { %> · verified <%= new Date(row.verified_at).toISOString().slice(0, 10) %><% } %>
       </span>
     </span>
@@ -91,8 +91,8 @@
   </div>
   <% } %>
   <% memberships.forEach(function (row) { %>
-  <div class="row">
-    <span class="row-mark"><%- include('../partials/icon', { name: 'apps' }) %></span>
+  <div class="row row-app">
+    <span class="row-mark"><%- include('../partials/app-mark', { app: row }) %></span>
     <span class="row-lines">
       <span class="row-title"><%= row.name %>
         <% if (row.status !== 'active') { %><span class="pill pill-bad"><%= row.status %></span><% } %>

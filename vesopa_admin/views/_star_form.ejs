@@ -1,0 +1,2 @@
+<%# What every star on the page sends (_star.ejs): include('_star_form', { back: '/venues' }). -%>
+<form method="post" action="/venues" id="star-form" data-live hidden><input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="back" value="<%= back %>"></form>

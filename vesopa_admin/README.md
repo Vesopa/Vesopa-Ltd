@@ -58,7 +58,7 @@ CSRF token; most pages need a sign-in and a permission from
 | Area | Paths | Permission |
 | --- | --- | --- |
 | Overview | `GET /` | `licences.view` (a Vesopa-AI-only admin is sent to `/ai`) |
-| Venues and licences | `GET /venues`, `GET /venues/:id`, `POST /venues/:id/items/:item` (add, seats, pause, resume, remove), `POST /venues/bulk` | `licences.view`, actions checked in [src/licences.js](src/licences.js) |
+| Venues and licences | `GET /venues` (`?show=` in-use, not-active, paused, owing, offline, all, not-activated; `&only=` paused or owing narrows not-activated; `?q=` looks in every venue), `GET /venues/:id`, `POST /venues/:id/star` (keep it at the top, for this admin), `POST /venues/:id/items/:item` (add, seats, pause, resume, remove), `POST /venues/bulk` | `licences.view`, actions checked in [src/licences.js](src/licences.js) |
 | Terminals | `GET/POST /venues/:id/terminals`, `POST /venues/:id/terminals/:tid/act` (key, unbind, revoke), `.../:tid/provider`, `GET /venues/:id/terminals/:tid`, `POST .../:tid/copy`, `POST /venues/:id/go-mode` | view `licences.view`, change `licences.sell` |
 | Card payments | `GET/POST /venues/:id/cards` (tills, online, tap) | view `licences.view`, change `licences.sell` |
 | Virtual printers | `GET/POST /venues/:id/print-drives`, `POST .../:drive/phones`, `/test`, `/update`, `/link`, `/remove` | view `licences.view`, change `licences.sell` |
@@ -77,6 +77,7 @@ CSRF token; most pages need a sign-in and a permission from
 
 | Method | Path | What |
 | --- | --- | --- |
+| GET | `/venues/find` | What the "Find a venue" box looks through: id, name, email and group of every venue, starred first (`licences.view` in `epos`) |
 | GET | `/ai/api/briefing` | Vesopa AI briefing, from the back office |
 | POST | `/ai/api/ask` | A question (CSRF token, 16 kB limit) |
 | GET | `/ai/api/records?source=&period=` | The rows behind an answer |
@@ -134,6 +135,8 @@ vesopa_admin/
     db.js               mysql2 pool and small query helpers
     audit.js            writes and reads adm_audit
     catalogue.js        the licence lines a venue can have and how each is paused
+    venue_groups.js     which venues are activated, in use, not active or not activated: the one place that decides
+    venue_stars.js      the venues an admin keeps at the top (adm_venue_stars, makes itself)
     licences.js         overview and venue data; add, seats, pause, resume, remove across apps
     releases.js         our Windows installers: list, files, signed device links, Store flags
     scheduler.js        once a minute: finish grace-day jobs (Gift), owner's daily summary, subscription pauses
@@ -152,7 +155,8 @@ vesopa_admin/
     admin.css, admin.js the console's style and its small page script (toggles, confirms, tick-all)
     ai.css, ai.js       the Vesopa AI page (briefing, ask, overviews)
     server.js           browser script for the Server page charts (not the app server)
-    icons, og.png, manifest.webmanifest, vesopa-mark.svg   icons and link preview
+    brand/, icons, og.png, manifest.webmanifest   the official wordmark and V, copied from vesopa_auth/public/brand
+                        (its BRAND.md has the rules; test/venues.test.js checks they are the same files), and link preview
   schema/
     schema.sql          vesopa_admindb tables: adm_admins, adm_sessions, adm_audit, adm_scheduled,
                         adm_state, adm_releases (safe to re-run; adm_settings creates itself)
@@ -161,8 +165,21 @@ vesopa_admin/
     remote-install.sh   first install / full deploy on the box: domain, certificate, database, keys, pm2
   test/
     admin.test.js       end to end against a real MariaDB and fake back office and Gift (skips with no DB)
+    venues.test.js      activated and not activated venues: the rule, the pages, the star, the search (skips with no DB)
     server-stats.test.js  unit tests for the Server page figures
 ```
+
+### Activated and not activated venues
+
+Owner, 2026-12-25. A venue is **activated** once a device has signed in or a
+sale has been made; otherwise it is **not activated** (mostly free trials that
+never started) and has its own area on Venues, Fleet and Versions. Of the
+activated, **in use** means a device was heard from or a sale was made in the
+last 15 x 24 hours, and **not active** means neither. These are only words on
+the screen: nothing is paused, removed or stopped by them. The facts come from
+the back office's `/api/admin/overview` (`device_ever`, `sale_ever`,
+`last_used_at`, `recent`, `created_at`, `paying`, `paid_ever`, `trial`,
+`recent_days`); while it does not send them, every page is as it was before.
 
 ## Build, run, test, deploy
 

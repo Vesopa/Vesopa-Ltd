@@ -1,0 +1,39 @@
+/* The Christmas and New Year look (src/season.js). Loaded only while it is on. */
+.season-pic { position: absolute; inset: 0; z-index: -2; overflow: hidden; background: #160405; animation: season-in .8s ease both; }
+.season-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 68% 50%; }
+@keyframes season-in { from { opacity: 0; } }
+
+/* Club red falling away from the words, so they read on any part of the night. */
+.festive .hero, .festive .page-hero { background: #1d0506; }
+.season-pic::after { content: ""; position: absolute; inset: 0; background:
+  linear-gradient(90deg, rgba(74, 3, 4, .94) 0%, rgba(74, 3, 4, .74) 34%, rgba(52, 3, 4, .22) 62%, transparent 82%),
+  linear-gradient(180deg, rgba(50, 0, 0, .62) 0%, transparent 26%, transparent 64%, rgba(30, 2, 3, .72) 100%); }
+.festive .page-hero .season-pic::after { background:
+  linear-gradient(90deg, rgba(74, 3, 4, .92) 0%, rgba(74, 3, 4, .66) 42%, rgba(52, 3, 4, .18) 74%, transparent 100%),
+  linear-gradient(180deg, rgba(50, 0, 0, .66) 0%, transparent 46%, rgba(30, 2, 3, .45) 100%); }
+.festive .page-hero .season-pic img { object-position: 82% 62%; }
+.festive-newyear .page-hero .season-pic img { object-position: 70% 26%; }
+.festive .hoop, .festive .hero .glow { display: none; }
+.festive .lead { text-shadow: 0 1px 14px rgba(30, 0, 0, .7); }
+
+.season-hello { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0 0 .5em; font: 600 clamp(1.15rem, 2.3vw, 1.7rem)/1.25 "Oswald", sans-serif; }
+.season-hello b { color: var(--gold); font-weight: 600; letter-spacing: .01em; }
+.season-hello span { font: 600 clamp(.95rem, 1.4vw, 1.1rem)/1.4 "Montserrat", sans-serif; color: #fff; opacity: .94; }
+
+/* The club's crest, a little smaller, so the posts and the sky are seen. */
+.festive .hero-badge { width: min(250px, 24vw); }
+.festive .hero-badge .badge-ring, .festive .hero-badge .orbit { opacity: .55; }
+
+.season-snow { position: absolute; left: 0; right: 0; bottom: 0; top: -600px; z-index: -1; pointer-events: none; background: url(/img/season/snow.png) 0 0 / 600px 600px; opacity: .7; animation: season-snow 32s linear infinite; }
+@keyframes season-snow { to { transform: translate(-40px, 600px); } }
+
+@media (max-width: 860px) {
+  .festive .hero-badge { width: 150px; }
+}
+@media (max-width: 700px) {
+  .season-pic img { object-position: 60% 100%; }
+  .season-pic::after { background: linear-gradient(180deg, rgba(74, 3, 4, .9) 0%, rgba(74, 3, 4, .68) 50%, rgba(52, 3, 4, .36) 78%, rgba(30, 2, 3, .8) 100%); }
+  .festive .hero-badge { width: 112px; }
+}
+@media (prefers-reduced-motion: reduce) { .season-pic, .season-snow { animation: none; } }
+@media print { .season-pic, .season-snow { display: none; } }

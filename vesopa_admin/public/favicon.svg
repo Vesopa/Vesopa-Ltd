@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 46.35 33.09"><g id="b25ac81c-6a28-4c9f-a611-801a286278b0" data-name="Layer 2"><g id="f1677e38-16c4-4cc2-a0c9-707f0b061b8c" data-name="Layer 1"><polygon points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0" fill="#a5c715" fill-rule="evenodd"/><polygon points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54" fill="#a5c715" fill-rule="evenodd"/><polygon points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54" fill="#1d1d1b" fill-rule="evenodd"/></g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Vesopa">
+  <rect width="64" height="64" rx="14.4" fill="#000000"/>
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M21.409,18.750L13.440,18.750L27.864,45.250L35.832,45.250Z"/>
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M35.384,32.004L43.352,32.004L50.560,18.750L42.591,18.750Z"/>
+  <path fill="#A5C715" fill-rule="evenodd" d="M35.384,32.004L28.168,45.250L36.136,45.250L43.352,32.004Z"/>
+</svg>

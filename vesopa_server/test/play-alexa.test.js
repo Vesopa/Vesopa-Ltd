@@ -1385,6 +1385,17 @@ async function musicByVoiceOff() {
   const older = envelope({ type: 'LaunchRequest' });
   older.context.System.device.supportedInterfaces['Alexa.Presentation.APL'] = { runtime: { maxVersion: '2022.1' } };
   assert.strictEqual((await svc.handle(older)).response.directives[0].document.version, '2022.1');
+  // Spotify's guidelines (owner, 2026-12-25): its logo with every song and
+  // playlist, and a cover that never moves; nothing of Spotify's on the orders.
+  const brand = 'https://office.test/play-assets/spotify-logo-white.png';
+  const drawn = (role, screen) => JSON.stringify(screenDocument({ role, screen: { look: { motion: true }, ...screen }, idleMs: 1 }).mainTemplate);
+  const logos = (t) => (t.match(/payload\.screen\.brand/g) || []).length;
+  const song = drawn('nowplaying', { controls: true, playing: true, track: 't1', duration: 9, image: 'https://i.scdn.co/image/1', brand });
+  assert.strictEqual(logos(song), 2, 'the wide screen and the round one');
+  assert.ok(!/onMount/.test(song.slice(song.indexOf('56vh'), song.indexOf('payload.screen.image'))), 'the cover does not slide in');
+  assert.strictEqual(logos(drawn('tiles', { tiles: [{ name: 'Friday', image: 'https://i.scdn.co/image/2', send: ['x'] }], nav: [], brand })), 2);
+  assert.strictEqual(logos(drawn('nowplaying', { controls: true, line1: 'Nothing playing' })), 0);
+  assert.strictEqual(logos(drawn('kitchen', { cards: [] })), 0);
   for (const role of ['kitchen', 'customer', 'nowplaying', 'steps']) assert.ok(!/"fontSize":"\d+dp"/.test(JSON.stringify(screenDocument({ role, screen: {}, idleMs: 1 }))));
   r = await svc.handle(envelope(intent('AMAZON.HelpIntent')));
   assert.ok(r.response.directives[0].datasources.screen.steps.includes('"order 12 is ready"'));

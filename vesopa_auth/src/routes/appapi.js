@@ -42,6 +42,7 @@ const events = require('../events');
 const rateLimit = require('../ratelimit');
 const { normaliseEmail } = require('../normalise');
 const venueAccess = require('../venue_access');
+const connections = require('../connections');
 
 const router = express.Router();
 
@@ -60,8 +61,7 @@ function problem(res, status, error, description) {
  * this.
  */
 async function authenticate(req) {
-  let clientId = req.body.client_id;
-  let secret = req.body.client_secret;
+  let { client_id: clientId, client_secret: secret } = req.body || {};
 
   const header = String(req.get('authorization') || '');
   if (header.startsWith('Basic ')) {
@@ -362,9 +362,9 @@ router.post('/api/app/entitlements', async (req, res, next) => {
  * own calls, page loads and the 10-minute sync, stay well inside it). (The per
  * client budget below is checked after.)
  */
-async function venueAccessByAddress(req, res, next) {
+const byAddress = (bucket) => async (req, res, next) => {
   try {
-    const attempt = await rateLimit.hit('app-venue-access-ip', String(req.clientIp || req.ip || ''), {
+    const attempt = await rateLimit.hit(bucket, String(req.clientIp || req.ip || ''), {
       limit: 600,
       windowSeconds: 3600,
     });
@@ -373,8 +373,9 @@ async function venueAccessByAddress(req, res, next) {
   } catch (error) {
     return next(error);
   }
-}
+};
 
+const venueAccessByAddress = byAddress('app-venue-access-ip');
 router.post('/api/app/venue-access', venueAccessByAddress, async (req, res, next) => {
   try {
     const auth = await authenticate(req);
@@ -405,6 +406,52 @@ router.post('/api/app/venue-access', venueAccessByAddress, async (req, res, next
     return problem(res, 400, 'invalid_request', 'action must be status, grant or remove.');
   } catch (error) {
     if (error.status === 400) return problem(res, 400, 'invalid_request', error.message);
+    return next(error);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Services a venue has connected, such as Xero, from the back office
+// (src/connections.js)
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /api/app/venue-connections
+ *   { connections: [{ service, venue_email, venue_name, account_name,
+ *                     state: 'connected' | 'reconnect' | 'none',
+ *                     manage_url, people: [addresses who may see it] }] }
+ *   -> { saved, removed }
+ *
+ * Told, never asked: nothing about a person, or whether an address has an
+ * account, comes back. Let in and limited as venue-access is.
+ */
+router.post('/api/app/venue-connections', byAddress('app-venue-connections-ip'), async (req, res, next) => {
+  try {
+    const auth = await authenticate(req);
+    if (auth.error) return problem(res, 401, auth.error, auth.description || 'Client authentication failed.');
+    const application = auth.application;
+    if (!connections.SENDERS.has(application.slug) || !Number(application.is_first_party)) {
+      return problem(res, 403, 'forbidden', 'This application may not list what venues have connected.');
+    }
+    const attempt = await rateLimit.hit('app-venue-connections', String(application.id), { limit: 1200, windowSeconds: 3600 });
+    if (!attempt.allowed) return problem(res, 429, 'rate_limited', 'Too many venue connection calls this hour.');
+
+    const { saved, removed, changed } = await connections.save(application, (req.body || {}).connections);
+    for (const change of changed) {
+      // eslint-disable-next-line no-await-in-loop -- one venue at a time
+      await events.recordAudit({
+        actorType: 'application',
+        action: 'venue_connection.changed',
+        targetType: 'venue',
+        targetId: change.venue.slice(0, 64),
+        applicationId: application.id,
+        detail: change,
+        ip: req.clientIp,
+      });
+    }
+    return res.json({ saved, removed });
+  } catch (error) {
+    if (error instanceof connections.InvalidConnection) return problem(res, 400, 'invalid_request', error.message);
     return next(error);
   }
 });

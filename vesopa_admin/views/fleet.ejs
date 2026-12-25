@@ -29,7 +29,7 @@
 
 <div class="bar">
   <nav class="chips" aria-label="Which venues">
-    <% for (const [k, t] of [['all', 'All venues'], ['devices', 'With devices'], ['problems', 'Errors or warnings'], ['offline', 'Not seen lately']]) { %>
+    <% for (const [k, t] of [['all', known ? 'All activated' : 'All venues'], ['devices', 'With devices'], ['problems', 'Errors or warnings'], ['offline', 'Not seen lately'], ...(known ? [[which.NEW, 'Not activated']] : [])]) { %>
       <a class="chip <%= show === k ? 'on' : '' %>"<%- show === k ? ' aria-current="true"' : '' %> href="/fleet?show=<%= k %><%= find %>"><%= t %></a>
     <% } %>
   </nav>
@@ -42,7 +42,7 @@
   <input type="hidden" name="bulk" value="ticked">
   <div class="scroll">
   <table class="list fold fleet-list">
-    <thead><tr><th class="tick"><label class="hit"><input type="checkbox" data-all="ids" aria-label="Tick every venue"></label></th><th>Venue</th><th>Health</th><th class="num">Devices</th><th>Versions</th><th>Who updates</th></tr></thead>
+    <thead><tr><th class="tick"><label class="hit"><input type="checkbox" data-all="ids" aria-label="Tick every venue in this list"></label></th><th>Venue</th><th>Health</th><th class="num">Devices</th><th>Versions</th><th>Who updates</th></tr></thead>
     <tbody>
     <% for (const v of venues) { %>
       <tr>
@@ -64,8 +64,9 @@
   </table>
   </div>
   <% if (!venues.length) { %>
-  <div class="empty"><% if (q || show !== 'all') { %><b>No venues match</b><p><a href="/fleet">Show every venue</a></p><% } else { %><b>No venues yet</b><p>A venue shows here once it is in the back office.</p><% } %></div>
+  <div class="empty"><% if (q || show !== 'all') { %><b>No venues match</b><p><a href="/fleet"><%= known ? 'Show every activated venue' : 'Show every venue' %></a></p><% } else { %><b>No venues yet</b><p>A venue shows here once it is in the back office.</p><% } %></div>
   <% } %>
+  <% if (elsewhere) { %><p class="pad elsewhere"><a href="/fleet?show=<%= show === which.NEW ? 'all' : which.NEW %><%= find %>"><%= elsewhere %> <%= elsewhere === 1 ? 'venue' : 'venues' %> like that <%= elsewhere === 1 ? 'is' : 'are' %> <%= show === which.NEW ? '' : 'not ' %>activated</a></p><% } %>
   <div class="bulk stay batch">
     <b class="picked"><span>With the ticked venues</span></b>
     <label class="check tick-all"><input type="checkbox" data-all="ids"> Tick all <%= count(venues.length) %></label>

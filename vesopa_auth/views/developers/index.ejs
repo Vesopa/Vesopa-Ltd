@@ -34,7 +34,7 @@
 
 <section class="card">
   <% applications.forEach(function (app) { %>
-  <a class="row" href="/developers/a/<%= app.client_id %>">
+  <a class="row row-app" href="/developers/a/<%= app.client_id %>">
     <span class="row-mark"><%- include('../partials/app-mark', { app: app }) %></span>
     <span class="row-lines">
       <span class="row-title">

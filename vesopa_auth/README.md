@@ -163,7 +163,7 @@ npm install
 cp .env.example .env      # fill in; production refuses to start without the four secrets
 npm run dev               # node --watch src/server.js
 npm start                 # node src/server.js
-npm test                  # node --test on 5 files (see drift below)
+npm test                  # node --test; test/connections.test.js says how to give it a database
 npm run seed              # scripts/seed.js
 npm run keys:rotate       # scripts/rotate-signing-key.js
 ```
@@ -181,6 +181,7 @@ from `.env.claude-tools`):
 | Tool | What it does |
 |---|---|
 | [scripts/deploy.py](scripts/deploy.py) | full deploy: upload, npm install, schema, template check, restart, verify (`--no-schema`, `--restart-only`) |
+| [scripts/app-logos.js](scripts/app-logos.js) | each of Vesopa's own applications gets the logo in `scripts/app-logos/<slug>.png` where it has none (Back office - patch, target auth, run `auth-app-logos`) |
 | [../tool/deploy_auth_files.py](../tool/deploy_auth_files.py) | ship named files only: backup, upload, `npm test` on the server, restart `auth.vesopa.com`, check `/health` |
 | [../tool/deploy_auth_home_recaptcha.py](../tool/deploy_auth_home_recaptcha.py) | one-off of 2026-10-03: homepage and reCAPTCHA-loads-once (`--apply`) |
 | [../tool/deploy_pontardawe_app.py](../tool/deploy_pontardawe_app.py) `--auth --apply` | uploads the auth files listed in the tool, tests, rolls back on failure, restarts ([../RELEASING.md](../RELEASING.md) section 6) |

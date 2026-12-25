@@ -57,6 +57,9 @@
     // The section kept changing height as quotes of different lengths came
     // round (owner, 2026-10-24). Hold it at the tallest quote, measured at the
     // current width, and again whenever the width changes.
+    // The quotes are measured as they will be read: in Welsh on a Welsh page (they are
+    // longer), and in the web font, which often arrives after this has run once.
+    var say = window.vesopaCy || function (s) { return s; };
     var lockHeight = function () {
       var all = typeof user_reviews === 'object' && user_reviews ? user_reviews : null; // eslint-disable-line no-undef
       if (!all) return;
@@ -66,11 +69,12 @@
       review.parentNode.style.position = review.parentNode.style.position || 'relative';
       review.parentNode.appendChild(probe);
       var max = 0;
-      Object.keys(all).forEach(function (k) { if (all[k] && all[k].review) { probe.textContent = all[k].review; max = Math.max(max, probe.offsetHeight); } });
+      Object.keys(all).forEach(function (k) { if (all[k] && all[k].review) { probe.textContent = say(all[k].review); max = Math.max(max, Math.ceil(probe.getBoundingClientRect().height)); } });
       probe.remove();
       if (max) review.style.minHeight = max + 'px';
     };
     lockHeight();
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', lockHeight);
     var lockT; window.addEventListener('resize', function () { clearTimeout(lockT); lockT = setTimeout(lockHeight, 150); });
     var who = [document.getElementById('user_name_dom'), document.getElementById('user_extra_data_dom')].filter(Boolean);
     new MutationObserver(function () {

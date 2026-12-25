@@ -69,8 +69,11 @@
 <div class="card">
   <div class="card-head"><h2>What to delete</h2></div>
   <% request.items.forEach(function (item) { %>
-  <div class="row">
-    <span class="row-mark"><%- include('../partials/icon', { name: item.kind === 'vesopa_account' ? 'person' : 'apps' }) %></span>
+  <div class="row<%= item.application_name ? ' row-app' : '' %>">
+    <span class="row-mark">
+      <% if (item.application_name) { %><%- include('../partials/app-mark', { app: { name: item.application_name, logo_path: item.application_logo } }) %>
+      <% } else { %><%- include('../partials/icon', { name: item.kind === 'vesopa_account' ? 'person' : 'apps' }) %><% } %>
+    </span>
     <div class="row-lines">
       <span class="row-title"><%= item.label %></span>
       <% if (item.detail) { %><span class="row-sub"><%= item.detail %></span><% } %>

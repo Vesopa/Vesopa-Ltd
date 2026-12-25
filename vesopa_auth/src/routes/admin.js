@@ -258,7 +258,7 @@ router.get('/admin/people/:publicId', async (req, res, next) => {
 
     const [identities, factors, memberships, history, devices] = await Promise.all([
       db.query(
-        `SELECT id, type, identifier, provider_id, verified_at, revoked_at, created_at
+        `SELECT id, type, identifier, verified_at, revoked_at, created_at
            FROM user_identities WHERE user_id = ? ORDER BY revoked_at IS NOT NULL, id`,
         [person.id],
       ),
@@ -274,7 +274,7 @@ router.get('/admin/people/:publicId', async (req, res, next) => {
         [person.id, person.id, person.id, person.id],
       ),
       db.query(
-        `SELECT a.name, a.client_id, m.status, m.last_seen_at
+        `SELECT a.name, a.client_id, a.logo_path, m.status, m.last_seen_at
            FROM application_members m
            JOIN applications a ON a.id = m.application_id
           WHERE m.user_id = ? ORDER BY m.last_seen_at IS NULL, m.last_seen_at DESC`,

@@ -11,6 +11,7 @@
     if (tone === 'red') row.tone = 'red';
   };
   for (const g of [...grace].sort((a, b) => new Date(a.hold.graceUntil) - new Date(b.hold.graceUntil))) say(g.venue, 'stopping', 'amber', `${label(g.hold.item)} stops ${tied(when(g.hold.graceUntil))}`);
+  for (const v of unstarted) say(v, 'unstarted', 'red', 'pays, but has not started: no device has signed in');
   for (const v of quiet) say(v, 'quiet', 'red', `no device online, last heard ${tied(ago(v.last_seen_at))}`);
   for (const v of owing) say(v, 'owing', 'amber', `${v.overdue.count} overdue invoice${v.overdue.count === 1 ? '' : 's'}, ${money(v.overdue.amount_minor)}`);
   // The first few of each kind are on show, the rest one press away: a morning
@@ -54,6 +55,16 @@
   <div><h2>All quiet</h2><p>Nothing needs a look right now.</p></div>
 </section>
 <% } %>
+<% if (yours.length) { %>
+<section class="card flush yours-card">
+  <h2 class="pad">Your venues</h2>
+  <ul class="rows yours">
+    <% for (const v of yours) { %>
+      <li><a href="/venues/<%= v.id %>"><span class="t"><b><%= v.name %></b><small><%= known ? `${which.lastUsed(v)}${v.device_count ? ` · ${v.online} of ${v.device_count} online` : ''}` : `${v.online} of ${v.device_count} online` %></small></span><span class="sum"><%= money(v.today.total_minor) %><small>today</small></span></a></li>
+    <% } %>
+  </ul>
+</section>
+<% } %>
 <div class="home">
   <div class="home-col">
     <% if (need.size) { %>
@@ -89,9 +100,14 @@
         <small>Heard from in the last <%= o.online_minutes %> min</small>
       </a>
       <ul class="rows">
+        <% if (known) { %>
+        <li><a href="/venues?show=all"><span class="t">Venues<small><%= count(known.inUse) %> in use in the last <%= which.DAYS %> days</small></span><span class="n"><%= count(known.activated) %></span><%- include('_icon', { name: 'next', px: 18 }) %></a></li>
+        <% } else { %>
         <li><a href="/venues"><span class="t">Venues<small><%= count(t.active) %> active<%= t.paused ? ` · ${count(t.paused)} paused` : '' %></small></span><span class="n"><%= count(t.venues) %></span><%- include('_icon', { name: 'next', px: 18 }) %></a></li>
+        <% } %>
         <li><a href="/venues?show=owing"><span class="t">Overdue invoices<small><%= money(t.overdue_minor) %> owed</small></span><span class="n"><% if (t.overdue_invoices) { %><span class="dot amber"></span><% } %><%= count(t.overdue_invoices) %></span><%- include('_icon', { name: 'next', px: 18 }) %></a></li>
         <li><a href="/venues?show=paused"><span class="t">Licences paused<small><%= count(t.holds_in_grace) %> in their grace day · <%= count(t.holds_stopped) %> stopped</small></span><span class="n"><% if (t.holds_in_grace) { %><span class="dot amber"></span><% } %><%= count(t.holds_in_grace + t.holds_stopped) %></span><%- include('_icon', { name: 'next', px: 18 }) %></a></li>
+        <% if (known && known.rest) { %><li><a class="quiet" href="/venues?show=<%= which.NEW %>"><%= count(known.rest) %> more <%= known.rest === 1 ? 'is' : 'are' %> not activated<%- include('_icon', { name: 'next', px: 18 }) %></a></li><% } %>
       </ul>
     </section>
 
