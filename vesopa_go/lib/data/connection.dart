@@ -120,7 +120,8 @@ class GoConnection extends Notifier<Connection> {
     }
     _meanwhile = true;
     _answered();
-    if (path == '/till/orders' && state.line == Line.back) {
+    // Sent only if it was taken: a new one, or one it already had.
+    if (path == '/till/orders' && state.line == Line.back && (status < 300 || status == 409)) {
       state = Connection(line: Line.back, backs: state.backs, sent: state.sent + 1);
       _hideAfter(_backFor);
     }
@@ -148,7 +149,7 @@ class GoConnection extends Notifier<Connection> {
     if (state.down) _again = true;
     _say(Line.ok);
     // A request the phone slept through was not a slow one.
-    _restSlow(const Duration(seconds: 20));
+    if (_slowRest == null) _restSlow(const Duration(seconds: 20));
     if (_api.token == null) return;
     _limit?.cancel();
     _limit = Timer(_late, _fell);

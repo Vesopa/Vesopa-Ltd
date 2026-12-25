@@ -212,6 +212,68 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('with one finger resting on the screen, the next one\'s tap is turned away too', (tester) async {
+    await open(tester);
+    await down(tester);
+    for (final first in ['Product 1', 'Swipe me']) {
+      final thumb = await tester.startGesture(tester.getCenter(find.text(first)));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Product 2'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('Product 3'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await thumb.up();
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect((onBill(), now().nudges), (0, 6));
+    // Two at once, one of them on a way out, which opens the menu and nothing else.
+    final thumb = await tester.startGesture(tester.getCenter(find.text('Product 1')));
+    await tester.tap(find.byType(DrawerButton));
+    await thumb.up();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Menu line'), findsOneWidget);
+    expect(onBill(), 0);
+    await close(tester);
+  });
+
+  testWidgets('a card reader being waited for keeps its Cancel, and a page its own Back key', (tester) async {
+    await open(tester);
+    await down(tester);
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    AlertDialog box(BuildContext c, String key) => AlertDialog(actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(key))]);
+    showDialog<void>(context: goNavigator.currentContext!, barrierDismissible: false, builder: (c) => box(c, 'Cancel')).ignore();
+    await settle();
+    await tester.tap(find.text('Cancel'));
+    await settle();
+    expect(find.text('Cancel'), findsNothing);
+    expect(now().nudges, 0);
+
+    showDialog<void>(context: goNavigator.currentContext!, builder: (c) => box(c, 'Take it off')).ignore();
+    await settle();
+    await tester.tap(find.text('Take it off'));
+    await settle();
+    expect(find.text('Take it off'), findsOneWidget, reason: 'a question that can wait does');
+    expect(now().nudges, 1);
+    await tester.tapAt(const Offset(10, 400));
+    await settle();
+
+    goNavigator.currentState!
+        .push(MaterialPageRoute<void>(
+          builder: (c) => Scaffold(appBar: AppBar(leading: IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: () => Navigator.pop(c))), body: const Text('A page')),
+        ))
+        .ignore();
+    await settle();
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await settle();
+    expect(find.text('A page'), findsNothing);
+    await close(tester);
+  });
+
   testWidgets('the menu, Back and an open sheet still work while down', (tester) async {
     await open(tester);
     await down(tester);
@@ -286,6 +348,12 @@ void main() {
     expect((onBill(), now().nudges), (0, 2));
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     expect(now().nudges, 2);
+    tester.state<EditableTextState>(find.byType(EditableText)).widget.focusNode.requestFocus();
+    await tester.pump();
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.space), isFalse, reason: 'left to the field');
+    expect(now().nudges, 2);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(now().nudges, 3, reason: 'Enter would send what was typed');
     await close(tester);
   });
 

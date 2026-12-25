@@ -235,6 +235,16 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a card machine being waited for is not a slow connection', (tester) async {
+    await running(tester);
+    final took = <String, Duration>{};
+    office.api.onEnd = (path, status, d, [why]) => took[path] = d;
+    await office.api.teyaStatus('pay1');
+    await ask();
+    expect(took['/api/till/teya/payments/pay1?wait=15'], Duration.zero);
+    expect(took['/till/products'], greaterThan(Duration.zero));
+  });
+
   testWidgets('the sales that waited are counted as they go', (tester) async {
     await running(tester);
     office.fails = noName;
@@ -248,6 +258,13 @@ void main() {
     await office.api.post('/till/kitchen/tickets', {'id': 'k'});
     await office.api.post('/till/orders', {'id': 'b'});
     expect((now().line, now().sent), (Line.back, 2));
+    office.status = 500;
+    await office.api.post('/till/orders', {'id': 'd'}).then((_) {}, onError: (Object _) {});
+    expect(now().sent, 2, reason: 'one the back office could not store still waits');
+    office.status = 409;
+    await office.api.post('/till/orders', {'id': 'a'}).then((_) {}, onError: (Object _) {});
+    expect(now().sent, 3, reason: 'it already had this one');
+    office.status = 200;
     await tester.pump(const Duration(seconds: 3));
     await office.api.post('/till/orders', {'id': 'c'});
     expect((now().line, now().sent), (Line.ok, 0));

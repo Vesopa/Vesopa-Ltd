@@ -297,6 +297,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
     _link = link;
     link.configure(basketPath: '', token: _token, code: _code);
     link.start();
+    _status?.cancel(); // signed in again: not two of them
     _status = Timer.periodic(const Duration(seconds: 15), (_) => _sendStatus());
     unawaited(_loadAdverts());
     unawaited(_loadLocal());

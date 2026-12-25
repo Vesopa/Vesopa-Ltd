@@ -170,9 +170,9 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
   Timer? _beat;
   bool _calling = false;
 
-  /// The back office has answered this page once; and it turns it away now.
+  /// The back office has answered this page once; and why it turns it away now.
   bool _heard = false;
-  bool _refused = false;
+  String? _refused;
 
   /// Why the terminal's own keypad cannot take a card (the venue's setting).
   String? _why;
@@ -397,10 +397,10 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
             why: refuse,
           );
       if (!mounted) return;
-      if (!_heard || _refused) {
+      if (!_heard || _refused != null) {
         setState(() {
           _heard = true;
-          _refused = false;
+          _refused = null;
         });
       }
       final config = TerminalConfig.fromJson(r['config']);
@@ -429,7 +429,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
       }
     } on TapApiError catch (e) {
       // A lost connection says itself, in the bar at the bottom.
-      if (mounted && !_refused && !unreached(e.status)) setState(() => _refused = true);
+      if (mounted && _refused != e.message && !unreached(e.status)) setState(() => _refused = e.message);
     } finally {
       _calling = false;
     }
@@ -588,7 +588,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     }
     final down = ref.watch(connectionProvider.select((c) => c.down));
     whenBack(ref, () => unawaited(_ready()));
-    final online = !down && !_refused;
+    final online = !down && _refused == null;
     final t = Theme.of(context).textTheme;
     // Tills' amounts need Vesopa Tap to Pay here; the keypad the venue's setting.
     final tillsOk = _config.takesTills && _tillWhy == null;
@@ -618,7 +618,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                 _ReadyMark(live: ready),
                 const SizedBox(height: 28),
                 Text(
-                  ready ? tr('Ready for a payment') : (!online ? tr('Waiting for the connection') : tr('Not ready')),
+                  ready ? tr('Ready for a payment') : (down ? tr('Waiting for the connection') : tr('Not ready')),
                   textAlign: TextAlign.center,
                   style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.6),
                 ),
@@ -634,7 +634,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                             'both' => tr('Send the amount from a till, or tap New payment here.'),
                             _ => tr('Send the amount from a till. On the till, choose {0} as the Vesopa Reader.', [name]),
                           }
-                        : (!online ? tr('Card payments carry on when it is back.') : (notReady ?? tr('Checking this device.'))),
+                        : (down ? tr('Card payments carry on when it is back.') : (_refused ?? notReady ?? tr('Checking this device.'))),
                     textAlign: TextAlign.center,
                     style: t.titleMedium?.copyWith(color: context.goMuted, height: 1.35),
                   ),

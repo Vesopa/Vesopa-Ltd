@@ -367,19 +367,28 @@ class _SellingWaitsState extends State<SellingWaits> {
 
   /// Everything works while one of these is open: Settings and what it opens,
   /// the menu that leads there, and a payment already running, which keeps its
-  /// Cancel and its result, and the receipt after it.
-  static bool _opens(Widget w) =>
-      w is SettingsPage || w is ConnectionPage || w is NavigationDrawer || w is CardPayScreen || w is QrPayPage || w is ApprovedBurst || w is WorksOffline;
+  /// Cancel and its result, and the receipt after it. So does a box with no way
+  /// past it but its own keys: a card reader being waited for has only Cancel.
+  static bool _opens(Element e) {
+    final w = e.widget;
+    if (w is SettingsPage || w is ConnectionPage || w is NavigationDrawer || w is CardPayScreen || w is QrPayPage || w is ApprovedBurst || w is WorksOffline) return true;
+    if (w is! AlertDialog && w is! BottomSheet) return false;
+    final route = ModalRoute.of(e);
+    return route is PopupRoute && !route.barrierDismissible;
+  }
 
   /// On any other page only the ways out of it do: the menu, Back, the lights
   /// in the bar, and a tap outside an open sheet.
-  static bool _leaves(Widget w) => w is DrawerButton || w is BackButton || w is CloseButton || w is StatusChips || w is ModalBarrier;
+  static bool _leaves(Element e) => switch (e.widget) {
+        DrawerButton() || BackButton() || CloseButton() || StatusChips() || ModalBarrier() || IconButton(icon: Icon(icon: Icons.arrow_back_rounded)) => true,
+        _ => false,
+      };
 
-  /// The widgets on screen that are [which].
-  List<Element> _found(bool Function(Widget) which) {
+  /// What is on screen that is [which].
+  List<Element> _found(bool Function(Element) which) {
     final found = <Element>[];
     void look(Element e) {
-      if (which(e.widget)) found.add(e);
+      if (which(e)) found.add(e);
       e.visitChildren(look);
     }
 
@@ -398,7 +407,7 @@ class _SellingWaitsState extends State<SellingWaits> {
     if (!widget.waits || _found(_opens).isNotEmpty) return (false, false);
     final hit = HitTestResult();
     WidgetsBinding.instance.hitTestInView(hit, event.position, event.viewId);
-    return (!_hits(hit, _found(_leaves)), _hits(hit, _found((w) => w is Dismissible)));
+    return (!_hits(hit, _found(_leaves)), _hits(hit, _found((e) => e.widget is Dismissible)));
   }
 
   static final _presses = {LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter, LogicalKeyboardKey.space, LogicalKeyboardKey.select, LogicalKeyboardKey.gameButtonA};
@@ -407,9 +416,12 @@ class _SellingWaitsState extends State<SellingWaits> {
   KeyEventResult _key(KeyEvent event) {
     if (!mounted || !widget.waits || event is KeyUpEvent || !_presses.contains(event.logicalKey)) return KeyEventResult.ignored;
     final at = FocusManager.instance.primaryFocus?.context;
-    if (at == null || at.widget is EditableText || _found(_opens).isNotEmpty) return KeyEventResult.ignored;
+    if (at == null || _found(_opens).isNotEmpty) return KeyEventResult.ignored;
+    // Typing carries on; Enter in a one-line field sends what was typed.
+    final field = at.findAncestorWidgetOfExactType<EditableText>();
+    if (field != null && (event.logicalKey == LogicalKeyboardKey.space || field.maxLines != 1)) return KeyEventResult.ignored;
     var leaves = false;
-    at.visitAncestorElements((e) => !(leaves = _leaves(e.widget)));
+    at.visitAncestorElements((e) => !(leaves = _leaves(e)));
     if (leaves) return KeyEventResult.ignored;
     if (event is KeyDownEvent) widget.onTurnedAway();
     return KeyEventResult.handled;
@@ -477,43 +489,74 @@ class WorksOffline extends StatelessWidget {
 }
 
 /// Takes a tap or a long press before the key under it does, and leaves a drag
-/// to the page, so it still scrolls.
-class _TurnAway extends PrimaryPointerGestureRecognizer {
-  // Sooner than any long press.
-  _TurnAway(this.turns) : super(deadline: const Duration(milliseconds: 400));
+/// to the page, so it still scrolls. Every finger is judged by itself: with a
+/// thumb resting on the screen, the next finger's tap is turned away too.
+class _TurnAway extends GestureRecognizer {
+  _TurnAway(this.turns);
   final (bool, bool) Function(PointerDownEvent) turns;
   VoidCallback? onTurnedAway;
+  final _down = <int, ({Offset from, bool swipes, GestureArenaEntry entry, Timer held})>{};
   bool _swipes = false;
-  bool _done = false;
 
   @override
   bool isPointerAllowed(PointerDownEvent event) {
     if (!super.isPointerAllowed(event)) return false;
     final (turned, swipes) = turns(event);
     _swipes = swipes;
-    _done = false;
     return turned;
   }
 
-  void _turn() {
-    if (_done) return;
-    _done = true;
-    resolve(GestureDisposition.accepted);
-    onTurnedAway?.call();
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    final finger = event.pointer;
+    _down[finger] = (
+      from: event.position,
+      swipes: _swipes,
+      entry: GestureBinding.instance.gestureArena.add(finger, this),
+      // Sooner than any long press.
+      held: Timer(const Duration(milliseconds: 400), () => _end(finger, turned: true)),
+    );
+    GestureBinding.instance.pointerRouter.addRoute(finger, _heard);
   }
 
-  @override
-  void didExceedDeadline() => _turn();
-
-  @override
-  void handlePrimaryPointer(PointerEvent event) {
-    if (event is PointerUpEvent) _turn();
+  void _heard(PointerEvent event) {
+    final touch = _down[event.pointer];
+    if (touch == null) return;
+    if (event is PointerUpEvent) {
+      _end(event.pointer, turned: true);
+    } else if (event is PointerCancelEvent || (event.position - touch.from).distance > kTouchSlop) {
+      _end(event.pointer, turned: false);
+    }
   }
 
   void moved(PointerMoveEvent event) {
-    if (!_swipes || event.pointer != primaryPointer || initialPosition == null) return;
-    final by = event.position - initialPosition!.global;
-    if (by.dx.abs() > 8 && by.dx.abs() > by.dy.abs()) _turn();
+    final touch = _down[event.pointer];
+    if (touch == null || !touch.swipes) return;
+    final by = event.position - touch.from;
+    if (by.dx.abs() > 8 && by.dx.abs() > by.dy.abs()) _end(event.pointer, turned: true);
+  }
+
+  void _end(int finger, {required bool turned}) {
+    final touch = _down.remove(finger);
+    if (touch == null) return;
+    touch.held.cancel();
+    GestureBinding.instance.pointerRouter.removeRoute(finger, _heard);
+    touch.entry.resolve(turned ? GestureDisposition.accepted : GestureDisposition.rejected);
+    if (turned) onTurnedAway?.call();
+  }
+
+  @override
+  void acceptGesture(int pointer) {} // nobody else wants it: turned away once it lifts
+
+  @override
+  void rejectGesture(int pointer) => _end(pointer, turned: false); // the page scrolls
+
+  @override
+  void dispose() {
+    for (final finger in [..._down.keys]) {
+      _end(finger, turned: false);
+    }
+    super.dispose();
   }
 
   @override

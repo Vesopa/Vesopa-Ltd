@@ -24,8 +24,10 @@ import 'package:vesopa_go/kitchen/data/providers.dart';
 import 'package:vesopa_go/kitchen/data/ticket_board.dart';
 import 'package:vesopa_go/kitchen/ui/kitchen_mode_page.dart';
 import 'package:vesopa_go/modes/terminal_mode_page.dart';
+import 'package:vesopa_go/nfc/card_read_sheet.dart';
 import 'package:vesopa_go/ui/connection_bar.dart';
 import 'package:vesopa_go/ui/pages/customers_page.dart';
+import 'package:vesopa_go/ui/pages/member_sheet.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
 const _clerk = Clerk(id: 1, name: 'Sam', pin: '1234');
@@ -43,6 +45,14 @@ class _Board extends TicketBoard {
 
   @override
   Future<void> refresh() async => started.add('again');
+}
+
+/// Never read since it opened, for [why].
+class _Unread extends _Board {
+  _Unread(this.why);
+  final String why;
+  @override
+  Future<void> start(String office, String wsUrl) async => state = BoardState(error: why);
 }
 
 class _Inbox extends DineInInbox {
@@ -75,7 +85,7 @@ void main() {
     _Board.started.clear();
   });
 
-  Future<void> open(WidgetTester tester, Widget page, {Size size = const Size(390, 844)}) async {
+  Future<void> open(WidgetTester tester, Widget page, {Size size = const Size(390, 844), _Board Function() board = _Board.new}) async {
     tester.view.physicalSize = size * 2;
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -84,13 +94,13 @@ void main() {
       client: MockClient((req) async {
         asked.add(req.url.path);
         if (fails != null) throw fails!;
-        return http.Response(jsonEncode({'ok': true, 'token': 'm', 'office': _venue.office, 'venue': _venue.name, 'error': status == 200 ? null : 'Not on this plan'}), status);
+        return http.Response(jsonEncode({'ok': true, 'token': 'm', 'office': _venue.office, 'venue': _venue.name, 'error': status == 200 ? null : (req.url.path.endsWith('/terminal/hello') ? 'Removed from the venue' : 'Not on this plan')}), status);
       }),
     );
     Widget app(Widget home) => ProviderScope(
           overrides: [
             apiProvider.overrideWithValue(api),
-            ticketBoardProvider.overrideWith(_Board.new),
+            ticketBoardProvider.overrideWith(board),
             dineInInboxProvider.overrideWith(_Inbox.new),
             kitchenSessionProvider.overrideWith(_Nobody.new),
             allergenLabelsProvider.overrideWith((_) async => const {}),
@@ -154,6 +164,23 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a board that could not be read once waits only when it was the connection', (tester) async {
+    fails = null;
+    await open(tester, const KitchenModePage(), board: () => _Unread('The back office cannot be reached right now.'));
+    expect(find.text('Waiting for the connection'), findsOneWidget);
+    expect(find.text('All caught up'), findsNothing);
+    await wait(tester, 5);
+    expect(_Board.started, ['again']);
+    await close(tester);
+    await open(tester, const KitchenModePage(), board: () => _Unread('This kitchen login has been turned off.'));
+    expect(find.text('This kitchen login has been turned off.'), findsOneWidget);
+    expect(find.text('Waiting for the connection'), findsNothing);
+    _Board.started.clear();
+    await tester.tap(find.text('Try again'));
+    expect(_Board.started, ['again']);
+    await close(tester);
+  });
+
   testWidgets('a kitchen that runs reads its board again when the connection is back', (tester) async {
     fails = null;
     await open(tester, const KitchenModePage());
@@ -197,6 +224,35 @@ void main() {
     expect(find.text('Card payments carry on when it is back.'), findsOneWidget);
     expect(find.byKey(const ValueKey('connection-bar')), findsOneWidget);
     expect(find.text('No connection'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a card terminal the back office turns away says why, not that the connection is gone', (tester) async {
+    fails = null;
+    status = 403;
+    await open(tester, const TerminalModePage());
+    await wait(tester, 3);
+    expect(find.text('Not ready'), findsOneWidget);
+    expect(find.text('Removed from the venue'), findsOneWidget);
+    expect(find.text('Waiting for the connection'), findsNothing);
+    status = 200;
+    await wait(tester, 3);
+    expect(find.text('Removed from the venue'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a card that could not be looked up is looked up when it is back', (tester) async {
+    await open(tester, const Scaffold(body: MemberSheet()));
+    tester.widget<CardReadView>(find.byType(CardReadView)).onRead('1234');
+    await wait(tester, 1);
+    expect(find.text('The card could not be looked up'), findsOneWidget);
+    await wait(tester, 7);
+    fails = null;
+    status = 404;
+    asked.clear();
+    await wait(tester, 4);
+    expect(find.text('The card could not be looked up'), findsNothing);
+    expect(find.text('We do not know this card'), findsOneWidget);
     await close(tester);
   });
 

@@ -66,8 +66,9 @@ class TapApi {
       onEnd?.call(path, 0, watch.elapsed, e);
       throw TapApiError(0, tr('No connection to Vesopa. Check the wifi or mobile data.'));
     }
-    // One given longer than most is not a sign of a slow connection.
-    onEnd?.call(path, res.statusCode, timeout.inSeconds > 20 ? Duration.zero : watch.elapsed);
+    // One given longer than most, or asked to wait for a card machine to move
+    // (?wait=), is not a sign of a slow connection.
+    onEnd?.call(path, res.statusCode, timeout.inSeconds > 20 || path.contains('?wait=') ? Duration.zero : watch.elapsed);
     Map<String, dynamic> j;
     try {
       final d = res.body.isEmpty ? <String, dynamic>{} : jsonDecode(res.body);

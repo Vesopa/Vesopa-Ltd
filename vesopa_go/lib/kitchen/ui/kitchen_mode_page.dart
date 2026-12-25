@@ -16,6 +16,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show SocketException;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -40,6 +41,7 @@ import '../data/kitchen_session.dart';
 import '../data/providers.dart';
 import '../data/screen_profile.dart';
 import '../data/ticket.dart';
+import '../data/trusted_roots.dart' show connectionProblem;
 import '../kitchen_printer.dart';
 import '../../remote/go_remote.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -260,6 +262,15 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
       _starting = false;
     }
   }
+
+  /// Whether the board, which keeps only the words of what went wrong
+  /// (kitchen_api.dart), was not answered, rather than told no.
+  static bool _isConnection(String error) => [
+        tr('The back office cannot be reached right now.'),
+        connectionProblem(const SocketException('')),
+        connectionProblem(TimeoutException('')),
+        for (final s in const [502, 503, 504]) tr('The back office refused that (HTTP {0}).', [s]),
+      ].contains(error);
 
   /// Asked by the waiting page, which is still there for a moment once it began.
   void _tryAgain() {
@@ -667,10 +678,15 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
       body = ConnectionWait(words: tr('Orders appear here when it is back.'), again: _tryAgain);
     } else if (board.error != null && board.lastUpdated == null && board.tickets.isEmpty) {
       // Signed in before, and the board has not been read once since it opened.
-      body = ConnectionWait(
-        words: tr('Orders appear here when it is back.'),
-        again: () => unawaited(ref.read(ticketBoardProvider.notifier).refresh()),
-      );
+      void again() => unawaited(ref.read(ticketBoardProvider.notifier).refresh());
+      body = _isConnection(board.error!)
+          ? ConnectionWait(words: tr('Orders appear here when it is back.'), again: again)
+          : _Message(
+              icon: Icons.cloud_off_rounded,
+              title: tr('The kitchen board could not start'),
+              words: board.error!,
+              action: FilledButton.icon(onPressed: again, icon: const Icon(Icons.refresh_rounded), label: Text(tr('Try again'))),
+            );
     } else if (_problem != null && board.tickets.isEmpty) {
       body = _Message(
         icon: Icons.cloud_off_rounded,
