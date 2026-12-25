@@ -572,7 +572,7 @@
       if (nav) h += '<div class="su-navs">' + nav + '</div>';
     }
     if (!s.ready_to_use) {
-      h += '<p class="small">You can stop at any point and come back here, or finish in the Vesopa Go app (More, Account checks).</p>';
+      h += '<p class="small">You can stop at any point and come back here, or finish in the Vesopa Go app (Settings, Your venue, Account checks).</p>';
     }
     h += '<p class="small">Signed in as ' + esc(state.email || '') + ' · <a href="#" data-do="signout">Sign out</a></p>';
 
@@ -692,7 +692,7 @@
       if (cur > 0) nav += '<a href="#" class="su-nav" data-do="page-' + (cur - 1) + '">← Back</a>';
       if (cur < 4 && st.business) nav += '<a href="#" class="su-nav next" data-do="page-' + (cur + 1) + '">Next step →</a>';
       if (nav) h += '<div class="su-navs">' + nav + '</div>';
-      h += '<p class="small">You can stop at any point and come back here, or finish in the Vesopa Go app (More, Account checks).</p>';
+      h += '<p class="small">You can stop at any point and come back here, or finish in the Vesopa Go app (Settings, Your venue, Account checks).</p>';
     }
     h += '<p class="small">Signed in as ' + esc(state.email || '') + ' · <a href="#" data-do="signout">Sign out</a></p>';
     return h;

@@ -27,6 +27,7 @@ import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 import 'package:vesopa_go/ui/pages/customer_view.dart';
 import 'package:vesopa_go/ui/pages/customers_page.dart';
+import 'package:vesopa_go/ui/pages/member_sheet.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
 const _clerk = Clerk(id: 1, name: 'Meirion', pin: '1234');
@@ -311,6 +312,18 @@ void main() {
       expect(tester.testTextInput.isVisible, isTrue);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('Check a card says whose it is, with nobody put on a sale', (tester) async {
+    final (_, box) = await open(tester, phone);
+    await tester.tap(find.byKey(const ValueKey('customers-check')));
+    // Not settled: the page keeps moving while it waits for a card.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(MemberSheet), findsOneWidget);
+    expect(box.read(tapProvider).bills, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 
   group('one customer', () {

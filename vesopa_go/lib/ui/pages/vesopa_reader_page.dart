@@ -1,4 +1,4 @@
-/// Vesopa Reader Connect (owner, 2026-12-07): add a Vesopa Reader (ESP32 +
+/// The Vesopa Reader's page (owner, 2026-12-07): add a Vesopa Reader (ESP32 +
 /// PN532) over Bluetooth, see whether it is reachable on the Wi-Fi or through
 /// Vesopa, take a TEST payment on it and read a card with it. One reader per
 /// Go device. Payments here are tests: no money moves (lib/reader/vesopa_reader.dart).
@@ -16,6 +16,7 @@ import '../../data/session.dart';
 import '../../reader/reader_ble.dart';
 import '../../reader/vesopa_reader.dart';
 import '../theme.dart';
+import '../vesopa_reader_tile.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 class VesopaReaderPage extends ConsumerStatefulWidget {
@@ -25,65 +26,28 @@ class VesopaReaderPage extends ConsumerStatefulWidget {
 }
 
 class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
-  Map<String, dynamic>? _ping;
-  Map<String, dynamic>? _cloud;
-  bool _checking = false;
   bool _asking = false;
-  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
-    unawaited(VesopaReaders.load().then((_) => _check()));
-    _timer = Timer.periodic(const Duration(seconds: 8), (_) => _check());
+    unawaited(VesopaReaders.load());
   }
 
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _check() async {
-    final r = VesopaReaders.current;
-    if (r == null || _checking) return;
-    _checking = true;
-    final ping = await VesopaReaders.ping(r);
-    Map<String, dynamic>? cloud;
-    try {
-      cloud = (await ref.read(apiProvider).readers()).where((x) => x['reader_id'] == r.id).firstOrNull;
-    } on TapApiError {
-      cloud = null;
-    }
-    _checking = false;
-    if (!mounted) return;
-    setState(() {
-      _ping = ping;
-      _cloud = cloud;
-    });
-    // Moved on the Wi-Fi: the server knows its new address.
-    final local = cloud?['local'];
-    if (ping == null && local is Map && local['ip'] is String && local['ip'] != r.host) {
-      await VesopaReaders.save(r.copyWith(host: local['ip'] as String, port: (local['port'] as num?)?.toInt() ?? r.port));
-    }
-  }
-
-  String _status() {
-    if (_ping != null && _ping!['keyed'] == true) return tr('Ready on this Wi-Fi');
-    if (_cloud?['online'] == true) return tr('Ready through Vesopa');
-    if (_ping != null) return tr('On this Wi-Fi, but paired to another device');
-    return tr('Not reachable: is it plugged in and on the Wi-Fi?');
-  }
+  Future<void> _check() => VesopaReaders.check(ref.read(apiProvider));
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('Vesopa Reader Connect'))),
-      body: ValueListenableBuilder<List<PairedReader>>(
-        valueListenable: VesopaReaders.paired,
-        builder: (context, paired, _) {
-          final r = paired.isEmpty ? null : paired.first;
+    return ReaderWatch(every: const Duration(seconds: 8), child: Scaffold(
+      appBar: AppBar(title: Text(tr('Vesopa Reader'))),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([VesopaReaders.paired, VesopaReaders.link]),
+        builder: (context, _) {
+          final r = VesopaReaders.current;
+          final link = VesopaReaders.link.value;
+          final online = link.cloud?['online'] == true;
+          final update = ReaderUpdate.fromJson(link.cloud?['update']);
           return ListView(padding: const EdgeInsets.all(16), children: [
             Card(
               color: Theme.of(context).colorScheme.tertiaryContainer,
@@ -103,21 +67,22 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
                   ListTile(
                     leading: const Icon(Icons.contactless_rounded),
                     title: Text(r.name),
-                    subtitle: Text('${_status()}\n${r.id}${r.host == null ? '' : ' at ${r.host}'}'
-                        '${_ping?['fw'] != null ? ', firmware ${_ping!['fw']}' : ''}'),
-                    isThreeLine: true,
+                    subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      StateLine(link.text, ok: link.ok),
+                      Text([r.id, ?r.host, if (link.fw != null) tr('firmware {0}', [link.fw])].join(' · ')),
+                    ]),
                     trailing: IconButton(tooltip: tr('Check again'), icon: const Icon(Icons.refresh_rounded), onPressed: () {
                       unawaited(VesopaReaders.rediscover());
                       unawaited(_check());
                     }),
                   ),
-                  if (_ping != null && _ping!['pn532'] == false)
+                  if (!link.nfcBoard)
                     ListTile(
                       leading: Icon(Icons.warning_amber_rounded),
                       title: Text(tr('The reader\'s NFC board is not answering')),
                       subtitle: Text(tr('Check its wiring: DIP switch 1 ON 2 OFF, SDA to D22, SCL to D21, then unplug and plug it in again.')),
                     ),
-                  if (_ping == null && _cloud?['online'] != true)
+                  if (link.reach == ReaderReach.offline)
                     ListTile(
                       leading: const Icon(Icons.bluetooth_searching_rounded),
                       title: Text(tr('Reconnect over Bluetooth')),
@@ -129,13 +94,13 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
                         unawaited(_check());
                       },
                     ),
-                  if (_update case final u?) ...[
+                  if (update case final u?) ...[
                     const Divider(height: 1),
                     ListTile(
                       leading: Icon(u.busy ? Icons.downloading_rounded : u.available ? Icons.system_update_rounded : Icons.verified_rounded),
                       title: Text(u.busy ? tr('Updating the reader') : u.available ? tr('Reader update') : tr('Reader up to date')),
                       subtitle: Text(u.text),
-                      trailing: u.canStart ? FilledButton(onPressed: _cloud?['online'] == true && !_asking ? () => _startUpdate(r) : null, child: Text(tr('Update'))) : null,
+                      trailing: u.canStart ? FilledButton(onPressed: online && !_asking ? () => _startUpdate(r) : null, child: Text(tr('Update'))) : null,
                     ),
                     SwitchListTile(
                       secondary: const Icon(Icons.autorenew_rounded),
@@ -163,10 +128,7 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
                     leading: const Icon(Icons.link_off_rounded),
                     title: Text(tr('Forget this reader')),
                     subtitle: Text(tr('To use it with another device, also hold its BOOT button for 5 seconds.')),
-                    onTap: () async {
-                      await VesopaReaders.forget(r.id);
-                      if (mounted) setState(() => _ping = _cloud = null);
-                    },
+                    onTap: () => VesopaReaders.forget(r.id),
                   ),
                 ]),
               ),
@@ -182,10 +144,8 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
           ]);
         },
       ),
-    );
+    ));
   }
-
-  ReaderUpdate? get _update => ReaderUpdate.fromJson(_cloud?['update']);
 
   Future<void> _startUpdate(PairedReader r) => _ask(() => ref.read(apiProvider).updateReader(r.id));
 
@@ -194,7 +154,7 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
     setState(() => _asking = true);
     try {
       final update = await call();
-      if (mounted) setState(() => _cloud = {...?_cloud, 'update': update});
+      VesopaReaders.link.value = VesopaReaders.link.value.withUpdate(update);
     } on TapApiError catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
@@ -694,7 +654,7 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
           const SizedBox(height: 12),
           Text(tr('{0} is ready', [_info?.name ?? 'The reader']), style: t.titleLarge, textAlign: TextAlign.center),
           const SizedBox(height: 6),
-          Text(tr('On {0}{1}. Try a test payment from Vesopa Reader Connect.', [_info?.ssid ?? 'the Wi-Fi', _info?.ip == null ? '' : ' at ${_info!.ip}']),
+          Text(tr('On {0}{1}. Try a test payment from its page.', [_info?.ssid ?? 'the Wi-Fi', _info?.ip == null ? '' : ' at ${_info!.ip}']),
               textAlign: TextAlign.center),
           const SizedBox(height: 20),
           FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Done'))),

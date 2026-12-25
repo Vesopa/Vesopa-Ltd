@@ -229,14 +229,14 @@ void main() {
       if (tap?.isCompleted == false) tap!.complete(null);
     };
     CodeCamera.openSettings = () async => settings++;
-    VesopaReaders.paired.value = const [];
+    VesopaReaders.debugReset();
     device();
   });
   tearDown(() {
     CardNfc.debugReset();
     CodeCamera.debugOpen = null;
     GoDevice.debugHardware();
-    VesopaReaders.paired.value = const [];
+    VesopaReaders.debugReset();
   });
 
   /// A plain page with one button that opens [page], as Go's own pages do.

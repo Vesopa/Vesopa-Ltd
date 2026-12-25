@@ -13,11 +13,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../../config/constants.dart' show apiBase;
+import '../../counter/data/lite_state.dart' show cardVia, liteSettingsProvider;
 import '../../counter/ui/receipt_print.dart' show receiptPrinter;
 import '../../data/lan/lan_service.dart';
 import '../../data/session.dart';
+import '../../payments/go_terminal.dart' show GoTerminalChoice;
+import '../../reader/vesopa_reader.dart';
 import '../device_prefs.dart';
+import '../gateway_mark.dart' show cardGatewayProvider;
 import '../theme.dart';
+import '../vesopa_reader_tile.dart';
+import 'vesopa_reader_page.dart' show VesopaReaderPage;
 import 'package:vesopa_go/l10n/tr.dart';
 
 /// One line on the page: what it is, how it is, and whether that is good.
@@ -49,9 +55,12 @@ class ConnSection {
 enum ConnectionMode { epos, kitchen, display }
 
 class ConnectionPage extends ConsumerStatefulWidget {
-  const ConnectionPage({super.key, this.mode = ConnectionMode.epos, this.sections});
+  const ConnectionPage({super.key, this.mode = ConnectionMode.epos, this.sections, this.bar = true});
 
   final ConnectionMode mode;
+
+  /// Its own bar with its name: not beside the list in Settings, which has it.
+  final bool bar;
 
   /// The kitchen's or display's own sections (2026-11-04), read again on
   /// every refresh so they stay live.
@@ -76,8 +85,12 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
   List<_Net> _nets = const [];
   final List<int> _pings = [];
   bool? _reachable;
-  String? _reader;
   String _printer = '';
+
+  /// How this device takes a card, by the name of what takes it; null while
+  /// it is asked, and for QR Pay, which needs no hardware.
+  ({String title, String text, bool ok, Widget? page})? _takes;
+  AppLifecycleListener? _life;
 
   @override
   void initState() {
@@ -88,18 +101,49 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
       if (mounted) setState(() {});
     });
     if (widget.mode != ConnectionMode.epos) return;
-    ref.read(paymentsProvider).whyUnavailable().then((why) {
-      if (mounted) setState(() => _reader = why ?? 'Ready');
-    });
-    receiptPrinter().then((p) {
-      if (mounted) setState(() => _printer = p);
-    });
+    _life = AppLifecycleListener(onResume: _hardware);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _hardware());
   }
+
+  /// The hardware, asked as the page opens, when the app comes back, on a pull,
+  /// and on the way back from a page that may have changed it.
+  Future<void> _hardware() async {
+    if (!mounted) return;
+    final s = ref.read(tapProvider);
+    final gateway = ref.read(cardGatewayProvider);
+    final via = cardVia(ref.read(liteSettingsProvider), s.config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600);
+    final other = GoTerminalChoice.current;
+    final payments = ref.read(paymentsProvider);
+    final now = gateway != null && via == 'machine' && other == null ? cardMachineNow(ref, gateway) : null;
+    final printer = await receiptPrinter();
+    ({String title, String text, bool ok, Widget? page})? card;
+    if (via == 'qr' || s.config.bangladesh) {
+      card = null;
+    } else if (other != null) {
+      card = (title: tr('Card reader'), text: tr('Card payments go to {0}.', [other.name]), ok: true, page: null);
+    } else if (now != null) {
+      final m = await now;
+      card = (title: cardMachineTitle(gateway!), text: m.text, ok: m.ok ?? true, page: cardMachinePage(gateway));
+    } else {
+      final why = await payments.whyUnavailable();
+      card = (title: via == 'tap' ? tr('Tap to Pay') : tr('Card reader'), text: why ?? tr('Ready'), ok: why == null, page: null);
+    }
+    if (mounted) {
+      setState(() {
+        _printer = printer;
+        _takes = card;
+      });
+    }
+  }
+
+  /// One of the pages Settings opens for the same thing.
+  void _open(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page)).then((_) => _hardware());
 
   @override
   void dispose() {
     _timer?.cancel();
     _lan?.cancel();
+    _life?.dispose();
     super.dispose();
   }
 
@@ -164,9 +208,12 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
     ];
 
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Network and hardware'))),
+      appBar: widget.bar ? AppBar(title: Text(tr('Network and hardware'))) : null,
       body: RefreshIndicator(
-        onRefresh: _check,
+        onRefresh: () => Future.wait([
+          _check(),
+          if (epos) ...[_hardware(), if (!s.demo) VesopaReaders.check(ref.read(apiProvider))],
+        ]),
         child: ListView(padding: const EdgeInsets.all(16), children: [
           if (warnings.isEmpty)
             _banner(Icons.check_circle_rounded, Tp.lime, tr('All connected'), switch (widget.mode) {
@@ -218,10 +265,21 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
           ]),
           if (epos) ...[
             _title('Hardware'),
-            _card([
-              _row(Icons.contactless_rounded, tr('Card reader'), _reader ?? 'Checking…', _reader == 'Ready'),
+            ReaderWatch(child: _card([
+              if (_takes case final c?)
+                _row(Icons.point_of_sale_rounded, c.title, c.text, c.ok, onTap: c.page == null ? null : () => _open(c.page!)),
+              // This device's own Vesopa Reader, as its page and Settings have it.
+              if (VesopaReaders.current != null && !s.demo)
+                ListenableBuilder(
+                  listenable: VesopaReaders.link,
+                  builder: (context, _) {
+                    final link = VesopaReaders.link.value;
+                    return _row(Icons.contactless_rounded, tr('Vesopa Reader'), [link.text, ?VesopaReaders.current?.name].join(' · '), link.ready,
+                        neutral: link.ok == null, onTap: () => _open(const VesopaReaderPage()));
+                  },
+                ),
               _row(Icons.print_rounded, tr('Receipt printer'), _printer.isEmpty ? 'None set' : _printer, _printer.isNotEmpty, neutral: _printer.isEmpty),
-            ]),
+            ])),
           ],
           const SizedBox(height: 16),
           // The same words and buttons on Android, iPhone and iPad (owner,
