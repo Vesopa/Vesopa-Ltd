@@ -192,52 +192,71 @@ class _DishSheetState extends ConsumerState<DishSheet> {
     );
   }
 
-  Widget _sheet() => DraggableScrollableSheet(
-    initialChildSize: d.addOns.isEmpty ? .72 : .9,
-    minChildSize: .4,
-    maxChildSize: 1,
-    expand: false,
-    builder: (context, scroll) => Container(
-      decoration: const BoxDecoration(
-        color: Drop.paper,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              controller: scroll,
-              padding: EdgeInsets.zero,
-              children: [
-                Stack(
-                  children: [
-                    _photo(height: d.hasPhoto ? 230 : 120),
-                    Positioned(
-                      top: 10,
-                      left: 0,
-                      right: 0,
-                      child: Center(
-                        child: Container(
-                          width: 40,
-                          height: 5,
-                          decoration: BoxDecoration(color: const Color(0x66000000), borderRadius: BorderRadius.circular(3)),
-                        ),
+  /// The least the sheet can be and still show the button and a line of the note.
+  static const _leastSheet = 140.0;
+
+  Widget _sheet() {
+    final size = d.addOns.isEmpty ? .72 : .9;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return LayoutBuilder(
+      builder: (_, box) {
+        // The keyboard pushes the sheet up, and only makes it shorter once it is
+        // at the top: the note being typed and the button stay in view.
+        final up = min(keyboard, max(0.0, box.maxHeight - _leastSheet));
+        return Padding(
+          padding: EdgeInsets.only(bottom: up),
+          child: DraggableScrollableSheet(
+            initialChildSize: up == 0 ? size : min(1, size * box.maxHeight / (box.maxHeight - up)),
+            minChildSize: .4,
+            maxChildSize: 1,
+            expand: false,
+            builder: _sheetBody,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _sheetBody(BuildContext context, ScrollController scroll) => Container(
+    decoration: const BoxDecoration(
+      color: Drop.paper,
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      children: [
+        Expanded(
+          child: ListView(
+            controller: scroll,
+            padding: EdgeInsets.zero,
+            children: [
+              Stack(
+                children: [
+                  _photo(height: d.hasPhoto ? 230 : 120),
+                  Positioned(
+                    top: 10,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: Container(
+                        width: 40,
+                        height: 5,
+                        decoration: BoxDecoration(color: const Color(0x66000000), borderRadius: BorderRadius.circular(3)),
                       ),
                     ),
-                    Positioned(top: 14, right: 14, child: _close()),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [..._title(26), ..._about(), _choose()]),
-                ),
-              ],
-            ),
+                  ),
+                  Positioned(top: 14, right: 14, child: _close()),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [..._title(26), ..._about(), _choose()]),
+              ),
+            ],
           ),
-          _foot(MediaQuery.paddingOf(context).bottom),
-        ],
-      ),
+        ),
+        _foot(MediaQuery.paddingOf(context).bottom),
+      ],
     ),
   );
 
@@ -273,13 +292,13 @@ class _DishSheetState extends ConsumerState<DishSheet> {
     );
   }
 
-  /// The photo (with what the dish is, when there are extras to choose) in a
-  /// column of its own; its name, the choices and the button in the other.
+  /// The photo and what the dish is in a column of their own; its name, the
+  /// choices and the button in the other. The photo is square, never a tall
+  /// strip: most are wide pictures of a whole plate.
   Widget _beside(double width, double height) {
     final left = (width * .4).clamp(240.0, 300.0);
-    final extras = d.addOns.isNotEmpty;
     return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: width, maxHeight: min(height, 800), minHeight: min(height, extras ? 500 : 400)),
+      constraints: BoxConstraints(maxWidth: width, maxHeight: min(height, 800), minHeight: min(height, 500)),
       child: Stack(
         children: [
           Positioned(
@@ -287,27 +306,25 @@ class _DishSheetState extends ConsumerState<DishSheet> {
             top: 0,
             bottom: 0,
             width: left,
-            child: extras
-                ? DecoratedBox(
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      border: Border(right: BorderSide(color: Color(0xFFE7E7E1))),
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(right: BorderSide(color: Color(0xFFE7E7E1))),
+              ),
+              child: SingleChildScrollView(
+                primary: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _photo(height: height < 640 ? left * .75 : left),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: _about()),
                     ),
-                    child: SingleChildScrollView(
-                      primary: false,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _photo(height: height < 640 ? left * .75 : left),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: _about()),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : _photo(),
+                  ],
+                ),
+              ),
+            ),
           ),
           Padding(
             padding: EdgeInsets.only(left: left),
@@ -351,7 +368,7 @@ class _DishSheetState extends ConsumerState<DishSheet> {
                         child: SingleChildScrollView(
                           controller: _cardScroll,
                           padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [if (!extras) ..._about(), _choose()]),
+                          child: _choose(),
                         ),
                       ),
                     ],
@@ -369,7 +386,12 @@ class _DishSheetState extends ConsumerState<DishSheet> {
   /// One column, the photo on top. It stays put, and the x with it, while
   /// there is height for that and the choices.
   Widget _above(double width, double height) {
-    final tall = d.hasPhoto ? 260.0 : 120.0;
+    // Tall enough for most of a wide picture; a short window needs the height.
+    final tall = !d.hasPhoto
+        ? 120.0
+        : height >= 340 + 320
+        ? 340.0
+        : 260.0;
     final stays = height - tall >= 320;
     final photo = Stack(
       children: [
@@ -651,8 +673,9 @@ class _Group extends StatelessWidget {
                 ),
               ),
               Container(
-                // Only large text reaches this: it wraps, and the name keeps its room.
-                constraints: const BoxConstraints(maxWidth: 160),
+                // Only large text reaches this: it wraps, and the name keeps its
+                // room beside the photo, or some of it across a phone.
+                constraints: BoxConstraints(maxWidth: Fit.of(context).wide ? 160 : MediaQuery.sizeOf(context).width - 80),
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: warn && short ? const Color(0xFFFFE1DC) : (g.min > 0 ? Drop.ink : const Color(0xFFE7E7E1)),

@@ -16,6 +16,7 @@
  * Nothing here logs a token, a name or an order.
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const http2 = require('http2');
 const jwt = require('jsonwebtoken');
@@ -277,7 +278,12 @@ function createSender({
       });
     }
 
-    /** The next stage of a Live Activity, on that activity's own address. */
+    /**
+     * The next stage of a Live Activity, on that activity's own address. Apple
+     * gives a moving card a sound but says nothing of one that ends, and people
+     * report that it ends in silence. So the end carries no alert, and `alert`
+     * says it as well (drop_push.js, deliver).
+     */
     function activity(token, m) {
       const now = Math.floor(Date.now() / 1000);
       const stale = now + 2 * HOUR;
@@ -295,7 +301,7 @@ function createSender({
           'content-state': { headline: m.headline, detail: m.detail, stage: m.stage, stages: m.stages, state: m.state },
           'stale-date': stale,
           ...(m.finished ? { 'dismissal-date': now + 15 * 60 } : {}),
-          ...(m.alert ? { alert: { title: m.headline, body: m.detail, sound: 'default' } } : {}),
+          ...(m.alert && !m.finished ? { alert: { title: m.headline, body: m.detail, sound: 'default' } } : {}),
         },
       });
     }
@@ -365,4 +371,39 @@ function createSender({
   return { ready, open };
 }
 
-module.exports = { createSender, quietly };
+/**
+ * Whether Apple and Google take this server's keys. Asked with addresses made up
+ * on the spot, so no phone can get anything: "we know no such phone" is the yes.
+ * `ready` only means that a key is there and can be read.
+ *
+ * Which phones the keys may send to is known for certain only once a real one
+ * has had a message. For backoffice-patch.yml, after a deploy; what it answers
+ * goes into a public log, so it names neither key nor account.
+ */
+async function tryKeys(settings = {}) {
+  const said = [];
+  const sender = createSender({ ...settings, warn: (text) => said.push(text) });
+  const nobody = {
+    order: '0'.repeat(32), number: 0, restaurant: '', delivery: false, key: 'placed', headline: 'Test', detail: 'Test',
+    stage: 1, stages: 4, state: 'active', alert: true, finished: false,
+  };
+  const hex = (bytes) => crypto.randomBytes(bytes).toString('hex');
+  const ask = async (kind, send) => {
+    if (!sender.ready(kind)) return `no key${said.length ? ` (${said.splice(0).join('; ')})` : ' in .env'}`;
+    const roads = sender.open();
+    try {
+      const r = await send(roads);
+      const why = said.splice(0).join('; ');
+      return r === 'gone' ? 'taken' : `not taken: ${why || r}`;
+    } finally {
+      roads.close();
+    }
+  };
+  return {
+    'iPhone alert': await ask('apns', (roads) => roads.alert(hex(32), nobody)),
+    'iPhone live card': await ask('apns', (roads) => roads.activity(hex(80), nobody)),
+    Android: await ask('fcm', (roads) => roads.data(`${hex(11)}:APA91b${hex(67)}`, nobody)),
+  };
+}
+
+module.exports = { createSender, quietly, tryKeys };

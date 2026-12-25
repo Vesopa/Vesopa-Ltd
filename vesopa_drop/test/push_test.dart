@@ -110,6 +110,9 @@ class FakePush {
   final rows = <(String, String), String?>{};
   final finished = <String>{};
 
+  /// Where an order is by now, when that is further than the app last saw it.
+  final at = <String, String>{};
+
   /// What to answer next instead: a status, or 0 for no internet.
   final failures = <String, List<int>>{};
   final held = <String, Completer<void>>{};
@@ -140,7 +143,7 @@ class FakePush {
         case 'watch':
           if (finished.contains(order)) return ok({'ok': true, 'key': 'delivered', 'finished': true});
           rows.putIfAbsent((order!, token), () => null);
-          return ok({'ok': true, 'key': 'placed', 'finished': false});
+          return ok({'ok': true, 'key': at[order] ?? 'placed', 'finished': false});
         case 'live':
           if (!rows.containsKey((order, token))) return ok({'error': 'That order is not being followed.'}, 404);
           rows[(order!, token)] = body['live_token'] as String?;
@@ -543,7 +546,7 @@ void main() {
       final looking = push.follow(order('placed'));
       await settle();
       expect(phone.cards, isEmpty);
-      await phone.says('token', {'kind': 'apns', 'token': _bb}); // the newer one wins
+      unawaited(phone.says('token', {'kind': 'apns', 'token': _bb})); // the newer one wins
       phone.held['token']!.complete();
       await looking;
       await settle();
@@ -560,6 +563,40 @@ void main() {
       server.held['watch']!.complete();
       await looking;
       expect([for (final c in phone.cards) c['key']], ['served']);
+    });
+
+    test('accepted while it was being registered: the open page looks again, once', () async {
+      final push = await start(FakePhone(token: _aa));
+      final again = <String>[];
+      app.listen(pushArrivalsProvider, (_, next) => again.add(next.value ?? ''));
+      server.at[_one] = 'accepted';
+      await push.follow(order('placed'));
+      await settle();
+      expect(again, [_one]);
+      await push.follow(order('accepted'));
+      await push.follow(order('ready'));
+      await settle();
+      expect(again, [_one]);
+      expect([for (final c in phone.cards) c['key']], ['placed', 'accepted', 'ready']);
+      // Finished by then, and still at the same step.
+      server.finished.add(_two);
+      await push.follow(order('ready', id: _two));
+      await push.follow(order('placed', id: 'c' * 32));
+      await settle();
+      expect(again, [_one, _two]);
+    });
+
+    test('an order registered when the app started is not looked at twice', () async {
+      final push = await start(FakePhone(token: _aa));
+      await placed(_one);
+      await push.turnOn();
+      await settle();
+      expect(server.to('watch'), hasLength(1));
+      final again = <String>[];
+      app.listen(pushArrivalsProvider, (_, next) => again.add(next.value ?? ''));
+      await push.follow(order('accepted'));
+      await settle();
+      expect(again, isEmpty);
     });
 
     test('no token yet: the next look asks for it again', () async {
@@ -671,7 +708,7 @@ void main() {
       server.held['watch'] = Completer();
       final looking = push.follow(order('placed'));
       await settle();
-      await phone.says('live.token', {'order': _one, 'token': _card1});
+      unawaited(phone.says('live.token', {'order': _one, 'token': _card1}));
       await settle();
       expect(server.to('watch'), hasLength(1));
       expect(server.to('live'), isEmpty);
@@ -679,6 +716,19 @@ void main() {
       await looking;
       expect(server.rows, {(_one, _aa): _card1});
       expect(server.to('watch'), hasLength(1));
+    });
+
+    test('is answered only once the server has it: iOS keeps the app awake until then', () async {
+      final push = await start(FakePhone(token: _aa));
+      await push.follow(order('placed'));
+      server.held['live'] = Completer();
+      var answered = false;
+      final said = phone.says('live.token', {'order': _one, 'token': _card1}).then((_) => answered = true);
+      await settle();
+      expect((server.to('live').length, answered), (1, false));
+      server.held['live']!.complete();
+      await said;
+      expect(server.rows, {(_one, _aa): _card1});
     });
 
     test('that comes when registering failed has it tried again, and is sent after it', () async {
@@ -1036,7 +1086,7 @@ void main() {
       server.held['watch'] = Completer();
       final looking = push.follow(order('placed'));
       await settle();
-      await phone.says('token', {'kind': 'apns', 'token': _bb});
+      unawaited(phone.says('token', {'kind': 'apns', 'token': _bb}));
       server.held['watch']!.complete();
       await looking;
       await settle();

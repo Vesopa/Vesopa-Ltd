@@ -313,6 +313,18 @@ jobs:
               echo "setting $k: $(R "grep -q '^$k=.' '$REMOTE_APP/.env' && echo set || echo 'not set'")" >> "$out"
             done
             echo "auth client scrumv-express: $(R "mysql -N vesopasoftware_authdb -e \"SELECT COUNT(*) FROM applications WHERE slug='scrumv-express'\"" 2>/dev/null || echo 'check failed')" >> "$out"
+            # Vesopa Drop's files among them: what its order notifications need
+            # (src/drop_push_send.js). Apple: the two ids, and the key as a file
+            # or in .env itself. Google: the account's file.
+            if printf ' %s' $FILES | grep -qF ' src/drop_'; then
+              for k in APNS_KEY_ID APNS_TEAM_ID APNS_KEY_PATH APNS_PRIVATE_KEY APNS_ENV DROP_APNS_TOPIC FCM_SA_FILE; do
+                echo "setting $k: $(R "grep -q '^$k=.' '$REMOTE_APP/.env' && echo set || echo 'not set'")" >> "$out"
+              done
+              for k in APNS_KEY_PATH FCM_SA_FILE; do
+                echo "file named by $k: $(R "cd '$REMOTE_APP' && f=\$(sed -n 's/^$k=//p' .env | tail -1 | tr -d '\r\"') && [ -n \"\$f\" ] && [ -s \"\$f\" ] && echo there || echo 'not there'")" >> "$out"
+              done
+              echo "table drop_push_watch: $(R "mysql -N '$db' -e \"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db' AND table_name='drop_push_watch'\"" 2>/dev/null || echo 'check failed')" >> "$out"
+            fi
           fi
           cat "$out"
           { echo "### compare ($TARGET)"; echo '```'; cat "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -338,6 +350,17 @@ jobs:
               echo "$f: new, will be added"
               echo "$f" >> "$RUNNER_TEMP/to-copy"
               continue
+            fi
+            # Vesopa Drop's order notifications, going there for the first time.
+            # Git may well have more than one version of these by then, and the
+            # check below would call that "edited on the server", where there is
+            # nothing to lose. Once they are there it holds for them too.
+            if [ "$exists" = no ] && [ "$SETTINGS" = drop-accounts ]; then
+              case "$f" in src/drop_push.js|src/drop_push_send.js)
+                echo "$f: not on the server yet, will be added"
+                echo "$f" >> "$RUNNER_TEMP/to-copy"
+                continue ;;
+              esac
             fi
             # Line endings aside: a text file copied up from Windows with CRLF
             # is still the same version as git's LF one (2026-12-01). Binary
@@ -905,17 +928,33 @@ jobs:
           # Only said here, never a rollback.
           if [ "$SETTINGS" = drop-accounts ] && grep -qF "require('./drop_push')" vesopa_server/src/drop_accounts.js; then
             zeros=$(printf '%064d' 0)
-            ask() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' -d "$2" "https://$DOMAIN/api/public/drop/push/$1" || true; }
-            got=$(ask off "{\"token\":\"$zeros\"}")
-            if [ "$got" = 200 ]; then
-              echo "Order notifications: running"
-              # 404 (no such order) means this kind of device can be sent to; 503, that its key is missing.
-              for kind in apns fcm; do
-                got=$(ask watch "{\"kind\":\"$kind\",\"token\":\"$zeros\",\"order\":\"$zeros\"}")
-                if [ "$got" = 404 ]; then echo "Order notifications: $kind ready"; else echo "::warning::Order notifications: $kind answered $got, not 404. 503 means the server has no $kind key in its .env"; fi
-              done
-            else
+            got=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' -d "{\"token\":\"$zeros\"}" "https://$DOMAIN/api/public/drop/push/off" || true)
+            if [ "$got" != 200 ]; then
               echo "::warning::Order notifications are not running: https://$DOMAIN/api/public/drop/push/off answered $got, not 200 (404: drop_push.js did not start, see the back office's log; 503: its table is missing). Sign-in and everything else is up."
+            elif [ "$TARGET" = staging ]; then
+              echo "Order notifications: running, and sending nothing. Staging is a copy of live, with real customers' phones in it (isCopy in src/drop_push.js)."
+            else
+              echo "Order notifications: running"
+              # A key that is there may still be one Apple or Google refuses, so
+              # both are asked, about phones that do not exist (tryKeys in
+              # src/drop_push_send.js). "taken" is a yes to the key; that a
+              # message arrives is only seen on a real phone. This log is public:
+              # it says what they answered, never a key or an account.
+              printf '%s\n' \
+                "require('dotenv').config({ quiet: true });" \
+                "require('./src/drop_push_send').tryKeys()" \
+                "  .then((r) => { for (const [k, v] of Object.entries(r)) console.log(k + ': ' + v); })" \
+                "  .catch((e) => console.log('could not ask: ' + (e.code || e.name)))" \
+                "  .finally(() => process.exit());" > "$RUNNER_TEMP/try-keys.js"
+              ssh "$SERVER" "su - $APP_USER -c \"cd '$app' && timeout 60 node -\"" < "$RUNNER_TEMP/try-keys.js" 2>/dev/null \
+                | grep -E '^(iPhone alert|iPhone live card|Android|could not ask): ' > "$RUNNER_TEMP/tried-keys" || true
+              [ -s "$RUNNER_TEMP/tried-keys" ] || echo "could not ask: no answer from the server" > "$RUNNER_TEMP/tried-keys"
+              while read -r l; do
+                case "$l" in
+                  *": taken") echo "Order notifications, $l" ;;
+                  *) echo "::warning::Order notifications, $l. Those phones get none until this is put right." ;;
+                esac
+              done < "$RUNNER_TEMP/tried-keys"
             fi
           fi
           if [ -s "$RUNNER_TEMP/apple-nfc-public.txt" ]; then

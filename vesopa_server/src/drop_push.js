@@ -373,10 +373,11 @@ function createSweep({ pool, sender = createSender(), warn = quietly() }) {
     if (w.kind === 'fcm') return roads.data(w.token, m);
     if (w.live_token) {
       const r = await roads.activity(w.live_token, m);
-      if (r === 'ok') return 'ok';
+      // A card ends without a sound: refused or delivered is said out loud too.
+      if (r === 'ok' && !(m.alert && m.finished)) return 'ok';
       if (r === 'gone') await pool.execute('UPDATE drop_push_watch SET live_token = NULL WHERE id = ? AND live_token = ?', [w.id, w.live_token]);
       if (r === 'later' && !lastTry) return 'later';
-      // The card cannot be reached, so the ordinary notification says it.
+      // Otherwise the card cannot be reached, and the ordinary notification says it.
     }
     return m.alert ? roads.alert(w.token, m) : 'ok';
   }
@@ -505,14 +506,26 @@ function startDropPush({ pool, sender, every = EVERY_MS }) {
   return { stop: () => { clearInterval(timer); started.delete(pool); } };
 }
 
+/**
+ * Staging is filled with a copy of live: real customers' devices, their open
+ * orders, and live's own Apple and Google keys (tool/provision-staging.sh copies
+ * its .env). It would tell those phones whatever then happens to the copy. So on
+ * a staging database (…_staging, as tool/scrub-staging.sql has it) there are no
+ * keys: the routes answer 503, old rows still go, and nobody is told anything.
+ * DROP_PUSH_ON_STAGING=1 in its .env turns it on, to try a phone of our own.
+ */
+const isCopy = (env = process.env) => /_staging$/i.test(String(env.DB_NAME || '').trim()) && env.DROP_PUSH_ON_STAGING !== '1';
+
 /** What drop_accounts.js mounts: the routes, and the sweep started beside them. */
 function dropPush({ pool, sweep = true }) {
-  const sender = createSender();
+  const copy = isCopy();
+  if (copy) console.warn('[drop push] a staging copy: it sends nothing');
+  const sender = createSender(copy ? { env: {}, warn: () => {} } : {});
   const router = dropPushRoutes({ pool, sender });
   if (sweep) startDropPush({ pool, sender });
   return router;
 }
 
 module.exports = {
-  dropPush, dropPushRoutes, startDropPush, createSweep, keyOf, messageOf, callLimit, connectionOf, STAGES, DROP_NAMES, GAPS, MAX_TRIES,
+  dropPush, isCopy, dropPushRoutes, startDropPush, createSweep, keyOf, messageOf, callLimit, connectionOf, STAGES, DROP_NAMES, GAPS, MAX_TRIES,
 };

@@ -15,7 +15,9 @@ import '../data/push.dart';
 import 'adaptive.dart';
 
 /// One order, live: what stage it is at, from the restaurant's own screens,
-/// checked every 10 seconds while it is open.
+/// checked every 10 seconds while it is on the screen. Behind another tab it
+/// waits, and looks again the moment it is back, as it does when the app itself
+/// comes back to the front.
 class OrderPage extends ConsumerStatefulWidget {
   const OrderPage({super.key, required this.publicId, this.openPay, this.embedded = false});
 
@@ -36,7 +38,17 @@ class _OrderPageState extends ConsumerState<OrderPage> {
   TrackedOrder? _order;
   String? _error;
   Timer? _timer;
+  late final AppLifecycleListener _front;
   String? _lastHeadline;
+
+  /// Looks are numbered: they can overlap (the timer's and a notification's),
+  /// and an older answer that arrives last must not put the order, or its live
+  /// card, back a step.
+  int _asked = 0;
+  int _answered = 0;
+
+  /// Not behind another tab, nor in a pane there is no room for.
+  bool _showing = false;
 
   /// Orders whose "Get live updates" card was put away on this visit.
   final _notNow = <String>{};
@@ -48,11 +60,20 @@ class _OrderPageState extends ConsumerState<OrderPage> {
   @override
   void initState() {
     super.initState();
-    _load();
     if (widget.openPay != null) WidgetsBinding.instance.addPostFrameCallback((_) => _open(widget.openPay!));
-    _timer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (_order == null || !_order!.finished) _load();
-    });
+    _timer = Timer.periodic(const Duration(seconds: 10), (_) => _look());
+    // What came while the app was away is on the Lock Screen, not here yet.
+    _front = AppLifecycleListener(onResume: _look);
+  }
+
+  /// Also right after initState, for the first look.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final showing = Visibility.of(context);
+    if (showing == _showing) return;
+    _showing = showing;
+    _look();
   }
 
   /// The Orders pane may show another order in the same place.
@@ -63,20 +84,31 @@ class _OrderPageState extends ConsumerState<OrderPage> {
     _order = null;
     _error = null;
     _lastHeadline = null;
-    _load();
+    _look();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _front.dispose();
     super.dispose();
   }
 
+  /// Asks the restaurant again, if there is somebody to see it and anything
+  /// left to happen.
+  void _look() {
+    if (_showing && !(_order?.finished ?? false)) _load();
+  }
+
   Future<void> _load() async {
+    // Closed while the payment page was opening over it.
+    if (!mounted) return;
     final id = widget.publicId;
+    final look = ++_asked;
     try {
       final o = await ref.read(dropApiProvider).track(id);
-      if (!mounted || id != widget.publicId) return;
+      if (!mounted || id != widget.publicId || look < _answered) return;
+      _answered = look;
       if (_lastHeadline != null && _lastHeadline != o.headline) HapticFeedback.mediumImpact();
       _lastHeadline = o.headline;
       setState(() {
@@ -145,19 +177,16 @@ class _OrderPageState extends ConsumerState<OrderPage> {
     final ground = widget.embedded ? Colors.transparent : Drop.ink;
     return Scaffold(
       backgroundColor: ground,
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(kToolbarHeight),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: side - 20),
-          child: AppBar(
-            automaticallyImplyLeading: !widget.embedded,
-            centerTitle: widget.embedded ? false : null,
-            titleSpacing: widget.embedded ? 20 : null,
-            backgroundColor: ground,
-            foregroundColor: Drop.white,
-            surfaceTintColor: Colors.transparent,
-            title: Text(o == null ? 'Your order' : 'Order ${o.number}', style: Drop.display(19)),
-          ),
+      appBar: inLineWith(
+        side,
+        AppBar(
+          automaticallyImplyLeading: !widget.embedded,
+          centerTitle: widget.embedded ? false : null,
+          titleSpacing: widget.embedded ? 20 : null,
+          backgroundColor: ground,
+          foregroundColor: Drop.white,
+          surfaceTintColor: Colors.transparent,
+          title: Text(o == null ? 'Your order' : 'Order ${o.number}', style: Drop.display(19)),
         ),
       ),
       body: o == null
@@ -199,10 +228,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
                               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _progress(o)),
                             ),
                             const SizedBox(width: 32),
-                            SizedBox(
-                              width: 380,
-                              child: Column(children: [_details(o), ..._live(o, push)]),
-                            ),
+                            SizedBox(width: 380, child: Column(children: [_details(o), ..._live(o, push)])),
                           ],
                         ),
                       ]
@@ -217,10 +243,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
     _Hero(key: _hero, order: o),
     const SizedBox(height: 18),
     Semantics(liveRegion: true, child: Text(o.headline, style: Drop.display(28, height: 1.1))),
-    if (o.statusNote != null) ...[
-      const SizedBox(height: 6),
-      Text(o.statusNote!, style: const TextStyle(color: Drop.softer, height: 1.4)),
-    ],
+    if (o.statusNote != null) ...[const SizedBox(height: 6), Text(o.statusNote!, style: const TextStyle(color: Drop.softer, height: 1.4))],
     if (!o.finished && !o.awaitingPayment && o.etaMinutes != null) ...[
       const SizedBox(height: 6),
       Text(
@@ -268,10 +291,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
     if (o.delivery?.cashDuePence != null && o.delivery!.cashDuePence! > 0 && o.delivery!.state != 'delivered') ...[
       const SizedBox(height: 14),
       _Box(
-        child: Text(
-          'Please pay ${money(o.delivery!.cashDuePence!)} in cash to the driver.',
-          style: const TextStyle(color: Drop.white),
-        ),
+        child: Text('Please pay ${money(o.delivery!.cashDuePence!)} in cash to the driver.', style: const TextStyle(color: Drop.white)),
       ),
     ],
   ];
@@ -343,47 +363,68 @@ class _OrderPageState extends ConsumerState<OrderPage> {
   );
 
   /// Live updates for an order still on its way: an offer when the system has
-  /// never asked, a quiet line when they are on, nothing otherwise.
+  /// never asked, a quiet line once they are allowed, nothing otherwise. The
+  /// line goes by what the server said: allowed is not yet followed.
   List<Widget> _live(TrackedOrder o, PushState push) {
     if (o.finished || o.isDemo) return const [];
     if (push.working) {
-      return const [
-        SizedBox(height: 14),
-        Row(
-          key: Key('live-on'),
-          children: [
-            Icon(Icons.notifications_active_outlined, size: 17, color: Drop.lime),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text('Live updates are on for this order.', style: TextStyle(color: Drop.soft, fontSize: 13)),
-            ),
-          ],
-        ),
-      ];
+      return switch (push.orders[o.publicId]) {
+        true => const [SizedBox(height: 14), _LiveLine('Live updates are on for this order.', key: Key('live-on'), on: true)],
+        false => const [
+          SizedBox(height: 14),
+          _LiveLine('We could not turn on live updates yet. This page still updates by itself.', key: Key('live-not-yet'), on: false),
+        ],
+        // Not asked yet, or an old order that is not followed.
+        null => const [],
+      };
     }
     // Nothing more to tell once a collection order is ready.
     final nothingToCome = !o.isDelivery && o.status == 'ready';
     if (!push.on || push.permission != PushPermission.ask || nothingToCome || _notNow.contains(o.publicId)) return const [];
     return [
       const SizedBox(height: 18),
-      _LiveOffer(
-        delivery: o.isDelivery,
-        onTurnOn: _turningOn ? null : _turnOn,
-        onNotNow: () => setState(() => _notNow.add(o.publicId)),
-      ),
+      _LiveOffer(order: o, onTurnOn: _turningOn ? null : _turnOn, onNotNow: () => setState(() => _notNow.add(o.publicId))),
     ];
   }
 }
 
+class _LiveLine extends StatelessWidget {
+  const _LiveLine(this.text, {super.key, required this.on});
+
+  final String text;
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(on ? Icons.notifications_active_outlined : Icons.notifications_off_outlined, size: 17, color: on ? Drop.lime : Drop.soft),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(text, style: const TextStyle(color: Drop.soft, fontSize: 13)),
+      ),
+    ],
+  );
+}
+
 /// Asked here, where it makes sense, and never at launch.
 class _LiveOffer extends StatelessWidget {
-  const _LiveOffer({required this.delivery, required this.onTurnOn, required this.onNotNow});
+  const _LiveOffer({required this.order, required this.onTurnOn, required this.onNotNow});
 
-  final bool delivery;
+  final TrackedOrder order;
 
   /// Null while the system is asking its question.
   final VoidCallback? onTurnOn;
   final VoidCallback onNotNow;
+
+  /// Only what is still to come for this order.
+  String get _news {
+    final toCome = switch (order.stageKey) {
+      'paying' || 'placed' => order.isDelivery ? 'accepted, on its way and delivered' : 'accepted and ready',
+      'out' => 'delivered',
+      _ => order.isDelivery ? 'on its way and delivered' : 'ready',
+    };
+    return 'We will tell you when it is $toCome, or if something goes wrong. Never adverts.';
+  }
 
   @override
   Widget build(BuildContext context) => _Box(
@@ -407,10 +448,7 @@ class _LiveOffer extends StatelessWidget {
                 style: TextStyle(color: Drop.white, fontWeight: FontWeight.w700, fontSize: 15),
               ),
               const SizedBox(height: 3),
-              Text(
-                'We will tell you when it is ${delivery ? 'accepted, on its way and delivered' : 'accepted and ready'}. Nothing else, ever.',
-                style: const TextStyle(color: Drop.softer, fontSize: 13.5),
-              ),
+              Text(_news, style: const TextStyle(color: Drop.softer, fontSize: 13.5)),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 6,
@@ -489,9 +527,7 @@ class _HeroState extends State<_Hero> with SingleTickerProviderStateMixin {
         border: big ? Border.all(color: Drop.line) : null,
         gradient: RadialGradient(
           center: big ? Alignment(x * .65, 0) : Alignment.center,
-          colors: big
-              ? const [Color(0xFF34420C), Color(0xFF1D2210), Drop.card]
-              : const [Color(0xFF34420C), Color(0xFF141709), Drop.ink],
+          colors: big ? const [Color(0xFF34420C), Color(0xFF1D2210), Drop.card] : const [Color(0xFF34420C), Color(0xFF141709), Drop.ink],
           stops: const [0, .55, 1],
           radius: 1.1,
         ),
@@ -504,7 +540,10 @@ class _HeroState extends State<_Hero> with SingleTickerProviderStateMixin {
           child: AnimatedBuilder(
             animation: _c,
             builder: (_, child) => Transform.translate(offset: Offset(0, riding ? -3 * _c.value : 0), child: child),
-            child: Opacity(opacity: o.stopped ? .35 : 1, child: Image.asset('assets/brand/scooter.png', height: height * 120 / 170)),
+            child: Opacity(
+              opacity: o.stopped ? .35 : 1,
+              child: Image.asset('assets/brand/scooter.png', height: height * 120 / 170),
+            ),
           ),
         ),
       ),

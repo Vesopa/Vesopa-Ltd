@@ -55,6 +55,8 @@ class DetailsNotifier extends AsyncNotifier<MyDetails> {
   }
 
   Future<void> forget() async {
+    // Read first: what is still being read would come back after this.
+    await future;
     state = const AsyncData(MyDetails(remember: false));
     try {
       final p = await SharedPreferences.getInstance();

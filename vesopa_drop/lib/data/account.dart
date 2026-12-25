@@ -226,6 +226,8 @@ class SessionNotifier extends AsyncNotifier<Session> {
     final t = state.value?.token;
     if (t != null) await ref.read(accountApiProvider).delete(t);
     await signOut();
+    // The name, phone number and address kept for the next checkout go too.
+    await ref.read(detailsProvider.notifier).forget();
   }
 
   /// After an order: put it on the account. Never stops or delays the order.

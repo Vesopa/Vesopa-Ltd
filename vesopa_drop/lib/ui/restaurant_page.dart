@@ -342,6 +342,7 @@ class _RestaurantPageState extends ConsumerState<RestaurantPage> {
                             width: box.maxWidth - sides.horizontal,
                             text: text,
                             tall: tall,
+                            basketBeside: beside,
                           )
                         else
                           ..._phoneMenu(
@@ -399,7 +400,11 @@ class _RestaurantPageState extends ConsumerState<RestaurantPage> {
                 ),
               ),
             ),
-            if (beside) SizedBox(width: Fit.sidePane + MediaQuery.paddingOf(context).right, child: const BasketPanel()),
+            if (beside)
+              SizedBox(
+                width: Fit.sidePane + MediaQuery.paddingOf(context).right,
+                child: BasketPanel(slug: r.slug),
+              ),
           ],
         ),
       ),
@@ -499,6 +504,7 @@ class _RestaurantPageState extends ConsumerState<RestaurantPage> {
     required double width,
     required double text,
     required bool tall,
+    required bool basketBeside,
   }) {
     final columns = Fit.columns(width, min: 208 * text.clamp(1.0, 1.5), most: 6);
     const gap = 16.0;
@@ -528,20 +534,29 @@ class _RestaurantPageState extends ConsumerState<RestaurantPage> {
         child: Padding(
           // In line with the name, which stands beside the back button.
           padding: sides + const EdgeInsets.only(top: 24, left: 44 + _WideTitle.gap),
-          child: _OpenLine(restaurant: r),
+          child: _OpenLine(
+            restaurant: r,
+            // The basket beside the menu says these, unless it is another restaurant's.
+            times: basketBeside && !basket.isEmpty && basket.slug != r.slug
+                ? _facts(r, mode: mode, delivers: delivers, deliveryMinutes: deliveryMinutes)
+                : const [],
+          ),
         ),
       ),
       if (tall) PinnedHeaderSliver(child: title) else SliverToBoxAdapter(child: title),
-      // A search shows its matches straight under the box, not behind the keyboard.
-      if (_query.isEmpty)
+      // A search shows its matches straight under the box, not behind the
+      // keyboard. With the basket beside it, the menu starts right under the
+      // name (the approved design): the hours are in the line above it, and
+      // the delivery and collection times on the basket's switch.
+      if (_query.isEmpty && (!basketBeside || !r.canOrder || r.offer != null))
         SliverToBoxAdapter(
           child: Padding(
-            padding: sides + const EdgeInsets.only(top: 6, bottom: 8),
+            padding: sides + EdgeInsets.only(top: basketBeside ? 2 : 6, bottom: 8),
             child: _WideFacts(
               restaurant: r,
               width: width,
               text: text,
-              cover: _cover(r, radius: 24),
+              cover: basketBeside ? null : _cover(r, radius: 24),
               mode: mode,
               delivers: delivers,
               deliveryMinutes: deliveryMinutes,
@@ -651,7 +666,9 @@ class _WideTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final beside = width >= 640 * text.clamp(1.0, 1.6);
+    // Room for the longest pilot name on one line, and the search: from an
+    // iPad mini on its side, with the basket beside the menu.
+    final beside = width >= 628 * text.clamp(1.0, 1.6);
     final title = Row(
       children: [
         _RoundButton(icon: Icons.arrow_back_rounded, label: 'Back', circle: true, onTap: onBack),
@@ -667,7 +684,7 @@ class _WideTitle extends StatelessWidget {
             ),
           ),
         ),
-        if (beside) ...[const SizedBox(width: 12), SizedBox(width: width >= 690 ? 300 : 256, child: search)],
+        if (beside) ...[const SizedBox(width: 12), SizedBox(width: width >= 690 ? 300 : 240, child: search)],
       ],
     );
     return Container(
@@ -761,7 +778,8 @@ class _NothingFound extends StatelessWidget {
 }
 
 /// The cover picture and what a person needs to know before ordering, side by
-/// side: the menu itself starts in the top half of the window.
+/// side: the menu itself starts in the top half of the window. Without a
+/// [cover], only what is out of the ordinary: closed, or an offer.
 class _WideFacts extends StatelessWidget {
   const _WideFacts({
     required this.restaurant,
@@ -776,22 +794,27 @@ class _WideFacts extends StatelessWidget {
   final Restaurant restaurant;
   final double width;
   final double text;
-  final Widget cover;
+  final Widget? cover;
   final OrderMode mode;
   final bool? delivers;
   final int? deliveryMinutes;
+
+  static const _height = 208.0;
 
   @override
   Widget build(BuildContext context) {
     final r = restaurant;
     final facts = _facts(r, mode: mode, delivers: delivers, deliveryMinutes: deliveryMinutes);
-    // The photos are 800 px wide: past about 560 they start to blur.
-    final picture = math.min(width * .62, 560.0);
+    final cover = this.cover;
+    // No wider than twice its height, or the food is cut off above and below.
+    final picture = math.min(width * .62, _height * 2);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (!r.canOrder) ...[_ClosedLine(restaurant: r), const SizedBox(height: 12)],
-        if (width >= 500 * text)
+        if (!r.canOrder) ...[_ClosedLine(restaurant: r), SizedBox(height: cover == null ? 4 : 12)],
+        if (cover == null)
+          const SizedBox.shrink()
+        else if (width >= 500 * text)
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -799,7 +822,7 @@ class _WideFacts extends StatelessWidget {
                 SizedBox(
                   width: picture,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 208),
+                    constraints: const BoxConstraints(minHeight: _height),
                     // Not in the row's height sums, or the photo's own size would set them.
                     child: Stack(children: [Positioned.fill(child: cover)]),
                   ),
@@ -825,7 +848,7 @@ class _WideFacts extends StatelessWidget {
             ],
           ),
         ],
-        if (r.offer != null) ...[const SizedBox(height: 12), _OfferLine(r.offer!)],
+        if (r.offer != null) ...[SizedBox(height: cover == null ? 0 : 12), _OfferLine(r.offer!)],
       ],
     );
   }
@@ -1191,9 +1214,12 @@ class _Header extends StatelessWidget {
 
 /// Open or closed, today's hours, and the restaurant's own line about itself.
 class _OpenLine extends StatelessWidget {
-  const _OpenLine({required this.restaurant});
+  const _OpenLine({required this.restaurant, this.times = const []});
 
   final Restaurant restaurant;
+
+  /// Delivery and collection times to say here too.
+  final List<_Fact> times;
 
   @override
   Widget build(BuildContext context) {
@@ -1219,7 +1245,12 @@ class _OpenLine extends StatelessWidget {
           ),
         ),
         Text(
-          [?hours, if (r.subtitle.isNotEmpty) r.subtitle].join(' · '),
+          [
+            ?hours,
+            for (final t in times)
+              if (t.label != _until) '${t.label} ${t.value.toLowerCase()}',
+            if (r.subtitle.isNotEmpty) r.subtitle,
+          ].join(' · '),
           style: const TextStyle(fontSize: 13, color: Color(0xFF5E5E57), fontWeight: FontWeight.w500),
         ),
       ],
@@ -1267,13 +1298,15 @@ class _ClosedLine extends StatelessWidget {
   }
 }
 
+const _until = 'Open until';
+
 /// Delivery and collection times and when it shuts: beside each other on a
 /// phone, down the side of the picture on a wide window.
 List<_Fact> _facts(Restaurant r, {required OrderMode mode, bool? delivers, int? deliveryMinutes}) => [
   if (delivers != null)
     _Fact(deliveryMinutes != null ? '$deliveryMinutes min' : 'Not now', 'Delivery', on: mode == OrderMode.delivery && delivers == true),
   if (r.collectionMinutes != null) _Fact('${r.collectionMinutes} min', 'Collection', on: mode == OrderMode.collection),
-  _Fact(r.closes == null ? '—' : r.closes!, 'Open until'),
+  _Fact(r.closes == null ? '—' : r.closes!, _until),
 ];
 
 class _Fact extends StatelessWidget {

@@ -306,6 +306,18 @@ void main() {
       expect(find.text('Your order'), findsNothing);
     });
 
+    testWidgets('remembers the details "on this phone", or "on this device" in a window no phone has', (tester) async {
+      fill(await open(tester, const Size(592, 1800), home: const Opener(_toCheckout)));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Remember my details on this phone'), findsOneWidget);
+      for (final width in const [678.0, 1194.0]) {
+        await resize(tester, Size(width, 1800));
+        expect(find.text('Remember my details on this device'), findsOneWidget);
+        expect(find.textContaining('this phone'), findsNothing);
+      }
+    });
+
     testWidgets('typed words, the way to pay, the error and the cursor survive every resize', (tester) async {
       final box = await open(
         tester,
@@ -534,6 +546,47 @@ void main() {
         expect(tester.takeException(), isNull);
         tester.view.viewInsets = FakeViewPadding.zero;
         await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('on a phone too: the sheet stands on the keyboard, and goes back down after it', (tester) async {
+      final note = find.byKey(const Key('note')), add = find.byKey(const Key('add'));
+      for (final (size, keyboard) in const [
+        (Size(375, 812), 336.0),
+        (Size(320, 568), 253.0),
+        (Size(375, 1194), 400.0), // Slide Over
+        (Size(507, 480), 260.0),
+      ]) {
+        for (final name in ['Hooker', 'DBL Bacon Cheese Burger']) {
+          final why = '$name at $size';
+          await openDish(tester, size, name);
+          tester.view.padding = tester.view.viewPadding = const FakeViewPadding(top: 47, bottom: 34);
+          await tester.pumpAndSettle();
+          final before = tester.getRect(add);
+          await tester.ensureVisible(find.byKey(const Key('note'), skipOffstage: false));
+          await tester.pumpAndSettle();
+          await tester.showKeyboard(note);
+          for (final share in const [.2, .5, .8, 1.0]) {
+            tester.view.viewInsets = FakeViewPadding(bottom: keyboard * share);
+            tester.view.padding = FakeViewPadding(top: 47, bottom: (34 - keyboard * share).clamp(0, 34));
+            await tester.pump(const Duration(milliseconds: 60));
+          }
+          await tester.enterText(note, 'No onions, sauce on the side');
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: why);
+          final button = tester.getRect(add), words = tester.getRect(find.descendant(of: note, matching: find.byType(EditableText)));
+          expect(button.bottom, lessThanOrEqualTo(size.height - keyboard), reason: why);
+          expect(words.bottom, lessThan(button.top), reason: why);
+          expect(words.top, greaterThan(47), reason: why);
+          expect(note.hitTestable(), findsOneWidget, reason: why);
+          expect(add.hitTestable(), findsOneWidget, reason: why);
+
+          tester.view.viewInsets = FakeViewPadding.zero;
+          tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
+          await tester.pumpAndSettle();
+          expect(tester.getRect(add), before, reason: why);
+          await tester.pumpWidget(const SizedBox());
+        }
       }
     });
 

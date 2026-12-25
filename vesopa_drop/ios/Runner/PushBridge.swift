@@ -209,10 +209,13 @@ final class PushBridge {
     if let order = order(in: notification) { open(order) }
   }
 
-  /// `vesopadrop://order/<public id>`, from the live card.
+  /// `vesopadrop://order/<public id>`, from the live card. Any app or web page
+  /// can open such a link, and an order that is opened is followed and may offer
+  /// Pay: so only an order that has a live card on this device.
   func opened(_ links: Set<UIOpenURLContext>) {
+    guard #available(iOS 16.2, *) else { return }
     for link in links {
-      if let order = OrderLink.order(in: link.url) { open(order) }
+      if let order = OrderLink.order(in: link.url), LiveActivities.shared.has(order) { open(order) }
     }
   }
 

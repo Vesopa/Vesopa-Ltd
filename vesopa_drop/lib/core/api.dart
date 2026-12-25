@@ -72,7 +72,9 @@ class ApiClient {
       res = await go().timeout(timeout);
     } on TimeoutException {
       throw const ApiException(0, 'The restaurant\'s system took too long to answer. Check your connection and try again.');
-    } on SocketException {
+    } on IOException {
+      // No network, or one that breaks the secure connection, as public Wi-Fi
+      // does until its own sign-in page has been filled in (a TlsException).
       throw const ApiException(0, 'No internet connection. Check your connection and try again.');
     } on http.ClientException {
       throw const ApiException(0, 'No internet connection. Check your connection and try again.');

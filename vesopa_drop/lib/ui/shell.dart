@@ -13,12 +13,41 @@ import 'rail.dart';
 
 /// The app's frame: the pages, with the floating tab bar under them on a
 /// phone-sized window and the side rail beside them on a wider one.
-class Shell extends ConsumerWidget {
+class Shell extends ConsumerStatefulWidget {
   const Shell({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends ConsumerState<Shell> {
+  static const _pages = [
+    HomePage(),
+    _NotYet(title: 'Search', icon: Icons.search_rounded, text: 'Use the search box on Home to find a dish or a restaurant.'),
+    OrdersTab(),
+    AccountTab(),
+  ];
+
+  /// One each. All four pages are always here, and with one between them a
+  /// keyboard's Page Down (or a tap on the status bar) would not know which
+  /// of their lists it is for.
+  late final _scrolls = [for (final _ in _pages) ScrollController()];
+
+  @override
+  void dispose() {
+    for (final c in _scrolls) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final tab = ref.watch(shellTabProvider);
+    return PrimaryScrollController(controller: _scrolls[tab], child: _frame(context, tab));
+  }
+
+  Widget _frame(BuildContext context, int tab) {
     final wide = Fit.of(context).wide;
     return Scaffold(
       // Left on without a tab bar too (it then does nothing): switching it
@@ -40,16 +69,7 @@ class Shell extends ConsumerWidget {
                 child: FocusTraversalGroup(
                   child: IndexedStack(
                     index: tab,
-                    children: const [
-                      HomePage(),
-                      _NotYet(
-                        title: 'Search',
-                        icon: Icons.search_rounded,
-                        text: 'Search across every restaurant, with filters, arrives in the next build. Search on Home works now.',
-                      ),
-                      OrdersTab(),
-                      AccountTab(),
-                    ],
+                    children: [for (final (i, page) in _pages.indexed) PrimaryScrollController(controller: _scrolls[i], child: page)],
                   ),
                 ),
               ),
@@ -148,8 +168,8 @@ class _TabBar extends ConsumerWidget {
   }
 }
 
-/// A tab whose screens are built in a later step: says so plainly rather
-/// than showing something that does not work.
+/// A tab without screens of its own yet: says where to go instead, rather than
+/// showing something that does not work.
 class _NotYet extends StatelessWidget {
   const _NotYet({required this.title, required this.icon, required this.text});
 

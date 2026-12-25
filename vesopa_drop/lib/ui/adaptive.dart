@@ -41,6 +41,17 @@ abstract final class Fit {
       ((width + gap) / (min + gap)).floor().clamp(1, most);
 }
 
+/// The [bar] of a page whose content starts [margin] in from the sides, over
+/// that content instead of in the window's corners. As ever on a phone, where
+/// the margin is small.
+PreferredSizeWidget inLineWith(double margin, AppBar bar) => PreferredSize(
+  preferredSize: bar.preferredSize,
+  child: Padding(
+    padding: EdgeInsets.symmetric(horizontal: margin > 20 ? margin - 20 : 0),
+    child: bar,
+  ),
+);
+
 /// Its child, centred and never wider than [width].
 class MaxWidth extends StatelessWidget {
   const MaxWidth({super.key, this.width = Fit.form, this.alignment = Alignment.topCenter, required this.child});

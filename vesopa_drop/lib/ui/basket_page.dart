@@ -58,28 +58,32 @@ class BasketPage extends ConsumerWidget {
     final restaurant = (ref.watch(restaurantsProvider).value ?? const <Restaurant>[]).where((r) => r.slug == b.slug).firstOrNull;
     final pad = MediaQuery.paddingOf(context);
     // One column, centred once the window is wider than it needs.
-    final margin = max(16.0 + max(pad.left, pad.right), (MediaQuery.sizeOf(context).width - Fit.form) / 2);
+    final edge = max(pad.left, pad.right);
+    final margin = max(16.0 + edge, (MediaQuery.sizeOf(context).width - Fit.form) / 2);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         backgroundColor: Drop.paper,
-        appBar: AppBar(
-          backgroundColor: Drop.paper,
-          surfaceTintColor: Colors.transparent,
-          foregroundColor: Drop.ink,
-          leading: IconButton(tooltip: 'Close', icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
-          title: Text('Your basket', style: Drop.display(20, color: Drop.ink)),
-          actions: [
-            if (!b.isEmpty)
-              TextButton(
-                onPressed: () => _emptyBasket(context, ref),
-                child: const Text(
-                  'Empty',
-                  style: TextStyle(color: Color(0xFF9B1C0C), fontWeight: FontWeight.w700),
+        appBar: inLineWith(
+          margin - edge,
+          AppBar(
+            backgroundColor: Drop.paper,
+            surfaceTintColor: Colors.transparent,
+            foregroundColor: Drop.ink,
+            leading: IconButton(tooltip: 'Close', icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
+            title: Text('Your basket', style: Drop.display(20, color: Drop.ink)),
+            actions: [
+              if (!b.isEmpty)
+                TextButton(
+                  onPressed: () => _emptyBasket(context, ref),
+                  child: const Text(
+                    'Empty',
+                    style: TextStyle(color: Color(0xFF9B1C0C), fontWeight: FontWeight.w700),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
         body: b.isEmpty
             ? _Empty(onBrowse: () => Navigator.pop(context))
@@ -224,9 +228,15 @@ class _Mode extends StatelessWidget {
         child: Semantics(
           selected: on,
           button: true,
-          child: dark
-              ? InkWell(onTap: choose, borderRadius: BorderRadius.circular(11), child: face)
-              : GestureDetector(onTap: choose, child: face),
+          child: InkWell(
+            onTap: choose,
+            borderRadius: BorderRadius.circular(dark ? 11 : 12),
+            // The other half filling in says it was tapped; no ripple.
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: Colors.transparent,
+            enableFeedback: false,
+            child: face,
+          ),
         ),
       );
     }
@@ -237,11 +247,14 @@ class _Mode extends StatelessWidget {
         color: dark ? const Color(0x12FFFFFF) : const Color(0xFFEDEDE8),
         borderRadius: BorderRadius.circular(dark ? 14 : 16),
       ),
-      child: Row(
-        children: [
-          tab(OrderMode.delivery, delivers == false ? 'No delivery now' : 'Delivery', deliveryMinutes),
-          tab(OrderMode.collection, 'Collection', restaurant?.collectionMinutes),
-        ],
+      child: Material(
+        type: MaterialType.transparency,
+        child: Row(
+          children: [
+            tab(OrderMode.delivery, delivers == false ? 'No delivery now' : 'Delivery', deliveryMinutes),
+            tab(OrderMode.collection, 'Collection', restaurant?.collectionMinutes),
+          ],
+        ),
       ),
     );
   }
@@ -259,8 +272,16 @@ class _Line extends StatelessWidget {
     final l = line;
     final ink = dark ? Drop.white : null;
     final small = dark ? Drop.soft : const Color(0xFF5E5E57);
+    final many = QtyStepper(value: l.qty, label: l.dish.name, dark: dark, onChanged: onQty);
+    final price = Text(
+      money(l.totalPence),
+      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: ink),
+    );
+    // Where there is room the prices line up above the subtotal; a phone, or
+    // very large text, keeps each beside its own buttons.
+    final column = (dark || Fit.of(context).wide) && MediaQuery.textScalerOf(context).scale(1) <= 1.4;
     return Padding(
-      padding: dark ? const EdgeInsets.symmetric(vertical: 14) : const EdgeInsets.all(12),
+      padding: dark ? const EdgeInsets.symmetric(vertical: 14) : EdgeInsets.fromLTRB(12, 12, column ? 16 : 12, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -293,18 +314,18 @@ class _Line extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 8),
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    QtyStepper(value: l.qty, label: l.dish.name, dark: dark, onChanged: onQty),
-                    Text(
-                      money(l.totalPence),
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: ink),
-                    ),
-                  ],
-                ),
+                if (column)
+                  Row(
+                    children: [
+                      many,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Align(alignment: Alignment.centerRight, child: price),
+                      ),
+                    ],
+                  )
+                else
+                  Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 8, children: [many, price]),
               ],
             ),
           ),
@@ -367,7 +388,11 @@ class _Empty extends StatelessWidget {
 /// approved iPad design): black, as tall and wide as the box it is given, the
 /// lines scrolling between the title and the button.
 class BasketPanel extends ConsumerStatefulWidget {
-  const BasketPanel({super.key});
+  const BasketPanel({super.key, this.slug});
+
+  /// The restaurant whose menu it is beside. Until something is in the basket,
+  /// the delivery and collection times are that restaurant's.
+  final String? slug;
 
   @override
   ConsumerState<BasketPanel> createState() => _BasketPanelState();
@@ -398,14 +423,22 @@ class _BasketPanelState extends ConsumerState<BasketPanel> {
   Widget build(BuildContext context) {
     final b = ref.watch(basketProvider);
     final mode = ref.watch(orderModeProvider);
-    final restaurant = (ref.watch(restaurantsProvider).value ?? const <Restaurant>[]).where((r) => r.slug == b.slug).firstOrNull;
+    final slug = b.slug ?? widget.slug;
+    final restaurant = (ref.watch(restaurantsProvider).value ?? const <Restaurant>[]).where((r) => r.slug == slug).firstOrNull;
     ref.listen(basketProvider, (was, now) {
       if (was != null && !was.isEmpty && was.slug == now.slug && now.lines.length > was.lines.length) _showLast();
     });
-    final delivers = b.slug == null ? null : ref.watch(deliversProvider(b.slug!));
-    final deliveryMinutes = b.slug == null ? null : ref.watch(deliveryMinutesProvider(b.slug!));
     final pad = MediaQuery.paddingOf(context);
     final left = 20.0, right = 20.0 + pad.right;
+
+    final ways = _Mode(
+      mode: mode,
+      restaurant: restaurant,
+      delivers: slug == null ? null : ref.watch(deliversProvider(slug)),
+      deliveryMinutes: slug == null ? null : ref.watch(deliveryMinutesProvider(slug)),
+      onChanged: (m) => ref.read(orderModeProvider.notifier).set(m),
+      dark: true,
+    );
 
     final note = Text(_feeNote(mode), style: const TextStyle(fontSize: 12.5, color: Drop.soft, height: 1.4));
 
@@ -436,26 +469,30 @@ class _BasketPanelState extends ConsumerState<BasketPanel> {
                           ),
                         ),
                         if (!b.isEmpty)
-                          TextButton(
+                          IconButton(
+                            tooltip: 'Empty basket',
                             onPressed: () => _emptyBasket(context, ref),
-                            style: TextButton.styleFrom(foregroundColor: Drop.softer, minimumSize: const Size(44, 44)),
-                            child: const Text('Empty', style: TextStyle(fontWeight: FontWeight.w700)),
+                            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                            icon: const Icon(Icons.delete_outline_rounded, size: 22, color: Color(0xFFFF8A7A)),
                           ),
                       ],
                     ),
                   ),
-                  if (b.isEmpty)
-                    Expanded(child: _PanelEmpty(padding: EdgeInsets.fromLTRB(left, 12, right, pad.bottom + 24)))
-                  else ...[
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(left, 2, right, 14),
-                      child: Text(
-                        b.restaurant ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13.5, color: Drop.soft, fontWeight: FontWeight.w600),
-                      ),
+                  // Here before there is anything in the basket too, so nothing
+                  // moves when the first dish is added.
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(left, 2, right, 14),
+                    child: Text(
+                      b.restaurant ?? restaurant?.name ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13.5, color: Drop.soft, fontWeight: FontWeight.w600),
                     ),
+                  ),
+                  if (b.isEmpty) ...[
+                    Padding(padding: EdgeInsets.fromLTRB(left, 0, right, 0), child: ways),
+                    Expanded(child: _PanelEmpty(padding: EdgeInsets.fromLTRB(left, 12, right, pad.bottom + 24))),
+                  ] else ...[
                     Expanded(
                       child: SingleChildScrollView(
                         controller: _scroll,
@@ -463,14 +500,7 @@ class _BasketPanelState extends ConsumerState<BasketPanel> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _Mode(
-                              mode: mode,
-                              restaurant: restaurant,
-                              delivers: delivers,
-                              deliveryMinutes: deliveryMinutes,
-                              onChanged: (m) => ref.read(orderModeProvider.notifier).set(m),
-                              dark: true,
-                            ),
+                            ways,
                             const SizedBox(height: 4),
                             for (var i = 0; i < b.lines.length; i++) ...[
                               if (i > 0) const Divider(height: 1, color: Drop.line),

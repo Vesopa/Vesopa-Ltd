@@ -3,7 +3,10 @@
 # Pull requests that change the app: analyse, test, and build both phones (an
 # Android APK signed with the debug key, for testing phones only, kept as a
 # download on the run; an unsigned iPhone build that proves it compiles, with the
-# order's live card inside). No secret is used.
+# order's live card inside). No secret is used. The Android and iPhone halves of
+# the order notifications have tests of their own, run after each build, and the
+# server's half (vesopa_server/src/drop_push*.js) is tested here too: the three
+# must say the same words, so a change to one runs them all.
 #
 # Store builds (owner, 2026-12-24: "Do whatever is possible by your side to
 # publish the app asap"), the same way as Scrum V Express's own workflow, which
@@ -27,7 +30,8 @@
 #   Android       google-services.json for com.vesopa.drop, fetched from the
 #                 "vesopa" Firebase project with FIREBASE_SERVICE_ACCOUNT_JSON
 #                 (or PLAY_SERVICE_ACCOUNT_JSON). Without it the bundle is
-#                 built with no notifications, and the run says so
+#                 built with no notifications, and the run says so; with "play"
+#                 the run stops there, before anything is built
 
 name: Vesopa Drop - build
 
@@ -36,6 +40,9 @@ on:
     paths:
       - 'vesopa_drop/**'
       - '.github/workflows/vesopa-drop-build.yml'
+      - 'vesopa_server/src/drop_*.js'
+      - 'vesopa_server/schema/schema_drop_*.sql'
+      - 'vesopa_server/test/drop-*.test.js'
   workflow_dispatch:
     inputs:
       api:
@@ -94,6 +101,37 @@ jobs:
           flutter analyze
           flutter test
 
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # They bring an Apple and a Google of their own: nothing is sent.
+      - name: The server's half (sign-in and order notifications)
+        working-directory: vesopa_server
+        env:
+          DINEIN_TEST_USER: root
+          DINEIN_TEST_PASS: test
+        run: |
+          npm ci --no-audit --no-fund
+          for t in drop-accounts drop-push; do
+            node "test/$t.test.js" 2>&1 | tee "$RUNNER_TEMP/$t.txt"
+            # With no database they skip themselves, which is not a pass.
+            grep -qE '^ +[1-9][0-9]* passed, 0 failed$' "$RUNNER_TEMP/$t.txt" || { echo "::error::$t.test.js did not pass"; exit 1; }
+          done
+
   android:
     needs: test
     runs-on: ubuntu-latest
@@ -127,6 +165,18 @@ jobs:
           name: vesopa-drop-android-test
           path: vesopa_drop/build/vesopa-drop-test.apk
           retention-days: 14
+      # The notification, its taps and its messages (android/app/src/test), after
+      # the build because Flutter puts gradlew there then. Java 21: the pretend
+      # Android 16 and 17 they run on need it, the app itself does not.
+      - uses: actions/setup-java@v4
+        if: env.SIGNED != 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Android tests (order notifications)
+        if: env.SIGNED != 'true'
+        working-directory: vesopa_drop/android
+        run: ./gradlew :app:testDebugUnitTest --console=plain
 
       - name: Upload key
         if: env.SIGNED == 'true'
@@ -155,7 +205,9 @@ jobs:
 
       # As go-android.yml. The Google Services plugin goes in only when this file
       # is there (android/app/build.gradle.kts), so a run that cannot fetch it
-      # still builds the app, just without notifications.
+      # still builds the app to download, just without notifications. Not with
+      # "play": the listing that goes with it promises them, and in such a build
+      # nothing on the screen would say that they are missing.
       - name: Firebase file for order notifications
         if: env.SIGNED == 'true'
         env:
@@ -164,8 +216,15 @@ jobs:
           gs=vesopa_drop/android/app/google-services.json
           fb="$RUNNER_TEMP/firebase"
           rm -rf "$gs" "$fb"
+          without() {
+            if [ "$PLAY" = true ]; then
+              echo "::error::$1: this Android build would have no order notifications, so it is not made for Google Play. Nothing was built or sent. For one to download, run this again without \"play\"."
+              exit 1
+            fi
+            echo "::warning::$1: this Android build has no order notifications."
+          }
           if [ -z "$FB" ]; then
-            echo "::warning::No FIREBASE_SERVICE_ACCOUNT_JSON (or PLAY_SERVICE_ACCOUNT_JSON): this Android build has no order notifications."
+            without "No FIREBASE_SERVICE_ACCOUNT_JSON (or PLAY_SERVICE_ACCOUNT_JSON)"
             exit 0
           fi
           (umask 077; printf '%s' "$FB" > "$RUNNER_TEMP/keys/firebase.json")
@@ -181,7 +240,7 @@ jobs:
             mv "$fb/google-services.json" "$gs"
             echo "Order notifications: google-services.json for com.vesopa.drop in place."
           else
-            echo "::warning::Could not fetch google-services.json for com.vesopa.drop from Firebase (the reason is above): this Android build has no order notifications."
+            without "Could not fetch google-services.json for com.vesopa.drop from Firebase (the reason is above)"
           fi
           rm -rf "$RUNNER_TEMP/keys/firebase.json" "$fb"
 
@@ -268,6 +327,32 @@ jobs:
           flutter build ios $once --release --no-codesign $DEFINES ${BUILD_NUMBER:+--build-number=$BUILD_NUMBER}
           # The order's live card (ios/DropLive) is a target of its own inside it.
           [ "$SIGNED" = "true" ] || python3 tool/ios_release.py check-app build/ios/iphoneos/Runner.app
+      # The links from the live card, and the card's words as the server sends
+      # them (ios/RunnerTests). A test that fails, or no longer compiles, stops the
+      # run; a simulator that is missing or will not start is only reported.
+      - name: iPhone tests (order notifications)
+        if: env.SIGNED != 'true'
+        working-directory: vesopa_drop
+        run: |
+          phone=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          found = [(tuple(map(int, re.findall(r"[0-9]+", os.split(".")[-1]))), d["udid"])
+                   for os, ds in json.load(sys.stdin)["devices"].items() if ".iOS-" in os
+                   for d in ds if d["name"].startswith("iPhone")]
+          print(max(found)[1] if found else "")')
+          if [ -z "$phone" ]; then echo "::warning::No iPhone simulator on this runner: ios/RunnerTests was not run."; exit 0; fi
+          flutter build ios --config-only --simulator --debug $DEFINES
+          log="$RUNNER_TEMP/iphone-tests.txt"
+          if xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -destination "id=$phone" \
+               -only-testing:RunnerTests CODE_SIGNING_ALLOWED=NO > "$log" 2>&1; then
+            grep -E 'Test run with|TEST SUCCEEDED' "$log" || true
+          elif grep -E '\.swift:[0-9]+:[0-9]+: error:|Test run with .* failed|recorded an issue' "$log"; then
+            echo "::error::ios/RunnerTests failed (above)."
+            exit 1
+          else
+            tail -40 "$log"
+            echo "::warning::ios/RunnerTests could not be run here (above)."
+          fi
 
       # ---- signed App Store build (only with "signed"; nothing uploaded) ----
       - name: App Store Connect key

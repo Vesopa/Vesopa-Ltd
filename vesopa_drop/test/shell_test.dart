@@ -380,6 +380,56 @@ void main() {
       expect(tester.widget<OrderPage>(find.byType(OrderPage)).embedded, isFalse);
     });
 
+    testWidgets('an order under way is looked at every 10 seconds while it shows, and at once when it is back', (tester) async {
+      final f = await start(tester, 1366, 1024, account: true);
+      Future<void> wait(int seconds) async {
+        f.looks.clear();
+        for (var i = 0; i < seconds; i++) {
+          await tester.pump(const Duration(seconds: 1));
+        }
+      }
+
+      await goTo(tester, 'Orders');
+      expect(inPane(tester), 'other-live');
+      expect(f.looks, ['other-live']);
+      await wait(20);
+      expect(f.looks, ['other-live', 'other-live']);
+
+      await goTo(tester, 'Home');
+      await wait(35);
+      expect(f.looks, isEmpty, reason: 'behind another tab');
+      await goTo(tester, 'Orders');
+      expect(f.looks, ['other-live'], reason: 'back on the screen');
+
+      await resize(tester, 678, 1000);
+      await wait(35);
+      expect(f.looks, isEmpty, reason: 'no room for the pane');
+      await resize(tester, 1366, 1024);
+      expect(f.looks, ['other-live'], reason: 'room for it again');
+      await wait(20);
+      expect(f.looks, hasLength(2));
+
+      // One that is over has nothing new to say.
+      await tester.tap(row('other-done'));
+      await tester.pumpAndSettle();
+      await goTo(tester, 'Home');
+      f.looks.clear();
+      await goTo(tester, 'Orders');
+      expect(inPane(tester), 'other-done');
+      expect(f.looks, isEmpty);
+
+      // On its own page, as on a phone.
+      await resize(tester, 375, 812);
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      f.looks.clear();
+      await tester.tap(row('other-live'));
+      await tester.pumpAndSettle();
+      expect(f.looks, ['other-live']);
+      await wait(20);
+      expect(f.looks, ['other-live', 'other-live']);
+    });
+
     testWidgets('a new order is the one showing, not the old one looked at before it', (tester) async {
       await start(tester, 1194, 834);
       await goTo(tester, 'Orders');

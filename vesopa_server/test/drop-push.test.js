@@ -18,7 +18,7 @@ const jwt = require('jsonwebtoken');
 const mysql = require('mysql2/promise');
 
 const push = require('../src/drop_push');
-const { createSender } = require('../src/drop_push_send');
+const { createSender, tryKeys } = require('../src/drop_push_send');
 const { dropAccountRoutes } = require('../src/drop_accounts');
 
 const DB = process.env.DROP_PUSH_TEST_DB || 'vesopa_drop_push_selftest';
@@ -709,15 +709,18 @@ async function main() {
     await move(o, { delivery_state: 'delivered' });
     await sweep();
     r = apple.got[2];
-    assert.strictEqual(apple.got.length, 3);
+    assert.deepStrictEqual(topics(apple.got.slice(2)), ['liveactivity', 'alert'], 'an ending card has no sound of its own');
+    assert.strictEqual(r.headers['apns-priority'], '10');
     assert.strictEqual(r.body.aps.event, 'end');
     near(r.body.aps['dismissal-date'], r.at + 900);
     assert.deepStrictEqual(r.body.aps['content-state'], card('Delivered. Enjoy!', 'Thank you for ordering from Kebab House.', 5, 'done'));
-    assert.deepStrictEqual(r.body.aps.alert, { title: 'Delivered. Enjoy!', body: 'Thank you for ordering from Kebab House.', sound: 'default' });
+    assert.strictEqual(r.body.aps.alert, undefined);
+    assert.strictEqual(apple.got[3].token, token);
+    assert.deepStrictEqual(apple.got[3].body.aps.alert, { title: 'Delivered. Enjoy!', body: 'Thank you for ordering from Kebab House.' });
     // Integers, as Swift's Codable wants them.
     for (const n of [r.body.aps.timestamp, r.body.aps['stale-date'], r.body.aps['dismissal-date']]) assert.ok(Number.isInteger(n));
     await sweep();
-    assert.strictEqual(apple.got.length, 3, 'told again after it was over');
+    assert.strictEqual(apple.got.length, 4, 'told again after it was over');
   });
 
   await check('Android: the exact message, data only, every value a string', async () => {
@@ -781,11 +784,13 @@ async function main() {
       await sweep();
       const at = `at ${key}`;
       assert.deepStrictEqual(apple.got.filter((r) => r.token === plain).map((r) => r.body.key), alerts ? [key] : [], at);
-      assert.strictEqual(apple.got.filter((r) => r.token === carded).length, 0, `${at}: alerted twice`);
+      // The card makes the sound itself, except when it ends.
+      const aloud = end && alerts;
+      assert.deepStrictEqual(apple.got.filter((r) => r.token === carded).map((r) => r.body.key), aloud ? [key] : [], `${at}: once, and once only`);
       const cards = apple.got.filter((r) => r.token === live);
       assert.strictEqual(cards.length, 1, at);
       const { aps } = cards[0].body;
-      assert.deepStrictEqual([aps['content-state'].stage, aps['content-state'].state, aps.event, !!aps.alert], [stage, state, end ? 'end' : 'update', alerts], at);
+      assert.deepStrictEqual([aps['content-state'].stage, aps['content-state'].state, aps.event, !!aps.alert], [stage, state, end ? 'end' : 'update', alerts && !end], at);
       assert.strictEqual(google.got.length, 1, at);
       const d = google.got[0].body.message.data;
       assert.deepStrictEqual([d.key, d.stage, d.state, d.alert], [key, String(stage), state, alerts ? '1' : '0'], at);
@@ -950,6 +955,23 @@ async function main() {
     await sweep();
     assert.ok((await rowOf(o)).finished_at);
     assert.deepStrictEqual(google.got.map((r) => r.body.message.data.key), ['delivered', 'delivered']);
+
+    // The card took its end, the notification that makes the sound did not get through.
+    await fresh();
+    const refused = await order({ status: 'accepted' });
+    const token = hex();
+    await watch(refused, token);
+    await liveCard(refused, token);
+    let down = true;
+    apple.answer = (t) => (t === token && down ? { status: 503, reason: 'ServiceUnavailable' } : null);
+    await move(refused, { status: 'rejected' });
+    await sweep();
+    assert.strictEqual((await rowOf(refused)).finished_at, null);
+    down = false;
+    await wait();
+    await sweep();
+    assert.ok((await rowOf(refused)).finished_at);
+    assert.deepStrictEqual(topics(apple.got), ['liveactivity', 'alert', 'liveactivity', 'alert']);
   });
 
   await check('a server that died half way: the message goes when its claim runs out', async () => {
@@ -1338,6 +1360,69 @@ async function main() {
     } finally {
       for (const k of Object.keys(env)) if (!(k in keep)) delete process.env[k];
     }
+  });
+
+  await check('a staging copy of live has live\'s devices and keys, and tells nobody', async () => {
+    for (const [name, on, copy] of [
+      ['vesopa_eposdb', undefined, false], ['vesopa_eposdb_staging', undefined, true], ['vesopa_eposdb_staging', '1', false],
+      ['vesopa_staging_db', undefined, false], [undefined, undefined, false],
+    ]) assert.strictEqual(push.isCopy({ DB_NAME: name, DROP_PUSH_ON_STAGING: on }), copy, `${name} ${on}`);
+
+    await fresh();
+    const token = hex();
+    const o = await order({ status: 'accepted' });
+    await watch(o, token); // copied from live, where the phone asked for it
+    const keep = { ...process.env };
+    const say = console.warn;
+    const said = [];
+    Object.assign(process.env, env, { DB_NAME: 'vesopa_eposdb_staging' });
+    console.warn = (text) => said.push(text);
+    const fake = global.setInterval;
+    let look = null;
+    global.setInterval = (fn) => { look = fn; return { unref() {} }; };
+    const own = newPool();
+    try {
+      const drop = await serve(push.dropPush({ pool: own }));
+      await move(o, { status: 'rejected' });
+      await look();
+      assert.strictEqual((await rowOf(o)).last_key, 'accepted', 'the copy took the change for told');
+      assert.strictEqual((await call(drop, '/api/public/drop/push/watch', { kind: 'apns', token, order: o.pid })).status, 503);
+      assert.strictEqual((await call(drop, '/api/public/drop/push/off', { token })).status, 200);
+      assert.ok(said.some((text) => /staging copy/.test(text)));
+    } finally {
+      global.setInterval = fake;
+      console.warn = say;
+      for (const k of [...Object.keys(env), 'DB_NAME']) if (k in keep) process.env[k] = keep[k]; else delete process.env[k];
+      await own.end();
+    }
+    assert.strictEqual(apple.got.length + sandbox.got.length + google.got.length, 0);
+  });
+
+  await check('after a deploy: Apple and Google are asked whether they take the keys, and no phone hears of it', async () => {
+    await fresh();
+    const settings = { env, apnsProduction: apple.url, apnsSandbox: sandbox.url, fcm: google.url, googleSignIn: `${google.url}/token`, timeoutMs: 400 };
+    const unknown = () => ({ status: 400, reason: 'BadDeviceToken' });
+    apple.answer = unknown;
+    sandbox.answer = unknown;
+    google.answer = () => ({ status: 400, body: { error: { message: 'The registration token is not a valid FCM registration token' } } });
+    assert.deepStrictEqual(await tryKeys(settings), { 'iPhone alert': 'taken', 'iPhone live card': 'taken', Android: 'taken' });
+    assert.deepStrictEqual(apple.got.map((r) => r.headers['apns-topic']), ['com.vesopa.drop', 'com.vesopa.drop.push-type.liveactivity']);
+
+    // A key of another team, and an account with no right to send.
+    apple.answer = () => ({ status: 403, reason: 'InvalidProviderToken' });
+    google.answer = () => ({ status: 403, body: {} });
+    assert.deepStrictEqual(await tryKeys(settings), {
+      'iPhone alert': 'not taken: APNs 403 InvalidProviderToken', 'iPhone live card': 'not taken: APNs 403 InvalidProviderToken', Android: 'not taken: FCM 403',
+    });
+    // A key that may not send for this app.
+    apple.answer = () => ({ status: 400, reason: 'TopicDisallowed' });
+    assert.strictEqual((await tryKeys(settings))['iPhone alert'], 'not taken: APNs 400 TopicDisallowed');
+
+    assert.deepStrictEqual(await tryKeys({ ...settings, env: {} }), {
+      'iPhone alert': 'no key in .env', 'iPhone live card': 'no key in .env', Android: 'no key in .env',
+    });
+    const gone = await tryKeys({ ...settings, env: { ...env, APNS_PRIVATE_KEY: '', APNS_KEY_PATH: path.join(dir, 'none.p8'), FCM_SA_FILE: path.join(dir, 'none.json') } });
+    assert.deepStrictEqual([gone['iPhone alert'], gone.Android], ['no key (APNS_KEY_PATH cannot be read: ENOENT)', 'no key (FCM_SA_FILE cannot be read: ENOENT)']);
   });
 
   await check('on the clock: a change is told by itself, and the clock keeps nothing alive', async () => {

@@ -73,10 +73,23 @@ class _HomePageState extends ConsumerState<HomePage> {
     return false;
   }
 
-  void _next(String what) {
+  void _say(String text) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$what is coming in the next build.'), width: toastWidth(context)));
+      ..showSnackBar(SnackBar(content: Text(text), width: toastWidth(context)));
+  }
+
+  void _addressHint() => _say('You can add your address at checkout.');
+
+  void _searching(String text) {
+    final query = text.trim().toLowerCase();
+    // In a wide window the words above the box step aside for what it finds,
+    // which starts at the top of the page.
+    if (_query.isEmpty && query.isNotEmpty && Fit.of(context).wide) {
+      _scrolledTo = 0;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _restoreScroll());
+    }
+    setState(() => _query = query);
   }
 
   @override
@@ -94,6 +107,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         final gutter = wide && spare > 0 ? edge + spare / 2 : edge;
         final sides = EdgeInsets.only(left: pad.left + gutter, right: pad.right + gutter);
         final width = box.maxWidth - sides.horizontal;
+        // The keyboard has made the page shorter than the window: what is left
+        // of it is for what the search finds, not for the basket.
+        final finding = wide && _query.isNotEmpty && MediaQuery.sizeOf(context).height - box.maxHeight > 120;
         return Stack(
           children: [
             const Positioned(top: -140, right: -120, child: _Glow()),
@@ -137,7 +153,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               left: pad.left + (wide ? edge : 16),
               right: pad.right + (wide ? edge : 16),
               bottom: wide ? pad.bottom + 16 : (pad.bottom > 0 ? pad.bottom : 16) + 66 + 12,
-              child: BasketBar(showRestaurant: true, onTap: () => openBasket(context)),
+              child: finding ? const SizedBox.shrink() : BasketBar(showRestaurant: true, onTap: () => openBasket(context)),
             ),
           ],
         );
@@ -148,8 +164,8 @@ class _HomePageState extends ConsumerState<HomePage> {
   Widget get _search => _Search(
     key: _searchKey,
     controller: _typed,
-    onChanged: (q) => setState(() => _query = q.trim().toLowerCase()),
-    onFilters: () => _next('Filters and sorting'),
+    onChanged: _searching,
+    onFilters: () => _say('Choose a section under the search box to narrow the list.'),
   );
 
   Widget _title(double size) => Column(
@@ -175,7 +191,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   Widget _top() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _Header(onAddress: () => _next('Choosing your address')),
+      _Header(onAddress: _addressHint),
       const SizedBox(height: 22),
       _title(34),
       const SizedBox(height: 18),
@@ -188,10 +204,27 @@ class _HomePageState extends ConsumerState<HomePage> {
   /// The top of a wide window: the address and Delivery or Collection on one
   /// line, then the title with the search box beside it where there is room,
   /// under it where there is not (an upright iPad, or very large text).
+  ///
+  /// The title goes while something is typed, and the box moves up into its
+  /// place: on an iPad on its side the keyboard leaves room for little else.
   Widget _wideTop(double width) {
     final text = _textScale(context);
-    final header = _Header(onAddress: () => _next('Choosing your address'), mark: false);
+    final header = _Header(onAddress: _addressHint, mark: false);
+    final toggle = SizedBox(width: 248 * text, child: const _ModeToggle());
     final beside = width / text >= 800;
+    final box = SizedBox(width: (width * .42).clamp(340, 480), child: _search);
+    final searching = _query.isNotEmpty;
+    if (searching && beside) {
+      return Row(
+        children: [
+          Expanded(child: header),
+          const SizedBox(width: 20),
+          box,
+          const SizedBox(width: 20),
+          toggle,
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -200,7 +233,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             children: [
               Expanded(child: header),
               const SizedBox(width: 16),
-              SizedBox(width: 248 * text, child: const _ModeToggle()),
+              toggle,
             ],
           )
         else ...[
@@ -208,19 +241,18 @@ class _HomePageState extends ConsumerState<HomePage> {
           const SizedBox(height: 14),
           const _ModeToggle(),
         ],
-        const SizedBox(height: 26),
+        SizedBox(height: searching ? 18 : 26),
         if (beside)
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(child: _title(46)),
               const SizedBox(width: 32),
-              SizedBox(width: (width * .42).clamp(340, 480), child: _search),
+              box,
             ],
           )
         else ...[
-          _title(42),
-          const SizedBox(height: 20),
+          if (!searching) ...[_title(42), const SizedBox(height: 20)],
           MaxWidth(width: _readable, alignment: Alignment.topLeft, child: _search),
         ],
       ],
@@ -307,9 +339,69 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   /// A wide window: cards in rows that fill the width. With a single
   /// restaurant on Vesopa Drop, one large card for it, beside its popular
-  /// dishes when the window is wide enough; with more, a grid of them.
+  /// dishes when the window is wide enough; with more, a grid of them. A search
+  /// has its own list instead.
   List<Widget> _wideContent(List<Restaurant> all, double width, EdgeInsets sides) {
     final text = _textScale(context);
+    final searching = _query.isNotEmpty;
+    final above = searching ? 14.0 : 24.0;
+    return [
+      _sections(
+        all,
+        height: above + 44 * (text < 1.2 ? 1 : text / 1.2),
+        padding: sides.copyWith(top: above),
+      ),
+      SliverPadding(
+        padding: sides,
+        sliver: SliverList.list(children: searching ? _found(all, width, text) : _browsing(all, width, text)),
+      ),
+    ];
+  }
+
+  /// What a search found, the dishes first: short rows, so that a few of them,
+  /// names, prices and all, fit above a keyboard. A restaurant found by its
+  /// own name is one of them; those that only have what was asked for follow.
+  List<Widget> _found(List<Restaurant> all, double width, double text) {
+    final shown = _shown(all);
+    final named = shown.where((r) => _matches(r.name)).toList();
+    final others = shown.where((r) => !_matches(r.name)).toList();
+    final dishes = _dishesFor(shown, 12);
+    final columns = Fit.columns(width, min: 280 * text, most: 3);
+    void see(Restaurant r) => openRestaurant(context, r.slug);
+    return [
+      if (shown.isEmpty) const Padding(padding: EdgeInsets.only(top: 18), child: _NoMatch()),
+      if (named.isNotEmpty || dishes.isNotEmpty) _Heading(named.isEmpty ? 'Matching dishes' : 'Matches', top: 16),
+      ..._rows(columns, width, gap: 12, [
+        for (final r in named)
+          (_) => _FoundTile(
+            picture: Picture(asset: r.coverAsset, url: r.coverAsset == null ? r.coverUrl : null, label: r.name),
+            name: r.name,
+            note: r.canOrder ? 'See the menu' : 'Closed just now',
+            icon: Icons.arrow_forward_rounded,
+            onTap: () => see(r),
+          ),
+        for (final (r, d) in dishes)
+          (_) => _FoundTile(
+            picture: Picture(asset: d.photoAsset, url: d.imageUrl, label: d.name),
+            name: d.name,
+            note: money(d.pricePence),
+            icon: Icons.add_rounded,
+            onTap: () => showDish(context, r, d),
+          ),
+      ]),
+      if (others.isNotEmpty) ...[
+        _Heading(others.length == 1 ? 'Restaurant' : 'Restaurants'),
+        if (all.length == 1)
+          _Feature(restaurant: others.first, across: width / text >= 480, width: width, onTap: () => see(others.first))
+        else
+          ..._rows(Fit.columns(width, min: 236 * text).clamp(1, all.length + 1), width, [
+            for (final r in others) (width) => _RestaurantCard(restaurant: r, cell: width, onTap: () => see(r)),
+          ]),
+      ],
+    ];
+  }
+
+  List<Widget> _browsing(List<Restaurant> all, double width, double text) {
     final shown = _shown(all);
     final single = all.length == 1;
     final beside = single && _besideFits(width, text);
@@ -328,56 +420,47 @@ class _HomePageState extends ConsumerState<HomePage> {
         ? const _NoMatch()
         : _Feature(restaurant: shown.first, across: across, width: width, onTap: () => openRestaurant(context, shown.first.slug));
     const featured = _Heading('Featured near you');
-    final popular = _Heading(_query.isEmpty ? 'Popular right now' : 'Matching dishes');
+    const popular = _Heading('Popular right now');
 
     return [
-      _sections(all, height: 24 + 44 * (text < 1.2 ? 1 : text / 1.2), padding: sides.copyWith(top: 24)),
-      SliverPadding(
-        padding: sides,
-        sliver: SliverList.list(
+      if (beside && dishes.isNotEmpty)
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (beside && dishes.isNotEmpty)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            SizedBox(
+              width: left,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SizedBox(
-                    width: left,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        featured,
-                        feature(across: false, width: left),
-                        const SizedBox(height: 16),
-                        const _NextVenueStrip(),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: gap),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [popular, ...dishRows]),
-                  ),
+                  featured,
+                  feature(across: false, width: left),
+                  const SizedBox(height: 16),
+                  const _NextVenueStrip(),
                 ],
-              )
-            else ...[
-              featured,
-              if (single) ...[
-                feature(across: width / text >= 480, width: width),
-                const SizedBox(height: 16),
-                const _NextVenueStrip(),
-              ] else
-                // As many columns as there are cards to fill them, counted
-                // before the search so cards keep their size while typing.
-                ..._rows(Fit.columns(width, min: 236 * text).clamp(1, all.length + 1), width, [
-                  for (final r in shown)
-                    (width) => _RestaurantCard(restaurant: r, cell: width, onTap: () => openRestaurant(context, r.slug)),
-                  if (shown.isEmpty) (_) => const _Empty('No restaurant matches that yet.'),
-                  (_) => const _NextVenueCard(width: null),
-                ]),
-              if (dishes.isNotEmpty) ...[popular, ...dishRows],
-            ],
+              ),
+            ),
+            const SizedBox(width: gap),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [popular, ...dishRows]),
+            ),
           ],
-        ),
-      ),
+        )
+      else ...[
+        featured,
+        if (single) ...[
+          feature(across: width / text >= 480, width: width),
+          const SizedBox(height: 16),
+          const _NextVenueStrip(),
+        ] else
+          // As many columns as there are cards to fill them, counted before a
+          // section is chosen so cards keep their size.
+          ..._rows(Fit.columns(width, min: 236 * text).clamp(1, all.length + 1), width, [
+            for (final r in shown) (width) => _RestaurantCard(restaurant: r, cell: width, onTap: () => openRestaurant(context, r.slug)),
+            if (shown.isEmpty) (_) => const _Empty('No restaurant matches that yet.'),
+            (_) => const _NextVenueCard(width: null),
+          ]),
+        if (dishes.isNotEmpty) ...[popular, ...dishRows],
+      ],
     ];
   }
 
@@ -390,7 +473,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     List<Dish> picks(Restaurant r) {
       final found = [
         for (final d in r.dishes)
-          if (d.available && (_section == null || d.section == _section) && (_matches(d.name) || _matches(r.name))) d,
+          if (d.available && (_section == null || d.section == _section) && _matches(d.name)) d,
       ];
       final marked = found.where((d) => d.popular);
       final pictured = found.where((d) => !d.popular && d.hasPhoto);
@@ -688,14 +771,15 @@ class _Chip extends StatelessWidget {
 }
 
 class _Heading extends StatelessWidget {
-  const _Heading(this.text, {this.sides = EdgeInsets.zero});
+  const _Heading(this.text, {this.sides = EdgeInsets.zero, this.top = 24});
 
   final String text;
   final EdgeInsets sides;
+  final double top;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: sides.copyWith(top: 24, bottom: 12),
+    padding: sides.copyWith(top: top, bottom: 12),
     child: Semantics(header: true, child: Text(text, style: Drop.display(20, weight: 600))),
   );
 }
@@ -961,27 +1045,31 @@ class _NextVenueStrip extends StatelessWidget {
   const _NextVenueStrip();
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: const Color(0x73A5C715), width: 1.5),
-    ),
-    child: const Row(
-      children: [
-        Icon(Icons.add_rounded, color: Drop.lime, size: 30),
-        SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('More restaurants soon', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-              SizedBox(height: 2),
-              Text('Restaurants on Vesopa EPOS join here', style: TextStyle(fontSize: 13, color: Drop.soft, height: 1.4)),
-            ],
+  Widget build(BuildContext context) => MergeSemantics(
+    // Read out as one thing, in its place: left to itself, its words become the
+    // name of everything around it.
+    child: Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0x73A5C715), width: 1.5),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.add_rounded, color: Drop.lime, size: 30),
+          SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('More restaurants soon', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                SizedBox(height: 2),
+                Text('Restaurants on Vesopa EPOS join here', style: TextStyle(fontSize: 13, color: Drop.soft, height: 1.4)),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }
@@ -1055,6 +1143,92 @@ class _DishTile extends StatelessWidget {
                     ],
                   ),
                 ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Something a search found, in a wide window: its picture at the side, so a
+/// row of these is not much taller than its button. The whole of it opens.
+class _FoundTile extends StatelessWidget {
+  const _FoundTile({required this.picture, required this.name, required this.note, required this.icon, required this.onTap});
+
+  final Widget picture;
+  final String name;
+  final String note;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    void open() {
+      HapticFeedback.lightImpact();
+      onTap();
+    }
+
+    return Semantics(
+      button: true,
+      label: '$name, $note',
+      onTap: open,
+      excludeSemantics: true,
+      child: Material(
+        color: Drop.card,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: open,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Drop.line),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 96,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 88),
+                    child: Stack(children: [Positioned.fill(child: picture)]),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          note,
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Drop.lime),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(color: Drop.lime, borderRadius: BorderRadius.circular(14)),
+                    child: Icon(icon, color: Drop.ink),
+                  ),
+                ),
+                const SizedBox(width: 14),
               ],
             ),
           ),

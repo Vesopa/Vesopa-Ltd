@@ -49,6 +49,14 @@ final class LiveActivities {
     for card in Card.activities { follow(card) }
   }
 
+  /// Whether this order has a card here that can be tapped, one that is over and
+  /// not yet taken off the screen too. What was kept answers as well: the app may
+  /// have been started by the tap, before iOS has told it of its cards.
+  func has(_ order: String) -> Bool {
+    cards[order] != nil || Card.activities.contains { $0.attributes.order == order }
+      || Kept.began(order, within: Self.longest)
+  }
+
   /// `live`: shows this order's card as it is now. True when there is a card,
   /// false when there is none: not allowed, closed by the person, or finished
   /// before there was one.

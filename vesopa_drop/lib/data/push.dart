@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,7 +23,7 @@ enum PushPermission {
 }
 
 class PushState {
-  const PushState({this.permission = PushPermission.unsupported, this.on = true, this.live = false});
+  const PushState({this.permission = PushPermission.unsupported, this.on = true, this.live = false, this.orders = const {}});
 
   final PushPermission permission;
 
@@ -33,14 +34,20 @@ class PushState {
   /// iPhone and iPad: Live Activities are allowed (the Lock Screen tracker).
   final bool live;
 
+  /// Unfinished orders the server was asked to watch for this device: true for
+  /// one it does, so notifications will come; false for one it could not be
+  /// told of yet. An order that was never asked about is not here.
+  final Map<String, bool> orders;
+
   bool get supported => permission != PushPermission.unsupported;
   bool get working => on && permission == PushPermission.granted;
 
   @override
-  bool operator ==(Object other) => other is PushState && other.permission == permission && other.on == on && other.live == live;
+  bool operator ==(Object other) =>
+      other is PushState && other.permission == permission && other.on == on && other.live == live && mapEquals(other.orders, orders);
 
   @override
-  int get hashCode => Object.hash(permission, on, live);
+  int get hashCode => Object.hash(permission, on, live, orders.length);
 }
 
 /// The native half (ios/Runner/PushBridge.swift, android PushBridge.kt).
@@ -75,8 +82,8 @@ class _Native {
   final _arrivals = StreamController<String>.broadcast();
   String? _lastArrival;
 
-  void Function(_Device device)? onToken;
-  void Function(String order, String? token)? onCardToken;
+  Future<void> Function(_Device device)? onToken;
+  Future<void> Function(String order, String? token)? onCardToken;
 
   Stream<String> get taps => _taps.stream;
   Stream<String> get arrivals => _arrivals.stream;
@@ -131,6 +138,8 @@ class _Native {
   /// did. Asking also tells the native half to send later taps straight here.
   Future<void> _launched() async => _tapped(await _call<String>('opened'));
 
+  /// Tokens are answered only once the server has them: iOS may be about to put
+  /// the app to sleep, and waits for that answer (PushBridge.swift, `tell`).
   Future<void> _heard(MethodCall call) async {
     final a = call.arguments;
     switch (call.method) {
@@ -140,9 +149,9 @@ class _Native {
         _arrived(a);
       case 'token':
         final d = _device(a);
-        if (d != null) onToken?.call(d);
+        if (d != null) await onToken?.call(d);
       case 'live.token':
-        if (a case {'order': final String order, 'token': final String? token}) onCardToken?.call(order, token);
+        if (a case {'order': final String order, 'token': final String? token}) await onCardToken?.call(order, token);
     }
   }
 
@@ -226,6 +235,13 @@ class PushNotifier extends AsyncNotifier<PushState> {
   final _watched = <String, String>{};
   final _watching = <String, Future<void>>{};
 
+  /// Orders the server was asked to watch, whatever came of it.
+  final _asked = <String>{};
+
+  /// Order -> the step it was at when the server began to watch it, for the
+  /// look that was waiting for that to compare with.
+  final _began = <String, String>{};
+
   /// Order -> how often telling the server failed in a row, and the looks to
   /// let pass before the next try: none, then 1, 3, 7, up to about 5 minutes.
   /// A whole mobile network can share the connection the server counts by.
@@ -288,7 +304,7 @@ class PushNotifier extends AsyncNotifier<PushState> {
       permission = yes ? PushPermission.granted : seen.permission;
     }
     _looks++;
-    _set(PushState(permission: permission, on: _on, live: seen.live));
+    _set(permission: permission, live: seen.live);
     // Not waited for: the switch should not hang on the internet.
     if (_working) unawaited(_watchRecent());
     return permission == PushPermission.granted;
@@ -302,9 +318,11 @@ class PushNotifier extends AsyncNotifier<PushState> {
     _turnedOff++;
     await _switch(false);
     _watched.clear();
+    _asked.clear();
     _followed.clear();
     _cardTokens.clear();
     _cardTold.clear();
+    _set();
     // After any card still being drawn, so none is left behind.
     final cleared = _cards = _cards.then((_) async {
       await _native.stopLive();
@@ -326,9 +344,14 @@ class PushNotifier extends AsyncNotifier<PushState> {
     final seen = await _native.status();
     if (look != _looks) return;
     final worked = _working;
-    _set(PushState(permission: seen.permission, on: _on, live: seen.live));
+    _set(permission: seen.permission, live: seen.live);
     // Also when the server could not be told of one, whose page may be closed.
     if (_working && (!worked || _failed.isNotEmpty)) await _watchRecent();
+    if (_on) return;
+    // Turned off with no internet, and the app never closed since: the server
+    // is still to be told. Once it is, no token is kept and this does nothing.
+    final token = await _savedToken();
+    if (!_on) unawaited(_takeBack(token));
   }
 
   /// Called with every fresh look at an order: follows it on the server once,
@@ -340,17 +363,24 @@ class PushNotifier extends AsyncNotifier<PushState> {
       _ended.add(id);
       _followed.remove(id);
       _failed.remove(id);
+      _set();
       await _card(order);
       return;
     }
     final placed = order.placedAt;
     if (placed != null && DateTime.now().difference(placed) > _recent) return;
     _followed.add(id);
+    _began.remove(id);
     final watching = _watch(id);
     // A new card waits for the server's yes; one that is there does not have to.
     if (!_shown.containsKey(id)) await watching;
     if (!_ended.contains(id) && (_shown.containsKey(id) || _watched.containsKey(id))) await _card(order);
     await watching;
+    // The first time, getting this far can take seconds, and many restaurants
+    // accept by themselves in less. The server counts what it had by then as
+    // told, so nothing else would say so: the open page looks again at once.
+    final began = _began.remove(id);
+    if (began != null && began != order.stageKey) _native._arrived(id);
   }
 
   /// False when the app is closing.
@@ -363,13 +393,24 @@ class PushNotifier extends AsyncNotifier<PushState> {
     }
   }
 
-  void _set(PushState s) {
-    _now = s;
-    if (ref.mounted) state = AsyncData(s);
+  /// Tells the screens what changed, and which orders are watched by now.
+  void _set({PushPermission? permission, bool? on, bool? live}) {
+    final was = _now!;
+    final now = PushState(
+      permission: permission ?? was.permission,
+      on: on ?? was.on,
+      live: live ?? was.live,
+      orders: {
+        for (final id in _asked)
+          if (!_ended.contains(id)) id: _device != null && _watched[id] == _device!.token,
+      },
+    );
+    _now = now;
+    if (ref.mounted) state = AsyncData(now);
   }
 
   Future<void> _switch(bool on) async {
-    _set(PushState(permission: _now!.permission, on: on, live: _now!.live));
+    _set(on: on);
     try {
       await (await SharedPreferences.getInstance()).setBool(_switchKey, on);
     } catch (_) {}
@@ -411,6 +452,9 @@ class PushNotifier extends AsyncNotifier<PushState> {
 
   Future<void> _watch(String id) => _watching[id] ??= _register(id).whenComplete(() {
     _watching.remove(id);
+    // Not while nothing may be sent: then the server was not asked at all.
+    if (_working) _asked.add(id);
+    _set();
   });
 
   /// Once per order and token. What fails is tried again on a later look.
@@ -434,6 +478,7 @@ class PushNotifier extends AsyncNotifier<PushState> {
       final before = await _saveToken(device.token);
       try {
         final answer = await _api.post('$_path/watch', body: {'kind': device.kind, 'token': device.token, 'order': id});
+        if (answer['key'] case final String key) _began[id] = key;
         if (answer['finished'] == true) {
           _ended.add(id);
           _failed.remove(id);
@@ -486,7 +531,8 @@ class PushNotifier extends AsyncNotifier<PushState> {
   }
 
   /// Every order of this device off the server. If that does not get through,
-  /// the token stays kept and it is tried again when the app next starts.
+  /// the token stays kept and it is tried again when the app next starts or
+  /// comes back to the front.
   Future<void> _takeBack(String? token) => _takingBack = _takingBack.then((_) => _forgetUs(token));
 
   Future<void> _forgetUs(String? token) async {

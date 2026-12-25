@@ -403,6 +403,7 @@ class _SignedIn extends ConsumerWidget {
     final sure = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
+        constraints: const BoxConstraints(minWidth: 280, maxWidth: 480),
         backgroundColor: Drop.card,
         title: const Text('Delete your account?'),
         content: const Text(

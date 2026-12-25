@@ -47,6 +47,7 @@ class DropRail extends ConsumerWidget {
           maxScaleFactor: 1.3,
           // A very short window scrolls the tabs rather than cutting them off.
           child: SingleChildScrollView(
+            primary: false,
             padding: EdgeInsets.fromLTRB(pad.left + 10, pad.top + 24, 10, pad.bottom + 16),
             child: Column(
               children: [

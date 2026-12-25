@@ -57,7 +57,8 @@ class _OrdersTabState extends ConsumerState<OrdersTab> {
         if (!here.contains(o.publicId)) o,
     ];
 
-    final split = Fit.of(context) == WindowSize.expanded;
+    // With no orders there is nothing to choose, so nothing to show beside it.
+    final split = Fit.of(context) == WindowSize.expanded && (orders.isNotEmpty || elsewhere.isNotEmpty);
     final newest = orders.firstOrNull?.publicId;
     final known = {...here, for (final o in elsewhere) o.publicId};
     final picked = _picked != null && _picked!.newest == newest && known.contains(_picked!.id) ? _picked!.id : null;
@@ -100,8 +101,11 @@ class _OrdersTabState extends ConsumerState<OrdersTab> {
             child: Visibility(
               visible: split || alone,
               maintainState: true,
-              child: FocusTraversalGroup(
-                child: _pane(shown, alone: alone, split: split),
+              // The list has the tab's own scrolling: Page Down is for that one.
+              child: PrimaryScrollController.none(
+                child: FocusTraversalGroup(
+                  child: _pane(shown, alone: alone, split: split),
+                ),
               ),
             ),
           ),
@@ -224,10 +228,8 @@ class _OrdersTabState extends ConsumerState<OrdersTab> {
         children: [
           if (alone) _BackToOrders(onTap: _backToList) else const SizedBox.shrink(),
           Expanded(
-            child: !_paneUsed
+            child: !_paneUsed || shown == null
                 ? const SizedBox.shrink()
-                : shown == null
-                ? const _NothingToShow()
                 // Another order is another page: it starts afresh.
                 : OrderPage(key: ValueKey(shown), publicId: shown, embedded: true),
           ),
@@ -306,33 +308,6 @@ class _NoOrders extends StatelessWidget {
           style: TextStyle(color: Drop.soft),
         ),
       ],
-    ),
-  );
-}
-
-/// The pane with no order to show in it.
-class _NothingToShow extends StatelessWidget {
-  const _NothingToShow();
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      primary: false,
-      padding: const EdgeInsets.all(32),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 280),
-        child: const Column(
-          children: [
-            Icon(Icons.receipt_long_outlined, size: 40, color: Color(0xFF5E5E57)),
-            SizedBox(height: 14),
-            Text(
-              'The order you choose shows here.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Drop.soft, height: 1.4),
-            ),
-          ],
-        ),
-      ),
     ),
   );
 }

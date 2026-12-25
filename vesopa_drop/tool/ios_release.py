@@ -222,7 +222,10 @@ DESCRIPTION = ("Vesopa Drop: order food for delivery or collection from local re
                "Browse menus, check that a restaurant delivers to your postcode, pay by card on the restaurant's "
                "secure page or in cash, and follow your order live. An account is optional.")
 WHAT_TO_TEST = ("Browse a restaurant, add dishes, and check out for collection or delivery (try your postcode). "
-                "Follow the order until it is ready. Try the Account tab: sign in with an emailed code, save an "
+                "On the order's page tap Turn on under \"Get live updates on this order\", allow notifications and lock "
+                "the device: the live card on the Lock Screen moves as the restaurant accepts the order and has it "
+                "ready. Order notifications on the Account tab turns them off. On an iPad try it upright, on its side, "
+                "in Split View and in a small window. Try the Account tab: sign in with an emailed code, save an "
                 "address, sign out, and delete the account. Tell us anything that looks wrong.")
 STORE = {"review": {
     "contact_first_name": "Vesopa",
@@ -234,7 +237,14 @@ STORE = {"review": {
               "(choose Collection and pay at collection where offered; please name the order \"App Review\"). "
               "Orders go to a real restaurant, which makes them. Card payment opens the restaurant's own payment "
               "provider's secure page. The account is optional: on the Account tab enter any email address you "
-              "can read and type the 6-digit code we email. Delete my account is on the same tab."),
+              "can read and type the 6-digit code we email. Delete my account is on the same tab.\n\n"
+              # Word for word as in store/README.md, "Review access".
+              "Live order updates: after you order, the order's page opens. On that page tap Turn on under \"Get live "
+              "updates on this order\" and allow notifications: the order's live card is then on the Lock Screen (iOS "
+              "16.2 or later, iPadOS 17 or later) and in the Dynamic Island. Lock the device: the card moves, with an "
+              "alert, when the restaurant accepts the order and when it is ready. Notifications are optional, only "
+              "about that order, and can be turned off on the Account tab. On iPad the app works in every "
+              "orientation, Split View, Slide Over and Stage Manager."),
 }}
 
 

@@ -164,10 +164,19 @@ class _SignInSheetState extends ConsumerState<SignInSheet> {
       _busy = true;
       _error = null;
     });
+    final navigator = Navigator.of(context);
+    final sheet = ModalRoute.of(context);
     try {
       await ref.read(sessionProvider.notifier).signIn(_sent!.challenge, code);
       HapticFeedback.mediumImpact();
-      if (mounted) Navigator.of(context).pop(true);
+      if (!mounted) return;
+      // An order can have opened over this meanwhile, from a tapped
+      // notification: it stays, and only this goes.
+      if (sheet == null || sheet.isCurrent) {
+        navigator.pop(true);
+      } else {
+        navigator.removeRoute(sheet, true);
+      }
     } on ApiException catch (e) {
       HapticFeedback.heavyImpact();
       if (mounted) setState(() => _error = e.message);

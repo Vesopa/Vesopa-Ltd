@@ -396,11 +396,14 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         backgroundColor: Drop.paper,
-        appBar: AppBar(
-          backgroundColor: Drop.paper,
-          surfaceTintColor: Colors.transparent,
-          foregroundColor: Drop.ink,
-          title: Text('Checkout', style: Drop.display(20, color: Drop.ink)),
+        appBar: inLineWith(
+          margin - edge,
+          AppBar(
+            backgroundColor: Drop.paper,
+            surfaceTintColor: Colors.transparent,
+            foregroundColor: Drop.ink,
+            title: Text('Checkout', style: Drop.display(20, color: Drop.ink)),
+          ),
         ),
         body: DefaultTextStyle.merge(
           style: const TextStyle(color: Drop.ink),
@@ -747,11 +750,16 @@ class _ModeSwitch extends StatelessWidget {
         child: Semantics(
           selected: on,
           button: true,
-          child: GestureDetector(
+          child: InkWell(
             onTap: () {
               HapticFeedback.selectionClick();
               onChanged(m);
             },
+            borderRadius: BorderRadius.circular(12),
+            // The other half filling in says it was tapped; no ripple.
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: Colors.transparent,
+            enableFeedback: false,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               constraints: const BoxConstraints(minHeight: 44),
@@ -770,7 +778,10 @@ class _ModeSwitch extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(color: const Color(0xFFEDEDE8), borderRadius: BorderRadius.circular(16)),
-      child: Row(children: [tab(OrderMode.delivery, 'Delivery'), tab(OrderMode.collection, 'Collection')]),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Row(children: [tab(OrderMode.delivery, 'Delivery'), tab(OrderMode.collection, 'Collection')]),
+      ),
     );
   }
 }

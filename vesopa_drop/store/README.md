@@ -149,16 +149,17 @@ a restaurant, add to the basket and order for collection, paying at
 collection; please name the order "App Review". Orders go to a real
 restaurant. The account is optional: on the Account tab enter any email you
 can read and type the 6-digit code we email. Delete my account is on the same
-tab."* (The TestFlight run fills this in for Apple.)
+tab."*
 
-Add for Apple: *"Live order updates: after you order, the order's page opens
-and its live card is on the Lock Screen (iOS 16.2 or later, iPadOS 17 or
-later) and in the Dynamic Island. On that page tap Turn on under "Get live
-updates on this order", allow notifications and lock the device: the card
-moves, with an alert, when the restaurant accepts the order and when it is
-ready. Notifications are optional, only about that order, and can be turned
-off on the Account tab. On iPad the app works in every orientation, Split
-View, Slide Over and Stage Manager."*
+Add for Apple: *"Live order updates: after you order, the order's page opens.
+On that page tap Turn on under "Get live updates on this order" and allow
+notifications: the order's live card is then on the Lock Screen (iOS 16.2 or
+later, iPadOS 17 or later) and in the Dynamic Island. Lock the device: the
+card moves, with an alert, when the restaurant accepts the order and when it
+is ready. Notifications are optional, only about that order, and can be
+turned off on the Account tab. On iPad the app works in every orientation,
+Split View, Slide Over and Stage Manager."* (The TestFlight run fills both in
+for Apple, from `tool/ios_release.py`: change the two together.)
 
 Add for Google: *"Live order updates: on the order's page tap Turn on under
 "Get live updates on this order" and allow notifications. One notification
