@@ -7,11 +7,10 @@
 # upload both in admin.vesopa.com > Readers. No reader changes until somebody
 # presses Update there.
 #
-# The key: environment `reader-firmware`, secret READER_FIRMWARE_SIGNING_KEY,
-# the whole .pem file. Only this job names that environment; let only the main
-# branch use it (Settings > Environments > reader-firmware > Deployment
-# branches). The repository and its logs are public: the key is never printed,
-# and only this repository's own code runs next to it.
+# The key: secret READER_FIRMWARE_SIGNING_KEY, the whole .pem file, in the
+# "App Store Connect API" environment with the others (owner, 2026-12-25). The
+# repository and its logs are public: the key is never printed, and only this
+# repository's own code runs next to it.
 name: Vesopa Reader - sign a release
 
 on:
@@ -39,7 +38,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: reader-firmware
+    environment: App Store Connect API
     steps:
       - uses: actions/checkout@v4
 
@@ -66,7 +65,7 @@ jobs:
           NOTES: ${{ inputs.notes }}
         run: |
           set -euo pipefail
-          [ -n "$READER_FIRMWARE_SIGNING_KEY" ] || { echo "::error::READER_FIRMWARE_SIGNING_KEY is not set in the reader-firmware environment."; exit 1; }
+          [ -n "$READER_FIRMWARE_SIGNING_KEY" ] || { echo "::error::READER_FIRMWARE_SIGNING_KEY is not set in the 'App Store Connect API' environment."; exit 1; }
           node vesopa_server/tool/sign-reader-firmware.js "$RUNNER_TEMP/build/vesopa_reader.ino.bin" "$RUNNER_TEMP/release" "$NOTES" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
