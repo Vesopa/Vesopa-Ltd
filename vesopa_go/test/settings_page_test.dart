@@ -403,6 +403,19 @@ void main() {
     });
   });
 
+  testWidgets('Network and hardware is in Welsh, its headings and its answers too', (tester) async {
+    await tester.runAsync(() => Lang.setMine('cy'));
+    await open(tester, const Size(1180, 2400), home: const ConnectionPage());
+    await settle(tester);
+    for (final english in ['THIS DEVICE', 'BACK OFFICE', 'VENUE NETWORK', 'HARDWARE', 'Not connected', 'Not in use', 'Checking…', 'Reachable', 'Cannot be reached', 'Reconnecting', 'Nothing', 'Not started', 'None set']) {
+      expect(find.text(english), findsNothing, reason: english);
+    }
+    expect(find.textContaining('UDP 47820'), findsOneWidget);
+    expect(find.textContaining('Found on the Wi-Fi'), findsNothing);
+    await tester.runAsync(() => Lang.setMine(null));
+    await close(tester);
+  });
+
   group('two sides', () {
     testWidgets('an iPad has the section beside the list, the first one from the start', (tester) async {
       await open(tester, ipad);

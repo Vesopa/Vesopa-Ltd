@@ -223,22 +223,24 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
             })
           else
             for (final w in warnings) _banner(Icons.warning_amber_rounded, const Color(0xFFF0A23B), null, w),
-          _title('This device'),
+          _title(tr('This device')),
           _card([
-            _row(Icons.wifi_rounded, tr('Wi-Fi'), wifi.isEmpty ? 'Not connected' : wifi.map((n) => n.addresses.join(', ')).join(' · '), wifi.isNotEmpty),
-            _row(Icons.signal_cellular_alt_rounded, tr('Mobile data'), cell.isEmpty ? 'Not in use' : cell.map((n) => n.addresses.join(', ')).join(' · '), cell.isNotEmpty, neutral: true),
+            _row(Icons.wifi_rounded, tr('Wi-Fi'), wifi.isEmpty ? tr('Not connected') : wifi.map((n) => n.addresses.join(', ')).join(' · '), wifi.isNotEmpty),
+            _row(Icons.signal_cellular_alt_rounded, tr('Mobile data'), cell.isEmpty ? tr('Not in use') : cell.map((n) => n.addresses.join(', ')).join(' · '), cell.isNotEmpty, neutral: true),
             if (vpn.isNotEmpty) _row(Icons.vpn_lock_rounded, tr('VPN'), vpn.map((n) => n.name).join(', '), false),
             _row(Icons.smartphone_rounded, tr('Name'), notifier.terminalLabel, true, neutral: true),
           ]),
-          _title('Back office'),
+          _title(tr('Back office')),
           _card([
-            _row(Icons.cloud_done_rounded, tr('Back office'), _reachable == null ? 'Checking…' : _reachable! ? 'Reachable' : 'Cannot be reached', _reachable ?? false),
+            _row(Icons.cloud_done_rounded, tr('Back office'), _reachable == null ? tr('Checking…') : _reachable! ? tr('Reachable') : tr('Cannot be reached'), _reachable ?? false),
             _pingRow(ping, avg),
             if (epos) ...[
               _row(Icons.bolt_rounded, tr('Live updates'), notifier.live
-                  ? 'Connected · ${notifier.liveHeard} heard${notifier.liveHeardAt == null ? '' : ', last ${_ago(notifier.liveHeardAt!)}'}'
-                  : 'Reconnecting', notifier.live),
-              _row(Icons.outbox_rounded, tr('Waiting to send'), s.pendingSync == 0 ? 'Nothing' : '${s.pendingSync}', s.pendingSync == 0),
+                  ? notifier.liveHeardAt == null
+                      ? tr('Connected · {0} heard', [notifier.liveHeard])
+                      : tr('Connected · {0} heard, last {1}', [notifier.liveHeard, _ago(notifier.liveHeardAt!)])
+                  : tr('Reconnecting'), notifier.live),
+              _row(Icons.outbox_rounded, tr('Waiting to send'), s.pendingSync == 0 ? tr('Nothing') : '${s.pendingSync}', s.pendingSync == 0),
             ],
           ]),
           for (final x in own) ...[
@@ -248,23 +250,22 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
                 _row(r.icon, r.label, r.value, r.ok, neutral: r.neutral, onTap: r.onTap, trailing: r.trailing),
             ]),
           ],
-          _title('Venue network'),
+          _title(tr('Venue network')),
           _card([
             _row(Icons.lan_rounded, tr('Local link'), node == null
-                ? 'Not started'
+                ? tr('Not started')
                 : lan.isHub
-                    ? 'Leading the tills · ${node.clientCount} connected'
+                    ? tr('Leading the tills · {0} connected', [node.clientCount])
                     : lan.linked
-                        ? 'Linked to the main till'
-                        : 'Looking for the main till', lan.linked),
+                        ? tr('Linked to the main till')
+                        : tr('Looking for the main till'), lan.linked),
             for (final p in peers)
               _row(p.claimsHub ? Icons.star_rounded : Icons.point_of_sale_rounded, p.name, '${p.role} · ${p.address.address}', true, neutral: true),
             _row(Icons.settings_ethernet_rounded, tr('How it connects'),
-                'Found on the Wi-Fi by UDP 47820, then a direct TCP link on 47821 to the main till. '
-                'The back office carries everything when the venue network cannot.', true, neutral: true),
+                tr('Found on the Wi-Fi by UDP 47820, then a direct TCP link on 47821 to the main till. The back office carries everything when the venue network cannot.'), true, neutral: true),
           ]),
           if (epos) ...[
-            _title('Hardware'),
+            _title(tr('Hardware')),
             ReaderWatch(child: _card([
               if (_takes case final c?)
                 _row(Icons.point_of_sale_rounded, c.title, c.text, c.ok, onTap: c.page == null ? null : () => _open(c.page!)),
@@ -278,7 +279,7 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
                         neutral: link.ok == null, onTap: () => _open(const VesopaReaderPage()));
                   },
                 ),
-              _row(Icons.print_rounded, tr('Receipt printer'), _printer.isEmpty ? 'None set' : _printer, _printer.isNotEmpty, neutral: _printer.isEmpty),
+              _row(Icons.print_rounded, tr('Receipt printer'), _printer.isEmpty ? tr('None set') : _printer, _printer.isNotEmpty, neutral: _printer.isEmpty),
             ])),
           ],
           const SizedBox(height: 16),
@@ -308,7 +309,7 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
 
   String _ago(DateTime at) {
     final s = DateTime.now().difference(at).inSeconds;
-    return s < 60 ? '${s}s ago' : '${s ~/ 60} min ago';
+    return s < 60 ? tr('{0}s ago', [s]) : tr('{0} min ago', [s ~/ 60]);
   }
 
   Widget _banner(IconData icon, Color colour, String? title, String body) => Container(
