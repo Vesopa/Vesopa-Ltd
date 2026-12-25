@@ -229,6 +229,76 @@ async function check(name, fn) {
     }
   });
 
+  // 2026-12-25: Go lost the answer to "take this on the card machine" and said it had failed.
+  await check('a payment asked for by the device\'s own key is made once and can always be looked up', async () => {
+    const express = require('express');
+    const jwt = require('jsonwebtoken');
+    const { teyaRoutes } = require('../src/teya');
+    const { seal } = require('../src/express_kiosk');
+    process.env.EXPRESS_SECRET_KEY ||= 'test-only';
+    const asks = new Map();
+    const answer = async (sql, p = []) => {
+      const key = `${p[0]}|${p[1]}`;
+      if (/INSERT INTO epos_card_asks/.test(sql)) { asks.set(key, { payment_id: p[2], refused: 0 }); return [{}]; }
+      if (/UPDATE epos_card_asks/.test(sql)) { asks.get(key).refused = 1; return [{}]; }
+      if (/FROM epos_card_asks/.test(sql)) return [[asks.get(key)].filter(Boolean)];
+      if (/FROM epos_teya_settings/.test(sql)) return [[{ enabled: 1, environment: 'sandbox', card_provider: 'teya' }]];
+      if (/FROM epos_teya_connections/.test(sql)) return [[{ store_id: 's', default_terminal_id: 'd', m2m_client_id: 'm', m2m_secret_enc: seal('x') }]];
+      return [[]];
+    };
+    const app = express();
+    app.use(express.json());
+    app.use('/api', teyaRoutes({ pool: { query: answer, execute: answer }, broadcast: () => {}, secret: 's3cret' }));
+    const srv = await new Promise((r) => { const x = app.listen(0, '127.0.0.1', () => r(x)); });
+    const realFetch = global.fetch;
+    const keys = [];
+    let teyaSays = () => new Response(JSON.stringify({ payment_request_id: `req-${new Set(keys).size}`, status: 'NEW' }), { status: 201 });
+    global.fetch = async (url, init) => {
+      if (String(url).startsWith('http://127.0.0.1')) return realFetch(url, init);
+      const key = (init.headers || {})['Idempotency-Key'];
+      if (!key) return new Response(JSON.stringify({ access_token: 'a', expires_in: 900 }), { status: 200 });
+      keys.push(key);
+      return teyaSays();
+    };
+    const token = jwt.sign({ scope: 'terminal', office: 'club@y', officeId: 1 }, 's3cret');
+    const call = async (method, path, body) => {
+      const r = await fetch(`http://127.0.0.1:${srv.address().port}/api${path}`, {
+        method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body),
+      });
+      return { status: r.status, body: await r.json() };
+    };
+    const pay = (ref) => call('POST', '/till/teya/payments', { amount_minor: 500, reference: ref, idempotency_key: ref });
+    const find = async (ref) => { const r = await call('GET', `/till/teya/asked/${ref}`); return [r.status, r.body.known ?? r.body.id]; };
+    try {
+      const both = await Promise.all([pay('vesopa-0001'), pay('vesopa-0001')]);
+      assert.deepStrictEqual(both.map((r) => r.body.id), ['req-1', 'req-1'], JSON.stringify(both));
+      assert.deepStrictEqual(keys, ['vesopa-0001'], 'Teya was asked once');
+      assert.deepStrictEqual(await find('vesopa-0001'), [200, 'req-1']);
+      // No answer from Teya: it may be on the machine, so nobody is told it is not.
+      const good = teyaSays;
+      teyaSays = () => { throw new Error('socket hang up'); };
+      assert.strictEqual((await pay('vesopa-0002')).status, 502);
+      assert.deepStrictEqual(await find('vesopa-0002'), [200, null]);
+      // Asked again with the same key, Teya answers with the same payment.
+      teyaSays = good;
+      assert.strictEqual((await pay('vesopa-0002')).body.id, 'req-2');
+      assert.deepStrictEqual(await find('vesopa-0002'), [200, 'req-2']);
+      // Teya said no.
+      teyaSays = () => new Response(JSON.stringify({ code: 'TERMINAL_UNREACHABLE', description: 'x' }), { status: 400 });
+      assert.strictEqual((await pay('vesopa-0003')).status, 400);
+      assert.deepStrictEqual(await find('vesopa-0003'), [404, false]);
+      // Never came, then turns up late.
+      teyaSays = good;
+      assert.deepStrictEqual(await find('vesopa-0004'), [404, false]);
+      const n = keys.length;
+      assert.strictEqual((await pay('vesopa-0004')).body.started, false);
+      assert.strictEqual(keys.length, n);
+    } finally {
+      global.fetch = realFetch;
+      srv.close();
+    }
+  });
+
   console.log(`\nteya: ${passed} checks passed`);
 })();
 

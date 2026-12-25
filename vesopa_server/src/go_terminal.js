@@ -56,6 +56,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { requireTerminal } = require('./auth');
+const { cardAsks, TOO_LATE } = require('./card_asks');
 
 const ALIVE_MS = 20 * 1000;
 const UNANSWERED_MS = 45 * 1000;
@@ -69,6 +70,7 @@ const RECEIPTS = ['ask', 'none', 'email', 'print'];
 
 function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadcast = () => {}, auth = null, manager = [] }) {
   const router = express.Router();
+  const asks = cardAsks(pool);
   const terminal = requireTerminal(secret);
   const json = express.json();
 
@@ -326,9 +328,11 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
     }
     if (!r) return res.status(404).json({ error: 'No such payment' });
     if (clamp(body.device_id, 64) !== r.device) return res.status(403).json({ error: 'Not this terminal\'s payment' });
-    // A verdict is never rewritten: the first one stands.
-    if (FINAL.has(r.status)) return res.json(view(r));
+    // A verdict is never rewritten: the first one stands. Except the server's
+    // own "we do not know", which the terminal's answer settles.
     const status = clamp(body.status, 16);
+    const settles = r.status === 'failed' && r.uncertain && body.uncertain !== true && FINAL.has(status);
+    if (FINAL.has(r.status) && !settles) return res.json(view(r));
     if (!['started', 'paid', 'declined', 'cancelled', 'failed'].includes(status)) {
       return res.status(400).json({ error: 'Not a status' });
     }
@@ -381,6 +385,8 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
     if (asked) {
       const known = await find(asked, req.office);
       if (known) return res.status(200).json(view(known));
+      // The till was told it never arrived: too late to start it now.
+      if (asks.isClosed(req.office, asked)) return res.status(409).json({ error: TOO_LATE, started: false });
     }
     const device = clamp(body.device_id, 64);
     const amount = Math.round(Number(body.amount_minor));
@@ -418,8 +424,11 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
 
   router.get('/api/go/terminal/requests/:id', terminal, async (req, res) => {
     sweep();
-    const r = await find(req.params.id, req.office);
-    if (!r) return res.status(404).json({ error: 'No such payment' });
+    const read = () => find(req.params.id, req.office);
+    // `?lost=1` (Go, 2026-12-25): a till that never heard back and gives up on
+    // a payment that is not here, so the same id coming in late is refused.
+    const r = await (req.query.lost === '1' ? asks.lookUp(req.office, req.params.id, read) : read());
+    if (!r) return res.status(404).json({ error: 'No such payment', ...(req.query.lost === '1' ? { known: false } : {}) });
     res.json(view(r));
   });
 
