@@ -40,6 +40,13 @@ String? tapToPayWhyNot(TapConfig c, {bool? tablet}) {
   return null;
 }
 
+/// Whether Tap to Pay takes a card here now: this device, this copy of Go, and
+/// cards on it are Vesopa Pay's (a device set to Dojo or Teya chooses it in
+/// Settings first). Every page that asks for money asks here. The demo has no
+/// venue to ask.
+bool canTapHere(TapState s) =>
+    tapToPayOnThisPlatform && !GoDevice.isTv && !s.config.bdQrOnly && (s.demo || (s.config.tapProvider == 'stripe' && tapToPayWhyNot(s.config) == null));
+
 /// How this device takes a card, chosen on the device (owner, 2026-12-20:
 /// "a changing option from the devices ... like 3 top tab bar"):
 ///

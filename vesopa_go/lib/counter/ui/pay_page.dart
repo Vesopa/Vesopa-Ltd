@@ -23,7 +23,6 @@ import '../../payments/stripe_machines.dart';
 import '../../reader/tap_to_earn.dart';
 import '../../reader/vesopa_reader.dart';
 import '../../ui/pages/vesopa_reader_page.dart' show showReaderRun;
-import '../../ui/apple_tap_guide.dart' show tapToPayHere;
 import '../../ui/tv.dart' show GoDevice;
 import 'package:pay/pay.dart' show Pay;
 import 'package:vesopa_go/data/api.dart';
@@ -42,7 +41,7 @@ import 'package:vesopa_go/ui/pages/member_sheet.dart';
 
 import 'card_pay_screen.dart';
 import 'check_view.dart';
-import 'payment_tabs.dart' show tapToPayWhyNot;
+import 'payment_tabs.dart' show canTapHere, tapToPayWhyNot;
 import 'qr_pay_page.dart';
 import 'receipt_print.dart';
 import 'receipt_paper.dart';
@@ -596,23 +595,19 @@ class _PayPageState extends ConsumerState<PayPage> {
     await SharePlus.instance.share(ShareParams(text: text, subject: '${s.venue?.name ?? 'Vesopa'}: payment not taken'));
   }
 
-  /// Whether Tap to Pay can take a card here: this device, this copy of Go and
-  /// this venue. Settings says the same ([tapToPayWhyNot]), so neither offers
-  /// what the other refuses. The demo has no venue to ask.
-  bool get _canTap {
-    final s = ref.read(tapProvider);
-    return !s.config.teya.any && tapToPayHere(context) && (s.demo || tapToPayWhyNot(s.config) == null);
-  }
+  /// Whether Tap to Pay can take a card here (payment_tabs.dart).
+  bool get _canTap => canTapHere(ref.read(tapProvider));
 
   /// What is left when a card cannot be taken, naming only what this device has.
-  String _otherWays(TapConfig config) => otherWaysToPay(tap: _canTap, qr: !config.qrPay.known || config.qrPay.available);
+  String _otherWays(TapConfig config) => otherWaysToPay(
+      tap: _canTap, qr: !config.qrPay.known || config.qrPay.available, send: ref.read(tapProvider).venue?.mode == VenueMode.connected);
 
   /// The other way this device can take a card, beside [via]; null where there
   /// is none, so no key leads nowhere. A test venue may pretend on a device
   /// without Tap to Pay (owner, 2026-11-02), but never one on Vesopa Pay: the
   /// key marked as a test sent the bill to its real reader (2026-12-25).
   ({String label, void Function(int amount) take})? _otherCard(String via, TapConfig config) {
-    if (config.bdQrOnly || config.teya.any) return null;
+    if (config.bdQrOnly || (config.teya.any && config.tapProvider != 'stripe')) return null;
     if (via == 'tap') {
       final test = _readerSaleReady(config);
       if (_noMachine(config) && !test) return null;
@@ -1005,7 +1000,7 @@ class _PayPageState extends ConsumerState<PayPage> {
     // Where it cannot work (an iPad, a copy without Apple's permission, an
     // iPhone too old for it, a venue without Vesopa Pay) it is not a key at all.
     final canTap = _canTap;
-    final iPhoneTap = defaultTargetPlatform == TargetPlatform.iOS && canTap && (config.tapProvider == 'stripe' || ref.read(tapProvider).demo);
+    final iPhoneTap = defaultTargetPlatform == TargetPlatform.iOS && canTap;
     final chosen = cardVia(settings, config, tablet: GoDevice.isIpad);
     // QR Pay chosen for this device: the Card key is QR Pay (Apple's rule
     // keeps Tap to Pay on iPhone first on an iPhone; QR Pay is then second).

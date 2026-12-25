@@ -18,6 +18,7 @@ import 'package:vesopa_go/payments/stripe_machines.dart';
 import 'package:vesopa_go/payments/stripe_tap.dart';
 import 'package:vesopa_go/reader/vesopa_reader.dart';
 import 'package:vesopa_go/ui/theme.dart';
+import 'package:vesopa_go/ui/tv.dart';
 
 const _s700 = {'id': 'tmr_1', 'label': 'Bar S700', 'device_type': 'stripe_s700', 'status': 'online'};
 
@@ -185,6 +186,40 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await open(tester, platform: TargetPlatform.iOS, size: ipad, config: const {'test_venue': true, 'tap_provider': 'dojo'});
     expect(find.text('Test payment'), findsOneWidget, reason: 'a practice venue on Dojo can still pretend');
+    await close(tester);
+  });
+
+  // Tap to Pay on this device is Vesopa Pay's: on a device set to Dojo the key
+  // opened the customer's screen only to say so.
+  for (final (name, platform, size) in const [('Android', TargetPlatform.android, android), ('iPhone', TargetPlatform.iOS, iphone)]) {
+    testWidgets('$name set to Dojo at a venue with Vesopa Pay: no Tap to Pay key', (tester) async {
+      await open(tester, platform: platform, size: size, granted: true, config: const {
+        'tap_provider': 'dojo',
+        'card_machines': {'own': 'dojo', 'dojo': true, 'teya': false, 'stripe': true},
+      });
+      expect(on('pay-card', 'Card'), findsOneWidget);
+      expect(find.textContaining('Tap to Pay'), findsNothing);
+      await close(tester);
+    });
+  }
+
+  // An Android tablet with no NFC was offered Tap to Pay, then told to use a
+  // card machine the venue has not got.
+  testWidgets('an Android without NFC has no Tap to Pay key, and Card is QR Pay', (tester) async {
+    GoDevice.debugHardware(nfc: false);
+    addTearDown(GoDevice.debugHardware);
+    await open(tester, platform: TargetPlatform.android, size: const Size(1280, 800));
+    expect(on('pay-card', 'QR Pay'), findsOneWidget);
+    expect(find.textContaining('Tap to Pay'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('Teya on the tills and Vesopa Pay on the phones: Tap to Pay on iPhone stays first', (tester) async {
+    await open(tester, platform: TargetPlatform.iOS, size: iphone, granted: true, readers: const [_s700], config: const {
+      'teya': {'enabled': true, 'environment': 'live', 'default_terminal_id': 't1', 'terminals': []},
+    });
+    expect(on('pay-card', 'Tap to Pay on iPhone'), findsOneWidget);
+    expect(find.text('Card machine'), findsOneWidget);
     await close(tester);
   });
 }
