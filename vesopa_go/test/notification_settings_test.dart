@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_go/data/go_live.dart';
 import 'package:vesopa_go/data/go_notify.dart';
 import 'package:vesopa_go/data/go_push.dart';
 import 'package:vesopa_go/data/session.dart' show Phase;
@@ -66,8 +67,8 @@ void main() {
   });
 
   /// Settings as a phone shows it: a card with the rows, under its summary.
-  Future<void> open(WidgetTester tester, DeviceMode? mode, {bool demo = false}) async {
-    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+  Future<void> open(WidgetTester tester, DeviceMode? mode, {bool demo = false, double width = 390}) async {
+    tester.view.physicalSize = Size(width * 2, 844 * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     final box = signedInAs(mode, api: api, demo: demo);
@@ -191,6 +192,17 @@ void main() {
     expect(row(tester, 'kitchen').onChanged, isNotNull);
   });
 
+  testWidgets('blocked, on a small phone with big letters: the words keep their width beside the button', (tester) async {
+    phone.fresh(status: AuthorizationStatus.denied);
+    tester.platformDispatcher.textScaleFactorTestValue = 3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await open(tester, DeviceMode.kitchen, width: 320);
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.text('Notifications are off in this device\'s own settings')).width, greaterThan(150));
+    await tester.ensureVisible(find.widgetWithText(TextButton, 'Settings'));
+    expect(tester.getSize(find.widgetWithText(TextButton, 'Settings')).height, greaterThanOrEqualTo(48));
+  });
+
   testWidgets('a screen that faces the customer has one line, and is never asked', (tester) async {
     for (final (mode, says) in [(DeviceMode.display, 'None on a customer display'), (DeviceMode.terminal, 'None on a card terminal')]) {
       phone.fresh(status: AuthorizationStatus.denied);
@@ -210,6 +222,34 @@ void main() {
     GoDevice.debugTv = true;
     await open(tester, DeviceMode.kitchen);
     expect([switches(tester), summary(tester)], [isEmpty, 'None on a TV']);
+  });
+
+  testWidgets('a build or a device with no notifications says so, on the way in too', (tester) async {
+    GoPush.debugPhone = null;
+    for (final mode in [DeviceMode.epos, DeviceMode.kitchen]) {
+      await open(tester, mode);
+      expect(find.text('Notifications are not available on this device.'), findsOneWidget);
+      expect(summary(tester), 'Not available on this device');
+    }
+    await open(tester, DeviceMode.display);
+    expect(summary(tester), 'None on a customer display');
+  });
+
+  testWidgets('an iPad before iOS 17.2 has no box to keep, and is not asked to', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final was = GoLive.instance;
+    GoLive.instance = GoLive(ios: true);
+    addTearDown(() => GoLive.instance = was);
+    const channel = MethodChannel('com.vesopa.go/live');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (_) async => null);
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    phone.fresh(os: 'ios');
+    await open(tester, DeviceMode.kitchen);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(row(tester, 'kitchen').value, isTrue);
+    expect(find.textContaining('Lock Screen box'), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets('iPhone and iPad: leave Go open, where there is a box to keep', (tester) async {
