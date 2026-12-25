@@ -1084,10 +1084,12 @@ async function ordinary() {
       const { message } = bodies.pop();
       assert.deepStrictEqual(message.android, { notification: { channel_id: `vesopa_${kind}`, color, tag: `${kind}-1` } });
       assert.deepStrictEqual(message.notification, { title: 'T', body: 'B' }, 'an older Go still shows it');
+      assert.deepStrictEqual(message.apns, { payload: { aps: { sound: 'default' } } }, 'heard on an iPhone and iPad');
       assert.deepStrictEqual(message.data, { id: `${kind}-1`, link: '', url: '/v2/', open: '', kind });
     }
     await push.sendFcm({ endpoint: 't' }, { ...say('sales'), image: 'https://x/y.png' });
-    assert.deepStrictEqual(bodies.pop().message.android, { notification: { image: 'https://x/y.png' } }, 'a club\'s own app: as before');
+    const club = bodies.pop().message;
+    assert.deepStrictEqual([club.android, club.apns], [{ notification: { image: 'https://x/y.png' } }, undefined], 'a club\'s own app: as before');
     await push.sendFcm({ endpoint: 't' }, say('delivery'), { which: 'go' });
     assert.deepStrictEqual(bodies.pop().message.android, { notification: {} });
     // No answer in time is not a no: the message may be on its way.
@@ -1096,14 +1098,23 @@ async function ordinary() {
     global.fetch = async (url, o) => (/oauth2/.test(url) ? answers(url, o) : late());
     assert.strictEqual(await push.sendFcmMessage({ token: 't' }, { which: 'go' }), 'unsure');
     global.fetch = async () => { throw new Error('no network'); };
-    assert.strictEqual(await push.sendFcmMessage({ token: 't' }, { which: 'go' }), 'failed');
+    assert.strictEqual(await push.sendFcmMessage({ token: 't' }, { which: 'go' }), 'later');
     global.fetch = async (url) => (/oauth2/.test(url) ? late() : { ok: false, status: 401 });
-    assert.strictEqual(await push.sendFcmMessage({ token: 't' }, { which: 'go' }), 'failed', 'refused, and then no new sign-in: it never went');
+    assert.strictEqual(await push.sendFcmMessage({ token: 't' }, { which: 'go' }), 'later', 'refused, and then no new sign-in: it never went');
+    // What is wrong with the message or the phone, and what is wrong with Firebase or us.
+    const { warn } = console;
+    console.warn = () => {};
+    try {
+      for (const [status, text, want] of [[400, 'bad image', 'failed'], [400, 'The registration token is not valid', 'gone'], [404, '', 'gone'], [403, 'SENDER_ID_MISMATCH', 'failed'], [429, '', 'later'], [503, '', 'later']]) {
+        global.fetch = async (url, o) => (/oauth2/.test(url) ? answers(url, o) : { ok: false, status, text: async () => text });
+        assert.strictEqual(await push.sendFcmMessage({ token: 't' }, { which: 'go' }), want, `${status} ${text}`);
+      }
+    } finally { console.warn = warn; }
   } finally { global.fetch = real; fs.unlinkSync(file); }
   assert.strictEqual(placeOf({ tableNumber: 7 }, { table: 'Bwrdd' }), 'Bwrdd 7');
   assert.strictEqual(placeOf({ note: 'Rhys' }, { counter: 'Counter' }), 'Rhys', 'Go: a bill by name');
   assert.strictEqual(placeOf({ ticketNo: 'A1B2C3', note: 'nut allergy' }, { counter: 'Counter' }), 'Counter', 'a till\'s note is not a name');
-  ok('ordinary notifications: a channel, a colour and a tag for Go, nothing new for a club\'s app; no answer in time is said so');
+  ok('ordinary notifications: a channel, a colour, a tag and a sound for Go, nothing new for a club\'s app; whose fault a failure is is said');
 }
 
 (async () => {

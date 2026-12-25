@@ -63,7 +63,8 @@ function modeOf(d, { of, may }) {
 
 /** Is this device to be told of this kind? */
 function wants(d, kind, modes) {
-  // Another app's row (the delivery app's): its own choice and nothing else, as ever.
+  // The delivery app's phones: new orders, to those who asked for them (delivery.js), and never the till's money.
+  if (d.app === 'scrumvx') return kind === 'orders' && read(d.prefs).orders !== false;
   if (d.app && d.app !== 'go') return BY_MODE.epos.includes(kind) && read(d.prefs)[kind] !== false;
   return (ANY.includes(kind) || BY_MODE[modeOf(d, modes)].includes(kind)) && switches(d.prefs)[kind] === true;
 }

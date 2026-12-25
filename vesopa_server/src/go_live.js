@@ -436,7 +436,7 @@ function createGoLive({
       heard.add(key);
       if (heard.size > 5000) heard.delete(heard.values().next().value);
       const result = await send(kitchenMessage(phone.token, { id: o.id, ...wordsOf(o) }), { which: 'go' });
-      if (result === 'failed') heard.delete(key);
+      if (['failed', 'later'].includes(result)) heard.delete(key);
       if (result === 'gone') { // Vesopa Go is not on that phone any more
         await quiet('UPDATE bo_push_devices SET disabled_at = NOW() WHERE token_hash = ?', [phone.hash]);
         phones.delete(office);
@@ -716,7 +716,7 @@ function createGoLive({
     const before = c.told ? JSON.parse(c.told) : [null, null, 0];
     const high = before[0] !== on || before[1] !== c.role || count.ready > before[2];
     const result = await send(castMessage(c.token, { id: c.id, on, tv: c.tv, role: c.role, since: c.since, ...count, act: on ? actsOf(c) : {} }, { high }), { which: 'go' });
-    if (['failed', 'unsure'].includes(result) && c.tries < 3) { c.tries++; later(c.office, everyMs); return undefined; }
+    if (['failed', 'later', 'unsure'].includes(result) && c.tries < 3) { c.tries++; later(c.office, everyMs); return undefined; }
     c.tries = 0;
     c.told = told;
     if (result === 'gone') c.token = null;

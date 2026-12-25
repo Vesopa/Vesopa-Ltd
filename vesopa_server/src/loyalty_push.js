@@ -66,8 +66,15 @@ function vapid() {
 const webPushReady = () => vapid() !== null;
 
 /**
+ * A refusal that is about us or the push service (our key, our internet, too
+ * many at once, the service down) and not about the device it was for: 'later'.
+ * Nobody's device is to be counted out for it (bo_push.js).
+ */
+const ours = (status) => !status || status === 401 || status === 429 || status >= 500;
+
+/**
  * Send one Web Push. Resolves to 'ok', 'gone' (the subscription is dead and
- * should be forgotten) or 'failed'.
+ * should be forgotten), 'later' (never got there) or 'failed'.
  */
 async function sendWebPush(channel, payload) {
   const keys = vapid();
@@ -92,7 +99,7 @@ async function sendWebPush(channel, payload) {
     // 404 and 410 are the push service saying this subscription no longer
     // exists -- the app was uninstalled or notifications were turned off.
     if (e && (e.statusCode === 404 || e.statusCode === 410)) return 'gone';
-    return 'failed';
+    return ours(e && e.statusCode) ? 'later' : 'failed';
   }
 }
 
@@ -265,7 +272,7 @@ const goLook = (payload) => (GO_COLOURS[payload.kind] ? {
   tag: payload.id ? String(payload.id) : undefined,
 } : {});
 
-/** Send one Android notification. Resolves to 'ok', 'gone' or 'failed'. */
+/** Send one notification through Firebase. Resolves to what sendFcmMessage does. */
 async function sendFcm(channel, payload, { which = '' } = {}) {
   return sendFcmMessage({
     token: channel.endpoint,
@@ -285,19 +292,22 @@ async function sendFcm(channel, payload, { which = '' } = {}) {
       kind: String(payload.kind || ''),
     },
     android: { notification: { image: payload.image || undefined, ...(which === 'go' ? goLook(payload) : {}) } },
+    // Android's channel makes the sound; an iPhone or iPad is silent unless told.
+    ...(which === 'go' ? { apns: { payload: { aps: { sound: 'default' } } } } : {}),
   }, { which });
 }
 
 /**
  * Send one message exactly as it is given (FCM HTTP v1's Message): a data
  * message for Go on Android, a Live Activity for the iPhone (go_live.js).
- * Resolves to 'ok', 'gone', 'failed' or 'unsure'; 'gone' is the token it was sent
- * to, which for a Live Activity is that activity's own, not the phone's; 'unsure'
- * is a message Firebase was given and did not answer in time: it may have gone out.
+ * Resolves to 'ok', 'gone', 'failed', 'later' or 'unsure'; 'gone' is the token it
+ * was sent to, which for a Live Activity is that activity's own, not the phone's;
+ * 'later' never got there, and not for anything wrong with it (`ours`); 'unsure' is
+ * a message Firebase was given and did not answer in time: it may have gone out.
  */
 async function sendFcmMessage(message, { which = '' } = {}) {
   const creds = fcmCreds(which);
-  if (!creds) return 'failed';
+  if (!creds) return 'later';
   let given = false;
   const post = async (token) => {
     given = true;
@@ -318,9 +328,9 @@ async function sendFcmMessage(message, { which = '' } = {}) {
     // retried for the next ten sends at a device that no longer exists.
     if (await fcmTokenGone(res)) return 'gone';
     console.warn(`[loyalty push] FCM ${res.status}`);
-    return 'failed';
+    return ours(res.status) ? 'later' : 'failed';
   } catch (e) {
-    return given && e.name === 'TimeoutError' ? 'unsure' : 'failed';
+    return given && e.name === 'TimeoutError' ? 'unsure' : 'later';
   }
 }
 

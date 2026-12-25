@@ -2,10 +2,12 @@
  * Which notification a Vesopa Go device gets (src/go_notices.js, src/bo_push.js):
  *   - the kinds of each mode, and whose word on the mode counts;
  *   - sales, orders and the day's takings reach the EPOS and nobody else, and a
- *     switched-off kind nobody; the delivery app's rows are as they were;
+ *     switched-off kind nobody; the delivery app's phones get new orders and no more;
  *   - POST /api/push/device: what a new Go sends and is answered, and an old one;
  *   - a device signed out in the back office is told no more;
  *   - a venue with only Vesopa Go gets the day's takings;
+ *   - a customer display that stops working (src/display_link.js) is told once to
+ *     the EPOS, and one put away, unpaired, or lost with its till is not;
  *   - no column, no table: as before, and never silence.
  */
 'use strict';
@@ -29,7 +31,7 @@ const fail = (code, message = code) => { const e = new Error(message); e.code = 
 
 /** bo_push_devices, the modes and the seats, in memory. `db.no`: what this database refuses. */
 function fakePool() {
-  const db = { devices: [], modes: [], seats: [], browsers: [], daily: new Set(), plan: 'pro', no: {} };
+  const db = { devices: [], modes: [], seats: [], browsers: [], pairs: [], daily: new Set(), plan: 'pro', no: {} };
   const run = async (sql, args = []) => {
     if (/CREATE TABLE/.test(sql)) return [[]];
     if (/ALTER TABLE/.test(sql)) return db.no.alter ? fail('ER_TABLEACCESS_DENIED_ERROR', 'ALTER command denied') : fail('ER_DUP_FIELDNAME');
@@ -59,9 +61,15 @@ function fakePool() {
     if (/UPDATE bo_push_devices SET disabled_at = NOW\(\) WHERE id = \?/.test(sql)) { const d = db.devices.find((x) => x.id === args[0]); if (d && (args.length < 2 || d.seat_id === args[1])) d.disabled_at = 'now'; return [{}]; }
     if (/UPDATE bo_push_devices SET disabled_at = NOW\(\) WHERE token_hash/.test(sql)) { for (const d of db.devices) if (d.token_hash === args[0] && d.office === args[1]) d.disabled_at = 'now'; return [{}]; }
     if (/UPDATE bo_push_devices SET (last_ok_at|fail_count)/.test(sql)) return [{}];
+    if (/UPDATE bo_push_subscriptions SET disabled_at = NULL/.test(sql)) return [{}];
     if (/INSERT IGNORE INTO bo_push_daily/.test(sql)) { const k = args.join('|'); const had = db.daily.has(k); db.daily.add(k); return [{ affectedRows: had ? 0 : 1 }]; }
     if (/COUNT\(\*\) AS sales/.test(sql)) return [[{ sales: 3, gross: 128450 }]];
     if (/INTERVAL 7 DAY/.test(sql)) return [[{ gross: 0 }]];
+    if (/SELECT 1 FROM epos_orders WHERE email/.test(sql)) return db.no.sales ? fail(db.no.sales) : [db.sold ? [{ 1: 1 }] : []];
+    if (/SELECT 1 FROM epos_open_bills/.test(sql)) return [db.bills ? [{ 1: 1 }] : []];
+    if (/FROM bo_venue_language/.test(sql)) return [[{ language: db.language || 'en' }]];
+    if (/DELETE FROM epos_display_pairs/.test(sql)) { db.pairs = db.pairs.filter((p) => p.display_device !== args[1]); return [{}]; }
+    if (/FROM epos_display_pairs/.test(sql)) return [db.pairs.filter((p) => p.office === args[0] && (/display_device = \?/.test(sql) ? p.display_device : p.terminal_device) === args[1])];
     throw new Error(`unexpected query: ${sql}`);
   };
   return { db, query: run, execute: run };
@@ -97,9 +105,9 @@ function rules() {
   assert.strictEqual(notices.modeOf(d, modes([['i', null, 'epos']])), 'kitchen');
   assert.strictEqual(notices.modeOf({ device_id: 'i' }, modes([['i', null, 'terminal']])), 'terminal');
   assert.strictEqual(notices.modeOf(d, modes([], ['kitchen', 'display'])), 'epos', 'a plan without a kitchen screen');
-  // The delivery app's: its own two choices, whatever the mode.
-  assert.deepStrictEqual(gets({ app: 'scrumvx', mode: 'kitchen', prefs: '{"orders":true}' }), FIVE);
-  assert.deepStrictEqual(gets({ app: 'scrumvx', prefs: '{"orders":false}' }), FIVE.filter((k) => k !== 'orders'));
+  // The delivery app's: new orders to its managers, whatever the mode, and never the till's money.
+  assert.deepStrictEqual(gets({ app: 'scrumvx', mode: 'kitchen', prefs: '{"orders":true}' }), ['orders']);
+  assert.deepStrictEqual(gets({ app: 'scrumvx', prefs: '{"orders":false}' }), []);
   ok('each mode has its kinds, the back office\'s word stands above the app\'s, and a switch above both');
 }
 
@@ -110,16 +118,17 @@ async function who() {
   add('old-kitchen', { device_id: 'k' });
   add('off', { mode: 'epos', prefs: '{"sales":false}' });
   add('driver', { app: 'scrumvx', prefs: '{"orders":false}' });
+  add('delivery-manager', { app: 'scrumvx', prefs: '{"orders":true}' });
   db.modes.push({ office: OFFICE, device_id: 'k', mode: 'ask', running: 'kitchen' });
-  assert.deepStrictEqual(await got('sales'), ['driver', 'epos', 'old']);
-  assert.deepStrictEqual(await got('orders'), ['epos', 'off', 'old']);
-  assert.deepStrictEqual(await got('daily'), ['driver', 'epos', 'off', 'old']);
+  assert.deepStrictEqual(await got('sales'), ['epos', 'old']);
+  assert.deepStrictEqual(await got('orders'), ['delivery-manager', 'epos', 'off', 'old']);
+  for (const kind of ['daily', 'refunds', 'offline']) assert.deepStrictEqual(await got(kind), ['epos', 'off', 'old']);
   assert.strictEqual(await bo.notifyVenue(pool, OFFICE, 'kitchen', { title: 'x' }, opts), 0, 'the back office has its five kinds and no more');
   // An online order is one notice to the EPOS. The kitchen's own comes from go_live.js, so nobody has two.
   to.length = 0;
   await bo.orderPlaced(pool, OFFICE, { id: 1, table: '4', total: 100, lines: 1 }, opts);
   await bo.orderPlaced(pool, OFFICE, { id: 1, table: '4', total: 100, lines: 1 }, opts);
-  assert.deepStrictEqual(to.map(([name]) => name).sort(), ['epos', 'off', 'old']);
+  assert.deepStrictEqual(to.map(([name]) => name).sort(), ['delivery-manager', 'epos', 'off', 'old']);
   // Locked: it chooses again among what it may run, and until then it is a till.
   db.plan = 'tap';
   assert.ok((await got('sales')).includes('kitchen'));
@@ -127,9 +136,9 @@ async function who() {
   // The modes cannot be read: as it was before there were any.
   for (const code of ['ER_NO_SUCH_TABLE', 'ER_CANT_AGGREGATE_2COLLATIONS']) {
     db.no.modes = code;
-    assert.deepStrictEqual(await got('sales'), ['driver', 'epos', 'old', 'old-kitchen']);
+    assert.deepStrictEqual(await got('sales'), ['epos', 'old', 'old-kitchen']);
   }
-  ok('sales, orders and the day\'s takings go to the EPOS, not to a kitchen, a display or a card terminal');
+  ok('sales, orders and the day\'s takings go to the EPOS, not to a kitchen, a display, a card terminal or the delivery app');
 }
 
 async function signedOut() {
@@ -225,6 +234,122 @@ async function signUp() {
   server.closeAllConnections();
 }
 
+/** A customer display beside its till, on the server's own link and real sockets. */
+async function displays() {
+  const { WebSocketServer, WebSocket } = require('ws');
+  const { attachDisplayRelay } = require('../src/display_link');
+  const { pool, db, add, to } = venue();
+  add('epos', { mode: 'epos' });
+  add('epos-off', { mode: 'epos', prefs: '{"offline":false}' });
+  add('kitchen', { mode: 'kitchen' });
+  add('display', { mode: 'display' });
+  db.sold = true;
+  const said = [];
+  const sendFcm = async (ch, payload) => { to.push([ch.endpoint, payload.kind]); said.push([payload.title, payload.body]); return 'ok'; };
+  const server = http.createServer();
+  const wss = new WebSocketServer({ server });
+  let asked = 0;
+  attachDisplayRelay(wss, { pool, secret: SECRET, lostMs: 60, onLost: (office, d) => { asked++; return bo.displayLost(pool, office, d, { sendFcm }); } });
+  await new Promise((go) => { server.listen(0, '127.0.0.1', go); });
+  const sleep = (n) => new Promise((go) => { setTimeout(go, n); });
+  const join = async (role, device, more = {}) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${server.address().port}`);
+    const here = new Promise((go) => { ws.on('message', (m) => { const { type } = JSON.parse(m); if (['display.paired', 'display.welcome'].includes(type)) go(); }); });
+    await new Promise((go) => { ws.on('open', go); });
+    ws.send(JSON.stringify({ type: 'display.hello', role, device, name: role === 'till' ? 'Bar till' : 'Counter iPad display', token: jwt.sign({ scope: role === 'till' ? 'terminal' : 'display', office: OFFICE }, SECRET), ...more }));
+    await here;
+    return ws;
+  };
+  const display = (more = { away: false }) => join('display', 'd1', more);
+  const quiet = async (what, n = 200) => { await sleep(n); assert.deepStrictEqual(to, [], what); };
+  db.pairs.push({ office: OFFICE, display_device: 'd1', display_name: 'Counter iPad display', terminal_device: 't1', terminal_name: 'Bar till' });
+  let till = await join('till', 't1');
+  await sleep(80);
+
+  // Its power goes: no goodbye.
+  (await display()).terminate();
+  await sleep(30);
+  assert.deepStrictEqual(to, [], 'not at once');
+  await sleep(200);
+  assert.deepStrictEqual([to, said], [[['epos', 'offline']], [['Customer display not connected', 'Counter iPad display']]], 'the EPOS that wants to know, once');
+  to.length = 0;
+  // Back, and lost again: that is another time. A Welsh venue is told in Welsh.
+  db.language = 'cy';
+  (await display()).terminate();
+  await sleep(200);
+  assert.deepStrictEqual(said[1], ['Dangosydd cwsmer heb ei gysylltu', 'Counter iPad display']);
+  to.length = 0;
+  // Only a moment.
+  (await display()).terminate();
+  await sleep(20);
+  let screen = await display();
+  await quiet('back in time');
+  // Closed properly, or put away by a person just before.
+  screen.close();
+  await quiet('closed on purpose');
+  screen = await display();
+  screen.send(JSON.stringify({ type: 'display.away', away: true }));
+  await sleep(20);
+  screen.terminate();
+  await quiet('put away');
+  screen = await display();
+  for (const away of [true, false]) screen.send(JSON.stringify({ type: 'display.away', away }));
+  await sleep(20);
+  screen.terminate();
+  await sleep(200);
+  assert.strictEqual(to.length, 1, 'put away and brought back, and then lost');
+  to.length = 0;
+  // An app from before: nobody can tell which it was.
+  screen = await display({});
+  screen.send(JSON.stringify({ type: 'display.away', away: false }));
+  await sleep(20);
+  screen.terminate();
+  await quiet('an older app');
+  // Not at work, or that cannot be read.
+  db.sold = false;
+  asked = 0;
+  (await display()).terminate();
+  await quiet('nothing sold for half an hour');
+  db.no.sales = 'ER_LOCK_WAIT_TIMEOUT';
+  const { warn } = console;
+  console.warn = () => {};
+  (await display()).terminate();
+  await quiet('not known');
+  console.warn = warn;
+  assert.strictEqual(asked, 2);
+  db.no.sales = null;
+  db.bills = true;
+  // The whole venue lost its internet: the till is back first, and then the display.
+  screen = await display();
+  screen.terminate();
+  till.terminate();
+  await quiet('the till is gone as well');
+  till = await join('till', 't1');
+  await sleep(20);
+  screen = await display();
+  await quiet('both are back');
+  // The till came back and the display did not.
+  screen.terminate();
+  till.terminate();
+  await sleep(100);
+  till = await join('till', 't1');
+  await sleep(250);
+  assert.strictEqual(to.length, 1);
+  to.length = 0;
+  // Unpaired by the till while it was gone.
+  (await display()).terminate();
+  await sleep(10);
+  till.send(JSON.stringify({ type: 'display.unpair', device: 'd1' }));
+  await quiet('unpaired');
+  // Waiting for a till, not beside one.
+  (await display()).terminate();
+  await quiet('never paired');
+  for (const c of wss.clients) c.terminate();
+  wss.close();
+  server.close();
+  ok('a customer display that stops working beside its till is told once to the EPOS, and not one put away, unpaired or older');
+}
+
 /** A database that will not have the new columns: the module as it is when the server starts. */
 async function refused() {
   delete require.cache[require.resolve('../src/bo_push')];
@@ -262,6 +387,7 @@ async function refused() {
   await signedOut();
   await daily();
   await signUp();
+  await displays();
   await refused();
   console.log(`\n${passed} checks passed`);
   process.exit(0);

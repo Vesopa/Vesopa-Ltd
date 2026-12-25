@@ -15,6 +15,7 @@
  */
 const express = require('express');
 const { requireAuth } = require('./auth');
+const { tillsQuiet } = require('./devices');
 
 const isMissing = (e) => e && (e.code === 'ER_NO_SUCH_TABLE' || e.code === 'ER_BAD_FIELD_ERROR'
   || e.errno === 1146 || e.errno === 1054);
@@ -85,12 +86,8 @@ function homeSummaryRoutes({ pool, secret }) {
             throw e;
           }
         })(),
-        // A till used in the last three days that has not checked in for three
-        // minutes (devices.js: "stale") is one somebody will miss.
-        count(`SELECT COUNT(*) AS n FROM bo_devices
-                WHERE office = ? AND kind = 'till'
-                  AND last_seen_at > NOW() - INTERVAL 3 DAY
-                  AND (online = 0 OR TIMESTAMPDIFF(SECOND, last_seen_at, NOW()) > 180)`, [office]),
+        // A till used in the last three days that is quiet now (devices.js).
+        tillsQuiet(pool, office).catch((e) => { if (isMissing(e)) return 0; throw e; }),
         (async () => {
           try {
             await ensureTable(pool);
