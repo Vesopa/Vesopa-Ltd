@@ -127,6 +127,24 @@
         }
       }
     },
+    "open.go" : {
+      "comment" : "In place of the buttons on a box that is out of date: a touch opens the app",
+      "extractionState" : "manual",
+      "localizations" : {
+        "cy" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agor Vesopa Go"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Vesopa Go"
+          }
+        }
+      }
+    },
     "order %@" : {
       "comment" : "An order by its number",
       "extractionState" : "manual",

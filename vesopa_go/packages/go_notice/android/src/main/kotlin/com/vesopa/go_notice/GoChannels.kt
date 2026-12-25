@@ -24,6 +24,7 @@ object GoChannels {
             manager.createNotificationChannels(
                 listOf(
                     channel("vesopa_orders", R.string.go_channel_orders, R.string.go_channel_orders_about, high),
+                    channel("vesopa_kitchen", R.string.go_channel_kitchen, R.string.go_channel_kitchen_about, high),
                     channel("vesopa_sales", R.string.go_channel_sales, R.string.go_channel_sales_about, usual),
                     channel("vesopa_refunds", R.string.go_channel_refunds, R.string.go_channel_refunds_about, usual),
                     channel("vesopa_offline", R.string.go_channel_offline, R.string.go_channel_offline_about, high),

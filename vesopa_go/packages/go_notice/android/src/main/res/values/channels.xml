@@ -4,6 +4,8 @@
 <resources>
     <string name="go_channel_orders">New orders</string>
     <string name="go_channel_orders_about">Online, table and kiosk orders</string>
+    <string name="go_channel_kitchen">Kitchen orders</string>
+    <string name="go_channel_kitchen_about">For the kitchen, on a device running as Vesopa Kitchen</string>
     <string name="go_channel_sales">Sales</string>
     <string name="go_channel_sales_about">Money taken on a till or in Vesopa Go</string>
     <string name="go_channel_refunds">Refunds and voids</string>

@@ -1,6 +1,7 @@
 // The live boxes' tokens (lib/data/go_live.dart): to the server once, again
-// when iOS changes them, nothing on Android, quiet with an older server, and
-// everything gone at sign-out.
+// when iOS changes them, with what stands on the Lock Screen each time Go is
+// opened, nothing on Android, quiet with an older server, and everything gone at
+// sign-out.
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -49,7 +50,6 @@ void main() {
     answers = [201];
     listened = {
       'start': {'orders': 'aa01', 'cast': 'bb01'},
-      'running': <Object?>[],
     };
     messenger.setMockMethodCallHandler(_channel, (call) async {
       asked.add(call);
@@ -95,12 +95,11 @@ void main() {
   test("a box's own token, a box that already ran, and one swiped away", () async {
     listened = {
       'start': {'orders': 'aa01'},
-      'running': [
-        {'kind': 'cast', 'update': 'cc01'},
-      ],
+      'boxes': {'cast': 'cc01'},
     };
     final go = live();
     await go.signedIn(server(), 'fcm-1');
+    expect(sent.first.$2['boxes'], {'cast': 'cc01'}, reason: 'a box whose token has not come yet is left out');
     expect(sent.last.$1, '/api/push/live/activity');
     expect(sent.last.$2, {'token': 'fcm-1', 'kind': 'cast', 'update': 'cc01'});
     await phone('activity', {'kind': 'orders', 'update': 'dd01'});
@@ -110,8 +109,54 @@ void main() {
     expect(sent.last.$2, {'token': 'fcm-1', 'kind': 'orders', 'update': null});
     // The next box, and it is swiped away too.
     await phone('activity', {'kind': 'orders', 'update': 'dd02'});
-    await phone('activity', {'kind': 'orders', 'update': null});
+    await phone('activity', {'kind': 'orders', 'update': null, 'was': 'dd02'});
     expect(sent.skip(4).map((e) => e.$2['update']), ['dd02', null]);
+    expect(sent.last.$2, {'token': 'fcm-1', 'kind': 'orders', 'update': null, 'was': 'dd02'});
+  });
+
+  test('what stands on the Lock Screen goes with the start tokens, none included, each time Go is opened', () async {
+    listened = {
+      'start': {'orders': 'aa01', 'cast': 'bb01'},
+      'boxes': {'orders': 'dd01', 'cast': null},
+    };
+    final go = live();
+    final api = server();
+    await go.signedIn(api, 'fcm-1');
+    expect(sent.map((e) => e.$1), ['/api/push/live', '/api/push/live/activity']);
+    expect(sent.first.$2, {
+      'token': 'fcm-1',
+      'platform': 'ios',
+      'start': {'orders': 'aa01', 'cast': 'bb01'},
+      'boxes': {'orders': 'dd01', 'cast': null},
+    });
+    expect(sent.last.$2, {'token': 'fcm-1', 'kind': 'orders', 'update': 'dd01'});
+    // Opened again with the same box: said again, and its own token once.
+    await phone('boxes', listened);
+    expect(sent.skip(2).map((e) => e.$1), ['/api/push/live']);
+    // The box is gone, and nothing was heard of it: the server must know.
+    await phone('boxes', {
+      'start': <String, String>{},
+      'boxes': {'orders': null, 'cast': null},
+    });
+    expect(sent.last.$2, {'token': 'fcm-1', 'platform': 'ios', 'boxes': {'orders': null, 'cast': null}});
+  });
+
+  test('what stands goes again after no answer, and an older server stays quiet about it', () async {
+    listened = {
+      'start': {'orders': 'aa01'},
+      'boxes': {'orders': null},
+    };
+    answers = [0];
+    final go = live();
+    final api = server();
+    await go.signedIn(api, 'fcm-1');
+    expect(sent, hasLength(3));
+    answers = [201];
+    await go.signedIn(api, 'fcm-1');
+    expect(sent, hasLength(4));
+    answers = [404];
+    await go.signedIn(api, 'fcm-1');
+    expect(sent, hasLength(5));
   });
 
   test('an older server (404) is asked once and not again', () async {
