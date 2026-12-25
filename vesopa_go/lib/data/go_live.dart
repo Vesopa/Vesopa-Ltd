@@ -27,7 +27,7 @@ class GoLive {
       : _channel = channel ?? const MethodChannel('com.vesopa.go/live'),
         _ios = ios ?? (!kIsWeb && Platform.isIOS);
 
-  static final GoLive instance = GoLive();
+  static GoLive instance = GoLive();
 
   final MethodChannel _channel;
   final bool _ios;
@@ -38,6 +38,9 @@ class GoLive {
 
   TapApi? _api;
   String? _fcm;
+
+  /// This iPhone or iPad is known to have no boxes: it is before iOS 17.2.
+  bool none = false;
 
   /// What the server has, by kind of token, under this venue and phone: the
   /// same thing is not sent twice.
@@ -53,7 +56,8 @@ class GoLive {
     try {
       _channel.setMethodCallHandler(_fromPhone);
       final now = await _channel.invokeMapMethod<String, Object?>('listen', {'api': api.base, 'venue': api.token, 'fcm': fcm});
-      if (now == null) return; // before iOS 17.2
+      none = now == null;
+      if (now == null) return;
       await _all(now);
     } on MissingPluginException {
       return;

@@ -341,8 +341,10 @@ class GoPush {
     final key = '$venueToken|$fcm|$_device|${_mode?.name}|$prefs';
     if (_sent != key) {
       try {
-        await api.pushDevice(fcm, _phone ?? 'android', version: goAppVersion, device: _device, mode: _mode?.name, prefs: prefs);
-        _sent = key;
+        final said = await api.pushDevice(fcm, _phone ?? 'android', version: goAppVersion, device: _device, mode: _mode?.name, prefs: prefs);
+        // An older server knows no modes and says none: it is told again next
+        // time, as a newer one may answer by then.
+        if (said['mode'] != null) _sent = key;
       } on TapApiError catch (e) {
         // An older server (404), or notifications not set up there yet: Go
         // works the same, and the next sign-on tries again.
@@ -353,6 +355,8 @@ class GoPush {
         return;
       }
     }
+    // Signed out while it answered: this phone's boxes are gone, and stay gone.
+    if (_api?.token != venueToken) return;
     // The live boxes' tokens go under this FCM token (go_live.dart).
     unawaited(GoLive.instance.signedIn(api, fcm));
   }

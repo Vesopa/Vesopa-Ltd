@@ -1,6 +1,8 @@
 // A phone with notifications, for the tests: Firebase's side of it, the venue's
 // answers, and what the device runs as.
 // ignore_for_file: depend_on_referenced_packages
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart' show FirebaseApp;
 import 'package:firebase_core_platform_interface/test.dart' show setupFirebaseCoreMocks;
 import 'package:firebase_messaging_platform_interface/firebase_messaging_platform_interface.dart';
@@ -93,11 +95,18 @@ class FakePushApi extends TapApi {
   /// What the server says instead of yes.
   TapApiError? refuses;
 
+  /// An older server, which does not say what mode it uses.
+  var older = false;
+
+  /// The answer is still on its way.
+  Completer<void>? slow;
+
   @override
   Future<Map<String, dynamic>> pushDevice(String fcmToken, String platform, {String? version, String? device, String? mode, Map<String, bool>? prefs}) async {
     if (refuses != null) throw refuses!;
     devices.add({'token': fcmToken, 'platform': platform, 'version': version, 'device': device, 'mode': mode, 'prefs': prefs});
-    return const {'ok': true, 'ready': true};
+    await slow?.future;
+    return {'ok': true, 'ready': true, if (!older) 'mode': mode ?? 'epos'};
   }
 
   @override
