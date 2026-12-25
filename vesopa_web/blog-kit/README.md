@@ -37,3 +37,7 @@ card machines) and EPOS (Vesopa, Square, SumUp, Epos Now, Lightspeed).
 
 Upload a cover once, at 1600 × 900. The site makes the small copies itself
 (`src/blog-images.js`), shows a blur first, and loads the right size as it is scrolled to.
+
+To change a picture that is already up, commit the server's copy to `public/uploads` first, then
+the new one over it, and send it with Actions > Back office - patch, target `website`. The
+workflow replaces a file only when git knows the version before it.
