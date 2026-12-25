@@ -12,11 +12,14 @@
 library;
 
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_go/data/models.dart';
+import 'package:vesopa_go/data/payloads.dart' show isTestTender;
+import 'package:vesopa_go/data/session.dart' show tapProvider;
 
 @immutable
 class SoldLine {
@@ -59,7 +62,7 @@ class SoldLine {
 
 @immutable
 class Paid {
-  const Paid({required this.kind, required this.amountMinor, this.tipMinor = 0, this.reference});
+  const Paid({required this.kind, required this.amountMinor, this.tipMinor = 0, this.reference, this.test = false});
 
   /// `cash`, `tap` (on this device) or `machine` (a Dojo card machine).
   final String kind;
@@ -68,6 +71,10 @@ class Paid {
 
   /// Dojo's payment id, which a card refund goes back against.
   final String? reference;
+
+  /// A test card, so no money came in: set as the sale is made, and never in a
+  /// practice venue, where a pretend payment is meant to count.
+  final bool test;
   bool get isCard => kind != 'cash';
 
   /// Paid with a gift card, a deposit, points or a voucher: not the drawer and
@@ -77,9 +84,9 @@ class Paid {
   /// Paid online by the customer: a QR code, or the venue's page.
   bool get isOnline => kind == 'qr' || kind == 'online';
 
-  Map<String, Object?> toJson() => {'k': kind, 'a': amountMinor, if (tipMinor > 0) 'tip': tipMinor, if (reference != null) 'r': reference};
+  Map<String, Object?> toJson() => {'k': kind, 'a': amountMinor, if (tipMinor > 0) 'tip': tipMinor, if (reference != null) 'r': reference, if (test) 'x': true};
   factory Paid.fromJson(Map<String, dynamic> j) =>
-      Paid(kind: j['k'] as String, amountMinor: (j['a'] as num).toInt(), tipMinor: (j['tip'] as num?)?.toInt() ?? 0, reference: j['r'] as String?);
+      Paid(kind: j['k'] as String, amountMinor: (j['a'] as num).toInt(), tipMinor: (j['tip'] as num?)?.toInt() ?? 0, reference: j['r'] as String?, test: j['x'] == true);
 }
 
 @immutable
@@ -198,11 +205,22 @@ class SaleRecord {
 
   int get itemCount => items ?? lines.fold(0, (n, l) => n + l.quantity);
   int get refundedMinor => refunds.fold(refundedElsewhereMinor, (s, r) => s + r.amountMinor);
-  int get refundableMinor => totalMinor - refundedMinor;
+
+  /// What can still go back: of a sale a test card paid a part of, only what
+  /// was really taken, which is all the back office takes a refund for.
+  int get refundableMinor => (isTest ? totalMinor : takenMinor) - refundedMinor;
   int get tipsMinor => payments.fold(0, (s, p) => s + p.tipMinor);
 
+  /// What test cards paid of it, and what was really taken.
+  int get testMinor => payments.where((p) => p.test).fold(0, (s, p) => s + p.amountMinor);
+  int get takenMinor => testMinor == 0 ? totalMinor : max(0, totalMinor - testMinor);
+
+  /// Paid with test cards alone: a test, not a sale.
+  bool get isTest => payments.isNotEmpty && payments.every((p) => p.test);
+
   /// The card payment a refund goes back to, when the sale was paid by card.
-  Paid? get cardPayment => payments.where((p) => p.isCard && !p.isCredit && p.reference != null).firstOrNull;
+  /// Never a test card's: it would hide the real card behind it.
+  Paid? get cardPayment => payments.where((p) => p.isCard && !p.isCredit && !p.test && p.reference != null).firstOrNull;
 
   SaleRecord copyWith({List<Refund>? refunds, int? refundedElsewhereMinor}) => SaleRecord(
         id: id,
@@ -262,7 +280,7 @@ class SaleRecord {
       );
 
   /// A paid bill as the journal keeps it.
-  factory SaleRecord.fromBill(Bill bill, {required int number, required Map<String, String> categoryNames, int changeMinor = 0, DateTime? at}) =>
+  factory SaleRecord.fromBill(Bill bill, {required int number, required Map<String, String> categoryNames, int changeMinor = 0, DateTime? at, bool practice = false}) =>
       SaleRecord(
         id: bill.id,
         number: number,
@@ -283,7 +301,7 @@ class SaleRecord {
         subtotalMinor: bill.subtotalMinor,
         discountMinor: bill.discountMinor,
         totalMinor: bill.totalMinor,
-        payments: [for (final t in bill.tenders) Paid(kind: t.kind, amountMinor: t.amountMinor, tipMinor: t.tipMinor, reference: t.reference)],
+        payments: [for (final t in bill.tenders) Paid(kind: t.kind, amountMinor: t.amountMinor, tipMinor: t.tipMinor, reference: t.reference, test: !practice && isTestTender(t))],
         changeMinor: changeMinor,
         place: bill.tableNumber != null ? bill.name : '',
         customer: bill.member?.name ?? (bill.tableNumber == null ? customerName(bill.name) : ''),
@@ -377,6 +395,11 @@ class Journal extends Notifier<JournalState> {
   /// False in tests and the demo's first frame: nothing is read or written.
   static bool persist = true;
 
+  /// Whose day this is: every venue's is kept apart, under its own name. Null
+  /// until the session knows ([toVenue]): what was kept before 2026-12-25.
+  String? _venue;
+  static String _of(String key, String? venue) => venue == null ? key : '$key@$venue';
+
   /// The read from storage. A sale can be paid before it finishes (the
   /// journal's first use may be the Pay screen), so the read merges into
   /// what is already here, and nothing is written until it is done.
@@ -389,15 +412,16 @@ class Journal extends Notifier<JournalState> {
   }
 
   Future<void> _load() async {
+    final venue = _venue;
     try {
       final prefs = await SharedPreferences.getInstance();
       final stored = [
-        for (final s in jsonDecode(prefs.getString(_salesKey) ?? '[]') as List) SaleRecord.fromJson(Map<String, dynamic>.from(s as Map)),
+        for (final s in jsonDecode(prefs.getString(_of(_salesKey, venue)) ?? '[]') as List) SaleRecord.fromJson(Map<String, dynamic>.from(s as Map)),
       ];
       final zs = [
-        for (final z in jsonDecode(prefs.getString(_zKey) ?? '[]') as List) ZSummary.fromJson(Map<String, dynamic>.from(z as Map)),
+        for (final z in jsonDecode(prefs.getString(_of(_zKey, venue)) ?? '[]') as List) ZSummary.fromJson(Map<String, dynamic>.from(z as Map)),
       ];
-      final day = prefs.getString(_dayKey);
+      final day = prefs.getString(_of(_dayKey, venue));
       // Sales recorded while the read was under way, renumbered after the stored ones.
       var next = stored.isEmpty ? 1 : stored.first.number + 1;
       final ids = {for (final s in stored) s.id};
@@ -424,44 +448,68 @@ class Journal extends Notifier<JournalState> {
         },
       );
     } catch (_) {
+      if (!ref.mounted) return;
       state = JournalState(sales: state.sales, dayStarted: state.dayStarted, loaded: true, given: state.given);
     }
   }
 
-  /// This device moved from one venue to another (Settings, Switch venue):
-  /// the day's sales are put away under the venue they were taken in, and the
-  /// other venue's come out. A practice sale in a test venue must never be in
-  /// the real day's figures, nor on its Z.
-  Future<void> changeVenue(String from, String to) async {
-    if (from == to) return;
-    await _loading;
-    await _save();
-    if (persist) {
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        for (final key in const [_salesKey, _zKey, _dayKey]) {
-          final mine = prefs.getString(key);
-          mine == null ? await prefs.remove('$key@$from') : await prefs.setString('$key@$from', mine);
-          final theirs = prefs.getString('$key@$to');
-          theirs == null ? await prefs.remove(key) : await prefs.setString(key, theirs);
-        }
-      } catch (_) {
-        // a full or locked store: the back office still has every sale
-      }
+  /// This device is [office]'s now: it signed in, or moved there (Settings,
+  /// Switch venue). The day so far stays with the venue it was taken in, and
+  /// this one's comes out. A practice sale in a test venue must never be in the
+  /// real day's figures, nor on its Z.
+  Future<void> toVenue(String office) async {
+    if (_venue == office) return;
+    if (!persist) {
+      if (_venue != null) state = const JournalState();
+      _venue = office;
+      return;
     }
-    state = const JournalState();
-    if (persist) await (_loading = _load());
+    final from = _venue;
+    if (from != null && !state.loaded) await _loading;
+    if (!ref.mounted) return;
+    // From here a sale is the new venue's, also while its day is still read.
+    final day = state;
+    _venue = office;
+    if (from != null) state = const JournalState();
+    final before = _loading;
+    await (_loading = from == null ? _adopt(office, before) : _write(from, day).then((_) => _load()));
+  }
+
+  /// The first start of this version: what is kept without a name is this
+  /// venue's. A sale taken before the name was known goes in with it.
+  Future<void> _adopt(String office, Future<void> before) async {
+    await before;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in const [_salesKey, _zKey, _dayKey]) {
+        final kept = prefs.getString(key);
+        if (kept == null) continue;
+        await prefs.setString(_of(key, office), kept);
+        await prefs.remove(key);
+      }
+    } catch (_) {
+      // a full or locked store: the back office still has every sale
+    }
+    if (!ref.mounted) return;
+    state = JournalState(sales: state.sales, dayStarted: state.dayStarted);
+    await _load();
   }
 
   Future<void> _save() async {
     if (!persist) return;
+    final venue = _venue;
     await _loading;
+    // Another venue's by now: toVenue wrote this one's day as it left.
+    if (ref.mounted && venue == _venue) await _write(venue, state);
+  }
+
+  Future<void> _write(String? venue, JournalState s) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_salesKey, jsonEncode([for (final s in state.sales) s.toJson()]));
-      await prefs.setString(_zKey, jsonEncode([for (final z in state.zs) z.toJson()]));
-      await prefs.setString(_givenKey, jsonEncode({for (final e in state.given.entries) e.key: [for (final r in e.value) r.toJson()]}));
-      if (state.dayStarted != null) await prefs.setString(_dayKey, state.dayStarted!.toIso8601String());
+      await prefs.setString(_of(_salesKey, venue), jsonEncode([for (final x in s.sales) x.toJson()]));
+      await prefs.setString(_of(_zKey, venue), jsonEncode([for (final z in s.zs) z.toJson()]));
+      await prefs.setString(_givenKey, jsonEncode({for (final e in s.given.entries) e.key: [for (final r in e.value) r.toJson()]}));
+      if (s.dayStarted != null) await prefs.setString(_of(_dayKey, venue), s.dayStarted!.toIso8601String());
     } catch (_) {
       // a full or locked store: the back office still has every sale
     }
@@ -472,7 +520,12 @@ class Journal extends Notifier<JournalState> {
   SaleRecord record(Bill bill, {required Map<String, String> categoryNames, int changeMinor = 0}) {
     final had = state.sales.where((x) => x.id == bill.id).firstOrNull;
     if (had != null) return had;
-    final rec = SaleRecord.fromBill(bill, number: state.nextNumber, categoryNames: categoryNames, changeMinor: changeMinor);
+    var practice = false;
+    if (bill.tenders.any(isTestTender)) {
+      final s = ref.read(tapProvider);
+      practice = s.demo || (s.venue?.test ?? false);
+    }
+    final rec = SaleRecord.fromBill(bill, number: state.nextNumber, categoryNames: categoryNames, changeMinor: changeMinor, practice: practice);
     state = state.copyWith(sales: [rec, ...state.sales], dayStarted: state.dayStarted ?? rec.at);
     _save();
     return rec;

@@ -69,7 +69,7 @@ const dojoCases = <DojoCase>[
       run: CaseRun.sale, hint: 'Use a signature test card, then press Accept.'),
   DojoCase('TS-08', 'Signature', 'Signature declined is never money taken', 'Decline on the alert declines the sale: "The signature was declined, so nothing was taken."',
       run: CaseRun.sale, expect: PayResult.declined, hint: 'Use a signature test card, then press Decline.'),
-  DojoCase('TS-14', 'Card machine sales', 'An expired session is unconfirmed, not failed', 'An expired session shows "Payment not confirmed" with Check payment status, which asks Dojo\'s intent before anything is retried.',
+  DojoCase('TS-14', 'Card machine sales', 'An expired session is unconfirmed, not failed', 'An expired session shows "We do not know yet" with Check payment status, which asks Dojo\'s intent before anything is retried.',
       run: CaseRun.sale, expect: PayResult.uncertain, hint: 'Leave the machine without a card until it times out.'),
   DojoCase('DUP-01', 'Card machine sales', 'The same payment is never taken twice', 'Each payment has its own id; the server returns the existing payment for a repeated request instead of starting another.'),
   DojoCase('RF-02', 'Refunds', 'Refund back to the card', 'Sales › receipt › Refund › Back to the card: no card needed, full or part, never more than is left; a manager approves.',

@@ -96,6 +96,24 @@ async function activeSeats(db, office, kind = 'till') {
   }
 }
 
+/**
+ * Every venue's signed-in tills heard from in the last [minutes], and how many
+ * seconds ago (`quiet`): a running till checks its seat every two minutes, and each
+ * check is written to `last_seen_at` (seatFor). For the till that stops (bo_push.js).
+ */
+async function tillsHeard(db, minutes) {
+  const heard = (only) => db.query(
+    `SELECT id, office, device_id, device_name, TIMESTAMPDIFF(SECOND, last_seen_at, NOW()) AS quiet
+       FROM bo_till_seats
+      WHERE released_at IS NULL AND last_seen_at > NOW() - INTERVAL ? MINUTE${only}`, [minutes]);
+  try {
+    return (await heard(" AND COALESCE(kind, 'till') = 'till'"))[0];
+  } catch (e) {
+    if (e.code !== 'ER_BAD_FIELD_ERROR') throw e;
+    return (await heard(''))[0]; // before schema_licence_keys.sql: tills and nothing else
+  }
+}
+
 /** What a device is called in a refusal, so a manager can find it. */
 function seatLabel(seat, noun = 'till') {
   return (
@@ -375,6 +393,7 @@ module.exports = {
   init,
   limitFor,
   activeSeats,
+  tillsHeard,
   claimSeat,
   seatFor,
   bindDevice,

@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatf
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vesopa_go/data/models.dart';
+import 'package:vesopa_go/data/payloads.dart' show voidPayload;
 import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/data/venue_data.dart' show VenueMenu;
 import 'package:vesopa_go/ui/pages/note_sheet.dart';
@@ -240,7 +241,7 @@ class _SellPageState extends ConsumerState<SellPage> {
         final why = await askReason(context, ref, 'void', title: tr('Void {0}?', [last.product.name]), subtitle: money(last.totalMinor));
         if (why == null) return;
         tapper.changeQuantity(bill.id, last.id, -last.quantity);
-        _logVoid(bill, why, scope: 'item', items: last.product.name, amountMinor: last.totalMinor);
+        _logVoid(bill, why, scope: 'item', items: '${last.quantity}x ${last.product.name}', amountMinor: last.totalMinor);
       case 'cancel':
         // The till's Cancel: the venue's reasons, and the check comes off.
         final bill = _bill;
@@ -338,17 +339,10 @@ class _SellPageState extends ConsumerState<SellPage> {
   /// void log, as the till records them (/till/voids).
   void _logVoid(Bill bill, String reason, {required String scope, required String items, required int amountMinor}) {
     final tapper = ref.read(tapProvider.notifier);
-    unawaited(tapper.queue('/till/voids', {
-      'id': 'go-${DateTime.now().microsecondsSinceEpoch}',
-      'office': ref.read(tapProvider).venue?.office,
-      'order_id': bill.id,
-      'reason': reason,
-      'items': items,
-      'scope': scope,
-      'amount_minor': amountMinor,
-      'voided_at': DateTime.now().toUtc().toIso8601String(),
-      'terminal': tapper.terminalName,
-    }));
+    final s = ref.read(tapProvider);
+    unawaited(tapper.queue('/till/voids', voidPayload(bill.id,
+        id: 'go-${DateTime.now().microsecondsSinceEpoch}', office: s.venue?.office, terminal: tapper.terminalName, by: s.clerk,
+        reason: reason, items: items, scope: scope, amountMinor: amountMinor)));
   }
 
   /// The venue's programmed screens, laid out as the till lays them out: the

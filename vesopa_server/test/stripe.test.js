@@ -18,11 +18,26 @@ const { stripeRoutes } = require('../src/stripe');
 const SECRET = 'test-secret-not-a-real-one';
 const OFFICE = 'venue@example.com';
 
+/** epos_card_asks (card_asks.js), as a map. */
+function asksTable() {
+  const asks = new Map();
+  return (sql, p) => {
+    const key = `${p[0]}|${p[1]}`;
+    if (/INSERT INTO epos_card_asks/.test(sql)) { asks.set(key, { office: p[0], id: p[1], payment_id: p[2], reader: p[3], refused: 0 }); return [{ affectedRows: 1 }]; }
+    if (/UPDATE epos_card_asks SET refused/.test(sql)) { asks.get(key).refused = 1; return [{ affectedRows: 1 }]; }
+    if (/SELECT \* FROM epos_card_asks/.test(sql)) return [[asks.get(key)].filter(Boolean)];
+    return null;
+  };
+}
+
 function fakePool() {
   const rows = new Map();
+  const asksOf = asksTable();
   const asked = [];
   const answer = async (sql, params = []) => {
     asked.push(sql.replace(/\s+/g, ' ').trim());
+    const ask = asksOf(sql, params);
+    if (ask) return ask;
     if (/^SELECT \* FROM epos_stripe_settings WHERE office/.test(sql)) return [[rows.get(params[0])].filter(Boolean), []];
     if (/^SELECT \* FROM epos_stripe_settings WHERE account_id/.test(sql)) return [[...rows.values()].filter((r) => r.account_id === params[0]), []];
     if (/INSERT INTO epos_stripe_settings/.test(sql)) {
@@ -179,6 +194,64 @@ async function check(name, fn) {
     assert.strictEqual(m2.body.code, 'not_server_driven');
     assert.strictEqual(client.calls.filter((c) => c[0] === 'pay').length, 1, 'no payment made for the M2');
     assert.strictEqual(s700.status, 201, JSON.stringify(s700.body));
+  });
+
+  await check('a payment on a reader, asked for by the device\'s own id, is made once and always found again', async () => {
+    const pool = fakePool();
+    const client = fakeClient({ status: 'active' });
+    const told = [];
+    let trouble = null;
+    let cancels = true;
+    let made = 0;
+    let status = 'requires_payment_method';
+    client.retrieveReader = async (acct, id) => ({ id, device_type: 'stripe_s700', action: { status: 'in_progress', process_payment_intent: { payment_intent: told.at(-1) } } });
+    client.createTerminalPayment = async () => ({ id: `pi_r${++made}` });
+    client.processOnReader = async (acct, reader, pi) => { told.push(pi); if (trouble) throw trouble; return {}; };
+    client.cancelReaderAction = async () => ({});
+    client.cancelPayment = async (acct, id) => { if (!cancels) throw new Error('no answer'); return { id, status: 'canceled' }; };
+    client.retrievePayment = async (acct, id) => ({ id, status });
+    const server = await listen(appWith(pool, client));
+    await call(server, 'POST', '/api/stripe/account', { token: session });
+    await call(server, 'PUT', '/api/stripe-settings', { token: session, body: { enabled: true, uses: { tap: true } } });
+    await call(server, 'GET', '/api/stripe-settings?refresh=1', { token: session });
+    const pay = (id) => call(server, 'POST', '/api/till/stripe/reader-payments', { token: terminal, body: { reader: 'tmr_1', amount_minor: 60, id } });
+    const find = async (id) => { const r = await call(server, 'GET', `/api/till/stripe/asked/${id}`, { token: terminal }); return [r.status, r.body.known ?? r.body.id]; };
+    // Twice at once, and once more after: one payment.
+    const both = await Promise.all([pay('ask-0001-a'), pay('ask-0001-a')]);
+    assert.deepStrictEqual(both.map((r) => r.body.id), ['pi_r1', 'pi_r1']);
+    assert.strictEqual((await pay('ask-0001-a')).body.id, 'pi_r1');
+    assert.strictEqual(told.length, 1);
+    assert.deepStrictEqual(await find('ask-0001-a'), [200, 'pi_r1']);
+    // An older Go sends no id: each is its own payment, as before.
+    await pay(undefined);
+    await pay(undefined);
+    assert.strictEqual(told.length, 3);
+    // Stripe never said whether the reader heard it, nor whether it was called off.
+    trouble = new Error('socket hang up');
+    cancels = false;
+    const lost = await pay('ask-0002-a');
+    assert.ok(lost.status >= 500 && lost.body.started === undefined, JSON.stringify(lost));
+    assert.deepStrictEqual(await find('ask-0002-a'), [200, told.at(-1)]);
+    // Called off, or refused by the reader: certain.
+    cancels = true;
+    assert.strictEqual((await pay('ask-0003-a')).body.started, false);
+    trouble = new stripe.StripeError(400, 'terminal_reader_offline', 'Reader is offline');
+    const no = await pay('ask-0004-a');
+    assert.deepStrictEqual([no.status, no.body.started], [400, false]);
+    assert.deepStrictEqual(await find('ask-0004-a'), [404, false]);
+    // Never came: refused if it turns up late.
+    trouble = null;
+    assert.deepStrictEqual(await find('ask-0005-a'), [404, false]);
+    const before = told.length;
+    assert.strictEqual((await pay('ask-0005-a')).body.started, false);
+    assert.strictEqual(told.length, before);
+    // Whether the reader is still asking for this card.
+    const state = async (id) => (await call(server, 'GET', `/api/till/stripe/reader-payments/${id}?reader=tmr_1`, { token: terminal })).body;
+    assert.strictEqual((await state(told.at(-1))).idle, false);
+    assert.strictEqual((await state('pi_r1')).idle, true);
+    status = 'succeeded';
+    assert.strictEqual((await state('pi_r1')).state, 'paid');
+    server.close();
   });
 
   await check('a card Stripe\'s fraud check stopped says so, with the card\'s country', async () => {

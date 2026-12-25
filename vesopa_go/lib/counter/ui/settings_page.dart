@@ -49,6 +49,7 @@ import 'package:vesopa_go/ui/theme.dart';
 import 'package:vesopa_go/ui/tv.dart' show GoDevice;
 import 'package:vesopa_go/ui/vesopa_reader_tile.dart';
 
+import '../../payments/payment_service.dart' show tapName;
 import '../../display/data/display_hub.dart';
 import '../../modes/device_mode.dart';
 import '../../modes/mode_chooser_page.dart';
@@ -253,7 +254,7 @@ List<SettingsSection> _sections(BuildContext context, WidgetRef ref, {required S
           : config.bangladesh
               ? tr('QR Pay with BosheBoshe')
               : switch (via) {
-                  'tap' => tr('Tap to Pay on this device'),
+                  'tap' => defaultTargetPlatform == TargetPlatform.iOS ? tapName() : tr('Tap to Pay on this device'),
                   'qr' => tr('QR Pay'),
                   _ => gateway == null ? tr('Card machine') : cardMachineTitle(gateway),
                 },
@@ -472,7 +473,7 @@ List<SettingsSection> _sections(BuildContext context, WidgetRef ref, {required S
         if (manager && (gateway == CardGateway.dojo || (stripe && stripeStatus.value?.live == false)))
           _row(const Icon(Icons.fact_check_rounded), tr('Tests for the payment companies'),
               now: stripe
-                  ? tr('Approved, declined, no funds, expired, cancelled: run each on the test reader')
+                  ? tr('Approved, declined, no funds, expired, cancelled: run each on the test card machine')
                   : tr('Every accreditation case: run it here and share the report'),
               onTap: () => _open(context, stripe ? const StripeChecklistPage() : const DojoChecklistPage())),
       ]),
@@ -582,24 +583,8 @@ Future<void> _readStaffCard(BuildContext context) async {
 }
 
 Future<void> _forget(BuildContext context, WidgetRef ref) async {
-  final s = ref.read(tapProvider);
   final session = ref.read(tapProvider.notifier);
-  final ok = s.demo ||
-      await showDialog<bool>(
-            context: context,
-            builder: (c) => AlertDialog(
-              title: Text(tr('Forget this device?')),
-              content: Text(s.pendingSync > 0
-                  ? tr('{0} sales have not reached the back office yet. They will be lost.', [s.pendingSync])
-                  : tr('It will need signing in again to take sales.')),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
-                FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Forget it'))),
-              ],
-            ),
-          ) ==
-          true;
-  if (!ok) return;
+  if (!await askToSignOut(context, ref, title: tr('Forget this device?'), body: tr('It will need signing in again to take sales.'), yes: tr('Forget it'))) return;
   // A phone has this section on a page of its own: not left over the welcome.
   if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
   await session.forgetPhone();

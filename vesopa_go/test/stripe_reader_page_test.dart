@@ -33,7 +33,7 @@ void main() {
     await show(tester,
         '{"environment": "test", "readers": [{"id": "tmr_1", "label": "Bar", "device_type": "simulated_wisepos_e", "status": "online", "simulated": true}]}');
     expect(find.text('Bar'), findsOneWidget);
-    expect(find.textContaining('Stripe test reader'), findsOneWidget);
+    expect(find.textContaining('Stripe test card machine'), findsOneWidget);
     expect(find.byKey(const ValueKey('add-test-reader')), findsNothing);
     expect(await deviceStripeReader(), isNull, reason: 'shown ticked; stored only when somebody picks');
   });

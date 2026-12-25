@@ -34,7 +34,12 @@ import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../counter/data/journal.dart';
+import '../counter/data/lite_state.dart' show currentSaleProvider, liteSettingsProvider;
+import '../display/data/display_hub.dart';
+import '../kitchen/data/providers.dart' show dineInInboxProvider, kitchenSessionProvider, ticketBoardProvider;
 import '../payments/payment_service.dart';
+import '../payments/stripe_machines.dart';
 import '../payments/teya_machine.dart';
 import '../payments/teya_sdk_mobile.dart';
 import '../ui/tv.dart' show GoDevice;
@@ -51,12 +56,15 @@ import 'screen_set.dart';
 export 'go_options.dart';
 export 'screen_set.dart';
 import 'api.dart';
+import 'connection.dart';
 import 'demo_venue.dart';
 import 'go_push.dart';
 import 'models.dart';
 import 'outbox.dart';
+import 'own_bills.dart';
 import 'payloads.dart';
 import 'venue_data.dart';
+import 'venue_keep.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 enum Phase { booting, welcome, setup, locked, ready }
@@ -590,6 +598,17 @@ class TapSession extends Notifier<TapState> {
   final _readyTickets = <String>{};
   late final Outbox _outbox = Outbox(ref.read(apiProvider));
 
+  /// This device's own open bills, as it keeps them (own_bills.dart).
+  OwnBills _own = OwnBills('');
+
+  /// Those from before a restart, until the venue's plan has been read: till
+  /// then nobody is told of a change to one, as another till may have it now.
+  final _unchecked = <String>{};
+
+  /// Goes up when the device leaves a venue: an answer asked for before is the
+  /// old venue's.
+  int _visit = 0;
+
   /// The app this session runs in, as terminals and the back office name it.
   /// Set by main.dart.
   static String product = 'Vesopa Go';
@@ -654,6 +673,12 @@ class TapSession extends Notifier<TapState> {
       _stopTimers();
       _life?.dispose();
     });
+    // Whether the back office answers is known in one place (connection.dart).
+    ref.listen(connectionProvider.select((c) => c.down), (_, down) => state = state.copyWith(online: !down, message: state.message));
+    ref.listen(connectionProvider.select((c) => c.backs), (_, _) => unawaited(_readAgain()));
+    listenSelf((was, now) {
+      if (!identical(was?.bills, now.bills)) _keepBills();
+    });
     unawaited(_boot());
     return const TapState(phase: Phase.booting);
   }
@@ -701,6 +726,11 @@ class TapSession extends Notifier<TapState> {
     if (!ref.mounted) return;
     if (_deviceId.isEmpty) _deviceId = _uuid.v4().replaceAll('-', '');
     if (token == null || venue == null) {
+      await VenueKeep.enter('');
+      if (!ref.mounted) return;
+      // Not over a day opened meanwhile, as tests do.
+      if (state.phase == Phase.booting) await ref.read(journalProvider.notifier).toVenue('');
+      if (!ref.mounted) return;
       state = state.copyWith(phase: Phase.welcome);
       return;
     }
@@ -709,7 +739,9 @@ class TapSession extends Notifier<TapState> {
       ..token = token
       ..office = v.office;
     api.office = v.office;
-    state = state.copyWith(phase: Phase.locked, venue: v);
+    final bills = await _enterVenue(v.office);
+    if (!ref.mounted) return;
+    state = state.copyWith(phase: Phase.locked, venue: v, bills: bills);
     // This device's settings from the back office (data/terminal_sync.dart).
     await restoreTerminalSettings(apiBase: api.base, version: goAppVersion);
     startTerminalSettingsPush(apiBase: api.base);
@@ -736,6 +768,7 @@ class TapSession extends Notifier<TapState> {
       products: products,
       tables: tables ?? demoTables,
     );
+    unawaited(ref.read(journalProvider.notifier).toVenue(venue.office));
   }
 
   /// After Continue with Vesopa or Register: keep only the terminal token.
@@ -756,8 +789,10 @@ class TapSession extends Notifier<TapState> {
       ..office = office;
     api.office = office;
     await _store.write(key: _tokenKey, value: token);
+    final bills = await _enterVenue(office);
     state = state.copyWith(
       phase: Phase.setup,
+      bills: bills,
       venue: Venue(name: (user['officeName'] ?? user['office_name'] ?? tr('Your venue')) as String, office: office, mode: VenueMode.connected),
     );
     return null;
@@ -833,6 +868,7 @@ class TapSession extends Notifier<TapState> {
   Future<void> refresh() async {
     if (state.demo) return;
     final api = ref.read(apiProvider);
+    final visit = _visit;
     syncing.value = true;
     try {
       final results = await Future.wait([
@@ -854,6 +890,7 @@ class TapSession extends Notifier<TapState> {
         api.cashNotes().catchError((Object _) => <dynamic>[]),
         api.reportDevice(_deviceReport()).catchError((Object _) => null),
       ]);
+      if (visit != _visit) return;
       final raw = {
         'staff': [for (final c in results[0] as List<Clerk>) {'id': c.id, 'name': c.name, 'pin': c.pin, 'swipe_card': c.card, 'permission_group': c.group, 'perms': c.permissions}],
         'products': results[1],
@@ -864,16 +901,29 @@ class TapSession extends Notifier<TapState> {
         'config': {...results[5] as Map<String, dynamic>, 'till': results[6], 'branding': results[7], 'photos': (results[8] as Map)['photos'], 'layouts': {'tablet': (results[9] as Map)['layouts'], 'phone': (results[10] as Map)['layouts']}, 'menu_photos': results[12], 'teya': results[13], 'modules': (results[14] as Map)['on'], 'notes': results[15], 'device_idle': results[16]},
       };
       _apply(raw);
-      state = state.copyWith(online: true);
       try {
         await (await SharedPreferences.getInstance()).setString(_cacheKey, jsonEncode(raw));
       } catch (_) {}
     } on TapApiError catch (e) {
-      state = state.copyWith(online: e.status != 0, message: e.message);
+      state = state.copyWith(message: e.message);
     } finally {
       syncing.value = false;
     }
     await _flushOutbox();
+  }
+
+  /// The connection is back: what waited goes first, then the bills, the menu
+  /// and the live connection, without a button (connection.dart).
+  Future<void> _readAgain() async {
+    if (state.demo || ref.read(apiProvider).token == null) return;
+    await _flushOutbox();
+    if (!ref.mounted) return;
+    if (_billTimer != null) {
+      _dropLive();
+      _connectLive();
+      unawaited(pullBills());
+    }
+    await refresh();
   }
 
   Future<void> _loadCache() async {
@@ -923,6 +973,7 @@ class TapSession extends Notifier<TapState> {
   /// (The Vesopa Kitchen) in tests and screenshots.
   @visibleForTesting
   void debugLoad(Map<String, dynamic> raw, {required Venue venue, required Clerk clerk}) {
+    ref.read(apiProvider).office = venue.office;
     state = TapState(phase: Phase.ready, venue: venue, clerk: clerk, lastClerk: clerk);
     _apply(raw);
   }
@@ -993,46 +1044,120 @@ class TapSession extends Notifier<TapState> {
     final office = '${user['officeEmail'] ?? ''}';
     if (token == null || office.isEmpty) throw TapApiError(0, tr('Vesopa did not sign this phone in.'));
     final api = ref.read(apiProvider);
-    _stopTimers();
-    _menuSoon?.cancel();
-    await GoPush.signedOut(api); // with the old token, while it is still set
-    if (!lanHeldByDisplay) await LanService.instance.leaveVenue();
-    await leaveTerminalSettings();
     final venue = Venue(name: '${user['officeName'] ?? tr('Your venue')}', office: office, mode: state.venue?.mode ?? VenueMode.connected);
+    await _leaveVenue(api); // with the old token, while it is still set
     try {
       await _store.write(key: _tokenKey, value: token);
       await _store.write(key: _venueKey, value: jsonEncode(venue.toJson()));
-      await (await SharedPreferences.getInstance()).remove(_cacheKey);
     } catch (_) {}
+    final bills = await _enterVenue(office);
     api
       ..token = token
       ..office = office;
-    _cursor = 0;
-    _readyTickets.clear();
-    state = TapState(phase: Phase.locked, venue: venue);
+    state = TapState(phase: Phase.locked, venue: venue, bills: bills);
     startTerminalSettingsPush(apiBase: api.base);
     await refresh();
   }
 
+  /// One more try at what waits to be sent, before this device leaves its
+  /// venue: after that only a sign-in there can send it (outbox.dart). Answers
+  /// how many are left.
+  Future<int> sendWaiting() async {
+    if (state.demo) return 0;
+    try {
+      await _flushOutbox().timeout(const Duration(seconds: 8));
+    } catch (_) {} // still trying, or it failed: they are kept either way
+    return _outbox.pending();
+  }
+
+  /// Nothing of the venue this device leaves goes on: its live connection, its
+  /// notifications, the key to its local link, its menu and what was read of
+  /// its bills. What the device keeps for it is put away by [_enterVenue] and
+  /// [forgetPhone].
+  Future<void> _leaveVenue(TapApi api) async {
+    _visit++;
+    _stopTimers();
+    _menuSoon?.cancel();
+    await GoPush.signedOut(api);
+    await LanService.instance.leaveVenue();
+    await leaveTerminalSettings();
+    GoDisplayHub.instance.leaveVenue();
+    StripeMachines.usable.value = null;
+    StripeMachines.environment = null;
+    TapApi.teyaSdkRefund = null;
+    try {
+      await (await SharedPreferences.getInstance()).remove(_cacheKey);
+    } catch (_) {}
+    _cursor = 0;
+    _readyTickets.clear();
+    _partPaid.clear();
+    ref.invalidate(qrBillPaymentsProvider);
+    ref.invalidate(clerkSaleOfferProvider);
+  }
+
+  /// What this device keeps for [office] comes out: its choices, its day, what
+  /// it still has to send and the bills it held, which are the answer.
+  Future<Map<String, Bill>> _enterVenue(String office) async {
+    await VenueKeep.enter(office);
+    if (!ref.mounted) return const {};
+    _readKeptAgain();
+    await _outbox.adopt(office);
+    if (!ref.mounted) return const {};
+    await ref.read(journalProvider.notifier).toVenue(office);
+    final own = await OwnBills.load(office);
+    if (!ref.mounted) return const {};
+    _own = own;
+    _unchecked
+      ..clear()
+      ..addAll(own.bills.keys);
+    _claimedAt
+      ..clear()
+      ..addAll({for (final e in own.marks.entries) e.key: ?e.value.claimedAt});
+    // The sale that was being rung up goes back on the sale screen: a device
+    // with no page of open bills has no other way to it.
+    final sales = [for (final b in own.bills.values) if (b.tableId == null && SaleRecord.customerName(b.name).isEmpty) b]
+      ..sort((a, b) => (b.openedAt ?? DateTime(0)).compareTo(a.openedAt ?? DateTime(0)));
+    final sale = ref.read(currentSaleProvider.notifier);
+    sales.isEmpty ? sale.finished() : sale.show(sales.first.id);
+    return Map.of(own.bills);
+  }
+
+  /// Whoever has read what [VenueKeep] changed reads it again.
+  void _readKeptAgain() {
+    ref.invalidate(liteSettingsProvider);
+    ref.read(liteSettingsProvider); // at once: Card may be pressed before a screen watches it
+    ref.invalidate(kitchenSessionProvider);
+    ref.invalidate(ticketBoardProvider);
+    ref.invalidate(dineInInboxProvider);
+  }
+
+  /// Signed out of the venue. Its sales go first, while this sign-in can still
+  /// send them; what cannot go, its day and its open bills stay on the device
+  /// for when it signs in there again.
   Future<void> forgetPhone() async {
     _stopTimers();
     // Kept for the welcome screen's "Sign in again" (recent_venues.dart).
     final venue = state.venue;
     if (!state.demo && venue != null) await RecentVenues.remember(venue.name, state.config.markUrl);
-    // Give the licence back first, while the token still works. Best effort:
-    // offline, the seat frees itself after 30 days (till_seats.js).
-    if (!state.demo && ref.read(apiProvider).token != null) {
-      // No more of this venue's notifications on this phone (go_push.dart).
-      await GoPush.signedOut(ref.read(apiProvider));
-      try {
-        await ref.read(apiProvider).releaseOwnSeat();
-      } catch (_) {}
+    final api = ref.read(apiProvider);
+    if (!state.demo) {
+      if (api.token != null) await sendWaiting();
+      await _leaveVenue(api);
+      // Give the licence back, while the token still works. Best effort:
+      // offline, the seat frees itself after 30 days (till_seats.js).
+      if (api.token != null) {
+        try {
+          await api.releaseOwnSeat();
+        } catch (_) {}
+      }
+      await VenueKeep.enter('');
+      _readKeptAgain();
     }
     try {
       await _store.delete(key: _tokenKey);
       await _store.delete(key: _venueKey);
     } catch (_) {}
-    ref.read(apiProvider)
+    api
       ..token = null
       ..office = null;
     state = const TapState(phase: Phase.welcome);
@@ -1233,13 +1358,21 @@ class TapSession extends Notifier<TapState> {
   /// The venue's shared bills: every other terminal's, mirrored here as held by it.
   Future<void> pullBills() async {
     if (!_connected) return;
+    final visit = _visit;
+    final whole = _cursor == 0; // as Go starts: every bill on the plan
     try {
       final feed = await ref.read(apiProvider).openBills(since: _cursor);
+      final sold = whole ? {...await _outbox.sales(), ...await _paidAlready(feed)} : const <String>{};
+      if (visit != _visit) return;
       final bills = Map.of(state.bills);
       for (final b in feed['bills'] as List? ?? const []) {
         final row = Map<String, dynamic>.from(b as Map);
-        if (row['terminal'] == terminalName) continue;
-        if (_staleForUs(row)) continue;
+        if (row['terminal'] == terminalName) {
+          _ownRow(row, bills, sold: sold, whole: whole);
+          continue;
+        }
+        // After a restart the plan knows better than this device whose it is.
+        if (!_unchecked.contains(row['id']) && _staleForUs(row)) continue;
         final mirrored = _billFromFeed(row);
         if (mirrored != null) bills[mirrored.id] = mirrored;
       }
@@ -1247,11 +1380,129 @@ class TapSession extends Notifier<TapState> {
         final id = (g as Map)['id'] as String?;
         if (id != null && bills[id]?.heldBy != null) bills.remove(id);
       }
+      final again = whole ? _checkKept(feed, bills) : const <String>[];
       _cursor = (feed['rev'] as num?)?.toInt() ?? _cursor;
-      state = state.copyWith(bills: bills, sharing: true, online: true);
-    } on TapApiError catch (e) {
-      state = state.copyWith(online: e.status != 0);
+      state = state.copyWith(bills: bills, sharing: true);
+      again.forEach(_shareAgain);
+      [for (final e in _own.closed.entries) if (!e.value) e.key].forEach(_retire);
+    } on TapApiError {
+      // the next pull has it
     }
+  }
+
+  /// Of the bills on the plan as ours that this device knows nothing of, those
+  /// that were paid: an older version told the plan only once, and with no
+  /// connection just then the bill stayed on it.
+  Future<Set<String>> _paidAlready(Map<String, dynamic> feed) async {
+    final ids = [
+      for (final b in (feed['bills'] as List? ?? const []).whereType<Map<dynamic, dynamic>>())
+        if (b['terminal'] == terminalName && !state.bills.containsKey(b['id']) && !_own.closed.containsKey(b['id'])) '${b['id']}',
+    ];
+    final paid = await Future.wait([
+      for (final id in ids)
+        ref.read(apiProvider).receipt(id).then((r) => r['order'] != null, onError: (Object e) {
+          // No answer: the plan is read again. No such receipt: it is open.
+          if (e is TapApiError && e.status == 0) throw e;
+          return false;
+        }),
+    ]);
+    return {for (final (i, id) in ids.indexed) if (paid[i]) id};
+  }
+
+  /// A bill on the venue's plan under this device's own name. What is open here
+  /// is as new as it gets, but as Go starts ([whole]) the plan may have one
+  /// this device has not: it is ours again, unless it was paid or closed here
+  /// and the plan never heard.
+  void _ownRow(Map<String, dynamic> row, Map<String, Bill> bills, {required Set<String> sold, required bool whole}) {
+    final id = '${row['id']}';
+    final rev = (row['rev'] as num?)?.toInt();
+    final here = bills[id];
+    if (here == null) {
+      if (_own.closed.containsKey(id) || sold.contains(id) || (whole && ref.read(journalProvider).sales.any((s) => s.id == id))) {
+        _retire(id);
+      } else if (whole) {
+        final ours = _billFromFeed(row, ours: true);
+        if (ours == null) return;
+        bills[id] = ours;
+        _own.marks[id] = BillMark(rev: rev, unsent: false);
+      }
+      return;
+    }
+    // Kept from before the restart. Normally the newer of the two; if keeping
+    // it failed, the plan's lines are, and what was paid is only known here.
+    final mark = _own.marks[id];
+    if (!_unchecked.contains(id) || mark == null || mark.unsent || rev == null || rev <= (mark.rev ?? 0)) return;
+    final newer = _billFromFeed(row, ours: true);
+    if (newer == null) return;
+    final had = {for (final l in here.lines) l.id: l};
+    bills[id] = here.copyWith(
+      covers: newer.covers,
+      lines: [for (final l in newer.lines) had[l.id]?.copyWith(quantity: l.quantity, sent: l.sent) ?? l],
+    );
+    mark.rev = rev;
+  }
+
+  /// The bills kept from before the restart against the whole plan: one paid or
+  /// closed elsewhere since goes, and one the plan has an older copy of, or has
+  /// never had, is named in the answer.
+  List<String> _checkKept(Map<String, dynamic> feed, Map<String, Bill> bills) {
+    final there = {for (final b in feed['bills'] as List? ?? const []) '${(b as Map)['id']}'};
+    final removed = {for (final g in feed['removed'] as List? ?? const []) '${(g as Map)['id']}'};
+    final again = <String>[];
+    for (final id in _unchecked) {
+      final bill = bills[id];
+      if (bill == null || bill.heldBy != null) continue; // paid here meanwhile, or another till has it
+      final mark = _own.marks[id];
+      if (!there.contains(id) && (removed.contains(id) || mark?.rev != null)) {
+        bills.remove(id);
+        if (bill.paidMinor > 0) {
+          final said = tr('{0} was closed on another device. {1} had been paid on it here.', [bill.name, money(bill.paidMinor)]);
+          state = state.copyWith(alerts: [said, ...state.alerts]); // stays up until somebody presses OK
+        }
+      } else if (mark?.unsent ?? true) {
+        again.add(id);
+      }
+    }
+    _unchecked.clear();
+    return again;
+  }
+
+  void _shareAgain(String id) {
+    final bill = state.bills[id];
+    if (bill != null) _put(bill);
+  }
+
+  /// What this device holds, kept on it.
+  void _keepBills() {
+    final office = state.venue?.office;
+    if (state.demo || office == null || office != _own.office) return;
+    unawaited(_own.save([for (final b in state.bills.values) if (b.heldBy == null) b]));
+  }
+
+  /// The back office has [bill] as it was sent.
+  void _taken(Bill bill, Map<String, dynamic> answer) {
+    final rev = (answer['rev'] as num?)?.toInt();
+    final mark = _own.marks[bill.id];
+    if (rev == null || mark == null) return;
+    mark.rev = rev;
+    if (identical(state.bills[bill.id], bill)) mark.unsent = false;
+    _keepBills();
+  }
+
+  final _retiring = <String>{};
+
+  /// Off the venue's plan: paid, closed or moved. One the back office does not
+  /// hear of is told again when the plan is next read, also after a restart.
+  void _retire(String id, {String reason = 'settled'}) {
+    if (!_retiring.add(id)) return;
+    final own = _own;
+    own.closed[id] = false;
+    _keepBills();
+    unawaited(ref.read(apiProvider).retireBill(id, reason: reason).then((_) => true, onError: (Object e) => e is TapApiError && e.status >= 400 && e.status < 500 && e.status != 401).then((told) {
+      _retiring.remove(id);
+      own.closed[id] = told;
+      _keepBills();
+    }));
   }
 
   // ---- The venue's local link (vesopa_epos lib/data/lan, the till's own) --------
@@ -1326,7 +1577,9 @@ class TapSession extends Notifier<TapState> {
   /// does not come across, so finished here they would be charged in full.
   final Set<String> _partPaid = {};
 
-  Bill? _billFromFeed(Map<String, dynamic> row) {
+  /// [ours]: one of this device's own, with the choices on its lines and what
+  /// was taken off it, as [openBillPayload] wrote them.
+  Bill? _billFromFeed(Map<String, dynamic> row, {bool ours = false}) {
     final p = row['payload'];
     if (p is! Map) return null;
     final payload = Map<String, dynamic>.from(p);
@@ -1335,6 +1588,12 @@ class TapSession extends Notifier<TapState> {
     final number = (row['table_number'] as num?)?.toInt();
     final table = number == null ? null : state.tables.where((t) => t.number == number).firstOrNull;
     final lines = <BillLine>[];
+    final choices = <String, List<Choice>>{};
+    if (ours) {
+      for (final m in (payload['lines'] as List? ?? const []).whereType<Map<dynamic, dynamic>>()) {
+        if (m['is_modifier'] == true) (choices['${m['parent_line_id']}'] ??= []).add(Choice('${m['name']}', (m['unit_price_minor'] as num?)?.toInt() ?? 0, (m['plu_id'] as num?)?.toInt()));
+      }
+    }
     for (final l in payload['lines'] as List? ?? const []) {
       final m = Map<String, dynamic>.from(l as Map);
       if (m['is_modifier'] == true) continue;
@@ -1345,12 +1604,14 @@ class TapSession extends Notifier<TapState> {
         product: known ??
             Product(id: 'plu$plu', plu: plu, name: '${m['name']}', priceMinor: (m['unit_price_minor'] as num?)?.toInt() ?? 0, category: ''),
         quantity: (m['quantity'] as num?)?.toInt() ?? 1,
+        choices: choices['${m['id']}'] ?? const [],
+        seat: ours ? (m['seat'] as num?)?.toInt() ?? 0 : 0,
         note: '${m['notes'] ?? m['note'] ?? ''}',
         sent: m['kitchen_printed_at'] != null,
         addedBy: '${m['added_by'] ?? ''}',
       ));
     }
-    return Bill(
+    final bill = Bill(
       id: '${row['id']}',
       name: table?.name ?? (payload['name'] as String? ?? (number == null ? 'Tab' : 'Table $number')),
       tableId: table?.id,
@@ -1358,10 +1619,16 @@ class TapSession extends Notifier<TapState> {
       roomId: (row['room_id'] as num?)?.toInt(),
       covers: (row['covers'] as num?)?.toInt() ?? 0,
       lines: lines,
-      heldBy: labelOf('${row['terminal'] ?? 'another till'}', label: row['terminal_label'] as String?),
+      heldBy: ours ? null : labelOf('${row['terminal'] ?? 'another till'}', label: row['terminal_label'] as String?),
       clerk: '${row['clerk_name'] ?? ''}',
       staffId: (row['staff_id'] as num?)?.toInt(),
+      serviceChargePercent: ours ? (payload['service_percent'] as num?)?.toDouble() ?? 0 : 0,
     );
+    final total = (payload['total_minor'] as num?)?.toInt();
+    if (!ours || total == null) return bill;
+    // A discount, a voucher or a member's price is on the plan only as a total.
+    final off = bill.subtotalMinor - bill.discountMinor - (total / (1 + bill.serviceChargePercent / 100)).round();
+    return off > 0 ? bill.copyWith(discountFixedMinor: off) : bill;
   }
 
   /// Take over a bill another terminal is holding.
@@ -1379,6 +1646,7 @@ class TapSession extends Notifier<TapState> {
     try {
       await ref.read(apiProvider).claimBill(billId, terminalName);
       _claimedAt[billId] = DateTime.now().toUtc();
+      _own.marks[billId] = BillMark(claimedAt: _claimedAt[billId]);
       _put(bill.copyWith(clearHeldBy: true));
       return true;
     } on TapApiError catch (e) {
@@ -1415,7 +1683,8 @@ class TapSession extends Notifier<TapState> {
   Future<void> _flushOutbox() async {
     if (state.demo) return;
     await _outbox.flush();
-    state = state.copyWith(pendingSync: await _outbox.pending());
+    final left = await _outbox.pending();
+    if (ref.mounted) state = state.copyWith(pendingSync: left);
   }
 
   // ---- Bills -------------------------------------------------------------------------
@@ -1482,7 +1751,7 @@ class TapSession extends Notifier<TapState> {
     );
     _put(merged);
     state = state.copyWith(bills: Map.of(state.bills)..remove(saleId));
-    if (_connected) unawaited(ref.read(apiProvider).retireBill(saleId, reason: 'moved').then((_) {}, onError: (Object _) {}));
+    if (_connected) _retire(saleId, reason: 'moved');
     return merged;
   }
 
@@ -1568,7 +1837,8 @@ class TapSession extends Notifier<TapState> {
   /// A Bangladesh bill part paid by QR Pay: only Vesopa can take from it.
   bool lockedOnline(Bill bill) => state.config.bangladesh && bill.paidOnline;
 
-  void voidLine(String billId, String lineId, {required int quantity, required String reason, required Clerk approvedBy}) {
+  /// [logged] is false when the whole bill's own void says it already.
+  void voidLine(String billId, String lineId, {required int quantity, required String reason, required Clerk approvedBy, bool logged = true}) {
     final bill = state.bills[billId]!;
     if (lockedOnline(bill)) return;
     final line = bill.lines.firstWhere((l) => l.id == lineId);
@@ -1588,7 +1858,14 @@ class TapSession extends Notifier<TapState> {
     _put(bill.copyWith(lines: lines, voids: [...bill.voids, record]));
     final ticket = kitchenTicket(bill, [line.copyWith(quantity: q, note: tr('VOID: {0}', [reason]))],
         id: _uuid.v4(), office: state.venue?.office ?? '', kind: 'void', terminal: terminalName);
-    if (ticket != null && !state.demo) unawaited(_outbox.add('/till/kitchen/tickets', ticket).then((_) => _flushOutbox()));
+    if (state.demo) return;
+    unawaited(_file([
+      if (ticket != null) ('/till/kitchen/tickets', ticket),
+      if (logged)
+        ('/till/voids', voidPayload(bill.id,
+            id: _uuid.v4(), office: state.venue?.office, terminal: terminalName, by: state.clerk, approvedBy: approvedBy.name,
+            reason: reason, items: '${q}x ${line.product.name}', scope: 'item', amountMinor: record.amountMinor)),
+    ]));
   }
 
   /// Send what is new (not held) to the kitchen and bar. Returns how many lines went.
@@ -1624,7 +1901,7 @@ class TapSession extends Notifier<TapState> {
     final bill = state.bills[billId];
     if (bill == null || bill.paidMinor > 0 || bill.lines.any((l) => l.sent)) return;
     state = state.copyWith(bills: Map.of(state.bills)..remove(billId));
-    if (_connected && bill.heldBy == null) unawaited(ref.read(apiProvider).retireBill(billId, reason: 'cancelled').then((_) {}, onError: (Object _) {}));
+    if (_connected && bill.heldBy == null) _retire(billId, reason: 'cancelled');
   }
 
   /// Something for the back office that is not a sale (a refund for the Z),
@@ -1632,6 +1909,13 @@ class TapSession extends Notifier<TapState> {
   Future<void> queue(String path, Map<String, Object?> body) async {
     if (state.demo) return;
     await _outbox.add(path, body);
+    await _flushOutbox();
+  }
+
+  /// Into the outbox together, in this order, before any of them is sent: on a
+  /// poor connection sending takes up to 20 seconds, in which the app can be closed.
+  Future<void> _file(List<(String, Map<String, Object?>)> posts) async {
+    await Future.wait([for (final (path, body) in posts) _outbox.add(path, body)]);
     await _flushOutbox();
   }
 
@@ -1666,24 +1950,28 @@ class TapSession extends Notifier<TapState> {
       final bills = Map.of(state.bills)..remove(billId);
       state = state.copyWith(bills: bills, lastClosed: next);
       if (!state.demo) {
-        final sale = salePayload(next, office: state.venue?.office ?? '', terminal: terminalName, clerkPin: null);
-        unawaited(_outbox.add('/till/orders', sale).then((_) => _flushOutbox()));
+        final practice = state.venue?.test ?? false;
+        final sale = salePayload(next, office: state.venue?.office ?? '', terminal: terminalName, clerkPin: null, practice: practice);
         // The member's points, credited now the bill is paid (Go filed them on the sale and
         // never credited them; owner 2026-12-08, Vesopa Reader loyalty). One earn per sale:
         // the server refuses a second (409, dropped by the outbox).
         final member = next.member;
-        final earned = member?.pointsFor(next.totalMinor - next.serviceMinor) ?? 0;
-        if (member != null && earned > 0) {
-          unawaited(_outbox.add('/api/loyalty/points', {
-            'office': state.venue?.office, 'customer_id': member.id, 'kind': 'earn', 'points': earned,
-            'spend_minor': next.totalMinor - next.serviceMinor, 'order_id': next.id,
-          }));
-        }
-        // The voucher is used up only now that the bill is paid, as on the till.
-        if (next.voucherCode != null) {
-          unawaited(_outbox.add('/api/vouchers/redeem', {'id': next.voucherCode, 'office': state.venue?.office, 'code': next.voucherCode}));
-        }
-        if (_connected) unawaited(ref.read(apiProvider).retireBill(billId).then((_) {}, onError: (Object _) {}));
+        final spent = earningMinor(next, practice: practice);
+        final earned = member?.pointsFor(spent) ?? 0;
+        // A test card's sale earns nothing and uses nothing up: no money came in.
+        final test = isTestSale(next, practice: practice);
+        unawaited(_file([
+          ('/till/orders', sale),
+          if (!test && member != null && earned > 0)
+            ('/api/loyalty/points', {
+              'office': state.venue?.office, 'customer_id': member.id, 'kind': 'earn', 'points': earned,
+              'spend_minor': spent, 'order_id': next.id,
+            }),
+          // The voucher is used up only now that the bill is paid, as on the till.
+          if (!test && next.voucherCode != null)
+            ('/api/vouchers/redeem', {'id': next.voucherCode, 'office': state.venue?.office, 'code': next.voucherCode}),
+        ]));
+        if (_connected) _retire(billId);
       }
     } else {
       _put(next);
@@ -1702,8 +1990,12 @@ class TapSession extends Notifier<TapState> {
   }
 
   void _put(Bill bill, {bool share = true}) {
+    if (bill.heldBy == null) {
+      (_own.marks[bill.id] ??= BillMark()).unsent = true;
+      _own.closed.remove(bill.id);
+    }
     state = state.copyWith(bills: {...state.bills, bill.id: bill});
-    if (share && _connected && bill.heldBy == null) {
+    if (share && _connected && bill.heldBy == null && !_unchecked.contains(bill.id)) {
       // On the venue's shared plan at once: the tills see this table now,
       // over the venue's network first and the back office as well.
       final payload = openBillPayload(bill, terminal: terminalName);
@@ -1717,7 +2009,7 @@ class TapSession extends Notifier<TapState> {
           }, key: bill.id);
         } catch (_) {}
       }
-      unawaited(ref.read(apiProvider).saveBill(payload).then((_) {}, onError: (Object _) {}));
+      unawaited(ref.read(apiProvider).saveBill(payload).then((r) => _taken(bill, r), onError: (Object _) {}));
     }
   }
 }

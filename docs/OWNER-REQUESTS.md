@@ -863,6 +863,34 @@ iPad, receipt printer or till yet.
 | "wherever we want to add the functions or do the screen programming properly, so I need proper options" | **Go 1.3.19, back office live 2026-12-25**: products, functions, pages and questions beside the grid; drag or tap to place, pull a corner to resize, name, colour, letters, undo and redo. Save asks: these iPads (or phones) only, or every till, which asks twice. Pay, Void, Refund and the like can go among the products on Go only: the Windows till keeps them on its bars, so a page with one cannot be saved to every till (`lib/ui/layout/`). A key cannot hide its product's photo yet: that needs a field in the till too |
 | "find the rest of the problems"; all four ticked | **Go 1.3.19**: "Today" listing five days (receipts now under a heading a day, and it says since when End of day has not been run); keys named "product"; Connect and Control a screen twice in Settings, and Sales being the same page as Paid today (now Bills, Receipts); "1 items"; Save touching the top edge. **Found by checking, mended:** a table part paid on a till and taken over on Go was charged in full again (now refused with the reason); a PIN check somebody with no PIN could pass; By seat and By item asking for more than was left; Clock out clocking somebody in; departments and the Financial Summary's promotions listed once per product; today's discounts leaving out the clerk's own. **Still open:** Go sends the time of a sale in UTC and the Windows till sends the clock on the wall, so Go's sales may be filed an hour out in the hourly reports, two in summer: not looked into yet |
 
+## Vesopa Go: notifications by mode, Settings, Tap to Pay, iPad names, and the faults found, 2026-12-25
+
+The owner sent 8 screenshots and ticked what to change (PR #422). Going live,
+chosen by the owner: "Servers, websites and app": server and website changes
+once everything is built and every test passes, then new versions of Vesopa Go
+to TestFlight and Google Play (closed testing, as the standing rule says).
+
+| Ask | Status |
+| --- | --- |
+| "I want to get the notification of kitchen, then I should enable that notification option from the setting" and the device "should be on the kitchen mode, not on the EPOS mode"; "EPOS notification should come only to the EPOS" | app: built (Settings, Notifications; kitchen orders start switched off). Server: being built |
+| Customer display notifications: "Only if it stops working" | being built: the venue's EPOS devices are told when a customer display loses its connection; nothing is shown on the display itself |
+| "the Vesopa Reader is connected, but in the settings it's showing connect to reader" | built: Settings shows which reader and whether it is connected now |
+| "I am connected with iPhone, but whereas I am connected with iPad" | built: an iPad is called an iPad everywhere it is read; the stored name stays so its sales are not split in two |
+| "the card section totally be sent to the settings" | built: the Cards page is gone, all of it is under Settings, Cards and payments |
+| Settings layout: **B, two sides** (a list on the left, the section on the right; a page each on a phone) | built |
+| "Choosing the EPOS, customer display, kitchen display and standalone reader should be improved": **C, four pictures** and one button | built; also opened from Settings, This device |
+| Names: **"Vesopa Reader and Card machine"**: Vesopa Reader is only the small one, the one that takes payments is the Card machine | built |
+| "the tap to pay in the iOS iPhone is not working anyhow" | **owner:** Apple has granted only the development permission, so a TestFlight copy cannot take a tap yet, and an iPad never can. The app now says so and offers what works. Steps and the reply to send Apple: `docs/tap-to-pay-iphone-go-live.md` |
+| "every time I come back there's showing WiFi connection button ... everything should be animated bottom slow connection, disconnected and revive internet" | being built: an animated bar at the bottom in place of the box with Try again |
+| Payments (ticked): Back loses a card payment; weak Wi-Fi can charge twice; test payments count as takings; voids missing from reports | being built |
+| Venue and staff (ticked): sales go to the wrong venue; the old venue stays on the device; own tables lost on restart; anyone can sign a device out (a manager's PIN now) | being built |
+| Alerts (ticked): "Till offline" is wrong; no sound on iPhone and iPad; off for good after an outage; old sales arriving in a burst; Welsh venues told in English; the delivery app told of till sales | being built |
+
+- **Bangladesh** (owner, 2026-12-25): "we don't want to focus for now." The
+  notices that say pounds for a Bangladesh venue are left as they are.
+- **Owner, Google Search Console:** vesopa.com is flagged for phishing. The
+  wording that led to it is changed; once that is live, ask for a review there.
+
 ## Open Banking Directory (sandbox) certificates, 2026-12-25
 
 Vesopa Software Ltd is on the Open Banking Directory Sandbox

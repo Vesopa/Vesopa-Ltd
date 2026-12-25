@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/reader/vesopa_reader.dart';
+import 'package:vesopa_go/ui/tv.dart' show GoDevice;
 
 import 'reader_lan_crypto_test.dart' show FakeReader;
 
@@ -175,6 +177,18 @@ void main() {
       VesopaReaders.debugReset();
       await VesopaReaders.restore();
       expect(VesopaReaders.current!.name, 'Terrace');
+    });
+
+    test('an iPad keeps its reader an iPad\'s, whatever an older Vesopa server calls it', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      GoDevice.debugIpad = true;
+      addTearDown(() {
+        GoDevice.debugIpad = null;
+        debugDefaultTargetPlatformOverride = null;
+      });
+      await VesopaReaders.save(const PairedReader(id: id, name: 'iPad (Vesopa Go) 0B63 reader', key: 'pair-key-1'));
+      await check(_Office([{'reader_id': id, 'name': 'iPhone (Vesopa Go) 0B63 reader', 'online': true}]), nothing());
+      expect(VesopaReaders.current!.name, 'iPad (Vesopa Go) 0B63 reader');
     });
 
     test('two pages asking at once ask it once', () async {

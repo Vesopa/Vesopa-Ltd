@@ -144,7 +144,7 @@ function browser(base) {
     assert.match(guide.text, /15 minutes/);
     // Every button named in it is still one of the apps', the back office's or this site's own.
     const repo = path.join(__dirname, '..', '..');
-    const words = ['vesopa_epos/lib/ui/play_page.dart', 'vesopa_epos/lib/ui/functions_page.dart', ...['play_page', 'play_player', 'play_covers', 'play_controls', 'play_settings', 'play_speakers', 'play_screens', 'play_screens_panel', 'play_alexa', 'more', 'home'].map((f) => `vesopa_go/lib/ui/pages/${f}.dart`), 'vesopa_server/public/play.js', 'vesopa_server/src/play_home.js', 'vesopa_server/src/play_site.js']
+    const words = ['vesopa_epos/lib/ui/play_page.dart', 'vesopa_epos/lib/ui/functions_page.dart', ...['play_page', 'play_player', 'play_covers', 'play_controls', 'play_settings', 'play_speakers', 'play_screens', 'play_screens_panel', 'play_alexa'].map((f) => `vesopa_go/lib/ui/pages/${f}.dart`), 'vesopa_go/lib/counter/ui/settings_page.dart', 'vesopa_go/lib/counter/ui/shell.dart', 'vesopa_server/public/play.js', 'vesopa_server/src/play_home.js', 'vesopa_server/src/play_site.js']
       .map((f) => path.join(repo, f)).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
     if (fs.existsSync(path.join(repo, 'vesopa_go'))) for (const [, name] of guide.text.matchAll(/<b>([^<]+)<\/b>/g)) assert.ok(words.includes(name.replace(/ (?:Spotify|Apple Music)$/, '')), `no button "${name}"`);
     assert.ok(!(await go('/connect?code=0')).text.includes('data-web-components'));

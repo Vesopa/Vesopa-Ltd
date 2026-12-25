@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vesopa_go/data/connection.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -143,6 +144,9 @@ class ReceiptMissing extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    whenBack(ref, () {
+      if (failed) ref.invalidate(serverReceiptProvider(id));
+    });
     if (loading) return const Center(child: CircularProgressIndicator());
     return Center(
       child: Padding(
@@ -283,6 +287,7 @@ class _Happened extends ConsumerWidget {
               'cash' => tr('Paid {0} in cash', [money(p.amountMinor + p.tipMinor)]),
               'qr' || 'online' => tr('Paid {0} by QR', [money(p.amountMinor + p.tipMinor)]),
               _ when p.isCredit => '${payKind(p.kind)}: ${money(p.amountMinor)}',
+              _ when p.test => '${tr('Test card')}: ${money(p.amountMinor + p.tipMinor)}',
               _ => tr('Paid {0} by card', [money(p.amountMinor + p.tipMinor)]),
             },
             detail: line([hhmm(sale.at), where, sale.clerk]),

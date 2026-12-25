@@ -20,7 +20,7 @@
  * server, so they meet on its WebSocket (/ws) rather than through a port the
  * venue would have to open:
  *
- *   display -> {type:'display.hello', role:'display', token, device, name, code, version}
+ *   display -> {type:'display.hello', role:'display', token, device, name, code, version, away}
  *   till    -> {type:'display.hello', role:'till', token, device, name}
  *   server  -> till:    {type:'display.requests', list:[{device,name,code,version}]}
  *                       {type:'display.paired_list', list:[{device,name,online}]}
@@ -31,12 +31,22 @@
  *                       {type:'display.unpaired'}
  *                       {type:'display.basket', data} | {type:'display.control', data}
  *   display -> server:  {type:'display.status', data}
+ *                       {type:'display.away', away:true|false}
  *
  * Every message is scoped by the office in the sender's token, and a basket
  * goes only to the displays paired with the till that sent it. The last
  * basket and settings a till sent are kept in memory, so a display that
  * reconnects is showing the bill again at once rather than after the next
  * item is rung up.
+ *
+ * A DISPLAY THAT STOPS WORKING (owner, 2026-12-25: "Only if it stops working")
+ *
+ * One paired with a till, gone for two minutes while the till is still here, is
+ * told to the venue's Vesopa Go EPOS devices, once (bo_push.js displayLost, only
+ * while the venue is trading). Not one that somebody put away or closed: its app
+ * says `away: true` just before, or closes the connection properly. An app that
+ * says nothing of `away` in its hello is never told of: a screen closed by hand
+ * looks from here exactly like one that lost its power.
  *
  * ECHOS AND TVS (2026-12-23)
  *
@@ -59,6 +69,8 @@ const SCREENS = { device: 'vesopa-play-screens', name: 'Alexa and TV screens', o
 const PAID_MS = 15000; // how long a finished sale says thank you
 const BILL_MS = 30 * 60000; // a bill nobody has touched since is not in front of a customer
 const GONE_MS = 60000; // a till that dropped off may be back in a moment
+const LOST_MS = 2 * 60000; // and so may a display
+const GIVE_UP_MS = 30 * 60000; // its till is not back either: nobody is using it
 
 const clamp = (v, n) => (v == null ? null : String(v).trim().slice(0, n) || null);
 
@@ -140,7 +152,10 @@ function displayLinkRoutes({ pool, secret }) {
  * The relay, on the server's existing WebSocket. Adds its own listener to each
  * connection and leaves everything else on the socket alone.
  */
-function attachDisplayRelay(wss, { pool, secret, wanted = async () => false, onBill = () => {}, now = () => Date.now() }) {
+function attachDisplayRelay(wss, {
+  pool, secret, wanted = async () => false, onBill = () => {}, now = () => Date.now(),
+  onLost = (office, display) => require('./bo_push').displayLost(pool, office, display), lostMs = LOST_MS,
+}) {
   /** office -> Map(device -> ws) for each role. */
   const tills = new Map();
   const displays = new Map();
@@ -229,6 +244,40 @@ function attachDisplayRelay(wss, { pool, secret, wanted = async () => false, onB
     return all.sort((x, y) => y.at - x.at).map((x) => x.basket)[0] || null;
   }
 
+  /** `${office}|${device}` -> the timer of a display that lost its connection. */
+  const lost = new Map();
+  const back = (office, device) => {
+    clearTimeout(lost.get(`${office}|${device}`));
+    lost.delete(`${office}|${device}`);
+  };
+
+  /** A display's connection ended with [code]; see "A display that stops working" above. */
+  function dropped(ws, code) {
+    if (ws.away !== false || !ws.pairedTo || code === 1000 || code === 1005) return;
+    const { displayOffice: office, displayDevice: device, deviceName: name } = ws;
+    const key = `${office}|${device}`;
+    const at = now();
+    const wait = () => {
+      const timer = setTimeout(() => look(timer).catch((e) => console.error('[display_link]', e.message)), lostMs);
+      timer.unref?.();
+      lost.set(key, timer);
+    };
+    const look = async (timer) => {
+      const pair = await pairOf(office, device);
+      if (lost.get(key) !== timer) return; // it came back
+      lost.delete(key);
+      if (!pair) return; // disconnected from its till meanwhile
+      const till = roleMap(tills, office).get(pair.terminal_device);
+      // The till is gone too, or has only just come back: that was the venue's internet.
+      if (!till || now() - till.since < lostMs) {
+        if (now() - at < GIVE_UP_MS) wait();
+        return;
+      }
+      await onLost(office, { device, name });
+    };
+    wait();
+  }
+
   function verify(token, scope) {
     try {
       const claims = jwt.verify(String(token || ''), secret);
@@ -253,6 +302,8 @@ function attachDisplayRelay(wss, { pool, secret, wanted = async () => false, onB
     ws.deviceName = clamp(msg.name, 120) || (role === 'till' ? 'Till' : 'Customer display');
     ws.code = clamp(msg.code, 8);
     ws.version = clamp(msg.version, 24);
+    ws.since ||= now();
+    ws.away = typeof msg.away === 'boolean' ? msg.away : null;
 
     const office = claims.office;
     if (role === 'till') {
@@ -268,6 +319,7 @@ function attachDisplayRelay(wss, { pool, secret, wanted = async () => false, onB
       }
     } else {
       roleMap(displays, office).set(device, ws);
+      back(office, device);
       const pair = await pairOf(office, device);
       if (pair) {
         ws.pairedTo = pair.terminal_device;
@@ -348,6 +400,10 @@ function attachDisplayRelay(wss, { pool, secret, wanted = async () => false, onB
   }
 
   function onDisplay(ws, msg) {
+    if (msg.type === 'display.away') {
+      if (ws.away !== null) ws.away = msg.away === true;
+      return;
+    }
     if (msg.type !== 'display.status' || !ws.pairedTo) return;
     const t = roleMap(tills, ws.displayOffice).get(ws.pairedTo);
     if (t) send(t, { type: 'display.status', device: ws.displayDevice, name: ws.deviceName, data: msg.data });
@@ -371,12 +427,15 @@ function attachDisplayRelay(wss, { pool, secret, wanted = async () => false, onB
       run().catch((e) => console.error('[display_link]', e.message));
     });
 
-    ws.on('close', () => {
+    ws.on('close', (code) => {
       const office = ws.displayOffice;
       if (!office) return;
       const map = ws.displayRole === 'till' ? tills : displays;
       const m = roleMap(map, office);
-      if (m.get(ws.displayDevice) === ws) m.delete(ws.displayDevice);
+      if (m.get(ws.displayDevice) === ws) {
+        m.delete(ws.displayDevice);
+        if (map === displays) dropped(ws, code);
+      }
       refreshTills(office).catch(() => {});
     });
   });

@@ -290,3 +290,57 @@ test('a payment sent over the local link is registered by its terminal, and only
     assert.equal(other.status, 404);
   });
 });
+
+test('an iPad set up as an iPhone is called an iPad in the pairings, on the till and in the back office', async () => {
+  const pool = {
+    query: async (sql) => {
+      if (sql.includes('FROM epos_go_devices')) return [[{ device_id: 'go-pad', name: 'iPhone (Vesopa Go) 0B63', platform: 'ios', form: 'tablet' }]];
+      if (sql.includes('FROM epos_go_terminal_links')) return [[{ device_id: 'pad', mode: 'integrated', tills: '[]', tips: 0, receipt: 'ask' }]];
+      if (sql.includes('FROM bo_till_seats')) return [[{ device_id: 'pad', device_name: 'iPhone (Vesopa Go) 0B63', kind: 'go' }, { device_id: 'phone', device_name: 'iPhone (Vesopa Go) 51B0', kind: 'go' }]];
+      return [[]];
+    },
+  };
+  const app = express();
+  app.use(goTerminalRoutes({ secret: SECRET, pool, auth: (req, _res, next) => { req.user = { email: 'kitchen@x' }; next(); } }));
+  const server = http.createServer(app);
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const get = async (path) => (await fetch(`http://127.0.0.1:${server.address().port}${path}`, { headers: { Authorization: `Bearer ${tokenFor('kitchen@x')}` } })).json();
+  try {
+    assert.deepEqual((await get('/api/go/terminal/links')).links.map((l) => l.name), ['iPad (Vesopa Go) 0B63']);
+    assert.deepEqual((await get('/api/go/terminal-links')).tills.map((t) => t.name), ['iPad (Vesopa Go) 0B63', 'iPhone (Vesopa Go) 51B0']);
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('the terminal\'s own answer settles "we do not know", and nothing else', async () => {
+  await withServer(async (call, pass) => {
+    await call('kitchen@x', 'POST', '/api/go/terminal/hello', { device_id: 'phone', name: 'Bar phone' });
+    const sent = await call('kitchen@x', 'POST', '/api/go/terminal/pay', { device_id: 'phone', amount_minor: 500 });
+    const at = `/api/go/terminal/requests/${sent.body.id}`;
+    await call('kitchen@x', 'POST', `${at}/update`, { device_id: 'phone', status: 'started' });
+    pass(6 * 60 * 1000);
+    assert.equal((await call('kitchen@x', 'GET', at)).body.uncertain, true);
+    // Out of a dead spot: it had been paid.
+    await call('kitchen@x', 'POST', `${at}/update`, { device_id: 'phone', status: 'paid', payment_id: 'pi_9' });
+    const end = (await call('kitchen@x', 'GET', at)).body;
+    assert.deepEqual([end.status, end.payment_id, end.uncertain], ['paid', 'pi_9', false]);
+    await call('kitchen@x', 'POST', `${at}/update`, { device_id: 'phone', status: 'declined' });
+    assert.equal((await call('kitchen@x', 'GET', at)).body.status, 'paid');
+  });
+});
+
+test('a till that gave up on a payment never has it taken late', async () => {
+  await withServer(async (call) => {
+    await call('kitchen@x', 'POST', '/api/go/terminal/hello', { device_id: 'phone', name: 'Bar phone' });
+    const id = 'ask-0001-abcd';
+    const pay = () => call('kitchen@x', 'POST', '/api/go/terminal/pay', { id, device_id: 'phone', amount_minor: 500 });
+    // Only asking after it changes nothing (a Windows till on the local link).
+    assert.equal((await call('kitchen@x', 'GET', `/api/go/terminal/requests/${id}2`)).body.known, undefined);
+    const gone = await call('kitchen@x', 'GET', `/api/go/terminal/requests/${id}?lost=1`);
+    assert.deepEqual([gone.status, gone.body.known], [404, false]);
+    const late = await pay();
+    assert.deepEqual([late.status, late.body.started], [409, false]);
+    assert.equal((await call('kitchen@x', 'POST', '/api/go/terminal/hello', { device_id: 'phone', name: 'Bar phone' })).body.request, null);
+  });
+});

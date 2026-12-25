@@ -38,7 +38,10 @@ final _floor = [
 ];
 
 class _FakeApi extends TapApi {
-  _FakeApi(this.answers);
+  _FakeApi(this.answers) {
+    token = 'token';
+    office = 'venue@x.test';
+  }
   final List<Object> answers; // a status code to throw, or 'ok'
   final sent = <String>[];
   @override
@@ -174,8 +177,8 @@ void main() {
       final old = DateTime.now().subtract(const Duration(hours: 13)).toIso8601String();
       SharedPreferences.setMockInitialValues({
         'vesopa_go_outbox': jsonEncode([
-          {'path': '/till/kitchen/tickets', 'body': {'id': 't-old'}, 'at': old},
-          {'path': '/till/orders', 'body': {'id': 'sale-old'}, 'at': old},
+          {'path': '/till/kitchen/tickets', 'body': {'id': 't-old', 'office': 'venue@x.test'}, 'at': old},
+          {'path': '/till/orders', 'body': {'id': 'sale-old', 'email': 'venue@x.test'}, 'at': old},
         ]),
       });
       final api = _FakeApi([]);

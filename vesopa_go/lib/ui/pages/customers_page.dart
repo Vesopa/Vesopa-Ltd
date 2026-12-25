@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../counter/data/lite_state.dart';
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/customer.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
@@ -235,6 +236,9 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_error != null) _search();
+    });
     return LayoutBuilder(builder: (context, box) {
       final letters = MediaQuery.textScalerOf(context).scale(1);
       final wide = box.maxWidth >= 720 && box.maxWidth / letters >= 560;

@@ -38,10 +38,12 @@ import 'dart:io';
 
 import '../../config/constants.dart';
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/models.dart' show money;
 import '../../data/session.dart';
 import '../../modes/mode_settings.dart';
 import '../../data/lan/lan_service.dart';
+import '../../ui/connection_bar.dart';
 import '../../ui/pages/connection_page.dart';
 import '../../ui/pages/scan_sheet.dart';
 import '../../ui/sounds.dart';
@@ -68,9 +70,17 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
   static const _codeKey = 'go_display_code';
   static const _tokenKey = 'go_display_token';
   TillLink? _link;
+
+  /// Goes up with every start: what an earlier one still waits for is an old
+  /// code's or another venue's, and must not reach the screen.
+  int _run = 0;
   String? _token;
   String _code = '';
   String? _problem;
+
+  /// That problem is only the connection: it is tried again by itself.
+  bool _waits = false;
+  bool _starting = false;
   String? _paidTo;
   Basket _basket = Basket.unknown;
   TillControl? _control;
@@ -90,9 +100,10 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
       ];
 
   Future<void> _loadLocal() async {
+    final run = _run;
     final list = await LocalAdverts.load();
     final only = await LocalAdverts.only();
-    if (mounted) {
+    if (mounted && run == _run) {
       setState(() {
         _local = list;
         _localOnly = only;
@@ -100,6 +111,9 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
     }
   }
   Timer? _tick;
+
+  /// Put away by somebody is not a display that stopped (display_link.js).
+  AppLifecycleListener? _life;
   Timer? _status;
 
   // The remote (owner, 2026-11-18): a TV has no touch, so the arrows turn the
@@ -117,16 +131,13 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
   void initState() {
     super.initState();
     WakelockPlus.enable().catchError((Object _) {});
-    DisplayOptions.load().then((o) {
-      if (!mounted) return;
-      setState(() => _options = o);
-      _applyScreen();
-    });
+    _loadOptions();
     // The display, not the till, is on the venue's link now.
     TapSession.lanHeldByDisplay = true;
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
+    _life = AppLifecycleListener(onHide: () => _link?.setAway(true), onShow: () => _link?.setAway(false));
     GoRemote.listen(_remoteKey);
   // The phone's remote finds this screen, and its keys arrive here (lib/remote/go_remote.dart).
     _beacon = ScreenBeacon(() {
@@ -180,7 +191,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
         unawaited(_settings());
         return true;
       case 'refresh':
-        unawaited(_loadAdverts());
+        unawaited(_loadAdverts(once: true));
         return true;
     }
     if (key.startsWith('hold:')) {
@@ -193,6 +204,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
   @override
   void dispose() {
     GoRemote.forget(_remoteKey);
+    _life?.dispose();
     _beacon?.stop();
     _mirror?.stop();
     _tick?.cancel();
@@ -208,15 +220,74 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
     super.dispose();
   }
 
+  void _loadOptions() => DisplayOptions.load().then((o) {
+        if (!mounted) return;
+        setState(() => _options = o);
+        _applyScreen();
+      });
+
+  /// This device went to another venue with the display up: nothing of the old
+  /// one stays on it, neither its till nor its adverts (2026-12-25).
+  void _otherVenue() {
+    _link?.stop();
+    _status?.cancel();
+    _waits = false;
+    setState(() {
+      _link = null;
+      _control = null;
+      _basket = Basket.unknown;
+      _adverts = const [];
+      _local = const [];
+      _localOnly = false;
+      _options = const DisplayOptions();
+    });
+    _loadOptions();
+    _start();
+  }
+
+  /// The venue a display credential is for, '' when it does not say.
+  static String _officeOf(String token) {
+    try {
+      final body = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(token.split('.')[1]))));
+      return '${(body as Map)['office'] ?? ''}'.toLowerCase();
+    } catch (_) {
+      return '';
+    }
+  }
+
   Future<void> _start() async {
-    setState(() => _problem = null);
+    final run = ++_run;
+    _starting = true;
+    if (!_waits) setState(() => _problem = null);
+    try {
+      await _open(run);
+    } finally {
+      if (run == _run) _starting = false;
+    }
+  }
+
+  /// Asked by the waiting page, which is still there for a moment once it began.
+  void _tryAgain() {
+    if (_waits && !_starting) unawaited(_start());
+  }
+
+  Future<void> _open(int run) async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted || run != _run) return;
     _code = prefs.getString(_codeKey) ?? '';
     if (_code.length != 4) {
       _code = (1000 + Random.secure().nextInt(9000)).toString();
       await prefs.setString(_codeKey, _code);
     }
     _token = prefs.getString(_tokenKey);
+    _paidTo = null;
+    // One from the venue this device was at before: an older version kept it.
+    final from = _officeOf(_token ?? ''), here = (ref.read(tapProvider).venue?.office ?? '').toLowerCase();
+    if (from.isNotEmpty && here.isNotEmpty && from != here) {
+      _token = null;
+      await prefs.remove(_tokenKey);
+      await prefs.remove('display.remote_pairing');
+    }
     final raw = prefs.getString('display.remote_pairing');
     if (raw != null) {
       try {
@@ -226,13 +297,20 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
     if (_token == null) {
       try {
         final r = await ref.read(apiProvider).goModeToken('display', deviceName: ref.read(tapProvider.notifier).terminalName);
+        if (!mounted || run != _run) return;
         _token = '${r['token']}';
         await prefs.setString(_tokenKey, _token!);
       } on TapApiError catch (e) {
-        if (mounted) setState(() => _problem = e.message);
+        if (!mounted || run != _run) return;
+        _waits = unreached(e.status);
+        setState(() => _problem = e.message);
         return;
       }
+      if (!mounted || run != _run) return;
+      if (_waits) setState(() => _problem = null);
+      _waits = false;
     }
+    if (!mounted || run != _run) return;
     final session = ref.read(tapProvider.notifier);
     final link = TillLink(
       deviceId: 'go-${session.deviceId}',
@@ -240,8 +318,9 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
       appVersion: 'go',
       cloudBase: apiBase,
     )
-      ..onBasket = _onBasket
-      ..onControl = _onControl
+      ..away = false
+      ..onBasket = ((raw) => run == _run ? _onBasket(raw) : null)
+      ..onControl = ((raw) => run == _run ? _onControl(raw) : null)
       ..onPaired = (terminal, name) async {
         final p = await SharedPreferences.getInstance();
         await p.setString('display.remote_pairing', jsonEncode({'terminal': terminal, 'terminalName': name}));
@@ -272,6 +351,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
     _link = link;
     link.configure(basketPath: '', token: _token, code: _code);
     link.start();
+    _status?.cancel(); // signed in again: not two of them
     _status = Timer.periodic(const Duration(seconds: 15), (_) => _sendStatus());
     unawaited(_loadAdverts());
     unawaited(_loadLocal());
@@ -343,13 +423,16 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
   }
 
   /// The venue's adverts from the back office (display_adverts.js), every
-  /// ten minutes, so a new upload plays without anybody touching the screen.
-  Future<void> _loadAdverts() async {
-    while (mounted) {
+  /// ten minutes, so a new upload plays without anybody touching the screen;
+  /// or [once] more now, beside those.
+  Future<void> _loadAdverts({bool once = false}) async {
+    final run = _run;
+    while (mounted && run == _run) {
       try {
         final r = await http
             .get(Uri.parse('$apiBase/api/display/adverts'), headers: {'Authorization': 'Bearer $_token'})
             .timeout(const Duration(seconds: 12));
+        if (!mounted || run != _run) return;
         if (r.statusCode == 401) {
           // The display credential went: ask the device's own sign-in again.
           final prefs = await SharedPreferences.getInstance();
@@ -374,6 +457,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
       } catch (_) {
         // Offline: what is already showing carries on.
       }
+      if (once) return;
       await Future<void>.delayed(const Duration(minutes: 10));
     }
   }
@@ -810,12 +894,21 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
   @override
   Widget build(BuildContext context) {
     final venue = ref.watch(tapProvider.select((s) => s.venue?.name)) ?? '';
+    ref.listen(tapProvider.select((s) => s.venue?.office), (was, now) {
+      if (now != null && was != now) _otherVenue();
+    });
     final reduce = MediaQuery.of(context).disableAnimations;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _noticeResult();
     });
     Widget screen;
-    if (_problem != null) {
+    // The adverts are read again; the till's own link comes back by itself.
+    whenBack(ref, () {
+      if (_link != null) unawaited(_loadAdverts(once: true));
+    });
+    if (_problem != null && _waits) {
+      screen = ConnectionWait(again: _tryAgain);
+    } else if (_problem != null) {
       screen = _Centre(
         icon: Icons.cloud_off_rounded,
         title: tr('This display could not start'),

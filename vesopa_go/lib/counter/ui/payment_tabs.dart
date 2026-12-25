@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/models.dart' show VenueMode;
 import '../../data/session.dart';
 import '../../payments/go_terminal.dart';
@@ -39,6 +40,13 @@ String? tapToPayWhyNot(TapConfig c, {bool? tablet}) {
   }
   return null;
 }
+
+/// Whether Tap to Pay takes a card here now: this device, this copy of Go, and
+/// cards on it are Vesopa Pay's (a device set to Dojo or Teya chooses it in
+/// Settings first). Every page that asks for money asks here. The demo has no
+/// venue to ask.
+bool canTapHere(TapState s) =>
+    tapToPayOnThisPlatform && !GoDevice.isTv && !s.config.bdQrOnly && (s.demo || (s.config.tapProvider == 'stripe' && tapToPayWhyNot(s.config) == null));
 
 /// How this device takes a card, chosen on the device (owner, 2026-12-20:
 /// "a changing option from the devices ... like 3 top tab bar"):
@@ -204,6 +212,7 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () => unawaited(_look()));
     final s = ref.watch(tapProvider);
     final c = s.config;
     final settings = ref.watch(liteSettingsProvider);
@@ -246,6 +255,11 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
     }
 
     final tab = switch (via) { 'tap' => 'tap', 'qr' => 'qr', _ => 'machine' };
+    // Large letters: the tabs under each other, or the words break in two and
+    // the round ends cut them off.
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final direction = large ? Axis.vertical : Axis.horizontal;
+    final shape = large ? SegmentedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))) : null;
     final terminal = GoTerminalChoice.current;
     final canSend = s.venue?.mode == VenueMode.connected && !s.demo;
 
@@ -294,6 +308,8 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
           return SegmentedButton<String>(
             key: const ValueKey('pay-tabs'),
             showSelectedIcon: false,
+            direction: direction,
+            style: shape,
             segments: [
               ButtonSegment(value: 'tap', icon: icon(const Icon(Icons.contactless_rounded)), label: Text(tapName(), textAlign: TextAlign.center), enabled: tapWhy == null),
               ButtonSegment(value: 'machine', icon: icon(const Icon(Icons.point_of_sale_rounded)), label: Text(tr('Card Machines'), textAlign: TextAlign.center)),
@@ -308,6 +324,8 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
           SegmentedButton<String>(
             key: const ValueKey('machine-tabs'),
             showSelectedIcon: false,
+            direction: direction,
+            style: shape,
             segments: [
               for (final p in const ['teya', 'dojo', 'stripe'])
                 ButtonSegment(value: p, label: Text(_machineNames[p]!), enabled: machineWhy(p) == null && (m.known || p == machine)),

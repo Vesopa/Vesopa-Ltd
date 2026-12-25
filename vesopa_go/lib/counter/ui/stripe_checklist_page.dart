@@ -82,7 +82,7 @@ class _StripeChecklistPageState extends ConsumerState<StripeChecklistPage> {
     return Scaffold(
       appBar: AppBar(title: Text(tr('Stripe checklist'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text(tr('Each case takes a small test payment on the Stripe test reader. No real money moves.'),
+        Text(tr('Each case takes a small test payment on the Stripe test card machine. No real money moves.'),
             style: t.bodyMedium?.copyWith(color: context.goMuted)),
         const SizedBox(height: 8),
         Row(children: [

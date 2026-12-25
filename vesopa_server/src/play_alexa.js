@@ -592,7 +592,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         ? { ...player, track: p.item.id || p.item.uri || p.item.name, liked: p.item.id || null, duration: p.item.duration_ms || 0, progress: p.progress_ms || 0, title: p.playing ? 'Now playing' : 'Paused', line1: p.item.name, line2: (p.item.artists || []).join(', '), image: p.item.image || null, brand: SPOTIFY_LOGO, on: p.device ? `Playing on ${p.device.name}` : '', rows: p.device ? [{ badge: 'ON', colour: look.accent, text: p.device.name, when: p.device.volume != null ? `${p.device.volume}%` : '' }] : [] }
         : { ...player, title: 'Vesopa Play', line1: 'Nothing playing', line2: spotifyVoice ? 'Say "Alexa, ask Display Music to play some jazz"' : 'Choose a playlist or a song', rows: [] };
     } catch {
-      out.nowplaying = { title: 'Vesopa Play', line1: 'Spotify is not connected', line2: 'Connect it in Vesopa Go: More > Vesopa Play', rows: [] };
+      out.nowplaying = { title: 'Vesopa Play', line1: 'Spotify is not connected', line2: 'Connect it in Vesopa Go: Settings > Vesopa Play', rows: [] };
     }
     for (const r of ROLES) if (out[r]) Object.assign(out[r], { venue, look, hint: HINTS[r] });
     if (bill) out.customer.hint = toCollect.length ? `Ready to collect: ${out.customer.ready.join('  ')}` : '';

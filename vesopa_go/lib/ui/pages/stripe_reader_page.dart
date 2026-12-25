@@ -125,7 +125,7 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
     final name = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(tr('Reader name')),
+        title: Text(tr('Card machine name')),
         content: TextField(
           controller: field,
           autofocus: true,
@@ -202,9 +202,9 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
                     ]),
                     title: Text('${r['label']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(
-                      '${r['simulated'] == true ? 'Stripe test reader' : _deviceName('${r['device_type']}')} · '
-                      '${r['status'] == 'online' ? 'Online' : 'Offline'}'
-                      '${StripeMachines.serverDriven(r) ? '' : "\nCan't take payments sent from Vesopa Go: use a WisePOS E, S700 or S710"}',
+                      '${r['simulated'] == true ? tr('Stripe test card machine') : _deviceName('${r['device_type']}')} · '
+                      '${r['status'] == 'online' ? tr('Online') : tr('Offline')}'
+                      '${StripeMachines.serverDriven(r) ? '' : '\n${tr("Can't take payments sent from Vesopa Go: use a WisePOS E, S700 or S710")}'}',
                     ),
                   ),
                 ),
@@ -216,15 +216,15 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tr('Try it now with a test reader'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                Text(tr('Try it now with a test card machine'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                Text(tr('Stripe\'s simulated reader takes a test card by itself, so a whole sale can be tried here with no hardware.')),
+                Text(tr('Stripe\'s simulated card machine takes a test card by itself, so a whole sale can be tried here with no hardware.')),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   key: const ValueKey('add-test-reader'),
                   onPressed: () => _add(simulated: true),
                   icon: const Icon(Icons.science_rounded),
-                  label: Text(tr('Use a test reader')),
+                  label: Text(tr('Use a test card machine')),
                 ),
               ]),
             ),

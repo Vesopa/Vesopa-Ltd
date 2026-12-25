@@ -29,7 +29,7 @@ String payKind(String kind) => switch (kind) {
     };
 
 /// A payment as the till's receipt names it (receipt_pdf.js, `tenderLabel`).
-String tenderName(Paid p) => p.isCard && !p.isCredit ? tr('Card') : payKind(p.kind);
+String tenderName(Paid p) => p.test ? tr('Test card') : p.isCard && !p.isCredit ? tr('Card') : payKind(p.kind);
 
 /// "Thu 10 Dec 2026", as the till's receipt dates a sale.
 String receiptDate(DateTime d) {
@@ -212,6 +212,7 @@ class ReceiptView extends ConsumerWidget {
         if (d.text('vat_number').isNotEmpty) ...[gap(1), centre(tr('VAT No {0}', [d.text('vat_number')]), small)],
         if (d.text('header_note').isNotEmpty) ...[gap(3), centre(d.text('header_note'), small)],
         if (test) ...[gap(4), boxed(tr('TEST VENUE: NOT A RECEIPT'))],
+        if (sale.isTest) ...[gap(4), boxed(tr('TEST PAYMENT: NO MONEY WAS TAKEN'))],
         rule(),
         // When, where and who.
         row(tr('Date'), receiptDate(sale.at), style: facts),

@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart' show openAppSettings;
 
+import '../data/go_live.dart';
 import '../data/go_notify.dart';
 import '../data/go_push.dart';
 import '../data/session.dart';
@@ -35,7 +36,7 @@ String notificationSummary(WidgetRef ref) {
   if (ref.watch(tapProvider.select((s) => s.demo))) return tr('None in the demo');
   final mode = ref.watch(notifyModeProvider);
   final on = ref.watch(notifyChoicesProvider);
-  final blocked = ref.watch(notifyAccessProvider).value == NotifyAccess.blocked;
+  final access = ref.watch(notifyAccessProvider).value;
   switch (mode) {
     case null:
       return '';
@@ -43,7 +44,9 @@ String notificationSummary(WidgetRef ref) {
       return tr('None on a customer display');
     case DeviceMode.terminal:
       return tr('None on a card terminal');
-    case DeviceMode.epos || DeviceMode.kitchen when blocked:
+    case DeviceMode.epos || DeviceMode.kitchen when access == NotifyAccess.none:
+      return tr('Not available on this device');
+    case DeviceMode.epos || DeviceMode.kitchen when access == NotifyAccess.blocked:
       return tr('Off in this device\'s own settings');
     case DeviceMode.kitchen:
       return on[GoNotify.kitchen]! ? tr('Kitchen orders: on') : tr('Kitchen orders: off');
@@ -62,7 +65,7 @@ class NotificationRows extends ConsumerWidget {
         'sales' => (tr('Sales'), tr('Money taken on a till or in Vesopa Go')),
         'refunds' => (tr('Refunds and voids'), tr('Money given back, and items taken off a bill')),
         'orders' => (tr('New orders'), tr('Online, table and kiosk')),
-        'offline' => (tr('Till or card machine offline'), tr('When one has gone quiet')),
+        'offline' => (tr('Till or Vesopa Reader offline'), tr('When one has gone quiet')),
         'daily' => (tr('Day\'s takings'), tr('The day in one line, late in the evening')),
         GoNotify.kitchen => (tr('Kitchen orders'), tr('Each new order, and when it is ready, also while this device is locked')),
         _ => (tr('On the TV'), tr('What this device put on a TV, with buttons to change or stop it')),
@@ -98,8 +101,16 @@ class NotificationRows extends ConsumerWidget {
               key: const ValueKey('notify-blocked'),
               leading: const Icon(Icons.notifications_off_rounded, color: Tp.amber),
               title: Text(tr('Notifications are off in this device\'s own settings')),
+              // Under the words: beside them, big letters leave these no room.
               // Read again when Go comes back to the screen (notifyAccessProvider).
-              trailing: TextButton(onPressed: openAppSettings, child: Text(tr('Settings'))),
+              subtitle: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 48)),
+                  onPressed: openAppSettings,
+                  child: Text(tr('Settings')),
+                ),
+              ),
             ),
           if (access == NotifyAccess.none && kinds.isNotEmpty) _line(context, tr('Notifications are not available on this device.')),
           for (final kind in kinds)
@@ -120,7 +131,7 @@ class NotificationRows extends ConsumerWidget {
           if (mode == DeviceMode.display || mode == DeviceMode.terminal) _line(context, tr('No notifications here: this screen faces the customer.')),
           if (mode == null) _line(context, tr('Choose what this device runs as first.')),
           // Apple tells a box's own token only to an app that is still open.
-          if (defaultTargetPlatform == TargetPlatform.iOS && (kinds.contains(GoNotify.kitchen) || kinds.contains(GoNotify.tv)))
+          if (defaultTargetPlatform == TargetPlatform.iOS && !GoLive.instance.none && (kinds.contains(GoNotify.kitchen) || kinds.contains(GoNotify.tv)))
             _line(context, tr('Leave Vesopa Go open in the background. If you swipe it away, the Lock Screen box cannot change.')),
         ]);
       },

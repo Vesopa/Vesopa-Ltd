@@ -2,13 +2,17 @@
 // phone up for them (lib/data/go_push.dart): only what this device is told as it
 // runs now, asked of the EPOS's clerk alone, and a changed mode or switch goes
 // to the server once.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_messaging/firebase_messaging.dart' show AuthorizationStatus;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_go/config/constants.dart' show goAppVersion;
 import 'package:vesopa_go/data/api.dart';
+import 'package:vesopa_go/data/go_live.dart';
 import 'package:vesopa_go/data/go_notify.dart';
 import 'package:vesopa_go/data/go_push.dart';
 import 'package:vesopa_go/data/models.dart' show VenueMode;
@@ -115,6 +119,38 @@ void main() {
     await _away(tester);
     expect(api.devices, hasLength(4));
     expect((api.devices.last['prefs']! as Map)['kitchen'], isFalse);
+  });
+
+  testWidgets('an older server is told again when Go comes back: a newer one may answer by then', (tester) async {
+    api.older = true;
+    await open(tester, DeviceMode.kitchen);
+    await _away(tester);
+    expect(api.devices, hasLength(2));
+    api.older = false;
+    await _away(tester);
+    await _away(tester);
+    expect(api.devices, hasLength(3));
+  });
+
+  testWidgets('signed out while the server was still answering: no box is asked for after it', (tester) async {
+    final asked = <String>[];
+    const channel = MethodChannel('com.vesopa.go/live');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (c) async {
+      asked.add(c.method);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    final was = GoLive.instance;
+    GoLive.instance = GoLive(ios: true);
+    addTearDown(() => GoLive.instance = was);
+    phone.fresh(os: 'ios');
+    api.slow = Completer();
+    await open(tester, DeviceMode.epos);
+    expect(api.devices, hasLength(1));
+    await GoPush.signedOut(api);
+    api.slow!.complete();
+    await tester.pumpAndSettle();
+    expect(asked, ['stop']);
   });
 
   testWidgets('of two quick changes, the last is what the server keeps', (tester) async {

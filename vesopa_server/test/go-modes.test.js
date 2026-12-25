@@ -79,6 +79,9 @@ require.cache[require.resolve('../src/permissions')] = {
   },
 };
 const { goModeRoutes } = require('../src/go_modes');
+// Whoever keeps a box standing on a device (go_live.js) hears of each change of its mode.
+const heard = [];
+require('../src/go_notices').onChange((office) => { heard.push(office); });
 
 async function main() {
   const app = express();
@@ -125,7 +128,9 @@ async function main() {
     assert.strictEqual(list.body.devices[0].mode, 'ask');
     assert.strictEqual((await go('PUT', '/api/go/device-modes/ipad-1', { auth: staff, body: { mode: 'kitchen' } })).status, 403);
     assert.strictEqual((await go('PUT', '/api/go/device-modes/ipad-1', { auth: manager, body: { mode: 'nope' } })).status, 400);
+    assert.deepStrictEqual(heard, [], 'nothing changed yet');
     assert.strictEqual((await go('PUT', '/api/go/device-modes/ipad-1', { auth: manager, body: { mode: 'epos' } })).status, 200);
+    assert.deepStrictEqual(heard.splice(0), [OFFICE], 'set in the back office');
 
     // Fixed as a till: it opens as one, and cannot make itself a screen.
     m = await go('GET', '/api/go/mode');
@@ -137,7 +142,9 @@ async function main() {
     // Fixed as a kitchen: the kitchen token, and the device says what it shows.
     await go('PUT', '/api/go/device-modes/ipad-1', { auth: manager, body: { mode: 'kitchen' } });
     assert.strictEqual((await go('POST', '/api/go/mode-token', { body: { mode: 'kitchen' } })).status, 200);
+    heard.length = 0;
     assert.strictEqual((await go('POST', '/api/go/mode/report', { body: { running: 'kitchen' } })).status, 200);
+    assert.deepStrictEqual(heard.splice(0), [OFFICE], 'reported by the device');
     const after = await go('GET', '/api/go/device-modes', { auth: manager });
     assert.deepStrictEqual([after.body.devices[0].mode, after.body.devices[0].running], ['kitchen', 'kitchen']);
     // A till-plan venue's devices list every mode, none locked.
@@ -194,6 +201,10 @@ async function main() {
     assert.deepStrictEqual(Object.values((({ mode, fixed }) => ({ mode, fixed }))((await go('GET', '/api/go/mode', { auth: tapTerminal })).body)), ['ask', false]);
     // Only 'tap' venues are affected: the till-plan venue still switches.
     assert.strictEqual((await go('PUT', '/api/go/device-modes/ipad-1', { auth: manager, body: { mode: 'display' } })).status, 200);
+    // Changed on the device, or from a phone's remote.
+    heard.length = 0;
+    assert.strictEqual((await go('POST', '/api/go/mode/change', { body: { device_id: 'ipad-1', mode: 'epos' } })).status, 200);
+    assert.deepStrictEqual(heard, [OFFICE], 'changed on the device');
     console.log('go-modes.test.js: all passed');
   } finally {
     server.close();

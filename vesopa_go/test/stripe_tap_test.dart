@@ -13,6 +13,12 @@ import 'package:vesopa_go/payments/stripe_machines.dart';
 import 'package:vesopa_go/payments/stripe_tap.dart';
 import 'package:vesopa_go/ui/tv.dart';
 
+/// The server answers, and then something nobody expected goes wrong.
+class _Odd extends TapApi {
+  @override
+  Future<Map<String, dynamic>> stripeConfig() async => throw StateError('odd');
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('only the server saying succeeded is a sale', () {
@@ -61,6 +67,16 @@ void main() {
     expect(tapProblemWords(e(TerminalExceptionCode.tapToPayPinUnavailable)), contains('PIN'));
     expect(tapProblemWords(e(TerminalExceptionCode.nfcDisabled)), contains('NFC is off'));
     expect(tapProblemWords(e(TerminalExceptionCode.unknown, '')), contains('Nothing was taken'));
+  });
+
+  // The clerk on an iPhone was told to hold the card on its back.
+  test('where to hold the card is said for the phone it is', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final late = TerminalException(code: TerminalExceptionCode.cardReadTimedOut, message: '', stackTrace: null, paymentIntent: null, apiError: null);
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    expect(tapProblemWords(late), contains('at the top of this iPhone'));
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(tapProblemWords(late), contains('on the back of this device'));
   });
 
   // 2026-12-17: 5BD3's "Unexpected failure" at connect, before any payment.
@@ -268,5 +284,28 @@ void main() {
   test('goAppVersion is the version being built', () {
     final v = RegExp(r'^version:\s*([0-9.]+)', multiLine: true).firstMatch(File('pubspec.yaml').readAsStringSync())!.group(1);
     expect(goAppVersion, v);
+  });
+
+  test('an Android with no NFC has no Tap to Pay, but the sandbox\'s pretend reader works on it', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    GoDevice.debugHardware(nfc: false);
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      GoDevice.debugHardware();
+      StripeMachines.environment = null;
+    });
+    expect(tapToPayOnThisPlatform, isFalse);
+    expect(unsupportedPhone, contains('NFC'));
+    expect(otherWaysToPay(qr: false), contains('Settings, Cards and payments, Send card payments to another device'));
+    expect(otherWaysToPay(qr: false, send: false), 'Take cash.');
+    StripeMachines.environment = 'sandbox';
+    expect(tapToPayOnThisPlatform, isTrue);
+  });
+
+  test('an error nobody expected is an answer, not a key that does nothing', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    expect(await StripeTapToPay(_Odd()).whyUnavailable(), contains('could not start'));
+    debugDefaultTargetPlatformOverride = null;
   });
 }

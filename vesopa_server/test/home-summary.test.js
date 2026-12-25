@@ -60,7 +60,10 @@ async function main() {
       if (/FROM bo_terminals/.test(sql)) return [[{ n: 1 }]];
       if (/epos_payments/.test(sql)) return [[{ n: 0 }]];
       if (/epos_till_settings/.test(sql)) return [[{ n: 0 }]];
-      if (/FROM bo_devices/.test(sql)) return [[{ n: 1 }]];
+      // Three tills that started hours ago: one checks its seat, one sends its hardware report, one is off.
+      if (/FROM bo_devices/.test(sql)) return [['bar', 'back', 'off'].map((device_id) => ({ device_id, online: 1, seconds_ago: 14000 }))];
+      if (/FROM bo_till_seats/.test(sql)) return [[{ device_id: 'bar', ago: 90 }, { device_id: 'off', ago: 7000 }]];
+      if (/FROM bo_device_health/.test(sql)) return [[{ device_id: 'back', ago: 200 }]];
       if (/FROM bo_home_prefs/.test(sql)) return [[prefs.has(args.join('|')) ? { setup_dismissed: prefs.get(args.join('|')) } : undefined]];
       return [[]];
     },

@@ -1,0 +1,317 @@
+// The tables open on this device come back after Go is closed or updated
+// (2026-12-25): with what was paid on them, never one that was paid or closed
+// elsewhere, and never over a newer copy.
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_go/counter/data/journal.dart';
+import 'package:vesopa_go/counter/data/lite_state.dart';
+import 'package:vesopa_go/data/api.dart';
+import 'package:vesopa_go/data/models.dart';
+import 'package:vesopa_go/data/own_bills.dart';
+import 'package:vesopa_go/data/session.dart';
+import 'package:vesopa_go/data/terminal_sync.dart';
+
+const _office = 'arms@venue.test';
+const _becks = Product(id: 'p', plu: 7, name: 'Becks', priceMinor: 500, category: 'beer');
+const _steak = Product(id: 'k', plu: 8, name: 'Steak', priceMinor: 2000, category: 'mains');
+const _table = TableInfo(id: 't7', number: 7, name: 'Table 7', area: 'Bar', x: 0, y: 0, seats: 4);
+
+/// The back office's shared plan (GET, POST and DELETE
+/// /till/open-bills): every save gets the next number, a closed bill a tombstone.
+class _Plan extends TapApi {
+  bool down = false;
+  int rev = 10;
+  final bills = <String, Map<String, dynamic>>{};
+  final removed = <String>{};
+  final calls = <String>[];
+  final paid = <String>{}; // the sales it has
+
+  void _up() {
+    if (down) throw const TapApiError(0, 'No connection');
+  }
+
+  @override
+  Future<Map<String, dynamic>> openBills({int since = 0}) async {
+    _up();
+    calls.add('read');
+    return {
+      'rev': rev,
+      'bills': [for (final b in bills.values) if ((b['rev'] as int) > since) b],
+      'removed': [for (final id in removed) {'id': id}],
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> saveBill(Map<String, Object?> bill) async {
+    _up();
+    final id = '${bill['id']}';
+    calls.add('save $id');
+    bills[id] = {...jsonDecode(jsonEncode(bill)) as Map<String, dynamic>, 'rev': ++rev};
+    return {'ok': true, 'rev': rev};
+  }
+
+  @override
+  Future<Map<String, dynamic>> receipt(String id) async {
+    _up();
+    if (!paid.contains(id)) throw const TapApiError(404, 'No such receipt');
+    return {'order': {'id': id}, 'lines': <Object>[]};
+  }
+
+  @override
+  Future<void> retireBill(String id, {String reason = 'settled'}) async {
+    _up();
+    calls.add('close $id $reason');
+    bills.remove(id);
+    removed.add(id);
+  }
+}
+
+Future<void> _rest() async {
+  for (var i = 0; i < 20; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 2));
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late _Plan plan;
+  ProviderContainer? box;
+  TapSession session() => box!.read(tapProvider.notifier);
+  TapState s() => box!.read(tapProvider);
+
+  /// Go is opened, again when it was open. The refresh at the start fails here
+  /// (there is no server), so the plan is read when a test says so.
+  Future<void> open() async {
+    box?.dispose();
+    final c = box = ProviderContainer(overrides: [apiProvider.overrideWithValue(plan)]);
+    c.listen(tapProvider, (_, _) {});
+    await _rest();
+  }
+
+  void venue(VenueMode mode) => FlutterSecureStorage.setMockInitialValues({
+        'vesopa_go_token': 'token',
+        'vesopa_go_device': 'phone-1',
+        'vesopa_go_venue': jsonEncode(Venue(name: 'The Arms', office: _office, mode: mode).toJson()),
+      });
+
+  /// Table 7 with two beers and a rare steak on it.
+  Future<String> serve() async {
+    final bill = session().openTable(_table, covers: 2);
+    session().addLine(bill.id, _becks);
+    session().addLine(bill.id, _becks);
+    session().addLine(bill.id, _steak, choices: const [Choice('Rare', 0), Choice('Peppercorn sauce', 250, 9)], note: 'no salad');
+    await _rest();
+    return bill.id;
+  }
+
+  Tender cash(int minor) => Tender(id: 'c$minor', amountMinor: minor, kind: 'cash', at: DateTime(2026, 12, 25, 19), clerk: 'Mo');
+
+  setUp(() async {
+    Journal.persist = true;
+    SharedPreferences.setMockInitialValues({});
+    venue(VenueMode.connected);
+    plan = _Plan();
+    await open();
+    await session().pullBills();
+    plan.calls.clear();
+  });
+  tearDown(() {
+    box?.dispose();
+    box = null;
+    Journal.persist = false;
+    stopTerminalSettingsPush();
+  });
+
+  test('everything on a bill is kept', () {
+    final bill = Bill(
+      id: 'b',
+      name: 'Table 7',
+      tableId: 't7',
+      tableNumber: 7,
+      roomId: 2,
+      covers: 3,
+      lines: [
+        BillLine(id: 'l', product: _steak, quantity: 2, choices: const [Choice('Rare', 0, 4)], note: 'no salad', seat: 2, sent: true, held: true, paidQuantity: 1, addedBy: 'Mo', addedAt: DateTime(2026, 12, 25)),
+      ],
+      tenders: [Tender(id: 'c', amountMinor: 700, tipMinor: 50, kind: 'card', at: DateTime(2026, 12, 25, 19), clerk: 'Mo', reference: 'pi_1')],
+      voids: const [VoidRecord(name: 'Becks', quantity: 1, amountMinor: 500, reason: 'Spilt', by: 'Mo', approvedBy: 'Jo')],
+      tickets: const ['k1'],
+      clerk: 'Mo',
+      staffId: 1,
+      serviceChargePercent: 12.5,
+      openedAt: DateTime(2026, 12, 25, 18),
+      member: Member(id: 'm', name: 'Ann', number: '00042', cardNumber: '999800042', pointsBalance: 9, discountType: 'percent', discountValue: 10, earns: true, pointsPerPound: 2, multiplier: 1.5, expiry: DateTime(2027, 1, 31), schemeName: 'Gold'),
+      voucherCode: 'V1',
+      voucherMinor: 100,
+      discountFixedMinor: 200,
+      discountReason: 'Regular',
+    );
+    final back = billFromJson(jsonDecode(jsonEncode(billToJson(bill))) as Map<String, dynamic>);
+    expect(jsonEncode(billToJson(back)), jsonEncode(billToJson(bill)));
+    expect(back.dueMinor, bill.dueMinor);
+    expect(back.member!.code, '999800042');
+    expect(back.member!.earns, isTrue);
+    expect(back.member!.multiplier, 1.5);
+  });
+
+  test('an open table is back after a restart, with what was paid on it, and is not sent again', () async {
+    final id = await serve();
+    session().addTender(id, cash(1000));
+    await _rest();
+    plan.calls.clear();
+    await open();
+    final back = s().billsForTable('t7').single;
+    expect((back.id, back.heldBy, back.covers), (id, null, 2));
+    expect(back.lines.last.choices.map((c) => c.name), ['Rare', 'Peppercorn sauce']);
+    expect((back.totalMinor, back.paidMinor, back.dueMinor), (3250, 1000, 2250));
+    await session().pullBills();
+    expect(s().bills[id]!.dueMinor, 2250);
+    expect(plan.calls.where((c) => c != 'read'), isEmpty);
+    // It goes on as before.
+    session().addTender(id, cash(2250));
+    await _rest();
+    expect(s().bills, isEmpty);
+    expect(plan.calls.last, 'close $id settled');
+  });
+
+  test('one only the back office has is ours again, choices and discount included', () async {
+    final id = await serve();
+    session().setDiscount(id, fixedMinor: 250, reason: 'Regular');
+    await _rest();
+    // As an older version left it: nothing kept on the device.
+    box!.dispose();
+    box = null;
+    SharedPreferences.setMockInitialValues({});
+    await open();
+    expect(s().bills, isEmpty);
+    await session().pullBills();
+    final back = s().bills[id]!;
+    expect(back.heldBy, isNull);
+    expect(back.lines.last.choices.map((c) => (c.name, c.priceMinor, c.plu)), [('Rare', 0, null), ('Peppercorn sauce', 250, 9)]);
+    expect(back.totalMinor, 3000);
+  });
+
+  test('one an older version left on the plan though it was paid is closed there, not brought back', () async {
+    final id = await serve();
+    plan.paid.add(id);
+    box!.dispose();
+    box = null;
+    SharedPreferences.setMockInitialValues({});
+    await open();
+    plan.calls.clear();
+    await session().pullBills();
+    await _rest();
+    expect(s().bills, isEmpty);
+    expect(plan.calls, ['read', 'close $id settled']);
+  });
+
+  test('paid here while the back office could not be told: not back, and it is told', () async {
+    final id = await serve();
+    plan.down = true;
+    session().addTender(id, cash(3250));
+    await _rest();
+    expect(s().bills, isEmpty);
+    await open();
+    plan
+      ..down = false
+      ..calls.clear();
+    await session().pullBills();
+    await _rest();
+    expect(s().bills, isEmpty);
+    expect(plan.calls, ['read', 'close $id settled']);
+    await session().pullBills();
+    await _rest();
+    expect(plan.calls, ['read', 'close $id settled', 'read'], reason: 'once is enough');
+  });
+
+  test('paid or closed elsewhere: not back, and part money taken here is said', () async {
+    final id = await serve();
+    session().addTender(id, cash(1000));
+    await _rest();
+    plan
+      ..bills.clear()
+      ..removed.add(id)
+      ..calls.clear();
+    await open();
+    await session().pullBills();
+    expect(s().bills, isEmpty);
+    expect(s().alerts, ['Table 7 was closed on another device. £10.00 had been paid on it here.']);
+    expect(plan.calls, ['read']);
+
+    // The mark of a closed bill is gone after a day: not there is closed too.
+    final other = await serve();
+    plan
+      ..bills.clear()
+      ..removed.clear();
+    await open();
+    await session().pullBills();
+    expect(s().bills[other], isNull);
+  });
+
+  test('taken over by a till meanwhile: it is the till\'s, and a change here is not sent over it', () async {
+    final id = await serve();
+    plan.bills[id] = {...plan.bills[id]!, 'terminal': 'Main till', 'rev': ++plan.rev};
+    plan.calls.clear();
+    await open();
+    session().addLine(id, _becks);
+    await _rest();
+    expect(plan.calls, isEmpty, reason: 'not before the plan was read');
+    await session().pullBills();
+    await _rest();
+    expect(s().bills[id]!.heldBy, 'Main till');
+    expect(s().bills[id]!.lines, hasLength(2));
+    expect(plan.calls, ['read']);
+  });
+
+  test('changed with no connection: sent once the plan is read; an older copy kept gives way', () async {
+    final id = await serve();
+    final kept = (await SharedPreferences.getInstance()).getString('vesopa_go_bills@$_office')!;
+    plan.down = true;
+    session().addLine(id, _becks);
+    await _rest();
+    await open();
+    plan
+      ..down = false
+      ..calls.clear();
+    await session().pullBills();
+    await _rest();
+    expect(plan.calls, ['read', 'save $id']);
+    expect((plan.bills[id]!['payload'] as Map)['total_minor'], 3750);
+    expect(s().bills[id]!.totalMinor, 3750);
+
+    // What the device kept is from before that last beer.
+    box!.dispose();
+    box = null;
+    await (await SharedPreferences.getInstance()).setString('vesopa_go_bills@$_office', kept);
+    await open();
+    expect(s().bills[id]!.totalMinor, 3250);
+    plan.calls.clear();
+    await session().pullBills();
+    await _rest();
+    expect(s().bills[id]!.totalMinor, 3750);
+    expect(plan.calls, ['read']);
+  });
+
+  test('a venue with no tills: its bills are on this device alone, and the sale being rung up is on the screen', () async {
+    box!.dispose();
+    box = null;
+    venue(VenueMode.standalone);
+    await open();
+    final sale = session().openTab('Sale');
+    session().addLine(sale.id, _becks);
+    await _rest();
+    await open();
+    expect(s().bills[sale.id]!.totalMinor, 500);
+    expect(box!.read(currentSaleProvider), sale.id);
+    session().addTender(sale.id, cash(500));
+    await _rest();
+    await open();
+    expect(s().bills, isEmpty);
+    expect(box!.read(currentSaleProvider), isNull);
+    expect(plan.calls, isEmpty);
+  });
+}

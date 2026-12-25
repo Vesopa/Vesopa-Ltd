@@ -202,6 +202,7 @@ class Ticket {
     this.note,
     this.rushed = false,
     this.terminal,
+    this.terminalLabel,
     this.siteId,
   });
 
@@ -226,6 +227,10 @@ class Ticket {
   /// kitchen that cooks for some of the venue's sites shows only theirs. Null
   /// from a kiosk, the online menu or a till that does not say.
   final String? terminal;
+
+  /// What people call that till, where it is not its name: an iPad that was
+  /// first called an iPhone.
+  final String? terminalLabel;
   final int? siteId;
 
   final List<TicketLine> lines;
@@ -391,6 +396,7 @@ class Ticket {
         : (j['note'] as String).trim(),
     rushed: j['rushed'] == true,
     terminal: (j['terminal'] as String?)?.trim().isEmpty ?? true ? null : (j['terminal'] as String).trim(),
+    terminalLabel: j['terminalLabel'] as String?,
     siteId: (j['siteId'] as num?)?.toInt(),
     lines:
         ((j['lines'] as List?) ?? const [])
@@ -417,6 +423,7 @@ class Ticket {
     if (note != null) 'note': note,
     'rushed': rushed,
     if (terminal != null) 'terminal': terminal,
+    if (terminalLabel != null) 'terminalLabel': terminalLabel,
     if (siteId != null) 'siteId': siteId,
     'lines': [for (final l in lines) l.toJson()],
     'stations': [for (final s in stations) s.toJson()],
@@ -478,6 +485,7 @@ class Ticket {
     note: note,
     rushed: rushed ?? this.rushed,
     terminal: terminal,
+    terminalLabel: terminalLabel,
     siteId: siteId,
     lines: lines ?? this.lines,
     stations: stations ?? this.stations,

@@ -20,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stripe_onboarding/stripe_onboarding.dart';
 
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/models.dart' show moneySymbol;
 import '../../data/session.dart';
 import '../../payments/payment_service.dart' show tapName, tapToPayOnThisPlatform;
@@ -264,6 +265,9 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_error != null && _busy == null) _load(refresh: true);
+    });
     final s = _status;
     final reduce = MediaQuery.of(context).disableAnimations;
     if (s == null) {
@@ -529,7 +533,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           bullets: state == _State.done ? null : [
             (Icons.point_of_sale_rounded, 'EPOS on your phones and tablets'),
             (Icons.soup_kitchen_rounded, 'Kitchen screens and customer displays on any screen or TV'),
-            (Icons.contactless_rounded, tapToPayOnThisPlatform ? 'Card payments with ${tapName(vesopa: true)} and card readers' : 'Card payments with card readers and QR Pay'),
+            (Icons.contactless_rounded, tapToPayOnThisPlatform ? tr('Card payments with {0} and card machines', [tapName(vesopa: true)]) : tr('Card payments with card machines and QR Pay')),
           ],
           primary: state == _State.done ? 'Continue' : 'Start free trial',
           busy: _busy == 'licence',

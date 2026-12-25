@@ -33,7 +33,7 @@ enum DrawerKind {
 /// One thing that happened: money in or out, the drawer opened, stock written off.
 @immutable
 class DrawerEvent {
-  const DrawerEvent({required this.id, required this.kind, required this.at, this.amountMinor = 0, this.reason = '', this.staff = '', this.terminal = '', this.what = '', this.cashMinor});
+  const DrawerEvent({required this.id, required this.kind, required this.at, this.amountMinor = 0, this.reason = '', this.staff = '', this.terminal = '', this.terminalLabel, this.what = '', this.cashMinor});
   final String id;
   final DrawerKind kind;
   final DateTime at;
@@ -43,6 +43,9 @@ class DrawerEvent {
   final String reason;
   final String staff;
   final String terminal;
+
+  /// What people read for [terminal], where the back office says it differs.
+  final String? terminalLabel;
 
   /// The stock a wastage was of: "2 × Pint of Bitter".
   final String what;
@@ -68,6 +71,7 @@ class DrawerEvent {
       reason: '${j['reason'] ?? ''}'.trim(),
       staff: '${j['staff_name'] ?? ''}'.trim(),
       terminal: '${j['terminal'] ?? ''}'.trim(),
+      terminalLabel: j['terminal_label'] as String?,
       what: '${j['what'] ?? ''}'.trim(),
       cashMinor: (j['cash_minor'] as num?)?.toInt().abs(),
     );

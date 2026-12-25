@@ -134,7 +134,22 @@ const SITES = [['FROM bo_till_sites', [{ id: 1, name: 'Bar', colour: '#123456' }
     server.close();
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.body.tickets[0].terminal, 'TILL-1');
+    assert.ok(!('terminalLabel' in res.body.tickets[0]), 'only where it is not its name');
     assert.strictEqual(res.body.tickets[0].siteId, 1);
+  });
+
+  await check('an iPad set up as an "iPhone" is called an iPad on the board, under the name its sales have', async () => {
+    const was = 'iPhone (Vesopa Go) 0B63';
+    const pool = fakePool([
+      ['HAVING SUM', [{ id: 't1' }]],
+      ['FROM epos_go_devices', [{ device_id: 'go-a', name: was, platform: 'ios', form: 'tablet' }]],
+      ['FROM epos_kitchen_tickets', [{ id: 't1', order_id: 'o1', kind: 'sale', rushed: 0, placed_at: new Date(), terminal: was, site_id: null }]],
+    ]);
+    const server = await listen(appWith(pool));
+    const res = await call(server, 'GET', '/api/kitchen/board', { token: goKitchen });
+    server.close();
+    const { terminal, terminalLabel } = res.body.tickets[0];
+    assert.deepStrictEqual([terminal, terminalLabel], [was, 'iPad (Vesopa Go) 0B63']);
   });
 
   await check('a screen\'s profile lists the venue\'s sites and its own', async () => {
