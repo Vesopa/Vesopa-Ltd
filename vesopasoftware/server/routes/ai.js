@@ -29,7 +29,8 @@
  *
  * go.vesopa.com (static files, no server of its own) has the same dock and
  * posts here with `site: "go"`: it gets lib/go_site_ai.js's grounding about
- * Vesopa Go instead of SYSTEM, and only that origin is let through CORS.
+ * Vesopa Go instead of SYSTEM, and only that origin is let through CORS. Off
+ * unless AI_GO_SITE=1: it waits for the owner's OK (docs/OWNER-REQUESTS.md).
  */
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
@@ -116,10 +117,13 @@ SERVICES
   for developers, no tracking or advertising.
 - Vesopa Mail (mail.vesopa.com) — business email.
 - Vesopa Go (go.vesopa.com) — the till, kitchen screen and customer display
-  on iPhone, iPad and Android, with Tap to Pay.
+  on Android phones, tablets and Android TV (on Google Play); iPhone and iPad
+  are in testing through TestFlight. Tap to Pay is open to customers on Android.
+  Tap to Pay on iPhone is in progress and not open to customers yet: never say
+  it works today; offer a card machine or QR Pay on an iPhone.
 - Card payments go through payment partners each venue chooses in the back
   office: Dojo (card machines, Tap to Pay on Android, online checkout), Stripe
-  (Tap to Pay on iPhone and Android, card readers, online) and Teya (card
+  (Tap to Pay on Android, card readers, online) and Teya (card
   machines). Barclaycard Smartpay for the online menu.
 - Live venue: Pontardawe RFC runs on Vesopa (tills, kitchen, the live menu at
   menu.pontardawerfc.com, and the club's app on the App Store and Google Play).
@@ -192,13 +196,14 @@ HOW TO ANSWER
   >> First question? | Second question? | Third question?`;
 
 /** Which site is asking: go.vesopa.com says so; anything else is this site. */
-const siteOf = (body) => (body && body.site === "go" ? "go" : "vesopasoftware");
+const goOn = () => process.env.AI_GO_SITE === "1";
+const siteOf = (body) => (goOn() && body && body.site === "go" ? "go" : "vesopasoftware");
 
 /* go.vesopa.com calls these from its own origin. Only that origin is answered,
    with no cookies (the assistant reads no session), so another site cannot
    use this as a model endpoint from its visitors' browsers. */
 router.use("/ai", (req, res, next) => {
-  if (req.get("origin") === GO_ORIGIN) {
+  if (goOn() && req.get("origin") === GO_ORIGIN) {
     res.set({
       "Access-Control-Allow-Origin": GO_ORIGIN,
       "Access-Control-Allow-Methods": "GET, POST",

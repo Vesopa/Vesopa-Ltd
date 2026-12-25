@@ -13,6 +13,7 @@ import aiRoutes from "../routes/ai.js";
 import { GO_ORIGIN, GO_SYSTEM } from "../lib/go_site_ai.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+process.env.AI_GO_SITE = "1"; // off on the server until the owner says
 
 async function withServer(fn) {
   const app = express();
@@ -42,6 +43,25 @@ test("go.vesopa.com may call the assistant from its own origin", async () => {
     assert.equal(status.status, 200);
     assert.equal(status.headers.get("access-control-allow-origin"), GO_ORIGIN);
   });
+});
+
+test("the go.vesopa.com chat stays off until it is switched on", async () => {
+  delete process.env.AI_GO_SITE;
+  try {
+    await withServer(async (base) => {
+      const r = await fetch(`${base}/api/ai/status`, { headers: { Origin: GO_ORIGIN } });
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get("access-control-allow-origin"), null);
+    });
+  } finally { process.env.AI_GO_SITE = "1"; }
+});
+
+test("neither chat may say Tap to Pay works on iPhone yet (owner, 2026-12-25)", () => {
+  const site = fs.readFileSync(path.join(here, "../routes/ai.js"), "utf8");
+  for (const words of [GO_SYSTEM, site]) {
+    assert.match(words, /Tap to Pay on iPhone is in progress/);
+    assert.doesNotMatch(words, /Tap to Pay on iPhone(,)? and/);
+  }
 });
 
 test("any other origin gets no CORS answer", async () => {
