@@ -154,6 +154,17 @@ void main() {
       expect(shiftOf(const {'open': [{'staff_id': 1, 'clocked_in_at': '2026-12-25T09:00:00Z'}]}, 1)!.on, isTrue);
     });
 
+    testWidgets('an iPad set up as an iPhone is an iPad in the log of every till', (tester) async {
+      final (api, _) = await open(tester);
+      api.moved = [
+        {'id': 'b', 'kind': 'no_sale', 'staff_name': 'Sian', 'terminal': 'iPhone (Vesopa Go) 51B0', 'terminal_label': 'iPad (Vesopa Go) 51B0', 'at': '2026-12-25T12:00:00Z'},
+      ];
+      await press(tester, 'drawer-which');
+      await press(tester, 'drawer-all');
+      expect(find.text('Sian · iPad (Vesopa Go) 51B0'), findsOneWidget);
+      expect(find.textContaining('iPhone'), findsNothing);
+    });
+
     testWidgets('the back office says what is there, by device or every till', (tester) async {
       final (api, _) = await open(tester);
       expect(text(tester, 'drawer-expected'), '£1,344.06');

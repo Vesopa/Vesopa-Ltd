@@ -637,7 +637,11 @@ class _CashPageState extends ConsumerState<CashPage> {
           sliver: SliverList.separated(
             itemCount: rows.length,
             separatorBuilder: (context, _) => Divider(height: 1, indent: 68, endIndent: 14, color: context.goLine),
-            itemBuilder: (context, i) => _LogRow(rows[i], title: _name(rows[i].kind), terminal: _all && !day.local),
+            itemBuilder: (context, i) => _LogRow(
+              rows[i],
+              title: _name(rows[i].kind),
+              terminal: _all && !day.local ? ref.read(tapProvider.notifier).labelOf(rows[i].terminal, label: rows[i].terminalLabel) : '',
+            ),
           ),
         ),
       ),
@@ -692,8 +696,8 @@ class _LogRow extends StatelessWidget {
   final DrawerEvent event;
   final String title;
 
-  /// Whether to say which till it was on.
-  final bool terminal;
+  /// Which till it was on, when that is to be said.
+  final String terminal;
 
   static IconData _icon(DrawerKind k) => switch (k) {
         DrawerKind.noSale => Icons.lock_open_rounded,
@@ -710,7 +714,7 @@ class _LogRow extends StatelessWidget {
     final t = receiptLetters(context);
     final muted = t.bodyMedium?.copyWith(color: context.goMuted);
     final detail = [
-      for (final w in [e.what, e.reason, if (e.elsewhere) tr('Not cash'), e.staff, if (terminal) e.terminal])
+      for (final w in [e.what, e.reason, if (e.elsewhere) tr('Not cash'), e.staff, terminal])
         if (w.isNotEmpty) w,
     ].join(' · ');
     // A wastage's money is what the stock cost, and a card refund's went back
