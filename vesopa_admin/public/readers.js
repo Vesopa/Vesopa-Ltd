@@ -32,7 +32,7 @@
         say(`Version ${out.firmware.version} is here and its signature is right. Open a reader and press Update, or update all.`);
         setTimeout(() => window.location.reload(), 1800);
       } catch (e) {
-        say(e instanceof SyntaxError ? 'The second file is not latest.json.' : e.message, true);
+        say(e instanceof SyntaxError ? 'The second file is not a release\'s .json.' : e.message, true);
         $('fw-send').disabled = false;
       }
     });

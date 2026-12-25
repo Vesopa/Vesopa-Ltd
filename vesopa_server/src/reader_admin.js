@@ -18,6 +18,8 @@
  *   POST  /api/admin/readers/:id/write            { holder_id, office, replace } or { erase: true }
  *   POST  /api/admin/readers/:id/update           update it over the Wi-Fi
  *   POST  /api/admin/readers-update               update every registered reader that is online
+ *   PUT   /api/admin/readers-policy               { version, from, to }: which version readers run,
+ *                                                 and the working hours (reader_policy.js)
  *   GET   /api/admin/readers-firmware             the newest release here
  *   POST  /api/admin/readers-firmware             put a signed release here (the .bin as the body,
  *                                                 latest.json in X-Reader-Release, base64url)
@@ -56,12 +58,12 @@ async function findMembersIn(pool, office, q) {
 }
 
 function readerAdminRoutes(core) {
-  const { signedIn, limit, pool, devices, updates, store, isTestOffice, venueName, live, alive, socketOpen, publicJob } = core;
+  const { signedIn, limit, pool, devices, updates, policy, store, isTestOffice, venueName, live, alive, socketOpen, publicJob } = core;
   const findMembers = core.findMembers || ((office, q) => findMembersIn(pool, office, q));
   const router = express.Router();
   const json = express.json({ limit: '16kb' });
   const admin = (req, res, next) => (req.user && req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Administrator access only' }));
-  router.use(['/api/admin/readers', '/api/admin/readers-update', '/api/admin/readers-firmware'], limit, signedIn, admin, (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  router.use(['/api/admin/readers', '/api/admin/readers-update', '/api/admin/readers-policy', '/api/admin/readers-firmware'], limit, signedIn, admin, (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
   /** The device asked about, or answers 404 and null. */
@@ -108,18 +110,30 @@ function readerAdminRoutes(core) {
   }
   const release = () => { const l = updates.latest(); return l && { version: l.version, size: l.size, sha256: l.sha256, notes: l.notes, released_at: l.releasedAt }; };
 
+  const releases = () => updates.list().map((l) => ({ version: l.version, size: l.size, notes: l.notes, released_at: l.releasedAt }));
+  const rule = () => { const p = policy.get(); return { version: p.version, from: p.from, to: p.to, set_at: iso(p.setAt), set_by: p.setBy }; };
+
   router.get('/api/admin/readers', wrap(async (_req, res) => {
-    await devices.ready;
+    await Promise.all([devices.ready, policy.ready]);
     const readers = await Promise.all(devices.list().map(view));
     readers.sort((a, b) => Number(b.online) - Number(a.online) || String(b.seen_at || '').localeCompare(String(a.seen_at || '')));
-    res.json({ readers, firmware: release() });
+    res.json({ readers, firmware: release(), releases: releases(), policy: rule() });
+  }));
+
+  router.put('/api/admin/readers-policy', json, wrap(async (req, res) => {
+    const b = req.body || {};
+    const version = clamp(b.version, 16);
+    if (!['none', 'newest'].includes(version) && !updates.list().some((l) => l.version === version)) return res.status(400).json({ error: 'That version is not on this server.' });
+    const wrong = await policy.set({ version, from: clamp(b.from, 5), to: clamp(b.to, 5) }, clamp(req.user.email, 191));
+    if (wrong) return res.status(400).json({ error: wrong });
+    res.json({ policy: rule() });
   }));
 
   router.get('/api/admin/readers/:id', wrap(async (req, res) => {
     await devices.ready;
     const d = deviceOf(req, res);
     if (!d) return;
-    res.json({ reader: await view(d), keys: keysOf(d, d.office ? live(d.office, d.id) : null), reads: await devices.reads(d.id, req.query.limit), firmware: release(), roles: roles.ROLES, buzzer_pins: roles.BUZZER_PINS });
+    res.json({ reader: await view(d), keys: keysOf(d, d.office ? live(d.office, d.id) : null), reads: await devices.reads(d.id, req.query.limit), firmware: release(), policy: rule(), roles: roles.ROLES, buzzer_pins: roles.BUZZER_PINS });
   }));
 
   router.post('/api/admin/readers/:id/register', json, wrap(async (req, res) => {

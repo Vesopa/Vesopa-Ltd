@@ -37,7 +37,7 @@
   </div>
   <div class="line">
     <div class="what"><div><b>Firmware</b>
-      <small class="muted block" id="reader-update"><% if (busy) { %>Updating to <%= u.version %>. It takes about a minute: keep the reader plugged in.<% } else if (u.available && !u.over_wifi) { %>Version <%= u.latest %> is ready, but this reader needs one update by USB cable first.<% } else if (u.available) { %><%= u.state === 'failed' ? 'The last update did not work, and the reader kept its old version. ' + (u.note || '') + ' ' : '' %>Version <%= u.latest %> is ready<%= u.notes ? ': ' + u.notes : '.' %><% } else { %><%= u.latest ? 'This reader has the newest version.' : 'No firmware has been put on the server yet.' %><% } %></small>
+      <small class="muted block" id="reader-update"><% if (busy) { %>Updating to <%= u.version %>. It takes about a minute: keep the reader plugged in.<% } else if (u.available && !u.over_wifi) { %>Version <%= u.latest %> is ready, but this reader needs one update by USB cable first.<% } else if (u.available && u.by_itself && u.state !== 'failed') { %>Version <%= u.latest %> goes on by itself <%= !data.policy.set_at || data.policy.from === data.policy.to ? 'when the reader is not in use' : 'outside working hours (' + data.policy.from + ' to ' + data.policy.to + ' at the venue)' %>, or press Update now.<% } else if (u.available) { %><%= u.state === 'failed' ? 'The last update did not work, and the reader kept its old version. ' + (u.note || '') + ' ' : '' %>Version <%= u.latest %> is ready<%= u.notes ? ': ' + u.notes : '.' %><% } else { %><%= u.latest ? 'This reader has the newest version.' : 'No firmware has been put on the server yet.' %><% } %></small>
     </div></div>
     <div class="do"><% if (r.registered_at && u.available && u.over_wifi && !busy) { %>
       <form method="post" action="/readers/<%= id %>/update"><input type="hidden" name="_csrf" value="<%= me.csrf %>"><button class="btn primary" type="submit"<%- r.online ? '' : ' disabled' %> data-confirm="Update this reader to <%= u.latest %> now? It cannot read cards for about a minute.">Update over Wi-Fi</button></form>
@@ -109,7 +109,7 @@
         <label>Note <input name="note" maxlength="200" value="<%= r.note || '' %>"></label>
         <label>What it does <select name="role"><% for (const x of data.roles) { %><option value="<%= x %>"<%- r.role === x ? ' selected' : '' %>><%= roleNames[x] || x %></option><% } %></select></label>
         <label>Buzzer <select name="buzzer"><option value="">None</option><% for (const p of data.buzzer_pins) { %><option value="<%= p %>"<%- r.buzzer === p ? ' selected' : '' %>>On GPIO <%= p %></option><% } %></select></label>
-        <label>Updates <select name="auto_update"><option value="0">When somebody presses Update</option><option value="1"<%- u.auto ? ' selected' : '' %>>Automatically, when it is not in use</option></select></label>
+        <label>Updates <select name="auto_update"><option value="0">As set on the Readers page</option><option value="1"<%- u.auto ? ' selected' : '' %>>Always by itself, outside working hours</option></select></label>
         <div class="row"><button class="btn primary" type="submit">Save</button></div>
       </form>
     </section>

@@ -99,6 +99,7 @@ const staffCards = require('./reader_staff');
 const roles = require('./reader_roles');
 const { sunStore } = require('./reader_sun');
 const { readerUpdates } = require('./reader_firmware');
+const { readerPolicy } = require('./reader_policy');
 const { applePasses, PASS_TEXT } = require('./reader_apple_pass');
 const { smartTaps, SMART_TAP_TEXT } = require('./reader_smart_tap');
 const { deviceStore, masked } = require('./reader_devices');
@@ -321,8 +322,8 @@ async function venueNameOf(pool, office) {
   return (o && o.name) || office;
 }
 
-function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }), testCards = pool ? testCardList.testCardsFrom(pool) : async () => ({ prefixes: {}, cards: [] }), isTestOffice = testCardList.isTestOffice, firmware, passes = applePasses({ pool, now }), taps = smartTaps({ pool, now }), devices = deviceStore(pool, { now }), venueOfCard = (identity) => venueOfCardNumber(pool, identity), venueName = (office) => venueNameOf(pool, office), findMembers }) {
-  const updates = readerUpdates({ store, firmware, now });
+function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }), testCards = pool ? testCardList.testCardsFrom(pool) : async () => ({ prefixes: {}, cards: [] }), isTestOffice = testCardList.isTestOffice, firmware, passes = applePasses({ pool, now }), taps = smartTaps({ pool, now }), devices = deviceStore(pool, { now }), venueOfCard = (identity) => venueOfCardNumber(pool, identity), venueName = (office) => venueNameOf(pool, office), findMembers, policy = readerPolicy({ pool, now }) }) {
+  const updates = readerUpdates({ store, firmware, now, policy, registered: (id) => !!(devices.get(id) || {}).registeredAt });
   const router = express.Router();
   router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers', '/api/go/credentials', '/api/backoffice/credentials', '/api/go/audit', '/api/backoffice/reader-audit', '/api/backoffice/reader-checkins', '/api/backoffice/reader-sun-keys'], readerRateLimit(limit));
   const terminal = requireTerminal(secret);
@@ -990,10 +991,11 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     res.json({ ok: true, cancel, config: configOf(req.office, req.readerId), ...(update ? { update } : {}) });
   });
 
-  // Only the newest release, only to a paired reader; the reader checks Vesopa's signature itself.
+  // Only the version readers go to now, only to a paired reader; the reader checks Vesopa's signature itself.
   router.get('/api/reader/firmware/:version', requireReader, (req, res) => {
-    const l = updates.latest();
-    if (!l || l.version !== req.params.version) return res.status(404).json({ error: 'No such version.' });
+    const goal = updates.latest();
+    const l = goal && goal.version === req.params.version ? updates.file(goal.version) : null;
+    if (!l) return res.status(404).json({ error: 'No such version.' });
     readerFor(req.office, req.readerId).seen = now();
     res.set({ 'Content-Type': 'application/octet-stream', 'Content-Length': String(l.size), 'Cache-Control': 'no-store, no-transform' });
     res.end(l.data);
@@ -1377,7 +1379,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
 
   // ---- admin.vesopa.com: every reader, registered once (reader_admin.js) -----
   router.use(readerAdminRoutes({
-    signedIn, limit: readerRateLimit({ max: 1200 }), pool, now, devices, updates, store, credentials, isTestOffice, venueName, findMembers,
+    signedIn, limit: readerRateLimit({ max: 1200 }), pool, now, devices, updates, policy, store, credentials, isTestOffice, venueName, findMembers,
     keys: () => ({ google: taps.enabled ? taps.config : null, apple: passes.describe && passes.enabled ? passes.describe() : null }),
     live: (office, id) => readersOf(office).get(id) || null,
     alive: (reader) => !!reader && now() - reader.seen <= ALIVE_MS,
