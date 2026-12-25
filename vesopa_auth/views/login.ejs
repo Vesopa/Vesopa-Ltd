@@ -47,7 +47,12 @@
     <% if (forApp) { %>
     <div class="consent-app auth-for">
       <%- include('partials/app-pair', { application: forApp }) %>
+      <% if (forApp.slug === 'vesopa-alexa') { %>
+      <p class="auth-sub">to connect Alexa to your venue</p>
+      <p class="auth-sub">Use your Vesopa login, the one for the back office. Do not type your Amazon password here.</p>
+      <% } else { %>
       <p class="auth-sub">to continue to <strong><%= forApp.name %></strong></p>
+      <% } %>
     </div>
     <% } %>
 
