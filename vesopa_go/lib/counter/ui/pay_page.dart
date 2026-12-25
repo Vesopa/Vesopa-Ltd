@@ -1173,6 +1173,14 @@ class _Approved extends ConsumerWidget {
               const Center(child: ApprovedBurst()),
               const SizedBox(height: 12),
               Text(cash ? tr('Paid') : tr('Payment approved!'), textAlign: TextAlign.center, style: t.headlineMedium),
+              // A test card (never in a practice venue): no goods go out for it.
+              if (sale.testMinor > 0)
+                Text(
+                  sale.isTest ? tr('TEST PAYMENT: NO MONEY WAS TAKEN') : tr('Test card payment {0}: no money was taken', [money(sale.testMinor)]),
+                  key: const ValueKey('test-payment'),
+                  textAlign: TextAlign.center,
+                  style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.error),
+                ),
               const SizedBox(height: 6),
               if (sale.changeMinor > 0) ...[
                 Text(tr('Change'), textAlign: TextAlign.center, style: t.titleMedium),
