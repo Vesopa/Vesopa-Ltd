@@ -154,6 +154,26 @@ inline int apdu(const uint8_t *c, size_t len, uint8_t *out, size_t cap) {
   }
 }
 
+// How hard the chip listens (0.12.4). A phone answers more faintly than a card, and the chip starts at
+// 38 dB of a possible 48 (NXP PN532/C1, table 245), leaving out answers below level 8 of 15 (table 221).
+// The other values are the chip's own (UM0701-02, table 19); it already sends at full strength.
+struct Ear { uint8_t gain, level, db; };
+static const Ear EARS[] = {{5, 8, 38}, {7, 8, 48}, {6, 8, 43}, {7, 5, 48}, {6, 5, 43}};
+static const size_t EAR_COUNT = sizeof(EARS) / sizeof(*EARS);
+inline bool listen(const Ear &e) {
+  const uint8_t cmd[] = {0x32, 0x0A, (uint8_t)(0x09 | e.gain << 4), 0xF4, 0x3F, 0x11, 0x4D, (uint8_t)(e.level << 4 | 0x05), 0x61, 0x6F, 0x26, 0x62, 0x87};
+  uint8_t r[4];
+  return call(cmd, sizeof(cmd), r, sizeof(r), 100) >= 0;
+}
+
+// Does anything answer the other two ways of asking, type B or FeliCa? Some phones answer only those.
+inline bool answersOther(bool felica) {
+  const uint8_t b[] = {0x4A, 0x01, 0x03, 0x00}, f[] = {0x4A, 0x01, 0x01, 0x00, 0xFF, 0xFF, 0x01, 0x00};
+  uint8_t r[64];
+  const int n = felica ? call(f, sizeof(f), r, sizeof(r), 400) : call(b, sizeof(b), r, sizeof(r), 400);
+  return n >= 1 && r[0] == 1;
+}
+
 // The field off for a moment: a phone held on the reader takes it for a new tap.
 inline void fieldReset() {
   uint8_t r[4];

@@ -47,7 +47,7 @@
 #include "smart_tap.h"
 #include "tag.h"
 
-#define FW_VERSION "0.12.3"
+#define FW_VERSION "0.12.4"
 // Found in the built file by tool/release_firmware.py, so a release is never named the wrong version.
 static const char FW_MARK[] = "vesopa-reader-fw:" FW_VERSION;
 
@@ -359,9 +359,10 @@ static void takePasses(JsonArray a) {
 }
 
 // Looks for a card. With passes wanted, iPhones nearby are asked for the membership card in between.
+static bool asking = false;
+static size_t ear = 0;  // how the chip listens now (pn532::EARS)
 static bool findCard(pn532::Target &t, bool passes) {
-  static bool asking = false;
-  static uint32_t fresh = 0;
+  static uint32_t fresh = 0, turned = 0;
   if (passes != asking) {
     asking = passes;
     pn532::findRetries(passes ? 0x00 : 0x05);
@@ -371,6 +372,13 @@ static bool findCard(pn532::Target &t, bool passes) {
     if (passes) pn532::thruTimeout(0x0A);  // a tag's own questions need the usual time
     fresh = millis();
     return true;
+  }
+  // Nothing: listen another way every quarter of a second, as a phone answers more faintly than a card
+  // (0.12.4). What finds something stays while it is read.
+  if (millis() - turned > 250) {
+    turned = millis();
+    ear = (ear + 1) % pn532::EAR_COUNT;
+    pn532::listen(pn532::EARS[ear]);
   }
   // Nothing for a while: the field goes off for a moment, which wakes a card left half way through a read.
   if (millis() - fresh > 1500) {
@@ -486,6 +494,46 @@ static void ledTick() {
 }
 
 // ---- Reading cards ----------------------------------------------------------------
+
+// {"op":"signal"} over USB (0.12.4): how often what is lying on the reader is found, for each way of
+// listening. For a reader that does not see a phone or a card. About 20 seconds.
+static void signalTest() {
+  if (job.state == WAITING || updating) { rlog("signal test: the reader is busy"); return; }
+  rlog("signal test: leave the phone or card on the reader");
+  pn532::findRetries(0x00);
+  for (const pn532::Ear &e : pn532::EARS) {
+    pn532::listen(e);
+    int found = 0, rounds = 0;
+    uint32_t took = 0;
+    pn532::Target t, last;
+    const uint32_t until = millis() + 3000;
+    while ((int32_t)(until - millis()) > 0) {
+      pn532::fieldReset();
+      const uint32_t on = millis();
+      rounds++;
+      while (millis() - on < 600) {
+        if (!pn532::find(t)) continue;
+        found++;
+        took += millis() - on;
+        last = t;
+        pn532::release();
+        break;
+      }
+    }
+    rlog("signal test: %u dB, level %u: found %d of %d%s%s", e.db, e.level, found, rounds, found ? String(", after " + String(took / found) + " ms, ").c_str() : "", !found ? "" : last.isoDep() ? "a phone or bank card" : "a plain card");
+  }
+  int b = 0, f = 0;
+  pn532::fieldReset();
+  for (int i = 0; i < 8; i++) { if (pn532::answersOther(false)) { b++; pn532::release(); } }
+  pn532::fieldReset();
+  for (int i = 0; i < 8; i++) { if (pn532::answersOther(true)) { f++; pn532::release(); } }
+  rlog("signal test: type B answered %d of 8, FeliCa %d of 8. Done", b, f);
+  ear = 0;
+  pn532::listen(pn532::EARS[ear]);
+  asking = false;
+  pn532::findRetries(0x05);
+  pn532::fieldReset();
+}
 
 static int apduFn(void *, const uint8_t *cmd, size_t len, uint8_t *out, size_t cap) { return pn532::apdu(cmd, len, out, cap); }
 
@@ -1892,6 +1940,7 @@ static void handleConfig(const String &msg, bool usb = false) {
     return;
   }
   if (op == "info") { Serial.println(infoJson()); return; }
+  if (op == "signal" && usb) { signalTest(); return; }
   if (op == "claim") {
     const String code = d["code"] | "";
     if (code.length() != 6) { rlog("a pairing code has 6 digits"); return; }
