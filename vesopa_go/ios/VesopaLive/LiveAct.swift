@@ -50,8 +50,12 @@ public struct LiveActIntent: LiveActivityIntent {
     var next = box.content.state
     next.act = ""
     if (200..<300).contains(status) {
-      // Served, and nothing else is live: the box has done its work.
-      if next.stage >= 2, next.live <= 1 { return await box.end(nil, dismissalPolicy: .immediate) }
+      // Served, and nothing else is live: the box has done its work. Its last
+      // words say so, or its end would be taken for a swipe (LiveBridge).
+      if next.stage >= 2, next.live <= 1 {
+        next.live = 0
+        return await box.end(ActivityContent(state: next, staleDate: nil), dismissalPolicy: .immediate)
+      }
       if next.stage < 2 { next.stage += 1 }
       await box.update(ActivityContent(state: next, staleDate: box.content.staleDate), alertConfiguration: nil, timestamp: at)
     } else if status == 401 {

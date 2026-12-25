@@ -126,15 +126,21 @@ final class LiveBridge {
     var all = Activity<A>.activities
     if let new, !all.contains(where: { $0.id == new.id }) { all.append(new) }
     let nobody = LiveStore.shared.readable && LiveStore.shared.kept.venue == nil
-    let kept = nobody ? nil : all.filter { stands($0) }.max {
-      ($0.content.staleDate ?? .distantPast) < ($1.content.staleDate ?? .distantPast)
-    }
+    let kept = nobody ? nil : newest(all)
     if let kept { follow(kept, kind) }
     // Nothing but what the server has ended: that goes by itself.
     guard nobody || kept != nil else { return }
     for box in all where box.id != kept?.id {
       ours.insert(box.id)
       await box.end(nil, dismissalPolicy: .immediate)
+    }
+  }
+
+  /// None that was ended here: it may still be listed for a moment.
+  @available(iOS 17.2, *)
+  private func newest<A: ActivityAttributes>(_ all: [Activity<A>]) -> Activity<A>? {
+    all.filter { stands($0) && !ours.contains($0.id) }.max {
+      ($0.content.staleDate ?? .distantPast) < ($1.content.staleDate ?? .distantPast)
     }
   }
 
@@ -179,7 +185,7 @@ final class LiveBridge {
     func look<A: ActivityAttributes>(_ kindOf: A.Type, _ kind: String) {
       // One that came before the first unlock could not be kept then.
       if let token = Activity<A>.pushToStartToken?.hex { LiveStore.shared.change { $0.start[kind] = token } }
-      if let box = Activity<A>.activities.first(where: { stands($0) }) {
+      if let box = newest(Activity<A>.activities) {
         if let token = box.pushToken?.hex { boxes[kind] = token }
       } else {
         boxes[kind] = NSNull()
