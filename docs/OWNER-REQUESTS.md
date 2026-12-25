@@ -828,6 +828,14 @@ library beside the grid**; receipts as **the back office's own PDF**; Save in
 screen programming **asks each time** (these iPads, or every till); then **Git,
 back office and a new Go** (Play closed testing and TestFlight).
 
+**Released 2026-12-25, #410 merged.** Back office live 07:56 UTC (run
+51750991790; the live `src/server.js` has lines of its own, so it was patched in
+place, not replaced). Vesopa Go **1.3.19**: Android run 51752037778, version code
+118 on closed testing (`alpha`), TV 2000118 on `tv:internal`, and
+go.vesopa.com/install; iPhone and iPad run 51752040883, TestFlight build
+1.3.19 (1), sent to Beta App Review for the public link. Not tried on a real
+iPad, receipt printer or till yet.
+
 | Request | Status |
 | --- | --- |
 | "outside the border there is another box, so remove that properly" (Settings, Language) | **Go 1.3.19**: the switch has its own outline and no box round it; every other box on Settings is as wide as the page (`shell.dart` `_headed`; `test/settings_page_test.dart`) |
