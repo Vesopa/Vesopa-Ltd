@@ -207,8 +207,9 @@ class TapApi {
       _send('GET', '/api/go/terminals?device_id=${Uri.encodeQueryComponent(deviceId)}');
 
   /// The till: send a terminal an amount.
-  Future<Map<String, dynamic>> terminalPay({required String deviceId, required int amountMinor, String? reference, required String from, String? clerk}) =>
-      _send('POST', '/api/go/terminal/pay', {'device_id': deviceId, 'amount_minor': amountMinor, 'reference': ?reference, 'from': from, 'clerk': ?clerk});
+  /// The same [id] sent twice is one payment.
+  Future<Map<String, dynamic>> terminalPay({required String deviceId, required int amountMinor, String? reference, required String from, String? clerk, String? id}) =>
+      _send('POST', '/api/go/terminal/pay', {'device_id': deviceId, 'amount_minor': amountMinor, 'reference': ?reference, 'from': from, 'clerk': ?clerk, 'id': ?id});
 
   // ---- Vesopa Reader pairing (vesopa_server/src/till_reader.js, 2026-12-17) --
   // A till (this Go, by its device id) pairs with a Go card terminal by the
@@ -229,6 +230,9 @@ class TapApi {
   Future<Map<String, dynamic>> tillReaderUnpair(String tillId) => _send('DELETE', '/api/till/vesopa-reader', {'till_id': tillId});
 
   Future<Map<String, dynamic>> terminalRequest(String id) => _send('GET', '/api/go/terminal/requests/$id');
+  /// One whose answer never came back; the server will not take it any more if
+  /// it is not there (`known: false`).
+  Future<Map<String, dynamic>> terminalLost(String id) => _send('GET', '/api/go/terminal/requests/$id?lost=1');
   Future<Map<String, dynamic>> terminalCancel(String id) => _send('POST', '/api/go/terminal/requests/$id/cancel');
 
   /// A login that runs several sites picks one with the five-minute pass.
@@ -395,8 +399,12 @@ class TapApi {
   Future<Map<String, dynamic>> stripePayment(int amountMinor, {String? reference, String? attempt}) =>
       _send('POST', '/api/till/stripe/payments', {'amount_minor': amountMinor, 'reference': ?reference, 'attempt': ?attempt});
   Future<Map<String, dynamic>> stripeCancel(String id) => _send('POST', '/api/till/stripe/payments/$id/cancel', const {});
-  Future<Map<String, dynamic>> googlePayCharge(int amountMinor, String token, {String? reference}) =>
-      _send('POST', '/api/till/stripe/google-pay', {'amount_minor': amountMinor, 'token': token, 'reference': ?reference});
+  Future<Map<String, dynamic>> googlePayCharge(int amountMinor, String token, {String? reference, String? id}) =>
+      _send('POST', '/api/till/stripe/google-pay', {'amount_minor': amountMinor, 'token': token, 'reference': ?reference, 'id': ?id});
+
+  /// What became of a reader or Google Pay payment asked for with this
+  /// device's own [id]: Stripe's id and the reader (server stripe.js).
+  Future<Map<String, dynamic>> stripeAsked(String id) => _send('GET', '/api/till/stripe/asked/$id');
   Future<Map<String, dynamic>> stripePaymentState(String id) => _send('GET', '/api/till/stripe/payments/$id');
 
   // Stripe card readers, for a device without Tap to Pay (an iPad).
@@ -405,8 +413,8 @@ class TapApi {
       _send('POST', '/api/till/stripe/readers', {'registration_code': code, 'label': label, 'simulated': simulated});
   Future<Map<String, dynamic>> stripeRenameReader(String reader, String label) =>
       _send('POST', '/api/till/stripe/readers/${Uri.encodeComponent(reader)}/label', {'label': label});
-  Future<Map<String, dynamic>> stripeReaderPayment(String reader, int amountMinor, {String? reference}) =>
-      _send('POST', '/api/till/stripe/reader-payments', {'reader': reader, 'amount_minor': amountMinor, 'reference': ?reference});
+  Future<Map<String, dynamic>> stripeReaderPayment(String reader, int amountMinor, {String? reference, String? id}) =>
+      _send('POST', '/api/till/stripe/reader-payments', {'reader': reader, 'amount_minor': amountMinor, 'reference': ?reference, 'id': ?id});
   Future<Map<String, dynamic>> stripeReaderPaymentState(String id, String reader) =>
       _send('GET', '/api/till/stripe/reader-payments/$id?reader=${Uri.encodeQueryComponent(reader)}');
   Future<Map<String, dynamic>> stripeReaderCancel(String id, String reader) =>
@@ -1007,6 +1015,9 @@ class TapApi {
   /// Where a Teya payment is, waiting up to [wait] seconds for it to move.
   Future<Map<String, dynamic>> teyaStatus(String id, {int wait = 15}) =>
       _send('GET', '/api/till/teya/payments/${Uri.encodeComponent(id)}?wait=$wait');
+
+  /// Teya's id for a payment asked for with [reference] whose answer was lost.
+  Future<Map<String, dynamic>> teyaAsked(String reference) => _send('GET', '/api/till/teya/asked/${Uri.encodeComponent(reference)}');
 
   Future<void> teyaCancel(String id) => _send('POST', '/api/till/teya/payments/${Uri.encodeComponent(id)}/cancel');
 

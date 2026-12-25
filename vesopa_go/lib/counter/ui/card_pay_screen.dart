@@ -160,7 +160,7 @@ class _CardPayScreenState extends State<CardPayScreen> {
     final (title, words, colour) = switch (r) {
       PayResult.declined => (tr('Payment declined'), said ?? tr('The bank said no. No money has been taken. Try again, or pay another way.'), Tp.danger),
       PayResult.cancelled => (tr('Payment cancelled'), said ?? tr('Nothing was taken.'), _amber),
-      PayResult.uncertain => (tr('Payment not confirmed'), said ?? tr('The payment provider has not answered yet. Check the payment before taking it again.'), _amber),
+      PayResult.uncertain => (tr('We do not know yet'), said ?? tr('The payment provider has not answered yet. Check the payment before taking it again.'), _amber),
       PayResult.unavailable => (tr('Payment failed'), said ?? tr('Card payments are not available on this device.'), Tp.danger),
       PayResult.paid => (tr('Payment approved'), tr('Thank you.'), Tp.lime),
       null => (w.step.label, w.detail ?? '', w.step == CardStep.done ? Tp.lime : Colors.white),

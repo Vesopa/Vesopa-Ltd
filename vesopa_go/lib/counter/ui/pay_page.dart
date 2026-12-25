@@ -29,6 +29,7 @@ import 'package:pay/pay.dart' show Pay;
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/payments/google_pay.dart';
+import 'package:vesopa_go/payments/payment_check.dart';
 import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/payments/payment_service.dart';
 import 'package:vesopa_go/payments/stripe_tap.dart';
@@ -38,10 +39,12 @@ import 'package:vesopa_go/ui/theme.dart';
 
 import '../data/journal.dart';
 import '../data/lite_state.dart';
+import '../data/open_cards.dart';
 import 'package:vesopa_go/ui/pages/member_sheet.dart';
 
 import 'card_pay_screen.dart';
 import 'check_view.dart';
+import 'open_card_bar.dart';
 import 'payment_tabs.dart' show tapToPayWhyNot;
 import 'qr_pay_page.dart';
 import 'receipt_print.dart';
@@ -101,6 +104,24 @@ class _PayPageState extends ConsumerState<PayPage> {
   PayControl? _control;
   bool _cancelling = false;
 
+  /// Back was pressed while it ran: this page closes when it is certain that
+  /// nothing was taken. [_unask] closes the question if it is still up.
+  bool _leaving = false;
+
+  /// The running press got as far as asking for a card: from there on, trouble
+  /// is never "nothing was taken".
+  bool _sent = false;
+  bool _askingToLeave = false;
+  VoidCallback? _unask;
+
+  /// The payment behind [_result], to look it up by.
+  OpenCard? _asked;
+
+  /// The app's own state, which is still there when this page is not: a
+  /// payment that ends after it has closed goes on its bill all the same.
+  late final ProviderContainer _box = ProviderScope.containerOf(context, listen: false);
+  OpenCards get _cards => _box.read(openCardsProvider.notifier);
+
   /// The card screen turned round for the customer across the counter.
   bool _facing = false;
 
@@ -132,7 +153,7 @@ class _PayPageState extends ConsumerState<PayPage> {
   void _toDisplay(PayStep? st, String via, {PaymentOutcome? result}) {
     final machine = via == 'machine';
     final amount = _cardAmount + _tip;
-    final card = ref.read(displayCardProvider.notifier);
+    final card = _box.read(displayCardProvider.notifier);
     if (result != null) {
       final r = result.result;
       card.show({
@@ -185,10 +206,85 @@ class _PayPageState extends ConsumerState<PayPage> {
     setState(() => _cancelling = true);
   }
 
+  /// Back while a card is being asked for never leaves by itself: the money
+  /// may be on its way. The machine is asked to stop, and this page closes when
+  /// it says nothing was taken. On "we do not know yet", Back is Close.
+  Future<void> _back() async {
+    final control = _control;
+    if (control == null) {
+      if (_result != null) _closeResult();
+      return;
+    }
+    if (_askingToLeave) return;
+    if (control.cancelRequested && !_cancelling) return _cardIsIn();
+    if (!control.cancelRequested) {
+      _askingToLeave = true;
+      final stop = await askStopCard(context, shown: (close) => _unask = close);
+      _askingToLeave = false;
+      _unask = null;
+      if (!stop || !mounted || _control != control) return;
+    }
+    _leaving = true;
+    _cancelPayment();
+  }
+
+  /// The machine would not cancel: it is being paid.
+  void _cardIsIn() => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('The card is already in, so the card machine will finish the payment. Wait for its answer.')),
+      ));
+
+  /// One payment at a time, whichever key asked for it, and always an answer
+  /// (2026-12-25: a second press before the first had asked anything took two,
+  /// and one the phone's own software refused said nothing at all).
+  Future<void> _once(Future<void> Function() take) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _sent = false;
+      _problem = null;
+    });
+    try {
+      await take();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _problem = _sent
+            ? tr('The payment stopped unexpectedly ({0}). Check it before taking it again.', [e])
+            : tr('The payment could not start ({0}). Nothing was taken.', [e]));
+      }
+    } finally {
+      _busy = false;
+      _control = null;
+      if (mounted) setState(() => _step = null);
+    }
+  }
+
+  /// Whether another card may be asked for: not without a word while one on
+  /// this bill may already have been charged.
+  Future<bool> _another() async {
+    await _cards.load();
+    final open = _cards.of(widget.billId).lastOrNull;
+    if (open == null || !mounted) return mounted;
+    final answer = await askAnotherCard(context, open);
+    if (!mounted || _done != null) return false;
+    if (answer == AnotherCard.check) await _checkOpen(open);
+    return answer == AnotherCard.take;
+  }
+
+  /// Payments on this bill whose end this device never heard, the app having
+  /// been closed or the signal gone: asked about again as the bill is opened.
+  Future<void> _findOpen() async {
+    await _cards.load();
+    for (final card in _cards.of(widget.billId)) {
+      final end = await _cards.check(card);
+      if (end.paid) _paid(end);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_findOpen());
       if (mounted) _takeQrBill(ref.read(qrBillPaymentsProvider)[widget.billId]);
       final due = _bill?.dueMinor ?? 0;
       if (mounted && widget.startQr && due > 0) _qr(due);
@@ -217,38 +313,36 @@ class _PayPageState extends ConsumerState<PayPage> {
   }
 
   /// Google Pay on this device: Google's sheet, then the server charges it.
-  Future<void> _takeGooglePay(int amount) async {
-    final bill = _bill;
-    final client = _googlePay;
-    if (bill == null || client == null || _busy) return;
-    final config = ref.read(tapProvider).config;
-    var tip = _presetTip;
-    if (tip == 0 && (widget.tips ?? (config.tips && config.go.customerTip)) && config.tipPercents.isNotEmpty) {
-      final chosen = await askTip(context, dueMinor: bill.dueMinor, percents: config.tipPercents);
-      if (chosen == null || !mounted) return;
-      tip = chosen;
-    }
-    _sendFirst(bill);
-    setState(() => _problem = null);
-    final card = amount.clamp(1, bill.dueMinor);
-    try {
-      final id = await takeGooglePay(client, ref.read(apiProvider),
-          amountMinor: card + tip, reference: 'gpay-${DateTime.now().microsecondsSinceEpoch}');
-      if (id == null || !mounted) return;
-      setState(() => _presetTip = 0);
-      _take(Tender(
-        id: id,
-        amountMinor: card,
-        tipMinor: tip,
-        kind: 'tap',
-        at: DateTime.now(),
-        clerk: ref.read(tapProvider).clerk?.name ?? '',
-        reference: id,
-      ));
-    } on TapApiError catch (e) {
-      if (mounted) setState(() => _problem = e.message);
-    }
-  }
+  Future<void> _takeGooglePay(int amount) => _once(() async {
+        final bill = _bill;
+        final client = _googlePay;
+        if (bill == null || client == null || !await _another() || !mounted) return;
+        final config = ref.read(tapProvider).config;
+        var tip = _presetTip;
+        if (tip == 0 && (widget.tips ?? (config.tips && config.go.customerTip)) && config.tipPercents.isNotEmpty) {
+          final chosen = await askTip(context, dueMinor: bill.dueMinor, percents: config.tipPercents);
+          if (chosen == null || !mounted) return;
+          tip = chosen;
+        }
+        _sendFirst(bill);
+        final card = amount.clamp(1, bill.dueMinor);
+        final api = ref.read(apiProvider);
+        final control = PayControl();
+        await _follow('tap', card, tip, control, (onStep) async {
+          try {
+            final id = await takeGooglePay(client, api,
+                amountMinor: card + tip, reference: 'gpay-${DateTime.now().microsecondsSinceEpoch}', control: control,
+                onCharging: () => onStep(PayStep.confirming));
+            return id == null ? null : PaymentOutcome(PayResult.paid, paymentId: id);
+          } on TapApiError catch (e) {
+            final ref = '$stripeAskPrefix${control.askId}';
+            final found = answerLost(e) ? await lookUpPayment(api, ref, known: false) ?? notKnown(ref) : null;
+            if (found != null && (found.paid || found.result == PayResult.uncertain)) return found;
+            if (mounted) setState(() => _problem = e.message);
+            return null;
+          }
+        });
+      });
 
   /// Payments made from this bill's printed QR code, put on the bill.
   void _takeQrBill(List<QrBillPayment>? paid) {
@@ -275,17 +369,28 @@ class _PayPageState extends ConsumerState<PayPage> {
 
   /// Take [tender] towards the bill; on the last penny, file the sale.
   void _take(Tender tender, {int change = 0}) {
-    final bill = _bill!;
-    final closes = bill.dueMinor - tender.amountMinor <= 0;
-    final paid = bill.copyWith(tenders: [...bill.tenders, tender]);
-    // Filed before the tender closes the bill, so the record has the change.
-    final rec = closes
-        ? ref.read(journalProvider.notifier).record(paid, categoryNames: categoryNames(ref.read(tapProvider)), changeMinor: change)
-        : null;
-    ref.read(tapProvider.notifier).addTender(bill.id, tender, items: _splitItems);
+    final put = _cards.putOnBill(widget.billId, tender, items: _splitItems, change: change);
     _splitItems = const {};
+    if (put.done) return _taken(tender.amountMinor, put.sale);
+    _billGone(tr('{0} was taken, but this bill is already closed. Refund it, or ring it up as a new sale.', [money(tender.amountMinor)]));
+  }
+
+  void _billGone(String words) {
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        content: Text(words),
+        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('OK')))],
+      ),
+    );
+  }
+
+  /// What the clerk sees once money is on the bill: the receipt, or what is
+  /// left to pay.
+  void _taken(int amountMinor, SaleRecord? rec) {
+    if (!mounted) return;
     if (rec != null) {
-      ref.read(currentSaleProvider.notifier).finished();
       final go = ref.read(tapProvider).config.go;
       GoSounds.play(go, GoSound.approved);
       setState(() => _done = rec);
@@ -293,9 +398,16 @@ class _PayPageState extends ConsumerState<PayPage> {
       if (go.printReceiptAuto) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? printReceipt(context, ref, rec) : null);
     } else {
       setState(() {});
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} taken. {1} left to pay.', [money(tender.amountMinor), money(_bill!.dueMinor)]))));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} taken. {1} left to pay.', [money(amountMinor), money(_bill?.dueMinor ?? 0)]))));
       if (_planShare != null) WidgetsBinding.instance.addPostFrameCallback((_) => _afterShare());
     }
+  }
+
+  /// A card payment that went through, on its bill already (open_cards.dart).
+  void _paid(CardEnd end) {
+    if (!mounted) return tellCardEnd(end);
+    if (end.onBill) return _taken(end.card.amountMinor, end.sale);
+    _billGone(cardEndWords(end)!);
   }
 
   void _cash(int tendered) {
@@ -326,21 +438,27 @@ class _PayPageState extends ConsumerState<PayPage> {
   Future<void> _readerSale(int amount) async {
     final r = VesopaReaders.current;
     final bill = _bill;
-    if (r == null || bill == null || _busy) return;
+    if (r == null || bill == null) return;
     final api = ref.read(apiProvider);
+    final clerk = ref.read(tapProvider).clerk?.name ?? '';
     final cancel = Completer<void>();
     final prompt = ValueNotifier<String>('Starting the Vesopa Reader…');
-    setState(() {
-      _busy = true;
-      _problem = null;
-    });
+    void stop() {
+      if (!cancel.isCompleted) cancel.complete();
+    }
+
     unawaited(showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (c) => AlertDialog(
-        title: Text(tr('Vesopa Reader {0} (Stripe test mode)', [money(amount)])),
-        content: ValueListenableBuilder<String>(valueListenable: prompt, builder: (_, p, _) => Text(p)),
-        actions: [TextButton(onPressed: () { if (!cancel.isCompleted) cancel.complete(); }, child: Text(tr('Cancel')))],
+      // Back is Cancel: this box closes when the reader has answered.
+      builder: (c) => PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (did, _) => did ? null : stop(),
+        child: AlertDialog(
+          title: Text(tr('Vesopa Reader {0} (Stripe test mode)', [money(amount)])),
+          content: ValueListenableBuilder<String>(valueListenable: prompt, builder: (_, p, _) => Text(p)),
+          actions: [TextButton(onPressed: stop, child: Text(tr('Cancel')))],
+        ),
       ),
     ));
     var st = const ReaderStripeTest('none');
@@ -351,18 +469,16 @@ class _PayPageState extends ConsumerState<PayPage> {
     }
     if (mounted) Navigator.of(context, rootNavigator: true).pop();
     prompt.dispose();
-    if (!mounted) return;
-    setState(() => _busy = false);
     if (!res.approved) {
-      setState(() => _problem = res.status == 'cancelled' ? null : (res.message ?? 'The Vesopa Reader did not approve it. Try again.'));
+      if (mounted) setState(() => _problem = res.status == 'cancelled' ? null : (res.message ?? 'The Vesopa Reader did not approve it. Try again.'));
       return;
     }
     if (st.state != 'succeeded' || st.id == null) {
-      setState(() => _problem = 'The reader approved it, but Stripe test mode said: ${st.message ?? st.state}. The bill is still open: try again.');
+      if (mounted) setState(() => _problem = 'The reader approved it, but Stripe test mode said: ${st.message ?? st.state}. The bill is still open: try again.');
       return;
     }
     final id = 'vr-${DateTime.now().microsecondsSinceEpoch}';
-    _take(Tender(id: id, amountMinor: amount, kind: 'machine', at: DateTime.now(), clerk: ref.read(tapProvider).clerk?.name ?? '', reference: 'test:${st.id}'));
+    _take(Tender(id: id, amountMinor: amount, kind: 'machine', at: DateTime.now(), clerk: clerk, reference: 'test:${st.id}'));
   }
 
   /// Vesopa Reader Training: a test payment on the venue's Vesopa Reader. No money is taken and
@@ -375,26 +491,47 @@ class _PayPageState extends ConsumerState<PayPage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Training only: no money was taken and the bill is still open.'))));
   }
 
-  Future<void> _card(String via, {int? amount}) async {
+  Future<void> _card(String via, {int? amount}) => _once(() async {
+        if (await _another()) await _cardNow(via, amount: amount);
+      });
+
+  Future<void> _cardNow(String via, {int? amount}) async {
     final bill = _bill;
-    if (bill == null || _busy) return;
+    if (bill == null || !mounted) return;
+    // The card screen at once, so the press is seen to have been heard.
+    setState(() {
+      _via = via;
+      _cardAmount = (amount ?? bill.dueMinor).clamp(1, bill.dueMinor);
+      _tip = _presetTip;
+      _step = PayStep.preparing;
+    });
+    void notNow(String why) {
+      if (!mounted) return;
+      setState(() {
+        _step = null;
+        _problem = why;
+      });
+    }
+
     if (via == 'machine' && ref.read(tapProvider).config.tapProvider == 'stripe' && GoTerminalChoice.current == null) {
       // Not asked yet this session: ask before sending anything.
       if (StripeMachines.usable.value == null) await StripeMachines.refresh(ref.read(apiProvider));
       if (!mounted) return;
       if (_noMachine(ref.read(tapProvider).config)) {
-        if (_readerSaleReady(ref.read(tapProvider).config)) return _readerSale(amount ?? bill.dueMinor);
-        setState(() => _problem = '${VesopaReaders.current != null && StripeMachines.environment == 'live'
+        if (_readerSaleReady(ref.read(tapProvider).config)) {
+          setState(() => _step = null);
+          return _readerSale(amount ?? bill.dueMinor);
+        }
+        return notNow('${VesopaReaders.current != null && StripeMachines.environment == 'live'
             ? tr('The Vesopa Reader takes test payments only: it is not a certified card machine, so it can\'t take real money.')
             : tr('This venue has no card machine Vesopa Go can send a payment to (a WisePOS E, S700 or S710).')} ${_otherWays(ref.read(tapProvider).config)}');
-        return;
       }
     }
-    _via = via;
     final payments = ref.read(paymentsProvider);
     if (via == 'tap') {
       final manager = ref.read(tapProvider).clerk?.can(TillPermission.isManager) ?? false;
       final why = payments is StripeTapToPay ? await payments.whyUnavailable(manager: manager) : await payments.whyUnavailable();
+      if (!mounted) return;
       if (why != null) {
         // A Stripe venue never pretends (owner, 2026-11-07: the sales were
         // test:… tenders that never reached Stripe). Stripe's sandbox is the
@@ -403,18 +540,17 @@ class _PayPageState extends ConsumerState<PayPage> {
         if (payments is StripeTapToPay) {
           // Nobody has set this iPhone up yet, or there is no reader to take it
           // instead: said here, with the bill still open.
-          if (why == tapNeedsManager || _noMachine(ref.read(tapProvider).config)) {
-            if (mounted) setState(() => _problem = why);
-            return;
-          }
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} Taking it on the Stripe card machine.', [why]))));
-          return _card('machine', amount: amount);
+          if (why == tapNeedsManager || _noMachine(ref.read(tapProvider).config)) return notNow(why);
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} Taking it on the Stripe card machine.', [why]))));
+          return _cardNow('machine', amount: amount);
         }
         // A test venue (the Kitchen, a practice copy) may pretend, so the
         // whole sale can be tried on an iPad (owner, 2026-11-02).
-        if (ref.read(tapProvider).config.testVenue) return _testTap(why, amount ?? bill.dueMinor);
-        if (mounted) setState(() => _problem = tr('{0} Use the card machine or cash.', [why]));
-        return;
+        if (ref.read(tapProvider).config.testVenue) {
+          setState(() => _step = null);
+          return _testTap(why, amount ?? bill.dueMinor);
+        }
+        return notNow(tr('{0} Use the card machine or cash.', [why]));
       }
     }
     // The venue's tip (back office), chosen by the customer on a screen of
@@ -427,118 +563,149 @@ class _PayPageState extends ConsumerState<PayPage> {
       if (chosen == null || !mounted) return;
       tip = chosen;
     }
-    _sendFirst(bill);
-    setState(() {
-      _busy = true;
-      _problem = null;
-      _cardAmount = (amount ?? bill.dueMinor).clamp(1, bill.dueMinor);
-      _tip = tip;
-      _presetTip = 0;
-      _step = PayStep.preparing;
-    });
+    // Paid, in part or in full, while the customer chose: never more than is due.
+    final now = _bill;
+    if (now == null || now.dueMinor <= 0) return;
+    _sendFirst(now);
     final control = PayControl(checkSignature: _checkSignature)
       ..onCancelRefused = () {
         if (!mounted) return;
+        _leaving = false;
         setState(() => _cancelling = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(tr('The card is already in, so the card machine will finish the payment. Wait for its answer.')),
-        ));
+        _cardIsIn();
       };
-    _control = control;
-    _cancelling = false;
-    PaymentOutcome outcome;
-    try {
-      final terminal = via == 'machine' ? GoTerminalChoice.current : null;
-      void onStep(PayStep st) {
-        _toDisplay(st, via);
-        if (mounted) setState(() => _step = st);
-      }
-
-      outcome = terminal != null
+    final due = (amount ?? now.dueMinor).clamp(1, now.dueMinor);
+    final api = ref.read(apiProvider);
+    final clerk = ref.read(tapProvider).clerk?.name;
+    final from = ref.read(tapProvider.notifier).terminalLabel;
+    final terminal = via == 'machine' ? GoTerminalChoice.current : null;
+    await _follow(
+      via,
+      due,
+      tip,
+      control,
+      (onStep) => terminal != null
           // Another device running Go as a Card terminal (Settings).
-          ? await takeOnGoTerminal(
-              ref.read(apiProvider),
+          ? takeOnGoTerminal(
+              api,
               terminal: terminal,
-              amountMinor: _cardAmount + tip,
-              from: ref.read(tapProvider.notifier).terminalLabel,
+              amountMinor: due + tip,
+              from: from,
               billRef: bill.id,
-              clerk: ref.read(tapProvider).clerk?.name,
+              clerk: clerk,
               onStep: onStep,
               control: control,
             )
-          : await payments.take(
-              amountMinor: _cardAmount,
+          : payments.take(
+              amountMinor: due,
               tipMinor: tip,
               billRef: bill.id,
-              clerk: ref.read(tapProvider).clerk?.name,
+              clerk: clerk,
               via: via,
               onStep: onStep,
               control: control,
-            );
-    } catch (e) {
-      // Never left on the payment screen (2026-11-08): whatever went wrong,
-      // the clerk gets the result screen with Try again and other ways to pay.
-      outcome = PaymentOutcome(PayResult.uncertain, message: tr('The payment stopped unexpectedly ({0}). Check it before taking it again.', [e]));
-    }
+            ),
+    );
+  }
+
+  /// A card payment from its first message to its end, on the card screen.
+  /// open_cards.dart keeps it and puts it on the bill; this only shows it, so
+  /// nothing is lost when the page is no longer there.
+  Future<void> _follow(String via, int amount, int tip, PayControl control, Future<PaymentOutcome?> Function(void Function(PayStep) onStep) take) async {
+    setState(() {
+      _via = via;
+      _cardAmount = amount;
+      _tip = tip;
+      _presetTip = 0;
+      _step = PayStep.preparing;
+      _control = control;
+      _sent = true;
+      _cancelling = false;
+      _leaving = false;
+    });
+    final items = _splitItems;
+    final end = await _cards.follow(
+      billId: widget.billId,
+      amountMinor: amount,
+      tipMinor: tip,
+      via: via,
+      items: items,
+      control: control,
+      take: () => take((st) {
+        _toDisplay(st, via);
+        if (mounted) setState(() => _step = st);
+      }),
+    );
     _control = null;
     _cancelling = false;
-    _toDisplay(null, via, result: outcome);
-    if (!mounted) return;
-    if (outcome.paid) {
+    _unask?.call();
+    if (end != null) _toDisplay(null, via, result: end.outcome);
+    if (!mounted) return end == null ? null : tellCardEnd(end);
+    void leave(String said) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(said)));
+      Navigator.of(context).pop();
+    }
+
+    if (end == null) return _leaving && Navigator.of(context).canPop() ? leave(_problem ?? tr('Cancelled. Nothing was taken.')) : null;
+    if (end.paid) {
+      _splitItems = const {};
       // The rail finishes on Complete before the receipt, as the till's.
       setState(() {
         _step = null;
         _cardStep = CardStep.done;
       });
       await Future<void>.delayed(const Duration(milliseconds: 900));
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _cardStep = null;
-      });
-      _take(Tender(
-        id: outcome.paymentId!,
-        amountMinor: _cardAmount,
-        tipMinor: _tip,
-        kind: via,
-        at: DateTime.now(),
-        clerk: ref.read(tapProvider).clerk?.name ?? '',
-        reference: outcome.paymentId,
-      ));
-    } else {
-      if (outcome.result == PayResult.declined) GoSounds.play(ref.read(tapProvider).config.go, GoSound.declined);
-      // The same screen turns into its result, with what can be done next.
-      setState(() {
-        _busy = false;
-        _step = null;
-        _result = outcome;
-        _resultNote = null;
-      });
+      if (mounted) setState(() => _cardStep = null);
+      return _paid(end);
     }
+    if (end.outcome!.result == PayResult.declined) GoSounds.play(ref.read(tapProvider).config.go, GoSound.declined);
+    if (_leaving && !end.uncertain && Navigator.of(context).canPop()) {
+      return leave(end.outcome!.message ?? tr('Cancelled. Nothing was taken.'));
+    }
+    // The same screen turns into its result, with what can be done next.
+    setState(() {
+      _step = null;
+      _result = end.outcome;
+      _resultNote = null;
+      _asked = end.card;
+    });
   }
 
-  /// "Check payment status" on a payment Dojo has not answered for.
-  Future<void> _checkResult() async {
-    final id = _result?.paymentId;
-    if (id == null) return;
+  /// "Check payment status" on a payment nobody has answered for.
+  Future<void> _checkResult() => _once(_check);
+
+  /// The same from the bar on the bill, back on the card screen.
+  Future<void> _checkOpen(OpenCard card) async {
+    setState(() {
+      _asked = card;
+      _via = card.via;
+      _cardAmount = card.amountMinor;
+      _tip = card.tipMinor;
+      _result = PaymentOutcome(PayResult.uncertain, paymentId: card.ref);
+    });
+    await _check();
+  }
+
+  Future<void> _check() async {
+    final card = _asked;
+    if (card == null) return;
     final gateway = ref.read(cardGatewayProvider)?.label ?? tr('The bank');
-    setState(() => _resultNote = 'Asking $gateway what happened to this payment…');
-    try {
-      final p = await ref.read(apiProvider).payment(id);
-      if (!mounted) return;
-      final state = '${p['state'] ?? ''}';
-      if (state == 'paid') {
-        setState(() {
-          _result = null;
-          _resultNote = null;
-        });
-        _take(Tender(id: id, amountMinor: _cardAmount, tipMinor: _tip, kind: _via, at: DateTime.now(), clerk: ref.read(tapProvider).clerk?.name ?? '', reference: id));
-      } else {
-        setState(() => _resultNote = state == 'failed' ? '$gateway says it did not go through. Nothing was taken.' : '$gateway is still waiting on it. Check again in a moment.');
-      }
-    } catch (e) {
-      if (mounted) setState(() => _resultNote = '$gateway could not be asked just now ($e).');
+    setState(() => _resultNote = tr('Asking {0} what happened to this payment…', [gateway]));
+    final end = await _cards.check(card);
+    if (end.paid) {
+      if (mounted) _closeResult();
+      return _paid(end);
     }
+    // Closed while it was asked: the bar on the bill has the answer.
+    if (!mounted || _result == null) return;
+    setState(() {
+      if (!end.uncertain) _result = end.outcome;
+      _resultNote = !end.uncertain
+          ? null
+          : end.outcome != null || _cards.isRunning(card)
+              ? tr('{0} is still waiting on it. Check again in a moment.', [gateway])
+              : tr('{0} could not say just now. Look at the card machine, or check again in a moment.', [gateway]);
+    });
   }
 
   void _closeResult() => setState(() {
@@ -557,7 +724,7 @@ class _PayPageState extends ConsumerState<PayPage> {
     }
 
     return [
-      if (r == PayResult.uncertain && _result?.paymentId != null)
+      if (r == PayResult.uncertain && (_asked?.ref.isNotEmpty ?? false))
         (icon: Icons.manage_search_rounded, label: tr('Check payment status'), onPressed: _checkResult, primary: true),
       if (r != PayResult.uncertain) ...[
         (icon: Icons.refresh_rounded, label: tr('Try again'), onPressed: () => then(() => _card(_via, amount: again)), primary: true),
@@ -620,7 +787,7 @@ class _PayPageState extends ConsumerState<PayPage> {
     }
     if (_canTap) return (label: tapName(), take: (amount) => _card('tap', amount: amount));
     if (config.testVenue && config.tapProvider != 'stripe') {
-      return (label: tr('Test payment'), take: (amount) => _testTap(tapToPayWhyNot(config) ?? '', amount));
+      return (label: tr('Test payment'), take: (amount) => _once(() => _testTap(tapToPayWhyNot(config) ?? '', amount)));
     }
     return null;
   }
@@ -718,7 +885,7 @@ class _PayPageState extends ConsumerState<PayPage> {
       cancelling: _cancelling,
       onTurnToCustomer: turnable && running && !_facing ? () => _turn(true) : null,
     );
-    return Theme(
+    final shown = Theme(
       data: Tp.theme(Brightness.dark, font: Theme.of(context).textTheme.bodyMedium?.fontFamily),
       child: Builder(builder: (context) {
         final reduce = MediaQuery.of(context).disableAnimations;
@@ -772,6 +939,12 @@ class _PayPageState extends ConsumerState<PayPage> {
         ]);
       }),
     );
+    // Back leaves only when no money can be on its way.
+    return PopScope(
+      canPop: _control == null && (_cardStep == null || _testing) && _result?.result != PayResult.uncertain,
+      onPopInvokedWithResult: (did, _) => did ? null : _back(),
+      child: shown,
+    );
   }
 
   void _turn(bool facing) {
@@ -780,16 +953,20 @@ class _PayPageState extends ConsumerState<PayPage> {
   }
 
   /// QR Pay: the customer scans and pays on their own phone.
-  Future<void> _qr(int amount) async {
+  Future<void> _qr(int amount) => _once(() async {
+        if (await _another()) await _qrNow(amount);
+      });
+
+  Future<void> _qrNow(int amount) async {
     final bill = _bill;
-    if (bill == null) return;
+    if (bill == null || !mounted) return;
     final config = ref.read(tapProvider).config;
     if (config.qrPay.known && !config.qrPay.available) {
       setState(() => _problem = 'QR Pay needs an online card key. Set one in the back office under Card Payments, Online checkout, and switch QR Pay on there.');
       return;
     }
-    setState(() => _problem = null);
     _sendFirst(bill);
+    final clerk = ref.read(tapProvider).clerk?.name ?? '';
     // A member's email, for the Email link key.
     String? email;
     final member = bill.member;
@@ -803,22 +980,26 @@ class _PayPageState extends ConsumerState<PayPage> {
     }
     if (!mounted) return;
     final paid = await showQrPay(context, bill: bill, amountMinor: amount.clamp(1, bill.dueMinor), customerName: member?.name, customerEmail: email);
-    if (paid == null || !mounted) return;
+    if (paid == null) return;
     _take(Tender(
       id: 'qr-${paid.intentId}',
       amountMinor: paid.amountMinor,
       kind: 'qr',
       at: DateTime.now(),
-      clerk: ref.read(tapProvider).clerk?.name ?? '',
+      clerk: clerk,
       reference: 'qr:${paid.intentId}',
     ));
   }
 
   /// A card taken on a machine Go is not connected to (the till's Manual
   /// card): recorded as card, after the clerk confirms it went through.
-  Future<void> _manualCard(int amount) async {
+  Future<void> _manualCard(int amount) => _once(() async {
+        if (await _another()) await _manualNow(amount);
+      });
+
+  Future<void> _manualNow(int amount) async {
     final bill = _bill;
-    if (bill == null) return;
+    if (bill == null || !mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -1058,6 +1239,7 @@ class _PayPageState extends ConsumerState<PayPage> {
         printBill: () => printBill(context, ref, bill),
       ),
     );
+    final open = [for (final c in ref.watch(openCardsProvider)) if (c.billId == widget.billId) c];
     // The till's two tabs: paying, and the bill as it will print.
     return DefaultTabController(
       length: 2,
@@ -1071,7 +1253,12 @@ class _PayPageState extends ConsumerState<PayPage> {
         ),
         body: SafeArea(
           child: TabBarView(children: [
-            board,
+            open.isEmpty
+                ? board
+                : Column(children: [
+                    for (final c in open) OpenCardBar(card: c, onCheck: _busy ? null : () => _once(() => _checkOpen(c))),
+                    Expanded(child: board),
+                  ]),
             CheckView(
               bill: bill,
               presetTipMinor: _presetTip,
