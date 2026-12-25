@@ -66,6 +66,8 @@ function fakePool() {
       if (/^UPDATE epos_play_connections SET status = 'expired'/.test(sql)) { Object.assign(db.conns.get(ck(a[1], /'apple'/.test(sql) ? 'apple' : 'spotify')), { status: 'expired', last_error: a[0] }); return [{}]; }
       if (/^UPDATE epos_play_connections SET access_until = NULL/.test(sql)) { db.conns.get(ck(a[0], 'spotify')).access_until = null; return [{}]; }
       if (/^UPDATE epos_play_connections SET status = 'disconnected'/.test(sql)) { const c = db.conns.get(ck(a[0], a[1])); if (c) Object.assign(c, { status: 'disconnected', access_enc: null, refresh_enc: null }); return [{}]; }
+      if (/^UPDATE epos_play_settings s JOIN/.test(sql)) { for (const [k, s] of db.settings) { const c = db.conns.get(ck(k, 'spotify')); if (c && c.status === 'disconnected' && (!a[0] || a[0] === k)) Object.assign(s, { favourites: null, known_devices: null, soloist_key_enc: null }); } return [{}]; }
+      if (/^UPDATE epos_play_connections c/.test(sql)) { for (const c of db.conns.values()) if (c.status === 'disconnected' && (!a[0] || a[0] === c.office)) Object.assign(c, { account_id: null, account_name: null, product: null, country: null, connected_by: null, connected_at: null }); return [{}]; }
       if (/^DELETE FROM epos_play_links/.test(sql)) return [{}];
       if (/^INSERT INTO epos_play_links/.test(sql)) { db.links.set(a[0], { office: a[1], created_by: a[2], expires_at: a[3] }); return [{}]; }
       if (/^SELECT office, created_by FROM epos_play_links/.test(sql)) { const l = db.links.get(a[0]); return [[l && l.expires_at > a[1] ? l : undefined].filter(Boolean)]; }
@@ -291,6 +293,7 @@ function fakeSpotify() {
 
   // Disconnect wins over a renewal that was on its way.
   pool.db.conns.get(`${NEW}|spotify`).access_until = null;
+  pool.db.settings.set(NEW, { office: NEW, enabled: 1, default_provider: 'spotify', favourites: '[{"id":"d1","name":"Bar"}]', known_devices: '[{"id":"d1","name":"Bar"}]', soloist_key_enc: 'x' });
   const slow = svc.spotifyGet.player(NEW).catch(() => {});
   await new Promise((go) => setImmediate(go));
   await svc.disconnect(NEW, 'spotify');
@@ -299,7 +302,11 @@ function fakeSpotify() {
   assert.deepStrictEqual([sv.connected, sv.refused, sv.status], [false, false, 'disconnected']);
   assert.strictEqual(pool.db.conns.get(`${NEW}|spotify`).refresh_enc, null);
   await assert.rejects(svc.spotifyGet.player(NEW), (e) => e.status === 409 && e.code === 'spotify_not_connected');
-  ok('Disconnect stays disconnected');
+  const left = { ...pool.db.conns.get(`${NEW}|spotify`), ...pool.db.settings.get(NEW) };
+  for (const k of ['account_id', 'account_name', 'product', 'country', 'connected_by', 'access_enc', 'favourites', 'known_devices', 'soloist_key_enc']) assert.strictEqual(left[k], null, k);
+  assert.strictEqual(left.enabled, 1, "the venue's own choices stay");
+  assert.ok(pool.db.conns.get(`${OFFICE}|spotify`).account_id, 'another venue keeps its account');
+  ok('Disconnect stays disconnected, and nothing of the account is kept');
 
   // ---- a home screen -----------------------------------------------------------
   const song = (n) => ({ uri: `spotify:track:${n}`, id: String(n), name: `Song ${n}`, artists: [{ name: 'Band' }], album: { name: 'LP', images: [{ url: `https://i/${n}` }] } });
