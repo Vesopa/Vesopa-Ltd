@@ -723,9 +723,9 @@ class TapSession extends Notifier<TapState> {
     if (_deviceId.isEmpty) _deviceId = _uuid.v4().replaceAll('-', '');
     if (token == null || venue == null) {
       await VenueKeep.enter('');
-      if (!ref.mounted) return;
+      if (!ref.mounted || state.phase != Phase.booting) return;
       await ref.read(journalProvider.notifier).toVenue('');
-      if (!ref.mounted) return;
+      if (!ref.mounted || state.phase != Phase.booting) return;
       state = state.copyWith(phase: Phase.welcome);
       return;
     }
@@ -955,6 +955,7 @@ class TapSession extends Notifier<TapState> {
   /// (The Vesopa Kitchen) in tests and screenshots.
   @visibleForTesting
   void debugLoad(Map<String, dynamic> raw, {required Venue venue, required Clerk clerk}) {
+    ref.read(apiProvider).office = venue.office;
     state = TapState(phase: Phase.ready, venue: venue, clerk: clerk, lastClerk: clerk);
     _apply(raw);
   }

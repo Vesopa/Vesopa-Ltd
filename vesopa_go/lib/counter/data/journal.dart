@@ -380,7 +380,7 @@ class Journal extends Notifier<JournalState> {
   /// Whose day this is: every venue's is kept apart, under its own name. Null
   /// until the session knows ([toVenue]): what was kept before 2026-12-25.
   String? _venue;
-  String _of(String key) => _venue == null ? key : '$key@$_venue';
+  static String _of(String key, String? venue) => venue == null ? key : '$key@$venue';
 
   /// The read from storage. A sale can be paid before it finishes (the
   /// journal's first use may be the Pay screen), so the read merges into
@@ -394,15 +394,16 @@ class Journal extends Notifier<JournalState> {
   }
 
   Future<void> _load() async {
+    final venue = _venue;
     try {
       final prefs = await SharedPreferences.getInstance();
       final stored = [
-        for (final s in jsonDecode(prefs.getString(_of(_salesKey)) ?? '[]') as List) SaleRecord.fromJson(Map<String, dynamic>.from(s as Map)),
+        for (final s in jsonDecode(prefs.getString(_of(_salesKey, venue)) ?? '[]') as List) SaleRecord.fromJson(Map<String, dynamic>.from(s as Map)),
       ];
       final zs = [
-        for (final z in jsonDecode(prefs.getString(_of(_zKey)) ?? '[]') as List) ZSummary.fromJson(Map<String, dynamic>.from(z as Map)),
+        for (final z in jsonDecode(prefs.getString(_of(_zKey, venue)) ?? '[]') as List) ZSummary.fromJson(Map<String, dynamic>.from(z as Map)),
       ];
-      final day = prefs.getString(_of(_dayKey));
+      final day = prefs.getString(_of(_dayKey, venue));
       // Sales recorded while the read was under way, renumbered after the stored ones.
       var next = stored.isEmpty ? 1 : stored.first.number + 1;
       final ids = {for (final s in stored) s.id};
@@ -445,43 +446,52 @@ class Journal extends Notifier<JournalState> {
       _venue = office;
       return;
     }
-    if (_venue == null) {
-      // The first start of this version: what is kept without a name is this
-      // venue's. A sale taken before the name was known goes in with it.
-      await _loading;
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        for (final key in const [_salesKey, _zKey, _dayKey]) {
-          final kept = prefs.getString(key);
-          if (kept == null) continue;
-          await prefs.setString('$key@$office', kept);
-          await prefs.remove(key);
-        }
-      } catch (_) {
-        // a full or locked store: the back office still has every sale
-      }
-      if (!ref.mounted) return;
-      state = JournalState(sales: state.sales, dayStarted: state.dayStarted);
-    } else {
-      await _save();
-      if (!ref.mounted) return;
-      state = const JournalState();
-    }
+    final from = _venue;
+    if (from != null && !state.loaded) await _loading;
+    if (!ref.mounted) return;
+    // From here a sale is the new venue's, also while its day is still read.
+    final day = state;
     _venue = office;
-    await (_loading = _load());
+    if (from != null) state = const JournalState();
+    final before = _loading;
+    await (_loading = from == null ? _adopt(office, before) : _write(from, day).then((_) => _load()));
+  }
+
+  /// The first start of this version: what is kept without a name is this
+  /// venue's. A sale taken before the name was known goes in with it.
+  Future<void> _adopt(String office, Future<void> before) async {
+    await before;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in const [_salesKey, _zKey, _dayKey]) {
+        final kept = prefs.getString(key);
+        if (kept == null) continue;
+        await prefs.setString(_of(key, office), kept);
+        await prefs.remove(key);
+      }
+    } catch (_) {
+      // a full or locked store: the back office still has every sale
+    }
+    if (!ref.mounted) return;
+    state = JournalState(sales: state.sales, dayStarted: state.dayStarted);
+    await _load();
   }
 
   Future<void> _save() async {
     if (!persist) return;
     final venue = _venue;
     await _loading;
-    if (venue != _venue) return; // put away already, by toVenue
+    // Another venue's by now: toVenue wrote this one's day as it left.
+    if (ref.mounted && venue == _venue) await _write(venue, state);
+  }
+
+  Future<void> _write(String? venue, JournalState s) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_of(_salesKey), jsonEncode([for (final s in state.sales) s.toJson()]));
-      await prefs.setString(_of(_zKey), jsonEncode([for (final z in state.zs) z.toJson()]));
-      await prefs.setString(_givenKey, jsonEncode({for (final e in state.given.entries) e.key: [for (final r in e.value) r.toJson()]}));
-      if (state.dayStarted != null) await prefs.setString(_of(_dayKey), state.dayStarted!.toIso8601String());
+      await prefs.setString(_of(_salesKey, venue), jsonEncode([for (final x in s.sales) x.toJson()]));
+      await prefs.setString(_of(_zKey, venue), jsonEncode([for (final z in s.zs) z.toJson()]));
+      await prefs.setString(_givenKey, jsonEncode({for (final e in s.given.entries) e.key: [for (final r in e.value) r.toJson()]}));
+      if (s.dayStarted != null) await prefs.setString(_of(_dayKey, venue), s.dayStarted!.toIso8601String());
     } catch (_) {
       // a full or locked store: the back office still has every sale
     }

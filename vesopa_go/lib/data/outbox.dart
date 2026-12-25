@@ -55,7 +55,7 @@ class Outbox {
     return '${item['office'] ?? body?['office'] ?? body?['email'] ?? ''}'.trim().toLowerCase();
   }
 
-  bool _ours(Map<String, dynamic> item) => api.token != null && _venueOf(item) == (api.office ?? '').trim().toLowerCase();
+  bool _ours(Map<String, dynamic> item) => api.office != null && _venueOf(item) == api.office!.trim().toLowerCase();
 
   /// How many of the signed-in venue's are waiting.
   Future<int> pending() async {
