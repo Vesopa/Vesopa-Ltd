@@ -133,7 +133,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
       final session = ref.read(tapProvider.notifier);
       return ref.read(apiProvider).screenHello(
             deviceId: session.deviceId,
-            name: session.terminalName,
+            name: session.terminalLabel,
             mode: 'display',
             live: session.live,
             tv: GoDevice.isTv,
@@ -144,7 +144,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
     final me = ref.read(tapProvider.notifier);
     _mirror = ScreenMirror(
       deviceId: me.deviceId,
-      name: () => ref.read(tapProvider.notifier).terminalName,
+      name: () => ref.read(tapProvider.notifier).terminalLabel,
       mode: 'display',
       post: (state) => ref.read(apiProvider).screenState(me.deviceId, state),
     )..start();
@@ -236,7 +236,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
     final session = ref.read(tapProvider.notifier);
     final link = TillLink(
       deviceId: 'go-${session.deviceId}',
-      deviceName: '${session.terminalName} display',
+      deviceName: '${session.terminalLabel} display',
       appVersion: 'go',
       cloudBase: apiBase,
     )

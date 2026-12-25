@@ -88,7 +88,7 @@ class _LinkScreenPageState extends ConsumerState<LinkScreenPage> {
     });
     try {
       final session = ref.read(tapProvider.notifier);
-      final r = await ref.read(apiProvider).linkStart(device: session.terminalName, version: goAppVersion, tv: GoDevice.isTv);
+      final r = await ref.read(apiProvider).linkStart(device: session.terminalLabel, version: goAppVersion, tv: GoDevice.isTv);
       if (!mounted) return;
       setState(() {
         _code = r['code'] as String?;

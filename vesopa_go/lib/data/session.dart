@@ -578,6 +578,7 @@ class TapSession extends Notifier<TapState> {
   static const _tokenKey = 'vesopa_go_token';
   static const _venueKey = 'vesopa_go_venue';
   static const _deviceKey = 'vesopa_go_device';
+  static const _kindKey = 'vesopa_go_device_kind';
   static const _cacheKey = 'vesopa_go_venue_cache';
   final _uuid = const Uuid();
 
@@ -585,22 +586,44 @@ class TapSession extends Notifier<TapState> {
   Timer? _kitchenTimer;
   int _cursor = 0;
   String _deviceId = '';
+  String _kind = '';
   final _readyTickets = <String>{};
   late final Outbox _outbox = Outbox(ref.read(apiProvider));
 
   /// The app this session runs in, as terminals and the back office name it.
   /// Set by main.dart.
-  static String product = tr('Vesopa Go');
+  static String product = 'Vesopa Go';
 
   /// Set while this device runs as a customer display, which joins the
   /// venue's local link as a display (lib/display): the till side stays off it.
   static bool lanHeldByDisplay = false;
 
-  /// This phone as the other terminals see it: "iPhone (Vesopa Go) 3F2A".
-  String get terminalName {
-    final kind = kIsWeb ? tr('Phone') : (Platform.isIOS ? 'iPhone' : tr('Android'));
-    final tag = _deviceId.isEmpty ? '' : ' ${_deviceId.substring(0, 4).toUpperCase()}';
-    return '$kind ($product)$tag';
+  /// In a browser. Set by tests.
+  @visibleForTesting
+  static bool web = kIsWeb;
+
+  /// What this device is, never translated: it goes into [terminalName].
+  static String get _madeAs => web ? 'Phone' : (GoDevice.isIpad ? 'iPad' : (_ios ? 'iPhone' : 'Android'));
+  static bool get _ios => defaultTargetPlatform == TargetPlatform.iOS;
+
+  String get _tag => _deviceId.isEmpty ? '' : ' ${_deviceId.substring(0, 4).toUpperCase()}';
+
+  /// The key this device's records are kept under: "iPhone (Vesopa Go) 3F2A".
+  /// Sales, open bills, voids, its site and its given name are found by it, so
+  /// it never changes on a device that has one. An iPad set up before Go knew
+  /// it from an iPhone keeps "iPhone": people read [terminalLabel].
+  String get terminalName => '${_kind.isEmpty ? _madeAs : _kind} ($product)$_tag';
+
+  /// What people read: "iPad (Vesopa Go) 3F2A" on every iPad. Never stored with
+  /// a record or compared; that is [terminalName].
+  String get terminalLabel => '${tr(_madeAs)} ($product)$_tag';
+
+  /// The label for a stored terminal name: this device's own, with whatever
+  /// follows it ("... reader"), or for another device the [label] the back
+  /// office gives, else its name as it is.
+  String labelOf(String name, {String? label}) {
+    if (_deviceId.isNotEmpty && name.startsWith(terminalName)) return terminalLabel + name.substring(terminalName.length);
+    return label == null || label.isEmpty ? name : label;
   }
 
   String get deviceId => _deviceId;
@@ -614,8 +637,9 @@ class TapSession extends Notifier<TapState> {
     return {
       'device_id': 'go-$_deviceId',
       'name': terminalName,
-      'platform': defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
-      'form': size.shortestSide >= 600 ? 'tablet' : 'phone',
+      'platform': _ios ? 'ios' : 'android',
+      // An iPad in a narrow split window is still an iPad.
+      'form': GoDevice.isIpad || size.shortestSide >= 600 ? 'tablet' : 'phone',
       'width_pt': size.width.round(),
       'height_pt': size.height.round(),
       'pixel_ratio': double.parse(ratio.toStringAsFixed(2)),
@@ -654,14 +678,22 @@ class TapSession extends Notifier<TapState> {
     try {
       token = await _store.read(key: _tokenKey);
       venue = await _store.read(key: _venueKey);
-      _deviceId = await _store.read(key: _deviceKey) ?? '';
+      final [kind, id] = await Future.wait([_store.read(key: _kindKey), _store.read(key: _deviceKey)]);
+      _kind = kind ?? '';
+      _deviceId = id ?? '';
       if (_deviceId.isEmpty) {
+        _kind = _madeAs;
         _deviceId = await _phoneId() ?? _uuid.v4().replaceAll('-', '');
-        await _store.write(key: _deviceKey, value: _deviceId);
+        await Future.wait([_store.write(key: _kindKey, value: _kind), _store.write(key: _deviceKey, value: _deviceId)]);
+      } else if (_kind.isEmpty) {
+        // Set up before the word was kept: the one its records already have.
+        _kind = web ? tr('Phone') : (_ios ? 'iPhone' : tr('Android'));
+        await _store.write(key: _kindKey, value: _kind);
       }
     } catch (_) {
       // a phone restored from a backup can lose its Keychain items: set up again
     }
+    if (!ref.mounted) return;
     if (_deviceId.isEmpty) _deviceId = _uuid.v4().replaceAll('-', '');
     if (token == null || venue == null) {
       state = state.copyWith(phase: Phase.welcome);
@@ -1238,7 +1270,7 @@ class TapSession extends Notifier<TapState> {
         apiBase: apiBase,
         token: token,
         deviceId: 'go-$_deviceId',
-        name: terminalName,
+        name: terminalLabel,
         version: 'go',
         role: 'go',
       );
@@ -1315,7 +1347,7 @@ class TapSession extends Notifier<TapState> {
       roomId: (row['room_id'] as num?)?.toInt(),
       covers: (row['covers'] as num?)?.toInt() ?? 0,
       lines: lines,
-      heldBy: '${row['terminal'] ?? 'another till'}',
+      heldBy: labelOf('${row['terminal'] ?? 'another till'}', label: row['terminal_label'] as String?),
       clerk: '${row['clerk_name'] ?? ''}',
       staffId: (row['staff_id'] as num?)?.toInt(),
     );

@@ -230,7 +230,7 @@ class _DojoChecklistPageState extends ConsumerState<DojoChecklistPage> {
       ..writeln('Vesopa Go: Dojo integration checklist')
       ..writeln('Venue: ${s.venue?.name ?? ''}')
       ..writeln('Environment: ${s.config.environment == 'live' ? 'Live' : 'Sandbox'} · Software house ${s.config.softwareHouseId} · Reseller ${s.config.resellerId}')
-      ..writeln('Device: ${ref.read(tapProvider.notifier).terminalName} (${defaultTargetPlatform.name})')
+      ..writeln('Device: ${ref.read(tapProvider.notifier).terminalLabel} (${defaultTargetPlatform.name})')
       ..writeln('Report made: ${DateTime.now().toIso8601String()}')
       ..writeln();
     String? group;
@@ -422,7 +422,7 @@ class _CaseSalePageState extends ConsumerState<_CaseSalePage> {
         heading: '${widget.dojoCase.id} · ${machine ? 'Card machine' : 'Tap to Pay'}',
         step: r?.paid == true ? CardStep.done : mapped.step,
         detail: widget.dojoCase.hint ?? mapped.detail,
-        device: machine ? "The venue's card machine" : ref.read(tapProvider.notifier).terminalName,
+        device: machine ? "The venue's card machine" : ref.read(tapProvider.notifier).terminalLabel,
         machine: machine,
         result: r == null || r.paid ? null : r,
         actions: [
