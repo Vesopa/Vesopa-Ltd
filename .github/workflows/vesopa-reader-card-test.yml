@@ -1,0 +1,62 @@
+# Writes a test member's card on a Vesopa Reader and reads it back, through the
+# live back office (owner, 2026-12-25). Put an NFC card on the reader first:
+#
+#   gh workflow run vesopa-reader-card-test.yml -R Vesopa/Vesopa-Ltd -f reader=VR-68B340 -f steps=write,read
+#
+# It runs vesopa_server/tool/reader-card-test.js on the server, which asks the
+# running back office for what admin.vesopa.com > Readers does, so it all shows
+# there too. Nothing is copied to the server or restarted, and the member is
+# always the app stores' test reviewer. This log is public: the tool prints no
+# name, card number or card id.
+name: Vesopa Reader - card test
+
+on:
+  workflow_dispatch:
+    inputs:
+      reader:
+        description: The reader's id, as admin.vesopa.com shows it
+        required: true
+        default: VR-68B340
+      steps:
+        description: write = put the test member on the card (replace = also over something else), read = read it back, wipe = clear it
+        type: choice
+        options: ['write,read', read, 'replace,read', wipe, 'write,read,wipe']
+        default: 'write,read'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vesopa-reader-card-test
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: App Store Connect API
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vesopa_server/tool
+      - name: Write and read
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+          READER: ${{ inputs.reader }}
+          STEPS: ${{ inputs.steps }}
+          SERVER: root@34.63.118.67
+          APP_USER: vesopasoftware
+        run: |
+          set -euo pipefail
+          [ -n "$VESOPA_SSH_PASSWORD" ] || { echo "::error::VESOPA_SSH_PASSWORD is not set in the 'App Store Connect API' environment."; exit 1; }
+          printf '%s' "$READER" | grep -qE '^VR-[0-9A-F]{6}$' || { echo "::error::Which reader? VR- and six characters."; exit 1; }
+          printf '%s' "$STEPS" | grep -qE '^[a-z]+(,[a-z]+)*$' || { echo "::error::Which steps?"; exit 1; }
+          # The password through SSH_ASKPASS: never on a command line, never in a file in the repo.
+          mkdir -p ~/.ssh "$RUNNER_TEMP/ssh"
+          printf 'Host *\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 20\n' > ~/.ssh/config
+          printf '#!/bin/sh\nprintf "%%s\\n" "$VESOPA_SSH_PASSWORD"\n' > "$RUNNER_TEMP/ssh/askpass"
+          chmod 700 "$RUNNER_TEMP/ssh/askpass"
+          export SSH_ASKPASS="$RUNNER_TEMP/ssh/askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=:0
+          app="/home/$APP_USER/web/backoffice.vesopaepos.com/private/nodeapp"
+          { echo '```'; ssh "$SERVER" "su - $APP_USER -c \"cd '$app' && node - '$READER' '$STEPS'\"" < vesopa_server/tool/reader-card-test.js 2>&1; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
