@@ -57,22 +57,25 @@ inline bool sendCommand(const uint8_t *cmd, size_t len) {
 // into `out`, its length returned; -1 on no reply or a bad frame.
 inline int readReply(uint8_t command, uint8_t *out, size_t cap, uint32_t ms) {
   if (!waitReady(ms)) return -1;
-  if (!readRaw(MAXFRAME)) return -1;
+  // Only as much as the answer can be (0.12.4): the longest one takes 25 ms on the bus, and a search for a
+  // card asks for a short one again and again.
+  const size_t room = cap + 14 < MAXFRAME ? cap + 14 : MAXFRAME;
+  if (!readRaw(room)) return -1;
   // Skip any leading zeros before 00 FF.
   size_t i = 0;
-  while (i + 1 < MAXFRAME && !(buf[i] == 0x00 && buf[i + 1] == 0xFF)) i++;
-  if (i + 4 >= MAXFRAME) return -1;
+  while (i + 1 < room && !(buf[i] == 0x00 && buf[i + 1] == 0xFF)) i++;
+  if (i + 4 >= room) return -1;
   size_t len = buf[i + 2], at = i + 4;
   if (len == 0xFF && buf[i + 3] == 0xFF) {
     // An extended frame, for more than 255 bytes (0.12.0: a Google Wallet card's answer can be this long).
-    if (i + 7 >= MAXFRAME) return -1;
+    if (i + 7 >= room) return -1;
     len = (size_t)buf[i + 4] << 8 | buf[i + 5];
     if ((uint8_t)(buf[i + 4] + buf[i + 5] + buf[i + 6]) != 0) return -1;
     at = i + 7;
   } else if ((uint8_t)(len + buf[i + 3]) != 0) {
     return -1;
   }
-  if (len < 2 || at + len + 1 > MAXFRAME) return -1;
+  if (len < 2 || at + len + 1 > room) return -1;
   const uint8_t *p = buf + at;
   uint8_t sum = 0;
   for (size_t j = 0; j <= len; j++) sum += p[j];  // the data and its checksum
@@ -96,9 +99,50 @@ inline uint32_t firmware() {
   return call(cmd, sizeof(cmd), r, sizeof(r)) == 4 ? ((uint32_t)r[0] << 24 | (uint32_t)r[1] << 16 | (uint32_t)r[2] << 8 | r[3]) : 0;
 }
 
+// The two wires to the chip, before anything is said on them (0.12.4). A chip that was cut off in the
+// middle of an answer (the reader restarted) holds SDA down for ever: up to 20 clocks let it finish. Says
+// what the wires do: "" as they should, or what is wrong.
+inline const char *freeBus(int sda, int scl) {
+  pinMode(sda, INPUT_PULLUP);
+  pinMode(scl, INPUT_PULLUP);
+  delay(2);
+  if (!digitalRead(scl)) return "SCL is held down";
+  if (digitalRead(sda)) return "";
+  pinMode(scl, OUTPUT_OPEN_DRAIN);
+  for (int i = 0; i < 20 && !digitalRead(sda); i++) {
+    digitalWrite(scl, LOW);
+    delayMicroseconds(10);
+    digitalWrite(scl, HIGH);
+    delayMicroseconds(10);
+  }
+  // A stop: SDA goes up while SCL is up.
+  pinMode(sda, OUTPUT_OPEN_DRAIN);
+  digitalWrite(sda, LOW);
+  delayMicroseconds(10);
+  digitalWrite(sda, HIGH);
+  delayMicroseconds(10);
+  pinMode(sda, INPUT_PULLUP);
+  delay(1);
+  return digitalRead(sda) ? "SDA was held down, now free" : "SDA is held down";
+}
+
+// Does anything at all answer at the chip's address? Not even that, with both wires up: it has no power, or
+// a wire is off.
+inline bool there() {
+  for (int i = 0; i < 5; i++) {
+    Wire.beginTransmission(ADDR);
+    if (Wire.endTransmission() == 0) return true;
+    delay(10);
+  }
+  return false;
+}
+
 inline bool begin(int sda, int scl) {
-  Wire.begin(sda, scl, 100000);
+  Wire.end();
+  const char *bus = freeBus(sda, scl);
+  if (*bus) Serial.printf("[reader] NFC board: %s\n", bus);
   Wire.setBufferSize(MAXFRAME + 8);
+  Wire.begin(sda, scl, 100000);
   // Wake it: the PN532 sleeps until it hears something on the bus.
   Wire.beginTransmission(ADDR);
   Wire.endTransmission();
