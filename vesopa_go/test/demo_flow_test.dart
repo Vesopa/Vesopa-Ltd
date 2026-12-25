@@ -65,16 +65,18 @@ void main() {
     expect(find.text('Payment approved!'), findsOneWidget);
     await tap(find.byKey(const ValueKey('new-sale')));
 
-    // Back to the shell: the table's sale is in today's Sales and Reports.
+    // Back to the shell: the table's sale is in Bills, Receipts and in Reports.
     while (find.byTooltip('Open navigation menu').evaluate().isEmpty) {
       await tester.pageBack();
       await tester.pumpAndSettle();
     }
     await tap(find.byTooltip('Open navigation menu'));
-    await tap(find.text('Sales').last);
+    await tap(find.text('Bills').last);
+    await tap(find.byKey(const ValueKey('bills-page-1'))); // Receipts
     expect(find.byKey(const ValueKey('receipt-1')), findsOneWidget);
     await tap(find.byTooltip('Open navigation menu'));
     await tap(find.text('Reports').last);
+    await tap(find.byKey(const ValueKey('reports-headline'))); // a phone lists them first
     expect(find.text('£29.50'), findsWidgets);
   });
 }

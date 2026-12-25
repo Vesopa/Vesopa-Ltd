@@ -56,7 +56,7 @@ class _GoNoticesState extends ConsumerState<GoNotices> {
 
   /// The screen this kind of notice opens, if Go has one.
   (String, Widget)? _pageFor(String kind) => switch (kind) {
-        'sales' || 'refunds' => (tr('Sales'), const SalesPage()),
+        'sales' || 'refunds' => (tr('Receipts'), const SalesPage()),
         'daily' => (tr('Reports'), const ReportsPage()),
         'offline' => ('', const ConnectionPage()),
         _ => null,
@@ -79,7 +79,7 @@ class _GoNoticesState extends ConsumerState<GoNotices> {
     if (page == null || nav == null) return;
     final (title, body) = page;
     nav.push(MaterialPageRoute<void>(
-      // ConnectionPage is a whole page; Sales and Reports are bodies, opened
+      // ConnectionPage is a whole page; Receipts and Reports are bodies, opened
       // as the counter's own menu opens them.
       builder: (_) => title.isEmpty ? body : Scaffold(appBar: AppBar(title: Text(title)), body: body),
     ));
