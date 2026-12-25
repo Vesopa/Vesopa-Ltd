@@ -8,10 +8,12 @@ import 'dart:math';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api.dart' show TapApiError;
+import '../../data/connection.dart';
 import '../../data/customer.dart';
 import '../clerk_chip.dart' show initialsOf;
 import '../product_photo.dart' show photoUrl;
@@ -514,16 +516,16 @@ class _Reach extends StatelessWidget {
 
 /// Their last visits. Nothing at all from a back office that cannot say, and a
 /// way to ask again when it could not be reached.
-class _Visits extends StatefulWidget {
+class _Visits extends ConsumerStatefulWidget {
   const _Visits({required this.ask, required this.gap});
   final Future<GoVisits?> Function() ask;
   final double gap;
 
   @override
-  State<_Visits> createState() => _VisitsState();
+  ConsumerState<_Visits> createState() => _VisitsState();
 }
 
-class _VisitsState extends State<_Visits> {
+class _VisitsState extends ConsumerState<_Visits> {
   static const _few = 5;
   GoVisits? _visits;
   bool _failed = false;
@@ -549,6 +551,9 @@ class _VisitsState extends State<_Visits> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_failed) _ask();
+    });
     final v = _visits;
     if (v == null && !_failed) return const SizedBox.shrink();
     final quiet = TextStyle(fontSize: 15, color: context.goMuted);

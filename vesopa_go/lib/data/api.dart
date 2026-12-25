@@ -46,6 +46,10 @@ class TapApi {
   /// The venue's contact email: what the till endpoints are scoped by.
   String? office;
 
+  /// Told how each request went (data/connection.dart): its path, the status
+  /// (0 for no answer, and why), and how long it took.
+  void Function(String path, int status, Duration took, [Object? why])? onEnd;
+
   Future<Map<String, dynamic>> _send(String method, String path, [Object? body, Duration timeout = const Duration(seconds: 20)]) async {
     final req = http.Request(method, Uri.parse('$base$path'))
       ..headers.addAll({
@@ -55,11 +59,16 @@ class TapApi {
       });
     if (body != null) req.body = jsonEncode(body);
     final http.Response res;
+    final watch = Stopwatch()..start();
     try {
       res = await http.Response.fromStream(await _client.send(req).timeout(timeout));
-    } catch (_) {
+    } catch (e) {
+      onEnd?.call(path, 0, watch.elapsed, e);
       throw TapApiError(0, tr('No connection to Vesopa. Check the wifi or mobile data.'));
     }
+    // One given longer than most, or asked to wait for a card machine to move
+    // (?wait=), is not a sign of a slow connection.
+    onEnd?.call(path, res.statusCode, timeout.inSeconds > 20 || path.contains('?wait=') ? Duration.zero : watch.elapsed);
     Map<String, dynamic> j;
     try {
       final d = res.body.isEmpty ? <String, dynamic>{} : jsonDecode(res.body);

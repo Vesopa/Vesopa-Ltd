@@ -22,6 +22,7 @@ import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../display/data/display_feed.dart' show DisplayCard, displayCardProvider;
 import '../../data/models.dart';
 import '../../data/session.dart';
@@ -235,6 +236,9 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_problem != null && _payment == null) _start();
+    });
     _mirror();
     final t = Theme.of(context).textTheme;
     final config = ref.watch(tapProvider.select((s) => s.config));

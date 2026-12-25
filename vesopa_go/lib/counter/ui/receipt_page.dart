@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vesopa_go/data/connection.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -143,6 +144,9 @@ class ReceiptMissing extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    whenBack(ref, () {
+      if (failed) ref.invalidate(serverReceiptProvider(id));
+    });
     if (loading) return const Center(child: CircularProgressIndicator());
     return Center(
       child: Padding(

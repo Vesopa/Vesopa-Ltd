@@ -27,6 +27,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/session.dart';
 import '../../play/apple_music.dart';
 import '../../play/cast.dart';
@@ -271,6 +272,7 @@ class _PlayPageState extends ConsumerState<_PlayPage> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, _load);
     final home = ref.watch(playHomeProvider);
     ref.watch(playNowProvider.select((n) => n.refused));
     // Another song: what was played last is a little different soon after.

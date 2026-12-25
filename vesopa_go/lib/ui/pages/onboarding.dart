@@ -20,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stripe_onboarding/stripe_onboarding.dart';
 
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/models.dart' show moneySymbol;
 import '../../data/session.dart';
 import '../../payments/payment_service.dart' show tapName, tapToPayOnThisPlatform;
@@ -264,6 +265,9 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_error != null && _busy == null) _load(refresh: true);
+    });
     final s = _status;
     final reduce = MediaQuery.of(context).disableAnimations;
     if (s == null) {

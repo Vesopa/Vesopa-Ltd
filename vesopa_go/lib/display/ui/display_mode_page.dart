@@ -38,10 +38,12 @@ import 'dart:io';
 
 import '../../config/constants.dart';
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/models.dart' show money;
 import '../../data/session.dart';
 import '../../modes/mode_settings.dart';
 import '../../data/lan/lan_service.dart';
+import '../../ui/connection_bar.dart';
 import '../../ui/pages/connection_page.dart';
 import '../../ui/pages/scan_sheet.dart';
 import '../../ui/sounds.dart';
@@ -71,6 +73,10 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
   String? _token;
   String _code = '';
   String? _problem;
+
+  /// That problem is only the connection: it is tried again by itself.
+  bool _waits = false;
+  bool _starting = false;
   String? _paidTo;
   Basket _basket = Basket.unknown;
   TillControl? _control;
@@ -180,7 +186,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
         unawaited(_settings());
         return true;
       case 'refresh':
-        unawaited(_loadAdverts());
+        unawaited(_loadAdverts(once: true));
         return true;
     }
     if (key.startsWith('hold:')) {
@@ -209,7 +215,22 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
   }
 
   Future<void> _start() async {
-    setState(() => _problem = null);
+    if (_starting) return;
+    _starting = true;
+    if (!_waits) setState(() => _problem = null);
+    try {
+      await _open();
+    } finally {
+      _starting = false;
+    }
+  }
+
+  /// Asked by the waiting page, which is still there for a moment once it began.
+  void _tryAgain() {
+    if (_waits) unawaited(_start());
+  }
+
+  Future<void> _open() async {
     final prefs = await SharedPreferences.getInstance();
     _code = prefs.getString(_codeKey) ?? '';
     if (_code.length != 4) {
@@ -229,9 +250,13 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
         _token = '${r['token']}';
         await prefs.setString(_tokenKey, _token!);
       } on TapApiError catch (e) {
+        _waits = unreached(e.status);
         if (mounted) setState(() => _problem = e.message);
         return;
       }
+      if (!mounted) return;
+      if (_waits) setState(() => _problem = null);
+      _waits = false;
     }
     final session = ref.read(tapProvider.notifier);
     final link = TillLink(
@@ -272,6 +297,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
     _link = link;
     link.configure(basketPath: '', token: _token, code: _code);
     link.start();
+    _status?.cancel(); // signed in again: not two of them
     _status = Timer.periodic(const Duration(seconds: 15), (_) => _sendStatus());
     unawaited(_loadAdverts());
     unawaited(_loadLocal());
@@ -343,8 +369,9 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
   }
 
   /// The venue's adverts from the back office (display_adverts.js), every
-  /// ten minutes, so a new upload plays without anybody touching the screen.
-  Future<void> _loadAdverts() async {
+  /// ten minutes, so a new upload plays without anybody touching the screen;
+  /// or [once] more now, beside those.
+  Future<void> _loadAdverts({bool once = false}) async {
     while (mounted) {
       try {
         final r = await http
@@ -374,6 +401,7 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
       } catch (_) {
         // Offline: what is already showing carries on.
       }
+      if (once) return;
       await Future<void>.delayed(const Duration(minutes: 10));
     }
   }
@@ -815,7 +843,13 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
       if (mounted) _noticeResult();
     });
     Widget screen;
-    if (_problem != null) {
+    // The adverts are read again; the till's own link comes back by itself.
+    whenBack(ref, () {
+      if (_link != null) unawaited(_loadAdverts(once: true));
+    });
+    if (_problem != null && _waits) {
+      screen = ConnectionWait(again: _tryAgain);
+    } else if (_problem != null) {
       screen = _Centre(
         icon: Icons.cloud_off_rounded,
         title: tr('This display could not start'),

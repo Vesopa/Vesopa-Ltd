@@ -40,6 +40,7 @@ import 'data/session.dart';
 import 'ui/deep_links.dart';
 import 'ui/accent.dart';
 import 'ui/appearance.dart';
+import 'ui/connection_bar.dart';
 import 'ui/device_prefs.dart';
 import 'ui/go_frame.dart';
 import 'ui/push_notices.dart';
@@ -155,7 +156,7 @@ class GoApp extends ConsumerWidget {
           child: GoNotices(
             child: ResumeCover(
               onResume: () => unawaited(ref.read(tapProvider.notifier).refresh().catchError((Object _) {})),
-              child: GoSplash(child: TestVenueFrame(child: !signup && phase == Phase.ready && (!modes || device.mode == DeviceMode.epos) ? GoFrame(child: PlayOverlay(navigator: goNavigator, child: child!)) : child!)),
+              child: GoSplash(child: ConnectionBar(child: TestVenueFrame(child: !signup && phase == Phase.ready && (!modes || device.mode == DeviceMode.epos) ? GoFrame(child: PlayOverlay(navigator: goNavigator, child: child!)) : child!))),
             ),
           ),
         ),

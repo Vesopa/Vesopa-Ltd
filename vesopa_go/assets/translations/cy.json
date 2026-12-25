@@ -3001,5 +3001,22 @@
  "Test payments (not counted)": "Taliadau prawf (heb eu cyfrif)",
  "Test card": "Cerdyn prawf",
  "TEST PAYMENT: NO MONEY WAS TAKEN": "TALIAD PRAWF: NI CHYMERWYD ARIAN",
- "Paid with a test card: no money was taken, so there is nothing to give back.": "Talwyd â cherdyn prawf: ni chymerwyd arian, felly does dim i'w roi'n ôl."
+ "Paid with a test card: no money was taken, so there is nothing to give back.": "Talwyd â cherdyn prawf: ni chymerwyd arian, felly does dim i'w roi'n ôl.",
+ "Slow connection": "Cysylltiad araf",
+ "Things may take a moment": "Gall pethau gymryd eiliad",
+ "Trying to reconnect": "Yn ceisio ailgysylltu",
+ "Selling waits, nothing is lost": "Mae gwerthu'n aros, does dim yn cael ei golli",
+ "Selling waits until you're back online": "Mae gwerthu'n aros nes byddwch yn ôl ar-lein",
+ "You're offline": "Rydych chi all-lein",
+ "It carries on when the Wi-Fi is back": "Bydd yn parhau pan fydd y Wi-Fi yn ôl",
+ "You're back online": "Rydych chi'n ôl ar-lein",
+ "1 sale sent": "1 gwerthiant wedi'i anfon",
+ "{0} sales sent": "{0} gwerthiant wedi'u hanfon",
+ "The tills still reach this screen": "Mae'r tiliau'n dal i gyrraedd y sgrin hon",
+ "The board stays as it is": "Mae'r bwrdd yn aros fel y mae",
+ "Card payments wait until it is back": "Mae taliadau cerdyn yn aros nes daw'r cysylltiad yn ôl",
+ "Waiting for the connection": "Yn aros am y cysylltiad",
+ "It carries on by itself.": "Bydd yn parhau ar ei ben ei hun.",
+ "Orders appear here when it is back.": "Bydd archebion yn ymddangos yma pan ddaw'r cysylltiad yn ôl.",
+ "Card payments carry on when it is back.": "Bydd taliadau cerdyn yn parhau pan ddaw'r cysylltiad yn ôl."
 }
