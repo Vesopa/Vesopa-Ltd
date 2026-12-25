@@ -115,8 +115,26 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
           updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`),
     ]).then(() => pool.query('ALTER TABLE epos_play_settings ADD COLUMN known_devices TEXT NULL').catch(() => {}))
+      // Accounts disconnected before 2026-12-25 kept their details: they go too.
+      .then(() => forget().catch((e) => console.error('[play] disconnected accounts:', e.message)))
       .catch((e) => { ready = null; throw e; });
     return ready;
+  }
+
+  /**
+   * All we hold of a disconnected Spotify account (owner, 2026-12-25; Spotify's
+   * terms give five days): who it is, its keys, its speakers and the venue's
+   * own Soloist key. For one venue, or for every disconnected one.
+   */
+  async function forget(office = null) {
+    const only = office ? ' AND c.office = ?' : '';
+    const args = office ? [office] : [];
+    await pool.query(`UPDATE epos_play_settings s JOIN epos_play_connections c ON c.office = s.office
+         SET s.favourites = NULL, s.known_devices = NULL, s.soloist_key_enc = NULL
+       WHERE c.provider = 'spotify' AND c.status = 'disconnected'${only}`, args);
+    await pool.query(`UPDATE epos_play_connections c
+         SET c.account_id = NULL, c.account_name = NULL, c.product = NULL, c.country = NULL, c.connected_by = NULL, c.connected_at = NULL
+       WHERE c.status = 'disconnected' AND (c.account_id IS NOT NULL OR c.account_name IS NOT NULL OR c.connected_by IS NOT NULL)${only}`, args);
   }
 
   async function connection(office, provider) {
@@ -325,7 +343,7 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
       await spotifyCall(office, DEVICES);
       if (c.account_name) return;
       const me = await spotifyCall(office, { path: '/me' });
-      await pool.query("UPDATE epos_play_connections SET account_id = ?, account_name = ?, product = ?, country = ? WHERE office = ? AND provider = 'spotify'",
+      await pool.query("UPDATE epos_play_connections SET account_id = ?, account_name = ?, product = ?, country = ? WHERE office = ? AND provider = 'spotify' AND status <> 'disconnected'",
         [me.id || null, me.display_name || me.id || null, me.product || null, me.country || null, office]);
       notify(office, 'spotify');
     })().catch(() => {});
@@ -450,7 +468,9 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
         ...live.filter((x) => x.id).map((x) => ({ id: x.id, name: x.name, type: x.type, seen: nowIso })),
         ...known.filter((k) => k && k.id && !liveIds.has(k.id) && !liveNames.has(`${k.name}|${k.type}`)),
       ].slice(0, 30);
-      if (live.length) {
+      // Not for a venue that disconnected while Spotify was answering.
+      const c = live.length ? await connection(office, 'spotify') : null;
+      if (c && c.status !== 'disconnected') {
         pool.query(
           `INSERT INTO epos_play_settings (office, known_devices) VALUES (?, ?)
            ON DUPLICATE KEY UPDATE known_devices = VALUES(known_devices)`, [office, JSON.stringify(merged)]).catch(() => {});
@@ -687,6 +707,7 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
     if (!PROVIDERS.includes(provider)) throw err('Unknown music service.', 404);
     await ensure();
     await pool.query("UPDATE epos_play_connections SET status = 'disconnected', last_error = NULL, access_enc = NULL, refresh_enc = NULL, access_until = NULL WHERE office = ? AND provider = ?", [office, provider]);
+    await forget(office);
     notify(office, provider);
     return status(office);
   }

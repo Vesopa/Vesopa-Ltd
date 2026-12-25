@@ -61,6 +61,8 @@ venue.start();
 
 app.get('/health', (req, res) => res.json({ ok: true, site: 'pontardawerfc.com', started: STARTED }));
 
+// The Christmas and New Year look, on each page as it goes out (src/season.js).
+app.use(require('./season'));
 app.use(express.static(PUBLIC, {
   index: false,
   maxAge: '7d',

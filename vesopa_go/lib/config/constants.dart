@@ -29,7 +29,7 @@ const contactlessLimitMinor = 10000;
 
 /// The app's version, as pubspec.yaml has it (kept in step with every bump),
 /// for the back office's device list.
-const goAppVersion = '1.3.17';
+const goAppVersion = '1.3.18';
 
 /// Vesopa Play: the Spotify app's client ID (public: it identifies the app,
 /// the secret stays on the server) and the SDK's return address, registered

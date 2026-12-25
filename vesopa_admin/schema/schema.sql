@@ -77,6 +77,15 @@ CREATE TABLE IF NOT EXISTS adm_state (
   PRIMARY KEY (k)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- The venues an admin keeps at the top, for that admin only (2026-12-25). The
+-- app also makes this itself on first use (src/venue_stars.js).
+CREATE TABLE IF NOT EXISTS adm_venue_stars (
+  email       VARCHAR(190) NOT NULL,
+  venue_id    INT UNSIGNED NOT NULL,
+  starred_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (email, venue_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- The Windows installers Vesopa hands out itself, beside the Microsoft Store
 -- (2026-10-05). "I think exe with a private link for time being will be good.
 -- That allows us to control what versions people are on." (Nicki)

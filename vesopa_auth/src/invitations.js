@@ -144,7 +144,8 @@ async function send({ email, url, message, invitedBy, grantsStaff, grantsDevelop
 async function findByToken(token) {
   if (!token) return null;
   return db.one(
-    `SELECT i.*, o.name AS organisation_name, a.name AS application_name, r.name AS role_name
+    `SELECT i.*, o.name AS organisation_name, a.name AS application_name,
+            a.slug AS application_slug, a.logo_path AS application_logo, r.name AS role_name
        FROM invitations i
        LEFT JOIN organisations o ON o.id = i.organisation_id
        LEFT JOIN applications a ON a.id = i.application_id
@@ -290,7 +291,7 @@ async function list({ includeSettled = false, applicationId = null } = {}) {
   return db.query(
     `SELECT i.*, u.display_name AS invited_by_name,
             o.name AS organisation_name, a.name AS application_name,
-            r.name AS role_name
+            a.logo_path AS application_logo, r.name AS role_name
        FROM invitations i
        LEFT JOIN users u ON u.id = i.invited_by
        LEFT JOIN organisations o ON o.id = i.organisation_id

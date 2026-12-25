@@ -523,6 +523,7 @@ a.tile:hover { background: var(--surface-2); }
 }
 .pill-good { background: var(--tint-brand-bg); color: var(--tint-brand-fg); }
 .pill-bad  { background: var(--tint-red-bg);   color: var(--tint-red-fg); }
+.pill-warn { background: var(--tint-amber-bg); color: var(--tint-amber-fg); }
 .pill-info { background: var(--tint-blue-bg);  color: var(--tint-blue-fg); }
 
 /* --------------------------------------------------------------------------
@@ -835,49 +836,43 @@ pre.code {
 .mb-2 { margin-bottom: 14px; }
 
 /* --------------------------------------------------------------------------
- * An application's own logo
- * --------------------------------------------------------------------------
- * Uploaded by its developer, so it is somebody else's artwork on a Vesopa page:
- * boxed to a fixed square with `object-fit: contain` so a tall image cannot
- * stretch a row, and given a hairline so a white logo on the white card still
- * reads as an object rather than as nothing.
+ * Where an application's logo goes (the tile itself is .app-logo in auth.css)
  * ------------------------------------------------------------------------ */
 
-.app-logo {
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  object-fit: contain;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  display: block;
+.row.row-app { grid-template-columns: 44px minmax(0, 1fr) auto; }
+
+/* On a phone, what can be done to a row goes under its words, not beside them. */
+@media (max-width: 560px) {
+  .row-acts > .row-right { grid-column: 2 / -1; flex-wrap: wrap; }
 }
+
+/* One application's own pages: its logo above their title. */
+.console-app { margin: 0 0 14px; }
 
 .logo-preview {
   display: flex;
   align-items: center;
   gap: 16px;
 }
-.logo-preview img {
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
-  object-fit: contain;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  flex: 0 0 auto;
+
+/* Connected apps, and the services under them. 52px because Xero's rule is
+   that the word in its logo is never under 40px wide on a screen. */
+.app-rows .app-logo { --tile: 52px; }
+.app-rows li { align-items: center; padding: 14px 0; }
+.app-rows li > div { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.app-rows .btn { flex: 0 0 auto; margin: 0; }
+
+/* A sign-in to an app shows the app; one to the account itself, the device. */
+.history .device-row { align-items: center; }
+.history .device-mark { flex-basis: 44px; width: 44px; height: 44px; margin: 0; border-radius: 22.5%; }
+
+@media (max-width: 560px) {
+  /* The button under the words rather than squeezing them. */
+  .app-rows .tag { margin-left: 0; }
+  .app-rows .is-service { flex-wrap: wrap; }
+  .app-rows .is-service > div { flex-basis: calc(100% - 66px); }
+  .app-rows .btn { margin-left: 66px; }
 }
-.logo-empty {
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  background: var(--tint-slate-bg);
-  color: var(--tint-slate-fg);
-  flex: 0 0 auto;
-}
-.logo-empty svg { width: 26px; height: 26px; }
 
 /* A file picker is drawn by the platform and never matches a button beside it.
    Sizing it here keeps the row one height, the same fix the back office made. */
@@ -1152,6 +1147,7 @@ pre.code {
 .hub-avatar {
   position: relative;
   display: inline-block;
+  text-decoration: none;
   margin: 0 0 16px;
   border-radius: 50%;
 }
@@ -1253,6 +1249,15 @@ pre.code {
   text-decoration: none;
   color: var(--text);
   position: relative;
+}
+
+/* The apps last used, beside "Connected apps"; under it on a phone. */
+.hub-apps { display: flex; gap: 6px; }
+.hub-apps .app-logo { --tile: 28px; }
+.hub-row.has-apps { grid-template-columns: 44px minmax(0, 1fr) auto 20px; }
+@media (max-width: 560px) {
+  .hub-row.has-apps { grid-template-columns: 44px minmax(0, 1fr) 20px; row-gap: 8px; }
+  .hub-apps { grid-area: 2 / 2; }
 }
 
 /* The hairline between rows, and never above the first one. */

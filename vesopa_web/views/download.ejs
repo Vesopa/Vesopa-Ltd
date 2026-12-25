@@ -109,7 +109,7 @@
         ['Integrated card payments', 'the amount goes to the terminal and the result comes back; nobody retypes anything.'],
         ['Offline', 'the till keeps taking money when the line goes down and syncs when it is back.'],
       ],
-      shots: [['epos-2.jpg', 'Taking a card payment on the till'], ['epos-3.jpg', 'The table plan'], ['epos-4.jpg', 'The functions screen']],
+      shots: [['epos-2.jpg', 'Taking a card payment on the till', 1280, 716], ['epos-3.jpg', 'The table plan', 1280, 762], ['epos-4.jpg', 'The functions screen', 1280, 764]],
       note: 'One till licence per counter. A customer display is included.',
     },
     {
@@ -121,7 +121,7 @@
         ['Keep the printers if you want them', 'every station can be paper, screen or both.'],
         ['Your name on it', 'your logo, colours and venue name carry onto every kitchen screen.'],
       ],
-      shots: [['kitchen-1.jpg', 'Open tickets on the pass'], ['kitchen-2.jpg', 'Tickets colour by how long they have waited']],
+      shots: [['kitchen-1.jpg', 'Open tickets on the pass', 1273, 857], ['kitchen-2.jpg', 'Tickets colour by how long they have waited', 1271, 799]],
       note: 'Works with the Vesopa EPOS tills and Back Office you already have.',
     },
     {
@@ -133,7 +133,7 @@
         ['Locked from the till', 'one switch and the screen ignores being touched.'],
         ['Included', 'one display comes with every Vesopa EPOS till.'],
       ],
-      shots: [['display-1.jpg', 'The bill as the customer sees it'], ['display-2.jpg', 'Choosing which screen it shows on']],
+      shots: [['display-1.jpg', 'The bill as the customer sees it', 1164, 696], ['display-2.jpg', 'Choosing which screen it shows on', 1170, 691]],
       note: 'Pairs with the Vesopa EPOS till on the same counter &mdash; nothing to configure.',
     },
     {
@@ -145,7 +145,7 @@
         ['One sale, no double keying', 'the order is on the kitchen screen before the customer has sat down.'],
         ['Commissioned from the till', 'a manager presses Continue with Vesopa on the kiosk and it appears in the Back Office.'],
       ],
-      shots: [['express-1.jpg', 'The attract screen'], ['express-2.jpg', 'Ordering a meal'], ['express-3.jpg', 'Choosing extras']],
+      shots: [['express-1.jpg', 'The attract screen', 1280, 720], ['express-2.jpg', 'Ordering a meal', 1280, 720], ['express-3.jpg', 'Choosing extras', 1280, 720]],
       note: 'Runs on any Windows touch screen with a card machine beside it.',
     },
     {
@@ -157,7 +157,7 @@
         ['Published for you', 'the store listing, screenshots and updates are done by us, under your venue’s name.'],
         ['Install this one to see yours', 'everything on it is sample data.'],
       ],
-      shots: [['loyalty-1.jpg', 'The member’s card and QR code'], ['loyalty-2.jpg', 'Points and membership'], ['loyalty-3.jpg', 'News and offers']],
+      shots: [['loyalty-1.jpg', 'The member’s card and QR code', 1280, 720], ['loyalty-2.jpg', 'Points and membership', 1280, 720], ['loyalty-3.jpg', 'News and offers', 1280, 720]],
       note: 'Plans and prices at <a href="https://loyalty.vesopa.com" target="_blank" rel="noopener">loyalty.vesopa.com</a>.',
     },
   ];
@@ -182,7 +182,7 @@
         <div class="dl-shots">
             <% a.shots.forEach(function (s, j) { %>
             <figure class="dl-shot<%= j === 0 ? ' dl-shot-lead' : '' %>">
-                <img src="/assets/app/store/<%= s[0] %>" alt="<%= a.name %>: <%= s[1] %>" loading="lazy">
+                <img src="/assets/app/store/<%= s[0] %>" alt="<%= a.name %>: <%= s[1] %>" width="<%= s[2] %>" height="<%= s[3] %>" loading="lazy">
                 <figcaption><%= s[1] %></figcaption>
             </figure>
             <% }); %>

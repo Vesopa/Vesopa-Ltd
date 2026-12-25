@@ -245,9 +245,18 @@ const bar = ({ words = [], buttons = [], up = false }) => ({
     ],
   }],
 });
+/**
+ * Spotify's full logo, white on our near-black, never under 70 dp wide and with
+ * room round it, wherever its songs and playlists are shown (its design
+ * guidelines; public/play-assets/README.md).
+ */
+const spotify = (screen, extra = {}) => (screen.brand
+  ? [{ type: 'Image', source: '${payload.screen.brand}', width: '17vh', minWidth: '84dp', height: '4.7vh', minHeight: '23dp', scale: 'best-fit', accessibilityLabel: 'Spotify', ...extra }]
+  : []);
+
 const footer = (screen, look) => ({
   type: 'Container', when: WIDE, direction: 'row', width: '92vw', height: '10vh', alignItems: 'center',
-  items: [text('${payload.screen.hint}', '3.4vh', GREY, { grow: 1, shrink: 1 }), ...(screen.nav || []).map((n) => pill(n, look)), ...(look.own ? [mark('7vh', { spacing: '1vw' })] : [])],
+  items: [...(screen.tiles ? spotify(screen, { spacing: 0 }) : []), text('${payload.screen.hint}', '3.4vh', GREY, { grow: 1, shrink: 1, ...(screen.tiles && screen.brand ? { spacing: '2.4vh' } : {}) }), ...(screen.nav || []).map((n) => pill(n, look)), ...(look.own ? [mark('7vh', { spacing: '1vw' })] : [])],
 });
 /** One centred column: nothing to list yet, or a round Echo. */
 const middle = (when, look, { idle = false } = {}) => ({
@@ -395,7 +404,7 @@ const outputKey = (look, extra) => touchable(['media', 'speakers'], {
   }],
 });
 
-function playingBody(screen, look, { wait, fresh }) {
+function playingBody(screen, look) {
   // Spotify not connected, or a customer's Echo: nothing to press.
   if (!screen.controls) return [middle(true, look, { idle: true })];
   const cover = /^https:/.test(screen.image || '');
@@ -406,6 +415,7 @@ function playingBody(screen, look, { wait, fresh }) {
       items: [
         text('${payload.screen.line1}', '9vh', WHITE, { ...bold, textAlign: 'center', maxLines: 2, width: '74vw' }),
         text('${payload.screen.line2}', '5.4vh', GREY, { textAlign: 'center', width: '74vw', paddingTop: '1vh' }),
+        ...spotify(screen, { spacing: '2.4vh' }),
         keys(screen, look),
         outputKey(look),
       ],
@@ -413,14 +423,13 @@ function playingBody(screen, look, { wait, fresh }) {
     {
       type: 'Container', when: WIDE, direction: 'row', width: '92vw', height: '72vh', alignItems: 'center',
       items: [
-        // Spotify's artwork: whole, with nothing on top of it.
+        // Spotify's artwork: whole, still, with nothing on top of it.
         ...(cover ? [touchable(null, { // onSinglePress below is its tap
           width: '56vh', height: '56vh', accessibilityLabel: 'Tap to play or pause, swipe left for the next song, tap twice to like it',
           gestures: [
             { type: 'DoublePress', onDoublePress: [{ type: 'SendEvent', arguments: ['media', 'like'] }], onSinglePress: [{ type: 'SendEvent', arguments: ['media', screen.playing ? 'pause' : 'play'] }] },
             swipe('left', ['media', 'next']),
           ],
-          ...(fresh(screen.track) ? arrive(wait) : {}),
           items: [{ type: 'Image', source: '${payload.screen.image}', width: '100%', height: '100%', scale: 'best-fit', borderRadius: '8dp' }],
         })] : []),
         {
@@ -428,6 +437,7 @@ function playingBody(screen, look, { wait, fresh }) {
           items: [
             text('${payload.screen.line1}', '7.6vh', WHITE, { ...bold, maxLines: 2 }),
             text('${payload.screen.line2}', '4.8vh', GREY, { paddingTop: '0.6vh' }),
+            ...spotify(screen, { align: 'left', spacing: '2.2vh' }),
             ...song,
             keys(screen, look, { like: true }),
             outputKey(look, { alignSelf: 'start' }),
@@ -444,7 +454,7 @@ const tiles = (look, height, items, columns, when) => ({
   // A round Echo cuts the corners off: narrower, and clear of the top.
   ...(when === ROUND ? { width: '74vw', alignSelf: 'center', paddingTop: '14vh', paddingBottom: '14vh' } : { width: '92vw' }),
   items: items.map((t, i) => touchable(t.active ? null : t.send, {
-    width: '100%', height: '100%', paddingRight: '1.4vw', paddingBottom: '2vh', accessibilityLabel: `${t.name}. ${t.about || ''}`, ...(look.motion ? arrive(Math.min(i, 7) * 50) : {}),
+    width: '100%', height: '100%', paddingRight: '1.4vw', paddingBottom: '2vh', accessibilityLabel: `${t.name}. ${t.about || ''}`, ...(look.motion && !t.image ? arrive(Math.min(i, 7) * 50) : {}), // covers never move
     items: [{
       type: 'Frame', width: '100%', height: '100%', borderRadius: '2.4vh', backgroundColor: CARD, borderWidth: '3dp', borderColor: t.active ? look.accent : CARD,
       items: [{
@@ -466,6 +476,7 @@ const tiles = (look, height, items, columns, when) => ({
   })),
 });
 const tilesBody = (screen, look) => [
+  ...spotify(screen, { when: ROUND, position: 'absolute', left: '41.5vw', top: '5vh' }),
   ...(screen.volume == null ? [] : [{
     type: 'Container', when: WIDE, direction: 'row', width: '92vw', height: '12vh', alignItems: 'center',
     items: [icon('volume', '7vh', WHITE), { type: 'Container', grow: 1, shrink: 1, spacing: '1.6vw', items: [slider('volume', screen.volume / 100, ['media', 'volume'], look, { label: 'Volume' })] }],

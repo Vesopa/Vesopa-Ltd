@@ -94,7 +94,8 @@ Future<T?> playSheet<T>({required BuildContext context, required WidgetBuilder b
 /// Artwork with rounded corners: a soft tile with a note while it loads or
 /// when there is none, never an empty gap or a broken-image icon.
 Widget playArt(String? url, double size, {bool loading = false, double? corner, String? label}) {
-  final radius = BorderRadius.circular(corner ?? (size > 120 ? 14 : 6));
+  // 4 px, or 8 on a big one, as Spotify asks of its covers.
+  final radius = BorderRadius.circular(corner ?? (size > 120 ? 8 : 4));
   Widget tile(Widget child) => Container(
         width: size,
         height: size,
@@ -116,13 +117,9 @@ Widget playArt(String? url, double size, {bool loading = false, double? corner, 
             loadingBuilder: (_, child, p) => p == null ? child : tile(SizedBox(width: size * 0.25, height: size * 0.25, child: const CircularProgressIndicator(strokeWidth: 2))),
           ),
         );
-  final art = Semantics(image: label != null, label: label, excludeSemantics: true, child: img);
-  if (!loading) return art;
-  return Stack(alignment: Alignment.center, children: [
-    art,
-    Container(width: size, height: size, decoration: BoxDecoration(borderRadius: radius, color: const Color(0x88000000))),
-    SizedBox(width: size * 0.3, height: size * 0.3, child: const CircularProgressIndicator(color: Colors.white, strokeWidth: 3)),
-  ]);
+  // Nothing is ever laid over a cover: while the next song loads it gives way.
+  if (loading) return tile(SizedBox(width: size * 0.3, height: size * 0.3, child: const CircularProgressIndicator(strokeWidth: 3)));
+  return Semantics(image: label != null, label: label, excludeSemantics: true, child: img);
 }
 
 Widget spotifyLogo(BuildContext context, {double height = 26}) => spotifyMark(context.goDark ? 'logo-white' : 'logo-black', height: height, label: tr('Spotify'));

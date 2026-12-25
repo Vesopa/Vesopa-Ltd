@@ -1,0 +1,213 @@
+/* The money pages (Subscriptions, Cloud hosting, Bangladesh, Catalogue): what only these pages need. The shared system is admin.css. */
+
+/* ---- What these pages share ---------------------------------------------- */
+
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .amber-text { color: var(--amber); }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .dot { margin-right: 7px; }
+/* A line inside a card, and what comes under it */
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .part { margin-top: var(--sp-5); padding-top: var(--sp-5); border-top: 1px solid var(--line-2); }
+/* Buttons side by side */
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+/* A field and its button, one line, the label above */
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .with-btn, :is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .find-box { display: flex; gap: var(--sp-2); }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .with-btn input, :is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .find-box .seek { flex: 1 1 0; min-width: 0; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .find-box { flex: 0 1 340px; min-width: 0; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .line .say { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; font-size: 14px; line-height: 20px; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .line .say .state { margin-left: 8px; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .line .say .pill { margin-left: 6px; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .stack > .btn { align-self: flex-start; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .stack > b { overflow-wrap: anywhere; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .choice { display: grid; gap: 6px; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .choice .btn { justify-self: stretch; }
+/* A number to copy out: its button beside it */
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .copy { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 10px; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .kv { align-items: baseline; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .kv dd b { letter-spacing: .01em; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .kv dd.num b { font-size: 15px; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .kv .btn.small { margin-block: -4px; }
+/* What happened: in a flush card */
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .card.flush > .alerts, :is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) details.more > .alerts { padding: 0 var(--card-pad) 6px; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) details.more > .alerts { border-top: 1px solid var(--line-2); }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .alerts li { overflow-wrap: anywhere; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .alerts li .block { margin-top: 1px; }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .card.flush > p.pad { padding-top: 0; margin: 0; max-width: 760px; padding-bottom: var(--sp-2); }
+:is([data-page="subscriptions"], [data-page="hosting"], [data-page="catalogue"], [data-page="bd"]) .card.flush > h2.pad:has(+ p.pad) { padding-bottom: 2px; }
+
+/* The figure a page is about, and what stands beside it */
+.money-top { display: flex; align-items: stretch; gap: var(--sp-5) var(--sp-7); flex-wrap: wrap; }
+.money-main { flex: 1 1 230px; min-width: 0; }
+.money-main .figure { margin: 2px 0 4px; }
+.money-main small { display: block; }
+.money-counts { flex: 3 1 560px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; margin: -4px 0; padding: 0; }
+.money-counts li { border-left: 1px solid var(--line-2); }
+.money-counts a { display: flex; flex-direction: column; height: 100%; padding: 4px var(--sp-4); border-radius: 12px; color: inherit; text-decoration: none; }
+.money-counts b { font: 650 var(--fs-tile)/var(--lh-tile) var(--font-head); letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
+.money-counts small { color: var(--muted); }
+@media (hover: hover) { .money-counts a:hover .label { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } }
+@media (max-width: 1240px) {
+  .money-counts { flex-basis: 100%; margin: 0; padding-top: var(--sp-4); border-top: 1px solid var(--line-2); }
+  .money-counts li:first-child { border-left: 0; }
+  .money-counts li:first-child a { padding-left: 0; }
+}
+@media (max-width: 640px) {
+  .money-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 0; }
+  .money-counts li { border-left: 0; border-top: 1px solid var(--line-2); }
+  .money-counts li:nth-child(-n + 2) { border-top: 0; }
+  .money-counts li:nth-child(even) { border-left: 1px solid var(--line-2); }
+  .money-counts a { padding: 12px 0; }
+  .money-counts li:nth-child(even) a { padding-left: var(--sp-4); }
+  .money-counts li:nth-child(n + 3) a { padding-bottom: 0; }
+}
+
+/* ---- Subscriptions: the list --------------------------------------------- */
+
+[data-page="subscriptions"] .find .chips { flex: 1 1 auto; }
+@media (max-width: 1240px) {
+  [data-page="subscriptions"] .find-box { order: -1; flex: 1 1 100%; }
+}
+@media (min-width: 641px) { .subs td.name { width: 30%; } .subs .plan { white-space: nowrap; } .subs td.name small { overflow-wrap: anywhere; } }
+
+/* Just over a phone's width, and beside the menu on a small iPad, the words may wrap. */
+@media (min-width: 641px) and (max-width: 760px), (min-width: 901px) and (max-width: 1020px) {
+  .subs :is(.plan, .nowrap), .ledger td.num small { white-space: normal; }
+}
+
+/* ---- One subscription ----------------------------------------------------- */
+/* Two columns that each run at their own length; one on a phone, in reading order. */
+
+.sub, .merchant-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0 var(--gap); align-items: start; }
+.sub-col, .merchant-col { display: grid; min-width: 0; }
+.sub .card, .merchant-cols .card { min-width: 0; }
+.sub .head, .merchant .head { align-items: flex-start; gap: var(--sp-2) var(--sp-4); }
+.sub .head > :first-child, .merchant .head > :first-child { flex: 1 1 240px; min-width: 0; }
+.sub .head > :last-child { flex: none; margin-top: 2px; }
+.sub .contact { display: flex; flex-wrap: wrap; gap: 2px var(--sp-5); margin: 2px 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
+.sub .contact span { overflow-wrap: anywhere; min-width: 0; }
+.sub .ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.sub .ask p { margin: 0; }
+.sub .owed .figure { margin: 2px 0 4px; }
+.sub .owed > small { display: block; }
+.sub .owed .why { display: flex; margin: var(--sp-4) 0 0; font-size: 14px; line-height: 20px; }
+.sub .owed .why .dot { margin: 6px 10px 0 0; }
+.sub .owed .acts { margin-top: var(--sp-5); }
+.bills { list-style: none; margin: 0; padding: 0 0 4px; }
+.bills li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--sp-4); padding: 13px var(--card-pad); border-top: 1px solid var(--line-2); font-size: 14px; line-height: 20px; }
+.bills li:first-child { border-top: 0; padding-top: 4px; }
+.bills small { font-size: 12.5px; line-height: 18px; }
+.bills .sum { text-align: right; }
+.bills .how { display: block; font-size: 13px; line-height: 20px; }
+.bills .how .pill { margin: 2px 0 0; }
+.sub-details .kv, .merchant .kv { margin-bottom: 0; }
+.sub label[for], .with-label label { display: block; margin-bottom: 5px; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; }
+.sub h2 label[for] { display: inline; margin: 0; font: inherit; letter-spacing: inherit; }
+.sub .one-field .with-btn { max-width: 340px; }
+.sub .one-field .muted { display: block; margin-top: 8px; }
+.sub-plan h2 { margin-bottom: 2px; }
+.sub-plan h2:has(+ form) { margin-bottom: var(--sp-3); }
+.plan-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px var(--sp-3); }
+.plan-form label { display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; }
+.plan-form :is(input, select) { width: 100%; }
+.plan-form .wide { grid-column: 1 / -1; }
+.plan-form .btn { grid-column: 1 / -1; justify-self: start; }
+@media (max-width: 760px) {
+  .sub, .sub-col { display: flex; flex-direction: column; align-items: stretch; }
+  .sub-col { display: contents; }
+  .sub-now { order: 1; } .sub-details { order: 2; } .sub-notes { order: 3; } .sub-invoices { order: 4; } .sub-plan { order: 5; } .sub-end { order: 6; } .sub-history { order: 7; }
+}
+
+/* ---- Catalogue ------------------------------------------------------------ */
+
+.goods { list-style: none; margin: 0; padding: 0 var(--card-pad) var(--sp-3); display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 var(--sp-7); }
+.goods li { padding: 12px 0; border-top: 1px solid var(--line-2); font-size: 14px; line-height: 20px; }
+.goods small { display: block; }
+@media (min-width: 641px) and (max-width: 1100px) { table.goods-table td.do { white-space: normal; } table.goods-table td.do > * { margin: 3px 0 3px 6px; } }
+
+/* ---- Cloud hosting -------------------------------------------------------- */
+
+[data-page="hosting"] .find-box { flex: 0 1 380px; }
+.sites td.name { overflow-wrap: anywhere; }
+@media (min-width: 641px) { .sites td.name { width: 44%; } }
+
+/* ---- Bangladesh ----------------------------------------------------------- */
+
+.bd-top { justify-content: space-between; align-items: center; row-gap: var(--sp-4); }
+.bd-top > .btn { flex: none; }
+.bd-top > p { flex: 1 1 100%; margin: 0; padding-top: var(--sp-4); border-top: 1px solid var(--line-2); text-wrap: pretty; }
+.pay-top > p { flex: 1 1 320px; max-width: 520px; margin: 0; align-self: center; }
+
+.halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--gap); align-items: start; }
+@media (max-width: 900px) { .halves { grid-template-columns: minmax(0, 1fr); } }
+.jobs { list-style: none; margin: 0; padding: 0; }
+.jobs li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px var(--sp-4); padding: 14px var(--card-pad); font-size: 14px; line-height: 20px; }
+.jobs li + li { border-top: 1px solid var(--line-2); }
+.jobs .job { flex: 1 1 300px; min-width: 0; overflow-wrap: anywhere; }
+.jobs p { margin: 0 0 2px; }
+.jobs .top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.jobs .top .pill { margin: 0; }
+.jobs .of a { font-weight: 600; text-decoration: none; }
+.jobs .of a:hover { text-decoration: underline; }
+
+.merchants td.name { overflow-wrap: anywhere; }
+@media (min-width: 641px) { .merchants td.name { width: 32%; } .ledger td.name { width: 30%; } }
+@media (min-width: 641px) and (max-width: 1100px) { .ledger td.do > details { display: block; margin: 0; } .ledger td.do > details + details { margin-top: 6px; } }
+.runs { table-layout: fixed; }
+.runs :is(td, th):first-child { width: 44%; }
+details.more > .runs { border-top: 1px solid var(--line-2); }
+
+/* One venue in Bangladesh */
+.merchant .head > :last-child { flex: none; margin-top: 2px; }
+.merchant .note { margin: var(--sp-3) 0 0; font-size: 14px; line-height: 20px; }
+.merchant .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--sp-5) var(--sp-7); margin-top: var(--sp-5); padding-top: var(--sp-5); border-top: 1px solid var(--line-2); }
+.steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5) var(--sp-7); }
+.steps.one { grid-template-columns: minmax(0, 1fr); }
+.step h3 { margin-bottom: 4px; }
+.step form + form { margin-top: var(--sp-4); }
+.step .none { margin: var(--sp-3) 0 0; }
+.merchant .kv .state { align-items: baseline; white-space: normal; }
+.tests { list-style: none; margin: var(--sp-4) 0 0; padding: 0; font-size: 14px; line-height: 20px; }
+.tests li { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: center; gap: 0 var(--sp-3); padding: 9px 0; border-top: 1px solid var(--line-2); }
+.tests time { grid-column: 2 / -1; font-size: 12.5px; line-height: 18px; }
+@media (max-width: 900px) { .steps { grid-template-columns: minmax(0, 1fr); } }
+.sticker .sticker-preview { width: 190px; }
+.sticker { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-5); align-items: flex-start; }
+.sticker > :is(h2, p, .flash) { flex: 1 0 100%; min-width: 0; margin: 0; }
+.sticker .sticker-preview { flex: none; }
+.sticker .about { flex: 1 1 190px; min-width: 0; }
+.sticker .about p { overflow-wrap: anywhere; }
+.decided > p { margin: var(--sp-3) 0 var(--sp-4); }
+@media (max-width: 900px) {
+  .merchant-cols { display: flex; flex-direction: column; align-items: stretch; }
+  .merchant-col { display: contents; }
+  .merchant-cols .trail { order: 1; }
+}
+
+/* The name of a thing is easy to press on a touch screen */
+@media (pointer: coarse) {
+  .payout h2 a { display: inline-block; padding: 10px 0; margin: -10px 0; min-height: 44px; }
+  .sub-details .kv a { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; }
+}
+
+/* A payout to send: how much, to which account, then the reference */
+.payout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(220px, .9fr); gap: var(--sp-5) var(--sp-7); align-items: start; }
+.payout h2 { margin: 0 0 6px; }
+.payout h2 a { text-decoration: none; }
+.payout h2 a:hover { text-decoration: underline; }
+.payout .figure { font-size: 30px; line-height: 36px; }
+.payout p { margin: 6px 0 0; }
+.payout .kv { margin: 8px 0 0; }
+.payout .paid { display: grid; gap: 5px; font-size: 14px; }
+.payout .paid label { font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; }
+.payout .paid input { width: 100%; }
+.payout .paid .btn { justify-self: start; margin-top: 7px; }
+.sent .ref, .made .ref { overflow-wrap: anywhere; }
+@media (max-width: 1240px) {
+  .payout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .payout .paid { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-2); padding-top: var(--sp-4); border-top: 1px solid var(--line-2); }
+  .payout .paid label { grid-column: 1 / -1; }
+  .payout .paid .btn { margin: 0; }
+}
+@media (max-width: 640px) {
+  .payout { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+  /* A narrower first column, so an account number and its Copy stay on one line. */
+  :is(.payout, .merchant) .kv { grid-template-columns: 108px minmax(0, 1fr); column-gap: var(--sp-2); }
+}

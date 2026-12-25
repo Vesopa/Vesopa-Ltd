@@ -1,37 +1,35 @@
-<%- include('_top') %>
-<% if (error) { %><div class="flash bad"><%= error %></div><% } %>
-<% const rows = [['tills', 'Tills', { dojo: 'Dojo', teya: 'Teya', barclays: 'Barclaycard' }],
-                 ['online', 'Online menu', { dojo: 'Dojo', teya: 'Teya', barclays: 'Barclaycard' }],
-                 ['tap', 'Tap to Pay', { dojo: 'Dojo', stripe: 'Stripe' }]]; %>
-<div class="bar">
-  <span class="muted"><a href="/venues/<%= venueId %>">Venue <%= venueId %></a> › Card payments</span>
-</div>
-<% if (providers) { %>
-<div class="card table-wrap">
-  <table>
-    <thead><tr><th>Payment type</th><th>Taken by</th><th></th></tr></thead>
-    <tbody>
-    <% for (const [what, label, names] of rows) { %>
-      <tr>
-        <td><b><%= label %></b></td>
-        <td><%= names[providers[what]] || providers[what] %></td>
-        <td>
-          <% if (can('licences.sell', 'epos')) { %>
-          <form method="post" action="/venues/<%= venueId %>/cards" class="inline">
-            <input type="hidden" name="_csrf" value="<%= me.csrf %>">
-            <input type="hidden" name="what" value="<%= what %>">
-            <% for (const [key, name] of Object.entries(names)) { %>
-              <button class="btn<%= providers[what] === key ? ' primary' : '' %>" name="provider" value="<%= key %>"
-                <%= providers[what] === key || !providers.available[what][key] ? 'disabled' : '' %>><%= name %></button>
-            <% } %>
-          </form>
-          <% } %>
-        </td>
-      </tr>
-    <% } %>
-    </tbody>
-  </table>
-</div>
-<p class="muted small">A greyed-out provider is not set up for this venue yet. Memberships, events and QR Pay use the venue's Dojo online key.</p>
+<%- include('_top', { back: { href: `/venues/${venueId}`, text: `Venue ${venueId}` } }) %>
+<% const rows = [['tills', 'Tills', { dojo: 'Dojo', teya: 'Teya', barclays: 'Barclaycard' }, 'Cards taken at the tills', 'cards at the tills'],
+                 ['online', 'Online menu', { dojo: 'Dojo', teya: 'Teya', barclays: 'Barclaycard' }, 'Orders paid for on the online menu', 'the online menu'],
+                 ['tap', 'Tap to Pay', { dojo: 'Dojo', stripe: 'Stripe' }, 'Cards tapped on a phone or tablet', 'Tap to Pay']]; %>
+<% if (error && !providers) { %>
+<section class="card away">
+  <h2>The card providers could not be shown</h2>
+  <p class="muted">The reason given: <%= String(error).replace(/^the back office: /i, '') %></p>
+  <a class="btn primary" href="<%= path %>">Try again</a>
+</section>
+<% } else if (error) { %><div class="flash bad" role="alert">That was not changed: <%= error %></div><% } %>
+<% if (providers) { const change = can('licences.sell', 'epos'); %>
+<section class="card flush">
+  <div class="card-head pad v-stackhead"><h2>Who takes the cards</h2><% if (change) { %><span class="muted small">Press a name to change it. It asks first.</span><% } %></div>
+  <ul class="v-pay">
+  <% for (const [what, label, names, about, where] of rows) { const now = names[providers[what]] || providers[what]; %>
+    <li>
+      <div class="t"><b><%= label %></b><small class="muted"><%= about %></small></div>
+      <% if (change) { %>
+      <form method="post" action="/venues/<%= venueId %>/cards" class="seg" role="group" aria-label="Who takes the cards: <%= label %>">
+        <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+        <input type="hidden" name="what" value="<%= what %>">
+        <% for (const [key, name] of Object.entries(names)) { const on = providers[what] === key; const ready = providers.available[what][key]; %>
+          <button name="provider" value="<%= key %>" aria-pressed="<%= on %>" <% if (on || !ready) { %>disabled<% } else { %>data-confirm="Use <%= name %><%= names[providers[what]] ? ` in place of ${now}` : '' %> for <%= where %>? It changes for venue <%= venueId %> straight away."<% } %>><%= name %><% if (on) { %><span class="sr"> takes them now</span><% } else if (!ready) { %><small>Not set up</small><% } %></button>
+        <% } %>
+      </form>
+      <% if (!names[providers[what]]) { %><small class="muted">Now: <%= now || 'nobody' %></small><% } %>
+      <% } else { %><span class="state green"><%= now %></span><% } %>
+    </li>
+  <% } %>
+  </ul>
+</section>
+<p class="muted small v-under"><% if (change) { %>A provider marked Not set up has to be set up for this venue first. <% } %>Memberships, events and QR Pay use the venue's Dojo online key.</p>
 <% } %>
 <%- include('_bottom') %>

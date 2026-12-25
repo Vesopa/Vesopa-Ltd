@@ -66,7 +66,8 @@
 .user_review_image_item:not(.user_review_image_active) { filter: grayscale(.55); opacity: .75; }
 .user_review_image_item:hover { transform: translateY(-6px) scale(1.06); filter: none; opacity: 1; }
 .user_review_image_active { box-shadow: 0 0 0 2px var(--lime), 0 16px 40px rgba(165,199,21,.25); border-radius: 16px; }
-.user_review_image { cursor: pointer; }
+/* Square, whatever the logo's own shape, so the page does not move by a pixel as they come round. */
+.user_review_image { cursor: pointer; aspect-ratio: 1; object-fit: contain; }
 @media (max-width: 700px) { .user_review_text_keeper::before { font-size: 84px; } }
 
 /* Existing sections: gentle life */

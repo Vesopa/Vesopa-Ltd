@@ -28,7 +28,7 @@ const PROVIDERS = {
     lede: 'Vesopa EPOS works with Dojo card machines. Ring up the round, press Card, and the amount appears on your Dojo terminal: no keying it in twice, no mistakes at the end of the night.',
     extras: [
       'Cashback through the Dojo machine, recorded on the bill',
-      'Tap to Pay on a phone with the Vesopa Go app, for tables and the garden',
+      'Tap to Pay on an Android phone with the Vesopa Go app, for tables and the garden',
       'Built-in check screen that shows whether the Dojo machine is connected',
     ],
     keywords: ['Dojo compatible POS', 'Dojo compatible EPOS', 'EPOS that works with Dojo', 'Dojo card machine till system', 'Dojo integrated POS UK'],

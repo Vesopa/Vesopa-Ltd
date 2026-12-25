@@ -5,9 +5,10 @@
   <p class="row-meta">You have not used your Vesopa account with any app yet.</p>
   <% } %>
 
-  <ul class="rows">
+  <ul class="rows app-rows">
     <% apps.forEach(function (app) { %>
     <li class="row-with-action">
+      <%- include('../partials/app-mark', { app: app }) %>
       <div>
         <span class="row-main">
           <%= app.name %>
@@ -34,5 +35,38 @@
     to it again — it will ask your permission afresh.
   </p>
 </section>
+
+<%
+  /*
+   * What the person's venues have connected in the back office, such as Xero
+   * (src/connections.js). Shown, not managed: the back office holds it, so the
+   * one button goes there. Nothing at all where there is nothing to show.
+   */
+  const services = locals.services || [];
+%>
+<% if (services.length) { %>
+<section class="panel">
+  <h2>Connected services</h2>
+  <ul class="rows app-rows">
+    <% services.forEach(function (service) { %>
+    <li class="row-with-action is-service">
+      <%- include('../partials/app-mark', { app: service }) %>
+      <div>
+        <span class="row-main">
+          <%= service.name %>
+          <% if (service.state === 'connected') { %><span class="pill pill-good">Connected</span>
+          <% } else { %><span class="pill pill-warn">Needs connecting again</span><% } %>
+        </span>
+        <span class="row-meta">
+          <%= service.venue_name || service.venue_email %><%
+          %><% if (service.account_name) { %><br><%= service.name %> organisation: <%= service.account_name %><% } %>
+        </span>
+      </div>
+      <a class="btn btn-quiet btn-small" href="<%= service.manage_url %>" rel="noopener">Manage in the back office</a>
+    </li>
+    <% }) %>
+  </ul>
+</section>
+<% } %>
 
 <%- include('../partials/console-foot') %>

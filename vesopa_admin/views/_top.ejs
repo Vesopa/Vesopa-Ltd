@@ -1,74 +1,114 @@
-<!doctype html>
+<%
+  // The frame round every page. A view may pass:
+  //   heading  the name of the thing on the page (a venue, a terminal), shown in place of the page's title
+  //   back     { href, text }: the page this one belongs to, shown above the heading
+  const pageTitle = locals.heading || locals.title || '';
+  // The version on every css and js address: it changes by itself with the files (src/server.js).
+  const v = locals.filesVersion || '1';
+%><!doctype html>
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title><%= locals.title ? title + ' · ' : '' %>Vesopa Admin</title>
+<title><%= pageTitle ? pageTitle + ' · ' : '' %>Vesopa Admin</title>
 <meta name="description" content="One place to run every Vesopa app, venue and licence.">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#F2EFE6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0E0A" media="(prefers-color-scheme: dark)">
 <meta property="og:site_name" content="Vesopa Admin">
-<meta property="og:title" content="<%= locals.title ? title + ' · ' : '' %>Vesopa Admin">
+<meta property="og:title" content="<%= pageTitle ? pageTitle + ' · ' : '' %>Vesopa Admin">
 <meta property="og:description" content="One place to run every Vesopa app, venue and licence.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://admin.vesopa.com/">
-<meta property="og:image" content="https://admin.vesopa.com/og.png">
+<meta property="og:image" content="https://admin.vesopa.com/og.png?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://admin.vesopa.com/og.png">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="twitter:image" content="https://admin.vesopa.com/og.png?v=2">
+<link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/admin.css">
-<script src="/admin.js" defer></script>
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/admin.css?v=<%= v %>">
+<link rel="stylesheet" href="/pages-venues.css?v=<%= v %>">
+<link rel="stylesheet" href="/pages-fleet.css?v=<%= v %>">
+<link rel="stylesheet" href="/pages-money.css?v=<%= v %>">
+<link rel="stylesheet" href="/pages-other.css?v=<%= v %>">
+<script src="/admin.js?v=<%= v %>" defer></script>
 </head>
 <body>
 <% if (locals.me) { %>
+<a class="skip" href="#main">Skip to the page</a>
 <div class="frame">
-  <aside class="rail" id="rail">
-    <a class="brand" href="/"><img class="mark" src="/vesopa-mark.svg" alt="" width="30" height="30"><span>vesopa <b>admin</b></span></a>
-    <nav>
-      <% const nav = [
-        ['/ai', 'Vesopa AI', 'insights.view', null],
-        ['/', 'Overview', 'licences.view', null],
-        ['/venues', 'Venues', 'licences.view', 'epos'],
-        ['/bd', 'Bangladesh', 'licences.view', 'epos'],
-        ['/catalogue', 'Catalogue', 'licences.view', 'epos'],
-        ['/hosting', 'Cloud hosting', 'licences.view', 'hosting'],
-        ['/subscriptions', 'Subscriptions', 'licences.view', null],
-        ['/downloads', 'Downloads', 'releases.download', null],
-        ['/fleet', 'Fleet', 'versions.manage', 'epos'],
-        ['/server', 'Server', 'versions.manage', 'epos'],
-        ['/websites', 'Websites', 'versions.manage', 'epos'],
-        ['/versions', 'Versions', 'versions.manage', 'epos'],
-        ['/audit', 'Audit log', 'audit.view', null],
-        ['/feedback', 'Feedback', 'audit.view', 'epos'],
-        ['/admins', 'Admins', 'admins.manage', null],
-      ]; %>
-      <% for (const [href, text, perm, app] of nav) { if (!can(perm, app)) continue; const on = href === '/' ? path === '/' : path.startsWith(href); %>
-        <a href="<%= href %>" class="<%= on ? 'on' : '' %>"><%= text %></a>
-      <% } %>
-    </nav>
-    <div class="soon">
-      <span>Coming next</span>
-      <p>People, sign in as a venue, then billing.</p>
+  <aside class="rail" id="rail" aria-label="Menu">
+    <div class="rail-top">
+      <a class="brand" href="/"><%- include('_logo') %></a>
+      <button class="rail-close" type="button" data-close="rail" aria-label="Close the menu"><%- include('_icon', { name: 'close' }) %></button>
     </div>
+    <nav aria-label="Pages">
+      <% const nav = [
+        ['', [
+          ['/', 'Overview', 'licences.view', null, 'home'],
+          ['/ai', 'Vesopa AI', 'insights.view', null, 'spark'],
+        ]],
+        ['Customers', [
+          ['/venues', 'Venues', 'licences.view', 'epos', 'store'],
+          ['/subscriptions', 'Subscriptions', 'licences.view', null, 'repeat'],
+          ['/hosting', 'Cloud hosting', 'licences.view', 'hosting', 'cloud'],
+          ['/bd', 'Bangladesh', 'licences.view', 'epos', 'pin'],
+          ['/catalogue', 'Catalogue', 'licences.view', 'epos', 'tag'],
+        ]],
+        ['Tills and devices', [
+          ['/fleet', 'Fleet', 'versions.manage', 'epos', 'devices'],
+          ['/versions', 'Versions', 'versions.manage', 'epos', 'versions'],
+          ['/downloads', 'Downloads', 'releases.download', null, 'download'],
+        ]],
+        ['Vesopa', [
+          ['/websites', 'Websites', 'versions.manage', 'epos', 'globe'],
+          ['/server', 'Server', 'versions.manage', 'epos', 'server'],
+          ['/feedback', 'Feedback', 'audit.view', 'epos', 'message'],
+          ['/audit', 'Audit log', 'audit.view', null, 'history'],
+          ['/admins', 'Admins', 'admins.manage', null, 'people'],
+        ]],
+      ]; %>
+      <% for (const [group, links] of nav) { const mine = links.filter(([, , perm, app]) => can(perm, app)); if (!mine.length) continue; %>
+        <% if (group) { %><h2><%= group %></h2><% } %>
+        <ul>
+        <% for (const [href, text, , , icon] of mine) { const on = href === '/' ? path === '/' : path === href || path.startsWith(href + '/'); %>
+          <li><a href="<%= href %>"<%- on ? ' class="on" aria-current="page"' : '' %>><%= text %><%- include('_icon', { name: icon }) %></a></li>
+        <% } %>
+        </ul>
+      <% } %>
+      <p class="soon"><b>Coming next</b> People, sign in as a venue, then billing.</p>
+    </nav>
     <form class="me" method="post" action="/signout"><input type="hidden" name="_csrf" value="<%= me.csrf %>">
-      <div><b><%= me.name %></b><small><%= me.roleLabel %><%= me.apps === '*' ? '' : ' · ' + me.apps.map((a) => roles.APPS[a]).join(', ') %></small></div>
+      <div class="me-who">
+        <span class="me-face" aria-hidden="true"><%= String(me.name || '?').trim().charAt(0).toUpperCase() %></span>
+        <span class="me-name"><b title="<%= me.name %>"><%= me.name %></b><small><%= me.roleLabel %><%= me.apps === '*' ? '' : ' · ' + me.apps.map((a) => roles.APPS[a]).join(', ') %></small></span>
+      </div>
       <span class="me-actions">
-        <button class="link" type="submit" name="switch" value="1">Switch account</button>
-        <button class="link" type="submit">Sign out</button>
+        <button type="submit" name="switch" value="1">Switch account</button>
+        <button type="submit">Sign out</button>
       </span>
     </form>
   </aside>
-  <main class="main">
+  <div class="scrim" data-close="rail"></div>
+  <div class="page" id="page" data-page="<%= path.split('/')[1] || 'home' %>">
     <header class="top">
-      <button class="menu" type="button" data-toggle="rail" aria-label="Menu">☰</button>
-      <h1><%= locals.title || 'Admin' %></h1>
-      <form class="search" method="get" action="/venues"><input name="q" placeholder="Find a venue…" aria-label="Find a venue" value="<%= locals.q || '' %>"></form>
+      <button class="menu" type="button" data-toggle="rail" aria-controls="rail" aria-expanded="false" aria-label="Menu"><%- include('_icon', { name: 'menu', px: 22 }) %></button>
+      <a class="top-mark" href="/"><img src="/favicon.svg?v=2" alt="Vesopa Admin, to the overview" width="30" height="30"></a>
+      <div class="top-title">
+        <% if (locals.back) { %><a class="crumb" href="<%= back.href %>"><%- include('_icon', { name: 'back', px: 14 }) %><%= back.text %></a><% } %>
+        <h1 title="<%= pageTitle || 'Admin' %>"><%= pageTitle || 'Admin' %></h1>
+      </div>
+      <% if (can('licences.view', 'epos')) { %>
+      <form class="search" method="get" action="/venues" role="search" data-finder="/venues/find"><%- include('_icon', { name: 'search', px: 18 }) %><input name="q" type="search" placeholder="Find a venue…" aria-label="Find a venue" enterkeyhint="search" autocomplete="off"></form>
+      <% } %>
     </header>
-    <% if (locals.flash) { %><div class="flash <%= flash.kind %>"><%= flash.text %></div><% } %>
+    <main class="main" id="main" tabindex="-1">
+    <% if (locals.flash) { %><div class="flash <%= flash.kind %>" role="<%= flash.kind === 'bad' ? 'alert' : 'status' %>"><%= flash.text %></div><% } %>
 <% } else { %>
-<div class="lone">
+<main class="lone" id="main">
 <% } %>

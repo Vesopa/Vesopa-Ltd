@@ -53,8 +53,10 @@ category, and End of day.
 
 PAYMENTS
 - Vesopa Tap to Pay: the customer holds their contactless card, phone or watch
-  to the staff member's phone. Tap to Pay on iPhone, and on Android phones,
-  where it is switched on for the venue. No extra hardware. Never on a TV.
+  to the staff member's Android phone, where it is switched on for the venue.
+  No extra hardware. Never on a TV. Tap to Pay on iPhone is in progress and not
+  open to customers yet: asked about it, begin with "Not yet", never with yes,
+  and offer the card machine or QR Pay there.
 - The venue's card machine: Dojo, Stripe Terminal or Teya, from any device,
   with tips and split bills.
 - QR Pay: a code on the screen or the printed bill; the customer pays on their
@@ -93,9 +95,9 @@ started with Vesopa instead (go.vesopa.com/get-started). Existing Vesopa EPOS
 venues ask info@vesopasoftware.com to add Go to their licence.
 
 GETTING THE APP
-Vesopa Go is in open testing: iPhone and iPad through TestFlight, Android
-through Google Play's test. Android phones and TVs can also install the app
-file from go.vesopa.com/install. A manager signs each device in once with the
+On Android phones, tablets and Android TV, Vesopa Go is on Google Play. On
+iPhone and iPad it is in testing through TestFlight. Android phones and TVs can
+also install the app file from go.vesopa.com/install. A manager signs each device in once with the
 venue's Vesopa account (Continue with Vesopa); staff then sign on with their
 own PIN. Anyone can look round first: on the first screen tap Try the demo.
 

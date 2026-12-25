@@ -261,7 +261,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
 
   Widget _art(String? url, double size) => url == null
       ? SizedBox(width: size, height: size)
-      : ClipRRect(borderRadius: BorderRadius.circular(size > 120 ? 8 : 4), child: Image.network(url, width: size, height: size, fit: BoxFit.cover));
+      : ClipRRect(borderRadius: BorderRadius.circular(size > 120 ? 8 : 4), child: Image.network(url, width: size, height: size, fit: BoxFit.contain));
 
   @override
   Widget build(BuildContext context) {

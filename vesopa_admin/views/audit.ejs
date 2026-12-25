@@ -1,14 +1,106 @@
 <%- include('_top') %>
-<section class="card flush">
-  <table class="list">
-    <thead><tr><th>When</th><th>Who</th><th>What</th><th>Venue</th><th>Detail</th></tr></thead>
-    <% for (const r of rows) { %>
-      <tr class="<%= r.ok ? '' : 'failed' %>">
-        <td class="muted nowrap"><%= when(r.at) %></td><td><%= r.actor %></td><td><%= describe(r.action) %><%= r.ok ? '' : ' (failed)' %></td>
-        <td><% if (r.venue_id) { %><a href="/venues/<%= r.venue_id %>"><%= r.venue_name || r.venue_id %></a><% } %></td>
-        <td class="muted small"><%= r.detail || '' %></td>
+<%
+  // What a change's detail says, in plain words. Nothing is left out: a name
+  // with no words of its own here is shown as it is.
+  const venues = new Map(rows.filter((r) => r.venue_id && r.venue_name).map((r) => [Number(r.venue_id), r.venue_name]));
+  const APPS = { till: 'Till', kitchen: 'Kitchen', display: 'Customer display', express: 'Express kiosk', loyalty: 'Loyalty' };
+  const cap = (s) => { const t = String(s).replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const one = (v) => (v === true ? 'yes' : v === false ? 'no' : v === null ? 'none' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+  const dayOf = (v) => { const t = new Date(`${String(v).slice(0, 10)}T12:00:00Z`); return Number.isNaN(t.valueOf()) ? String(v) : t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' }); };
+  const part = {
+    error: (v) => one(v),
+    reason: (v) => (v ? `Reason: ${v}` : ''),
+    until: (v) => (v ? `Stops ${when(v)}` : ''),
+    grace_hours: (v) => (v ? `${v} hour${v === 1 ? '' : 's'} of grace` : 'At once'),
+    email: (v) => one(v),
+    created_account: (v) => (v ? 'Vesopa account made for them' : 'Already had a Vesopa account'),
+    role: (v) => (roles.ROLES[v] || {}).label || cap(v),
+    apps: (v) => (v === '*' ? 'Every app' : String(v).split(',').map((a) => roles.APPS[a] || a).join(', ')),
+    status: (v) => cap(v),
+    venues: (v) => (Array.isArray(v) ? v.map((id) => venues.get(Number(id)) || `Venue ${id}`).join(', ') : one(v)),
+    version: (v) => (/^\d/.test(String(v)) ? `Version ${v}` : cap(one(v))),
+    when: (v) => {
+      if (!v || typeof v !== 'object') return one(v);
+      const { mode, install_at: at, force, ...other } = v;
+      return [
+        mode === 'now' ? 'Installs now, between sales' : mode === 'at' ? `Installs ${at ? when(at) : 'at a chosen time'}` : mode === 'ask' ? 'Each device asks first' : mode ? cap(mode) : '',
+        mode !== 'at' && at ? `At ${when(at)}` : '',
+        force ? 'Even with a bill open' : '',
+        ...Object.entries(other).map(([k, x]) => `${cap(k)}: ${one(x)}`),
+      ].filter(Boolean).join(' · ');
+    },
+    price_minor: (v) => `Price ${money(v)}`,
+    active: (v) => (v ? 'Switched on' : 'Switched off'),
+    enabled: (v) => (v ? 'Switched on' : 'Switched off'),
+    on: (v) => (v ? 'The venue may update its own devices' : 'Updates are set by Vesopa only'),
+    intro: (v) => `V intro with sound ${v ? 'on' : 'off'}`,
+    announce: (v) => `Google Play strip ${v ? 'on' : 'off'}`,
+    show: (v) => ({ auto: 'Follows the dates', christmas: 'Christmas now', eve: 'New Year’s Eve now', newyear: 'New Year now', off: 'Regular look' })[v] || cap(v),
+    dates: (v) => (v && typeof v === 'object' ? Object.entries(v).map(([k, d]) => `${({ christmas: 'Christmas from', eve: 'New Year’s Eve from', newyear: 'New Year from', end: 'back to regular on' })[k] || cap(k)} ${dayOf(d)}`).join(', ') : one(v)),
+    epos: (v) => `vesopaepos.com ${v ? 'on' : 'off'}`, software: (v) => `vesopasoftware.com ${v ? 'on' : 'off'}`,
+    motion: (v) => `Moving parts ${v ? 'on' : 'off'}`, countdown: (v) => `Countdown ${v ? 'on' : 'off'}`,
+    cpu: (v) => `Processor ${v}%`, memory: (v) => `Memory ${v}%`, disk: (v) => `Disk ${v}%`,
+  };
+  const spell = (d, r) => Object.entries(d).map(([k, v]) => {
+    // No number of licences means no limit when they were being changed, and nothing at all otherwise.
+    // The form sends an empty box as empty words, which is no limit too.
+    if (k === 'seats') return v == null || v === '' ? (/\.seats$/.test(r.action) || (v === '' && /\.add$/.test(r.action)) ? 'No limit' : '') : `${v} licence${Number(v) === 1 ? '' : 's'}`;
+    return Object.prototype.hasOwnProperty.call(part, k) ? part[k](v) : `${cap(k)}: ${one(v)}`;
+  }).filter(Boolean).join(' · ');
+  const thing = (s) => { // till:1.15.3, subscription:3, service:12
+    const m = /^([a-z_]+):(.+)$/.exec(String(s || ''));
+    return m ? `${APPS[m[1]] || cap(m[1])} ${m[2]}` : '';
+  };
+  const detail = (r) => {
+    const raw = r.detail == null ? '' : String(r.detail);
+    let said = thing(raw) || raw;
+    const json = /^(\d+ )?([{[].*)$/s.exec(raw);
+    if (json) { try { const d = JSON.parse(json[2]); said = (json[1] ? `Printer ${json[1].trim()} · ` : '') + (Array.isArray(d) ? d.map(one).join(', ') : spell(d, r)); } catch { said = raw; } }
+    else if (/^print-drive\./.test(r.action) && /^\d+\b/.test(raw)) said = `Printer ${raw}`;
+    else if (/^[a-z]+( |$)/.test(raw)) said = raw.charAt(0).toUpperCase() + raw.slice(1);
+    // Which installer, subscription, service or app it was about, when the line does not say.
+    const about = /^(release|subscription|hosting|versions|catalogue)\./.test(r.action) && r.item ? thing(r.item) || APPS[r.item] || cap(r.item) : '';
+    return [about && !said.includes(about) ? about : '', said].filter(Boolean).join(' · ');
+  };
+  // One group for each day, newest first.
+  const day = (at) => new Date(at).toLocaleDateString('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: 'numeric', day: 'numeric' });
+  const now = new Date(); const today = day(now); const yesterday = day(now - 86400000);
+  const said = (at) => { const d = day(at); const long = new Date(at).toLocaleDateString('en-GB', { timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long', ...(d.slice(-4) === today.slice(-4) ? {} : { year: 'numeric' }) }); return d === today ? `Today, ${long}` : d === yesterday ? `Yesterday, ${long}` : long; };
+  const days = [];
+  for (const r of rows) { const d = day(r.at); if (!days.length || days[days.length - 1].d !== d) days.push({ d, name: said(r.at), rows: [] }); days[days.length - 1].rows.push(r); }
+  const failed = rows.filter((r) => !r.ok).length;
+%>
+<section class="card flush audit">
+  <% if (!rows.length) { %>
+  <div class="empty"><b>No changes yet</b><p>Every change made here is written down as it happens, with who made it.</p></div>
+  <% } else { %>
+  <div class="audit-tools" hidden>
+    <label class="seek audit-find"><span class="sr">Search these changes</span><%- include('_icon', { name: 'search', px: 18 }) %><input type="search" placeholder="Search by person, venue or change" autocomplete="off"></label>
+    <div class="seg" role="group" aria-label="Which changes">
+      <button type="button" aria-pressed="true" data-show="all">Everything</button>
+      <button type="button" aria-pressed="false" data-show="failed">Failed <%= failed %></button>
+    </div>
+  </div>
+  <table class="list audit-list">
+    <colgroup><col class="c-at"><col><col class="c-where"><col class="c-who"></colgroup>
+    <thead><tr><th>When</th><th>What</th><th>Venue</th><th>Who</th></tr></thead>
+    <% for (const g of days) { %>
+    <tbody>
+      <tr class="day"><th colspan="4" scope="rowgroup"><%= g.name %></th></tr>
+      <% for (const r of g.rows) { const refused = r.action === 'signin.refused'; const more = detail(r); %>
+      <tr<%- r.ok ? '' : ' data-failed' %>>
+        <td class="at"><time title="<%= when(r.at) %>"><%= when(r.at).split(', ').pop() %></time></td>
+        <td class="did"><b><% if (refused) { %>Sign-in<% } else { %><%- include('_did', { action: r.action }) %><% } %></b><% if (!r.ok) { %> <span class="pill red"><%= refused ? 'Refused' : 'Failed' %></span><% } %><% if (more) { %><small><%= more %></small><% } %></td>
+        <td class="where"><% if (r.venue_id) { %><a href="/venues/<%= r.venue_id %>"><%= r.venue_name || r.venue_id %></a><% } %></td>
+        <td class="who"><%- include('_address', { text: r.actor }) %></td>
       </tr>
+      <% } %>
+    </tbody>
     <% } %>
   </table>
+  <div class="empty audit-none" hidden><b>Nothing matches</b><p>Try fewer words, or look at everything.</p></div>
+  <% if (rows.length >= 300) { %><p class="audit-end">These are the newest <%= rows.length %> changes.</p><% } %>
+  <% } %>
 </section>
+<script src="/pages-other.js?v=<%= locals.filesVersion || '1' %>" defer></script>
 <%- include('_bottom') %>

@@ -1,0 +1,265 @@
+/* The device pages (Fleet, Versions, Downloads, Server): what only these pages need. The shared system is admin.css. */
+
+/* ---- Shared by these pages ---- */
+
+/* The small search over a list, beside its filters */
+:is([data-page="fleet"], [data-page="versions"]) .find { flex: 0 1 200px; }
+
+/* "3 ticked", counted from the boxes themselves */
+.picks { counter-reset: ticked; }
+.picks tbody td.tick input:checked { counter-increment: ticked; }
+[data-page="fleet"] .picks:has(td.tick input:checked) .picked > span { display: none; }
+[data-page="fleet"] .picks:has(td.tick input:checked) .picked::after { content: counter(ticked) " ticked"; }
+[data-page="versions"] .picks:has(td.tick input:checked) .picked > span { display: none; }
+[data-page="versions"] .picks:has(td.tick input:checked) .picked::after { content: "Set " counter(ticked) " ticked…"; }
+.picks tbody tr:has(td.tick input:checked) { background: var(--panel-2); }
+/* The date and time take the place of the note, so the box never changes its height. */
+.at-time { min-height: calc(23px + var(--control)); }
+.at-time:has(> label > input:not([hidden])) > small, .at-time > label:has(> input[hidden]) { display: none; }
+
+/* The filters and the search run on as one row, so the search takes the space they leave. */
+:is([data-page="fleet"], [data-page="versions"]) .bar:has(> .find) { justify-content: flex-start; gap: var(--sp-2); }
+:is([data-page="fleet"], [data-page="versions"]) .bar:has(> .find) .chips { display: contents; }
+:is([data-page="fleet"], [data-page="versions"]) .bar .find { margin-left: auto; }
+/* A row's words wrap before its button drops under them. */
+:is([data-page="fleet"], [data-page="versions"]) .line > .what { flex: 1 1 240px; }
+
+/* No venues, nothing to do with them */
+.picks:has(> .empty) :is(.bulk, .scroll) { display: none; }
+
+/* Versions, one app to a line (on a phone they run on) */
+.ver { display: block; font-variant-numeric: tabular-nums; }
+.ver .muted { font-size: 13px; }
+
+/* What went wrong, in Fleet's two lists of events */
+.log td { font-size: var(--fs-table); }
+.log .said .state { display: inline; margin-right: 2px; }
+.log .said .state::before { display: inline-block; vertical-align: 1px; }
+.log .said small { margin-top: 2px; max-width: 74ch; overflow-wrap: anywhere; }
+.log .said .muted { font-variant-numeric: tabular-nums; }
+.log td.at { font-variant-numeric: tabular-nums; }
+.card .pad.rest { padding: var(--sp-3) var(--card-pad) var(--sp-4); border-top: 1px solid var(--line-2); }
+
+/* ---- Fleet ---- */
+
+.tile b.bad { color: var(--red); }
+[data-page="fleet"] .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fleet-list .name { min-width: 200px; overflow-wrap: anywhere; }
+.fleet-list .health .state { display: flex; color: var(--muted); }
+.fleet-list .health .state.green { color: var(--ink); }
+.fleet-list .who, .fleet-list .vers { white-space: nowrap; }
+@media (min-width: 901px) and (max-width: 1000px) { .fleet-list .name { min-width: 150px; } .fleet-list .who { white-space: normal; } .fleet-list td { padding-inline: 7px; } }
+@media (min-width: 1240px) { .fleet-list .health { width: 290px; } .fleet-list .health .state { display: inline-flex; } .fleet-list .vers { width: 190px; } .fleet-list th.num { width: 90px; } .fleet-list .who { width: 130px; } }
+/* The two boxes open beside their buttons, so these sit at the right, clear of the menu. */
+.bulk.batch .picked { margin-right: auto; }
+
+.fleet-facts { padding-bottom: var(--sp-5) !important; padding-top: var(--sp-5) !important; gap: var(--sp-3) 40px; }
+.fleet-facts + .line { margin-top: 0 !important; }
+.fleet-facts .bad { color: var(--red); }
+.fleet-facts .dot { margin-right: 6px; vertical-align: 2px; }
+
+/* One device: its line, then what is wrong with it, then its hardware one press away */
+.devs tbody + tbody > tr:first-child > td { border-top: 1px solid var(--line-2); }
+.devs tbody td { border-bottom: 0 !important; }
+.devs tbody:has(.under) > tr:first-child > td { padding-bottom: 4px; }
+.devs .under > td { padding-top: 0; padding-bottom: 6px; }
+@media (hover: hover) { table.devs tbody tr:hover td { background: none; } table.devs tbody:hover td { background: var(--panel-2); } }
+.warns { list-style: none; margin: 2px 0 4px; padding: 0; }
+.warns li { position: relative; padding: 2px 0 2px 16px; }
+.warns li::before { content: ''; position: absolute; left: 0; top: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--amber-dot); }
+details.dev > summary { display: inline-flex; align-items: center; gap: 6px; padding: 6px 0; font-size: 13px; line-height: 20px; font-weight: 500; }
+details.dev > summary::after { content: ''; width: 16px; height: 16px; background: var(--chevron) center / contain no-repeat; }
+details.dev[open] > summary::after { rotate: 180deg; }
+details.dev > summary .muted { font-weight: 400; }
+.dev .hw { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--sp-4) var(--sp-6); margin: 6px 0 var(--sp-3); padding: var(--sp-4); border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line-2); }
+.dev .hw div { padding: 0; border: 0; border-radius: 0; background: none; }
+.dev .hw h3 { margin: 0 0 2px; font: 500 13px/20px var(--font-body); letter-spacing: 0; color: var(--muted); }
+.dev .hw p { margin: 0; overflow-wrap: anywhere; }
+.dev .hw .dot { margin-right: 6px; }
+@media (pointer: coarse) { details.dev > summary { min-height: 44px; margin-top: -8px; padding-block: 6px !important; } }
+
+/* Logs: which device, what, how far back */
+.log-bar { justify-content: flex-start; gap: var(--sp-3); }
+.device-pick { min-width: 0; max-width: 100%; margin-left: auto; }
+.device-pick > summary > span { overflow: hidden; text-overflow: ellipsis; }
+.device-pick > summary { max-width: 260px; }
+.device-pick .rows a { min-height: 44px; padding-top: 8px; padding-bottom: 8px; font-size: 14px; }
+.device-pick .rows a.on { font-weight: 600; background: var(--soft); }
+
+/* ---- Versions ---- */
+
+.rules > .line:first-child { border-top: 0; }
+.rules .how { padding: 0 var(--card-pad) var(--card-pad); max-width: 800px; font-size: 14px; line-height: 20px; color: var(--muted); }
+.rules .how p { margin: 0 0 6px; }
+.rules .how b { color: var(--ink); }
+.rules select { width: 200px; }
+
+.vers-list .name { min-width: 200px; overflow-wrap: anywhere; }
+.vers-list .status { min-width: 180px; }
+.vers-list .status small { max-width: 300px; }
+.vers-list .pick select { width: 210px; }
+.vers-list .do .icon { margin-right: -4px; color: var(--muted); }
+/* A row whose version was changed says so until it is saved. */
+.unsaved { display: none; }
+.vers-list td.pick:has(select option:checked:not([selected])) .unsaved { display: block; margin-top: 4px; font-weight: 600; color: var(--amber); }
+.vers-list td.pick:has(select option:checked:not([selected])) select { border-color: var(--amber-dot); }
+.picks:has(td.pick select option:checked:not([selected])) .bulk.stay { position: sticky; bottom: 0; z-index: 5; }
+/* Zoomed in, or a very low window: the bar goes back into the page, so the list can be seen. */
+@media (max-width: 640px) and (max-height: 480px) { .picks .bulk.stay { position: static !important; } }
+
+.copies { list-style: none; margin: var(--sp-2) 0 0; padding: 0; font-size: 14px; line-height: 20px; }
+.copies li { display: flex; justify-content: space-between; gap: var(--sp-4); padding: 9px 0; }
+.copies li + li { border-top: 1px solid var(--line-2); }
+.copies li:last-child { padding-bottom: 0; }
+.copies li > :last-child { flex: none; text-align: right; }
+
+.foot { gap: var(--sp-3) var(--sp-5); }
+.foot .when > span { flex: none; }
+.foot .when { flex-wrap: wrap; }
+.foot .force small { font-weight: 400; }
+.foot .go { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-left: auto; }
+
+/* ---- Downloads ---- */
+
+.get { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4) var(--sp-7); flex-wrap: wrap; padding-bottom: var(--sp-5) !important; }
+.get > div { flex: 1 1 320px; max-width: 640px; }
+.get h2 { margin: 0 0 2px; }
+.get p { margin: 0; font-size: 14px; line-height: 20px; }
+.get p b { color: var(--ink); }
+.part-head { margin: 0; padding: 14px var(--card-pad) 0; border-top: 1px solid var(--line-2); font-size: 14px; line-height: 20px; }
+.part-head b { margin-right: 4px; }
+.rel-list .pill { margin: 1px 2px 1px 0; padding: 2px 9px; }
+.rel-list .name > b { margin-right: 4px; }
+.rel-list .name small { max-width: 60ch; overflow-wrap: anywhere; }
+.rel-list td.do > * { vertical-align: middle; }
+.rel-list .more-btn .icon { stroke-width: 3; }
+.none-yet { padding: 0 var(--card-pad) var(--card-pad); margin: 0; }
+@media (pointer: coarse) { [data-page="downloads"] details.help > summary { margin-block: -12px; } }
+@media (min-width: 641px) {
+  /* The same columns in every card, so the eye runs straight down the page */
+  .rel-list { table-layout: fixed; }
+  .rel-list th:nth-child(2) { width: 22%; }
+  .rel-list th:nth-child(3) { width: 84px; }
+  .rel-list th:nth-child(4) { width: 126px; }
+  .rel-list th:nth-child(5) { width: 178px; }
+  .rel-list :is(th, td):nth-child(4) { padding-left: 24px; }
+  .rel-list td:nth-child(2) { overflow-wrap: anywhere; }
+  .rel-list .more-btn { width: 40px; padding: 0; margin-right: -8px; }
+}
+@media (min-width: 641px) and (pointer: coarse) { .rel-list .more-btn { width: 44px; } }
+.rel-list td.do > * + * { margin-left: 2px; }
+.store-form { grid-template-columns: 200px 200px auto; justify-content: start; }
+
+/* ---- Server ---- */
+
+[data-page="server"] .server-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.server-tiles .tile { overflow: visible; }
+.server-tiles .chart { position: relative; margin-top: var(--sp-3); border-top: 1px solid var(--line-2); border-bottom: 1px solid var(--line); }
+.server-tiles .chart svg { display: block; height: 72px; margin: 0; }
+.server-tiles .chart .top { position: absolute; right: 0; bottom: calc(100% + 2px); font-size: 12px; line-height: 16px; font-weight: 400; }
+.server-tiles .area { fill: var(--bar); opacity: .14; }
+.server-tiles .trace { fill: none; stroke: var(--bar); stroke-width: 1.75; stroke-linejoin: round; }
+.server-tiles .level { stroke: var(--amber-dot); stroke-width: 1.25; stroke-dasharray: 4 4; }
+.server-tiles .ends { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 var(--sp-2); min-height: 18px; margin-top: 4px; }
+.server-tiles .ends span { font-size: 12px; line-height: 16px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.server-cols { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); }
+.procs-find { width: 200px; }
+/* The levels and the server's details stand beside the list only where the list has all its room. */
+@media (max-width: 1110px) {
+  .server-cols { grid-template-columns: minmax(0, 1fr); }
+  .server-cols > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--gap); align-items: start; }
+}
+@media (max-width: 640px) { .server-cols > div { display: block; } }
+/* Four tiles in a narrow row: the chart's own label keeps clear of the words above it. */
+@media (min-width: 1081px) and (max-width: 1280px) { .server-tiles .chart { margin-top: 24px; } }
+.levels h2 { margin-bottom: 4px; }
+.levels .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.levels .three label { display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; }
+.levels .three input { width: 100%; }
+@media (max-width: 1080px) { [data-page="server"] .server-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+@media (max-width: 1110px) { .vers-list .pick select { width: 176px; } .vers-list .status { min-width: 140px; } .vers-list .name { min-width: 160px; } .vers-list td { padding-inline: 8px; } }
+@media (min-width: 641px) and (max-width: 780px), (min-width: 901px) and (max-width: 1040px) { .vers-list .pick select { width: 166px; } .vers-list .name { min-width: 120px; } .vers-list .status { min-width: 110px; } .vers-list td { padding-inline: 6px; } }
+
+/* ---- Phone ---- */
+
+@media (max-width: 640px) {
+  :is([data-page="fleet"], [data-page="versions"]) .find { flex: 1 1 100%; }
+  [data-page="fleet"] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fleet-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* A venue: its name, how it is, then what it runs. */
+  .fleet-list .vers, .fleet-list .who { white-space: normal; }
+  .fleet-list .vers .ver { display: inline-block; margin-right: 12px; }
+  table.fold td.health[data-label] { order: -1; padding: 2px 0 6px !important; min-height: 0; }
+  table.fold td.health[data-label]::before { content: none; }
+  .fleet-list .health .state { display: inline-flex; }
+  .fleet-list td.num, .rel-list td.num, .procs td.num { font-variant-numeric: tabular-nums; }
+
+  .devs tbody { border-bottom: 1px solid var(--line-2); }
+  .devs tbody:last-child { border-bottom: 0; }
+  .devs tbody tr { border-bottom: 0 !important; }
+  .devs tbody:has(.under) tr:first-child { padding-bottom: 4px; }
+  .devs .under { padding-top: 0 !important; }
+  .devs td { border-top: 0 !important; }
+  .devs td.do { position: absolute; right: var(--card-pad); top: 10px; padding: 0 !important; }
+  .devs td.name { padding-right: 84px !important; }
+
+  .flush table.fold.log td:empty { display: none; }
+  .log-bar .seg { display: flex; flex: 1 1 100%; }
+  .log-bar .seg a { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
+  .log-bar .device-pick { order: -1; }
+  .log-bar .device-pick, .log-bar .device-pick > summary { width: 100%; max-width: none; }
+  .log-bar .device-pick > summary { justify-content: space-between; }
+
+  .apps-tabs a { flex: 1; justify-content: center; padding: 0 6px; }
+  .rules .line .do { width: 100%; }
+  .rules .line .do select { flex: 1; width: auto; }
+  /* A venue: its name, how far it has got beside its tills, then the choice. */
+  table.vers-list tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-3); }
+  .vers-list td.name { grid-column: 1 / -1; }
+  table.fold td.status[data-label], table.fold td.pick[data-label] { padding: 4px 0 !important; min-height: 0; }
+  table.fold td.status[data-label]::before, table.fold td.pick[data-label]::before { content: none; }
+  .vers-list td.status { grid-column: 1; }
+  .vers-list td.do { grid-column: 2; order: 0 !important; padding: 4px 0 !important; align-self: start; }
+  .vers-list td.pick { grid-column: 1 / -1; order: 1; }
+  .vers-list .pick select { width: 100%; }
+  .vers-list td.do > .muted { display: none; }
+  .foot .when, .foot .when select, .foot .when input { width: 100%; }
+  .foot .go { width: 100%; margin: 0; }
+  .foot .go > * { flex: 1 1 auto; }
+  .foot .go summary { width: 100%; }
+  .foot .go .btn { padding: 0 12px; }
+  /* Fleet: what is ticked and the tick for all, then the two buttons side by side. */
+  .bulk.batch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bulk.batch .tick-all { justify-self: end; }
+  .bulk.batch summary { width: 100%; padding: 0 8px; }
+  .bulk.batch .picked { margin: 0; }
+  .foot { gap: 10px; }
+
+  /* An installer, a process: its name, then its few facts side by side. */
+  table.rel-list tbody tr, table.procs tbody tr { display: grid; grid-template-columns: 1.65fr .7fr 1.05fr; gap: 6px var(--sp-2); }
+  table.procs tbody tr { grid-template-columns: .7fr 1fr .9fr 1.2fr; }
+  .rel-list td:is(.name, .do) { grid-column: 1 / -1; }
+  .rel-list td[data-label="Signed"] { grid-column: 3; }
+  .procs td.name { grid-column: 1 / 4; padding: 0 !important; }
+  .procs td[data-label="Status"] { grid-column: 4; order: -1; }
+  table.fold:is(.rel-list, .procs) td[data-label] { padding: 0 !important; min-height: 0; }
+  table.fold:is(.rel-list, .procs) td[data-label]::before { content: attr(data-label); position: static; display: block; width: auto; font-size: 12.5px; line-height: 18px; }
+  table.fold.procs td[data-label="Status"]::before { content: none; }
+  .rel-list td.do { padding-top: 4px !important; }
+  /* The dots stand at the top right of their version, whether it has a file to download or not. */
+  .rel-list td.name { padding-right: 40px !important; }
+  .rel-list .more-btn { width: 44px; padding: 0; }
+  .rel-list td.do > details.pop { position: absolute; right: 6px; top: 4px; }
+  .rel-list td.do:not(:has(> a)) { padding: 0 !important; margin-top: -6px; }
+  .get .btn { width: 100%; }
+  .part-head small { display: block; margin: 0; }
+  .store-form { grid-template-columns: minmax(0, 1fr); }
+
+  .server-tiles .chart svg { height: 48px; }
+  .server-tiles .chart .top:not([data-top="net"]) { display: none; }
+  .server-tiles .chart:has([data-top="net"]) { margin-top: 22px; }
+  [data-page="server"] .bar .seg { width: 100%; }
+  [data-page="server"] .bar .seg a { flex: 1; justify-content: center; padding: 0 6px; }
+  .procs-find { width: 100%; }
+}

@@ -41,8 +41,11 @@
     <% } %>
 
     <% invitations.forEach(function (invite) { %>
-    <div class="row">
-      <span class="row-mark"><%- include('../partials/icon', { name: 'mail' }) %></span>
+    <div class="row row-acts<%= invite.application_name ? ' row-app' : '' %>">
+      <span class="row-mark">
+        <% if (invite.application_name) { %><%- include('../partials/app-mark', { app: { name: invite.application_name, logo_path: invite.application_logo } }) %>
+        <% } else { %><%- include('../partials/icon', { name: 'mail' }) %><% } %>
+      </span>
       <div class="row-lines">
         <span class="row-title"><%= invite.email %></span>
         <span class="row-sub">
