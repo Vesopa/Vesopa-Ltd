@@ -120,6 +120,14 @@ test('Update pressed: offered over HTTPS, downloaded, and done when the reader i
   assert.equal(file.headers.get('content-length'), String(FILE.length));
   assert.ok(Buffer.from(await file.arrayBuffer()).equals(FILE));
 
+  // A download that broke off: the rest of it only.
+  const part = (range) => fetch(`${v.base}/api/reader/firmware/0.10.1`, { headers: { Authorization: `Bearer ${v.reader}`, Range: range } });
+  const rest = await part('bytes=4000-');
+  assert.deepEqual([rest.status, rest.headers.get('content-length'), rest.headers.get('content-range')], [206, String(FILE.length - 4000), `bytes 4000-${FILE.length - 1}/${FILE.length}`]);
+  assert.ok(Buffer.from(await rest.arrayBuffer()).equals(FILE.subarray(4000)));
+  assert.equal((await part(`bytes=${FILE.length}-`)).status, 416);
+  assert.equal((await part('bytes=-5')).status, 200, 'anything else: all of it');
+
   v.pass(60 * 1000);
   await v.hello({ fw: '0.10.1' });
   u = await v.update();

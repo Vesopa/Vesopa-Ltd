@@ -190,6 +190,12 @@ function readerUpdates({ store, firmware = firmwareStore(), now = () => Date.now
   /** What a reader is given: the release, without the file. */
   const offer = (l) => ({ version: l.version, size: l.size, sha256: l.sha256, sig: l.sig });
 
+  /** It is fetching the file: a slow download, taken up again and again, is not a reader that went missing. */
+  function fetching(r) {
+    const row = rowOf(r);
+    if (row && row.updateState === 'sent') save(r, { updateAt: now() });
+  }
+
   /** Is the reader away updating itself now? */
   function busy(r) {
     const row = rowOf(r);
@@ -271,7 +277,7 @@ function readerUpdates({ store, firmware = firmwareStore(), now = () => Date.now
     };
   }
 
-  return { hello, take, request, busy, view, latest: goal, list: () => firmware.list(), file: (version) => firmware.get(version), put: (m, data) => firmware.put(m, data) };
+  return { hello, take, request, busy, fetching, view, latest: goal, list: () => firmware.list(), file: (version) => firmware.get(version), put: (m, data) => firmware.put(m, data) };
 }
 
 module.exports = { firmwareStore, readerUpdates, newer, signedText, PUBLIC_KEY };

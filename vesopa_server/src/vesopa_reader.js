@@ -115,6 +115,8 @@ const WAIT_MS = 20 * 1000;
 const SOCKET_PATH = '/api/reader/ws';
 const PING_MS = 15 * 1000;
 const SOCKET_MESSAGES_PER_MIN = 240;
+/** How long a new job waits for the reader to let go of a cancelled one. */
+const LET_GO_MS = 2500;
 const clamp = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 const ID = /^[A-Za-z0-9_-]{4,40}$/;
 const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
@@ -349,7 +351,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   };
   const readerFor = (office, id) => {
     const all = readersOf(office);
-    if (!all.has(id)) all.set(id, { id, office, name: (store.get(office, id) || {}).name || 'Vesopa Reader', jobs: new Map(), waiters: [], seen: 0, logs: [], logSeq: 0, history: [] });
+    if (!all.has(id)) all.set(id, { id, office, name: (store.get(office, id) || {}).name || 'Vesopa Reader', jobs: new Map(), waiters: [], cancelling: new Map(), seen: 0, logs: [], logSeq: 0, history: [] });
     return all.get(id);
   };
   const prune = (reader) => {
@@ -376,6 +378,13 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   const wake = (reader) => {
     // The live link first: the job is on its way the moment it exists.
     if (socketOpen(reader)) {
+      // Cancelled a moment ago and the reader has not said it let go: it would answer a new job "busy".
+      if (nextJob(reader) && [...reader.cancelling.values()].some((c) => Date.now() - c.since < LET_GO_MS)) {
+        clearTimeout(reader.letGo);
+        reader.letGo = setTimeout(() => wake(reader), 200);
+        reader.letGo.unref?.();
+        return;
+      }
       for (const job of reader.jobs.values()) {
         if (job.state === 'pending' && sendTo(reader, jobMessage(job))) job.state = 'sent';
       }
@@ -443,7 +452,9 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     const port = Number(b.port);
     reader.local = IPV4.test(ip) && Number.isInteger(port) && port > 0 && port < 65536 ? { ip, port } : null;
     devices.hello(reader.id, { office: reader.office, fw: reader.fw, ip: reader.local && reader.local.ip, board: b.board });
-    return [...reader.jobs.values()].filter((j) => j.state === 'sent' && j.cancel).map((j) => j.id);
+    // Told again at every hello until the reader has answered, in case the first word was lost.
+    for (const [id, c] of reader.cancelling) if (now() - c.at > JOB_MS) reader.cancelling.delete(id);
+    return [...reader.cancelling.keys()];
   }
 
   /** A read, for admin.vesopa.com. The whole card number shows at a test venue only (reader_devices.js). */
@@ -515,7 +526,15 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   /** A job's result from a reader: null when kept, else [http status, error]. */
   function takeResult(reader, jid, b) {
     const job = reader.jobs.get(clamp(jid, 40));
+    // The reader has let go of a cancelled job: the next one can go to it.
+    if (reader.cancelling.delete(clamp(jid, 40))) setImmediate(() => wake(reader));
     if (!job) return [404, 'No such job.'];
+    // Already over: cancelled here while the reader was still reading, or told twice. What was cancelled
+    // stays cancelled, except a card that was written all the same: it must be known whose it is.
+    if (job.state === 'done' && !(job.kind === 'write' && b && b.status === 'written' && job.result.status === 'cancelled')) {
+      reader.seen = now();
+      return null;
+    }
     // A tag's id or a SUN record is hex and may be all digits: it is checked on its own (cardOf, credentialOf).
     const scan = { ...(b || {}), credential: undefined, card: b && b.card && typeof b.card === 'object' ? { ...b.card, uid: undefined } : b && b.card };
     if (PANISH.test(JSON.stringify(scan))) return [400, 'A whole card number never leaves the reader.'];
@@ -764,16 +783,21 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     if (reader.logs.length > LOG_LINES) reader.logs.splice(0, reader.logs.length - LOG_LINES);
   }
 
-  /** Cancel: at once if the reader has not taken it yet, else down the live link and at its next hello. */
+  /**
+   * Cancel: over at once for whoever pressed it (owner, 2026-12-25: "sometimes
+   * the cancel button is not working"), whether or not the reader is quick to
+   * hear. The reader is told down the live link, and at every hello until it
+   * has answered.
+   */
   function cancelJob(reader, job) {
-    if (job.state === 'pending') {
-      job.state = 'done';
-      job.result = { status: 'cancelled', test: true };
-      remember(reader, job);
-    } else if (job.state === 'sent') {
-      job.cancel = true;
-      sendTo(reader, { t: 'cancel', id: job.id });
-    }
+    if (job.state !== 'pending' && job.state !== 'sent') return;
+    const held = job.state === 'sent';
+    job.state = 'done';
+    job.result = { status: 'cancelled', test: true };
+    remember(reader, job);
+    if (!held) return;
+    reader.cancelling.set(job.id, { at: now(), since: Date.now() });
+    sendTo(reader, { t: 'cancel', id: job.id });
   }
 
   const publicJob = (job) => ({
@@ -996,9 +1020,17 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     const goal = updates.latest();
     const l = goal && goal.version === req.params.version ? updates.file(goal.version) : null;
     if (!l) return res.status(404).json({ error: 'No such version.' });
-    readerFor(req.office, req.readerId).seen = now();
-    res.set({ 'Content-Type': 'application/octet-stream', 'Content-Length': String(l.size), 'Cache-Control': 'no-store, no-transform' });
-    res.end(l.data);
+    const reader = readerFor(req.office, req.readerId);
+    reader.seen = now();
+    updates.fetching(reader);
+    // From 0.12.1 on a reader whose download broke off asks for the rest ("Range: bytes=N-"), not all of it again.
+    const from = Number((/^bytes=(\d{1,8})-$/.exec(req.headers.range || '') || [])[1] || 0);
+    if (from >= l.size) return res.status(416).json({ error: 'There is no more of it.' });
+    res.status(from ? 206 : 200).set({
+      'Content-Type': 'application/octet-stream', 'Content-Length': String(l.size - from), 'Cache-Control': 'no-store, no-transform', 'Accept-Ranges': 'bytes',
+      ...(from ? { 'Content-Range': `bytes ${from}-${l.size - 1}/${l.size}` } : {}),
+    });
+    res.end(l.data.subarray(from));
   });
 
   router.get('/api/reader/jobs', requireReader, (req, res) => {
