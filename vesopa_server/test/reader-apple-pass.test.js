@@ -96,13 +96,16 @@ test('on a reader: asked for by config, an identify job, Read a card, and the ch
   assert.equal((await call(reader, 'POST', '/api/reader/hello', { fw: '0.10.0' })).body.config.passes, undefined, 'an older reader is left as it was');
   assert.deepEqual((await call(reader, 'POST', '/api/reader/hello', { fw: '0.11.0', passes: 1 })).body.config.passes, [sha(TYPE).toString('hex')]);
 
-  const job = async (id, kind, value) => {
-    await call(go, 'POST', '/api/go/readers/VR-PASS01/jobs', { id, kind, purpose: 'loyalty' });
+  const office = jwt.sign({ id: 1, email: 'club@x' }, 's');
+  const job = async (id, kind, value, by = 'go') => {
+    const [token, jobs] = by === 'go' ? [go, '/api/go/readers/VR-PASS01/jobs'] : [office, '/api/backoffice/readers/VR-PASS01/jobs'];
+    assert.equal((await call(token, 'POST', jobs, { id, kind, purpose: 'loyalty' })).status, 200);
     await call(reader, 'GET', '/api/reader/jobs');
     assert.equal((await call(reader, 'POST', `/api/reader/jobs/${id}/result`, { status: 'read', credential: { type: 'vas', value, tech: 'applepass' } })).status, 200);
     await new Promise((r) => setTimeout(r, 20));
-    const j = await call(go, 'GET', `/api/go/readers/VR-PASS01/jobs/${id}`);
-    assert.equal(JSON.stringify(j.body).includes('105000123'), false, 'the card number stays on the server');
+    const j = await call(token, 'GET', `${jobs}/${id}`);
+    // Vesopa Go's own read gets what the member's QR code says; nobody else gets a number.
+    if (by !== 'go' || kind !== 'read') assert.equal(JSON.stringify(j.body).includes('105000123'), false);
     assert.equal(j.body.job.state, 'done');
     return j.body.job.result;
   };
@@ -111,7 +114,12 @@ test('on a reader: asked for by config, an identify job, Read a card, and the ch
   const link = await call(go, 'POST', '/api/go/readers/VR-PASS01/jobs/job-id01/link', { holder_id: MEMBER });
   assert.match(link.body.error, /by itself/);
   const read = await job('job-rd01', 'read', tap('105000123', Date.now()));
-  assert.deepEqual([read.outcome, read.holder.id], ['ok', MEMBER]);
+  assert.deepEqual([read.status, read.outcome, read.holder.id, read.card.uid], ['read', 'ok', MEMBER, '105000123']);
+  const shown = await job('job-rd02', 'read', tap('105000123', Date.now()), 'office');
+  assert.deepEqual([shown.status, shown.outcome, shown.holder.id, shown.card], ['read', 'ok', MEMBER, null]);
+  const stranger = await job('job-rd03', 'read', tap('999', Date.now()));
+  assert.deepEqual([stranger.status, stranger.card], ['error', null], 'Go says why, not a number it cannot use');
+  assert.match(stranger.message, /not a member of this venue/);
   const strange = await job('job-id02', 'identify', tap('999', Date.now()));
   assert.equal(strange.outcome, 'unknown');
   assert.match(strange.message, /not a member/);

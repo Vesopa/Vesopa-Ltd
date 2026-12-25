@@ -318,13 +318,20 @@ async function venueOfCardNumber(pool, identity) {
   return row ? row.email_key : null;
 }
 
+/** What a member's QR code says: their card number, or their id when they have none. */
+async function cardNumberOf(pool, office, id) {
+  if (!pool) return null;
+  const [[row]] = await pool.query('SELECT id, card_number FROM epos_customers WHERE email_key = ? AND id = ? LIMIT 1', [office, id]);
+  return row ? String(row.card_number || row.id) : null;
+}
+
 async function venueNameOf(pool, office) {
   if (!pool) return office;
   const [[o]] = await pool.query('SELECT name FROM offices WHERE contact_email = ? LIMIT 1', [office]);
   return (o && o.name) || office;
 }
 
-function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }), testCards = pool ? testCardList.testCardsFrom(pool) : async () => ({ prefixes: {}, cards: [] }), isTestOffice = testCardList.isTestOffice, firmware, passes = applePasses({ pool, now }), taps = smartTaps({ pool, now }), devices = deviceStore(pool, { now }), venueOfCard = (identity) => venueOfCardNumber(pool, identity), venueName = (office) => venueNameOf(pool, office), findMembers, policy = readerPolicy({ pool, now }) }) {
+function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }), testCards = pool ? testCardList.testCardsFrom(pool) : async () => ({ prefixes: {}, cards: [] }), isTestOffice = testCardList.isTestOffice, firmware, passes = applePasses({ pool, now }), taps = smartTaps({ pool, now }), devices = deviceStore(pool, { now }), venueOfCard = (identity) => venueOfCardNumber(pool, identity), venueName = (office) => venueNameOf(pool, office), numberOf = (office, id) => cardNumberOf(pool, office, id), findMembers, policy = readerPolicy({ pool, now }) }) {
   const updates = readerUpdates({ store, firmware, now, policy, registered: (id) => !!(devices.get(id) || {}).registeredAt });
   const router = express.Router();
   router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers', '/api/go/credentials', '/api/backoffice/credentials', '/api/go/audit', '/api/backoffice/reader-audit', '/api/backoffice/reader-checkins', '/api/backoffice/reader-sun-keys'], readerRateLimit(limit));
@@ -447,6 +454,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     reader.fw = clamp(b.fw, 24) || reader.fw;
     reader.passes = !!b.passes;
     reader.smartTap = !!b.gst;    // 0.12.0: reads Google Wallet cards
+    reader.whose = !!b.whose;     // 0.12.2: asks whose card it is on Go's own reads over the Wi-Fi
     reader.writes = !!b.write;    // 0.12.0: writes cards
     const ip = clamp(b.ip, 15);
     const port = Number(b.port);
@@ -564,20 +572,15 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       job.state = 'resolving';
       job.credential = own;
       job.result.credential = { type: own.type, tech: own.tech };
-      cardWho(reader, own)
-        .catch((e) => { console.warn('[vesopa_reader] membership card:', e.message); return { outcome: 'unknown', reason: 'pass_damaged', message: PASS_TEXT.pass_damaged }; })
-        .then((who) => {
-          job.identity = who.identity;
-          // Read, and named: at a test venue that is what was asked, whichever venue it belongs to.
-          job.result.outcome = who.reason === 'other_venue' ? 'ok' : who.outcome;
-          if (who.reason) job.result.reason = who.reason;
-          if (who.venue) job.result.venue = who.venue;
-          const h = who.holder;
-          if (h) job.result.holder = { kind: h.holder_kind, id: h.holder_id, status: h.status || 'active', ref: h.ref || null };
-          job.result.message = who.outcome === 'ok' ? `Membership card ${OWN_WHERE[own.type]}: a ${h && h.holder_kind === 'staff' ? 'member of staff' : 'member'} of this venue.` : who.message || null;
-          job.state = 'done';
-          remember(reader, job);
-        });
+      ownRead(reader, own).then(({ identity, number, ...said }) => {
+        job.identity = identity;
+        Object.assign(job.result, said);
+        // Vesopa Go takes the number as it takes the member's QR code, and words when there is none.
+        if (job.go && number) job.result.card = { scheme: 'tag', uid: number };
+        else if (job.go && !job.result.card) job.result.status = 'error';
+        job.state = 'done';
+        remember(reader, job);
+      });
       reader.seen = now();
       return null;
     }
@@ -607,6 +610,47 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       }
     }
     return { ...who, message: who.outcome === 'refused' && cred.type === 'tag' ? `That card is ${who.reason}.` : OWN_TEXT[who.reason] || null };
+  }
+
+  /**
+   * A membership card of ours on a plain "Read a card": what to say of it, and `number`, what the member's
+   * QR code says, for Vesopa Go only. A number is given for a member of this venue; at a test venue also for
+   * another venue's card, as admin.vesopa.com shows it there.
+   */
+  async function ownRead(reader, own) {
+    try {
+      const who = await cardWho(reader, own);
+      const h = who.holder;
+      const member = who.outcome === 'ok' && h && h.holder_kind === 'member';
+      return {
+        identity: who.identity,
+        number: member ? (own.type !== 'tag' && who.identity) || await numberOf(reader.office, h.holder_id) : who.reason === 'other_venue' ? who.identity || null : null,
+        // Read, and named: at a test venue that is what was asked, whichever venue it belongs to.
+        outcome: who.reason === 'other_venue' ? 'ok' : who.outcome,
+        ...(who.reason ? { reason: who.reason } : {}),
+        ...(who.venue ? { venue: who.venue } : {}),
+        ...(h ? { holder: { kind: h.holder_kind, id: h.holder_id, status: h.status || 'active', ref: h.ref || null } } : {}),
+        message: who.outcome === 'ok' ? `Membership card ${OWN_WHERE[own.type]}: a ${h && h.holder_kind === 'staff' ? 'member of staff' : 'member'} of this venue.` : who.message || null,
+      };
+    } catch (e) {
+      console.warn('[vesopa_reader] membership card:', e.message);
+      return { outcome: 'unknown', reason: 'pass_damaged', message: PASS_TEXT.pass_damaged };
+    }
+  }
+
+  /**
+   * "Whose card is this?" (firmware 0.12.2): Vesopa Go asked its reader for a card over the venue's Wi-Fi,
+   * so there is no job here, and only this server can open a Wallet card. The reader passes the answer on
+   * to Go, sealed with their pairing key.
+   */
+  async function whose(reader, m) {
+    const id = clamp(m.id, 8);
+    const own = creds.credentialOf(m.credential);
+    if (!own || !OWN_CARDS.has(own.type)) return { t: 'whose', id, outcome: 'unknown', message: PASS_TEXT.pass_damaged };
+    const { identity, number, outcome, reason, message } = await ownRead(reader, own);
+    reader.usedAt = now();
+    logRead(reader, 'read', { kind: READ_KINDS[own.type], outcome, reason, message, number: identity, card: own.uid || null });
+    return { t: 'whose', id, outcome, message, ...(number ? { number } : {}) };
   }
 
   /** A reader wrote (or wiped) a card: from now on it stands for whom it was asked to. */
@@ -719,6 +763,8 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     if (passes.enabled && live && live.passes) c.passes = passes.hashes;
     // Google Wallet cards (firmware 0.12.0 on): ask an Android phone for them.
     if (taps.enabled && live && live.smartTap) c.gst = 1;
+    // Ask us whose card it is on a read Vesopa Go asked the reader for itself (firmware 0.12.2 on).
+    if (live && live.whose) c.whose = 1;
     return c;
   };
 
@@ -843,8 +889,8 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     });
   });
 
-  /** A job for a reader of this venue; answers like the route. */
-  function addJob(office, id, b, res) {
+  /** A job for a reader of this venue; answers like the route. go: from Vesopa Go itself. */
+  function addJob(office, id, b, res, { go = false } = {}) {
     const kind = clamp(b.kind, 8);
     const jid = clamp(b.id, 40);
     if (!ID.test(id) || !ID.test(jid) || !KINDS.has(kind)) return res.status(400).json({ error: 'Which job?' });
@@ -864,7 +910,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       reader.jobs.set(jid, {
         id: jid, kind, amount_minor: kind === 'pay' ? amount : 0,
         currency: /^[A-Z]{3}$/.test(clamp(b.currency, 3)) ? clamp(b.currency, 3) : 'GBP',
-        state: 'pending', at: now(),
+        state: 'pending', at: now(), go,
         ...(kind === 'identify' ? { purpose, prompt: clamp(b.prompt, 60).replace(/[^\x20-\x7E£]/g, '') || null } : {}),
       });
     }
@@ -872,7 +918,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     return res.json({ ok: true, job: publicJob(reader.jobs.get(jid)) });
   }
 
-  router.post('/api/go/readers/:id/jobs', terminal, json, (req, res) => addJob(req.office, clamp(req.params.id, 40), req.body || {}, res));
+  router.post('/api/go/readers/:id/jobs', terminal, json, (req, res) => addJob(req.office, clamp(req.params.id, 40), req.body || {}, res, { go: true }));
 
   router.post('/api/go/readers/:id/update', terminal, (req, res) => startUpdate(req.office, clamp(req.params.id, 40), res));
 
@@ -1369,6 +1415,8 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       } else if (m.t === 'gtap') {
         // A Google Wallet phone is on the reader now: its commands go back at once.
         reply({ t: 'gtap', id: clamp(m.id, 8), ...taps.start(reader.office, reader.id, clamp(m.id, 8), clamp(m.select, 700)) });
+      } else if (m.t === 'whose') {
+        whose(reader, m).then(reply, (e) => console.warn('[vesopa_reader] whose card:', e.message));
       } else if (m.t === 'log') {
         takeLogs(reader, m.lines);
       } else if (m.t === 'result') {

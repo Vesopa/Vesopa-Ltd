@@ -6,6 +6,8 @@ the key every pass is signed with (Vesopa-Keys; never in the repository). Never
 revokes anything. Run by .github/workflows/print-profile-cert.yml.
 
     PASS_TYPE=pass.com.example CSR_FILE=pass.csr nfc_certificate.py <out.cer>
+
+Without CSR_FILE it only says which certificates there are, and asks for none.
 """
 import base64, datetime, json, os, pathlib, sys, time, urllib.error, urllib.parse, urllib.request
 import jwt
@@ -41,6 +43,9 @@ for c in call("GET", f"/v1/passTypeIds/{mine['id']}/certificates?limit=50")["dat
     print("  has", a["certificateType"], "until", a["expirationDate"][:10])
     if a["certificateType"] == KIND and a["expirationDate"][:10] > today:
         cert = a
+if not os.environ.get("CSR_FILE"):
+    print("Apple's NFC certificate:", "there" if cert else "none yet, so no iPhone can show Hold Near Reader")
+    sys.exit(0)
 if cert:
     print("using the NFC certificate already there")
 else:

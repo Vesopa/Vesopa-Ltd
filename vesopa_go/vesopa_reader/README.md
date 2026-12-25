@@ -164,6 +164,26 @@ Google (the support form on the Smart Tap page) before using it with members.
 Tested by `test/smart_tap_test.cpp` and `vesopa_server/test/reader-smart-tap.test.js`
 against the simulated Wallet phone in `vesopa_go/tool/smarttap`.
 
+## Wallet cards on Vesopa Go's own reads (firmware 0.12.2)
+
+Owner, 2026-12-25: "Put everything necessary to the reader". On an iPad, **Whose card
+is it?** (Customers), **Read a card** (Vesopa Reader) and the gift card box ask the
+reader directly over the venue's Wi-Fi. Until 0.12.2 such a read never asked a phone for
+its membership card, only jobs that came through the server did, so a phone held there
+did nothing.
+
+- The reader now asks for Apple Wallet, Google Wallet and written cards there too. Only
+  the server can open them, so it asks whose card it is on the live link (`{"t":"whose"}`,
+  `ownRead()` in `vesopa_server/src/vesopa_reader.js`) while Vesopa Go waits.
+- Vesopa Go gets the member's number, as from their QR code, sealed with the pairing key.
+  No app release is needed. It is never in the reader's log. A card of another venue gives
+  words, not a number, except at a test venue.
+- Without the live link such a read takes plain cards only, as before.
+
+Are the cards themselves right? Actions > **Vesopa Reader - card test**, steps `check`
+(`vesopa_server/tool/wallet-tap-check.js`): Google's key, class and cards, and Apple's
+certificate. It changes nothing.
+
 ## Membership cards written onto an NFC card (firmware 0.12.0)
 
 Owner, 2026-12-25: "writing capabilities for the membership card like Google
