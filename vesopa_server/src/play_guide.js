@@ -48,7 +48,7 @@ function guidePage(base, { canSignIn = false } = {}) {
   const home = base || '/';
   const parts = [
     ['open', 'Open Vesopa Play', `<p>You need Vesopa EPOS or Vesopa Go, already signed in to your venue.</p>
-<ul><li>On the till, press <b>Functions</b>, then <b>Vesopa Play</b>.</li><li>In Vesopa Go, open <b>More</b> or <b>Settings</b>, then <b>Vesopa Play (Music)</b>.</li></ul>
+<ul><li>On the till, press <b>Functions</b>, then <b>Vesopa Play</b>.</li><li>In Vesopa Go, open <b>Settings</b>, then <b>Screens, TVs and music</b>, then <b>Vesopa Play (Music)</b>.</li></ul>
 <p class="note">Does it say it is switched off? An admin turns it on in the back office, under <b>Vesopa Play (Music)</b>.</p>`],
     ['need', 'What each one needs', `<ul><li>For Spotify: a Spotify Premium account. A free account connects, but Spotify does not let other apps control it.</li><li>For Apple Music: an Apple Music subscription.</li><li>For a TV: a Google TV, or a TV with a Chromecast, and Vesopa Go on the same Wi-Fi.</li><li>For Alexa: an Echo and its Amazon account.</li></ul>`],
     ['code', 'Connect your music with a code', `${steps('In Vesopa Play on the till, press <b>Use a phone instead</b>. In Vesopa Go, press <b>Use another phone instead</b>. A code and a QR code appear.',

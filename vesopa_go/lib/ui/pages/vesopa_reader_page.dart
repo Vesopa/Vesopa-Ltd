@@ -467,8 +467,7 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
       final info = await ble.info();
       _own = VesopaReaders.paired.value.where((p) => p.id == info.id).firstOrNull;
       if (info.paired && _own == null) {
-        _fail('${info.name} is paired to another Vesopa Go device. Hold its BOOT button for 5 seconds '
-            'until the light flashes slowly, then add it again.');
+        _fail(tr('{0} is paired to another Vesopa Go device. Hold its BOOT button for 5 seconds until the light flashes slowly, then add it again.', [info.name]));
         return;
       }
       if (!info.nfcBoard) {

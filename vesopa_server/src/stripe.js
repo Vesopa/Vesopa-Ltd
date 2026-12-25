@@ -418,13 +418,13 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       const b = req.body || {};
       const simulated = b.simulated === true;
       if (simulated && client.environmentOf(row.environment) === 'live') {
-        return res.status(400).json({ error: 'A simulated reader is for the sandbox only.' });
+        return res.status(400).json({ error: 'A simulated card machine is for the sandbox only.' });
       }
       const code = simulated ? 'simulated-wpe' : String(b.registration_code || '').trim();
-      if (!code) return res.status(400).json({ error: 'Type the code the reader shows.' });
+      if (!code) return res.status(400).json({ error: 'Type the code the card machine shows.' });
       const r = await client.registerReader(row.account_id, {
         code,
-        label: String(b.label || (simulated ? 'Test reader' : '')).slice(0, 60),
+        label: String(b.label || (simulated ? 'Test card machine' : '')).slice(0, 60),
         location: row.location_id,
       }, client.optsFor(row));
       res.status(201).json(readerView(r));
@@ -437,7 +437,7 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       const row = await tapReady(req, res);
       if (!row) return;
       const label = String((req.body || {}).label || '').trim().slice(0, 60);
-      if (!label) return res.status(400).json({ error: 'Type a name for the reader.' });
+      if (!label) return res.status(400).json({ error: 'Type a name for the card machine.' });
       const r = await client.renameReader(row.account_id, req.params.id, label, client.optsFor(row));
       res.json(readerView(r));
     } catch (e) { fail(res, e, next); }
@@ -449,7 +449,7 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       if (!row) return;
       const b = req.body || {};
       const reader = String(b.reader || '');
-      if (!reader.startsWith('tmr_')) return res.status(400).json({ error: 'Which reader?' });
+      if (!reader.startsWith('tmr_')) return res.status(400).json({ error: 'Which card machine?' });
       const amount = Math.round(Number(b.amount_minor));
       if (!Number.isInteger(amount) || amount < 30) return res.status(400).json({ error: 'At least 30p.' });
       if (!(await withinCap(req, res, row, amount))) return;
@@ -457,7 +457,7 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       const target = await client.retrieveReader(row.account_id, reader, client.optsFor(row)).catch(() => null);
       if (target && target.device_type && !SERVER_DRIVEN.has(String(target.device_type))) {
         return res.status(409).json({
-          error: "This Stripe reader can't take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can). Use Tap to Pay, QR Pay or cash.",
+          error: "This Stripe card machine can't take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can). Use Tap to Pay, QR Pay or cash.",
           code: 'not_server_driven',
         });
       }

@@ -20,6 +20,7 @@ import 'package:vesopa_go/data/go_live.dart';
 import 'package:vesopa_go/data/go_notify.dart';
 import 'package:vesopa_go/data/go_push.dart';
 import 'package:vesopa_go/data/session.dart' show Phase;
+import 'package:vesopa_go/l10n/tr.dart';
 import 'package:vesopa_go/modes/device_mode.dart';
 import 'package:vesopa_go/modes/mode_settings.dart';
 import 'package:vesopa_go/play/cast.dart';
@@ -32,7 +33,7 @@ import 'package:vesopa_go/ui/tv.dart';
 import 'fake_push.dart';
 
 const _tv = CastTv(id: 'ab', name: 'Counter TV', host: '192.168.1.40', port: 8009);
-const _eposNames = ['Sales', 'Refunds and voids', 'New orders', 'Till or card machine offline', 'Day\'s takings'];
+const _eposNames = ['Sales', 'Refunds and voids', 'New orders', 'Till or Vesopa Reader offline', 'Day\'s takings'];
 
 Future<void> _fonts() async {
   final root = Platform.environment['FLUTTER_ROOT'] ?? '';
@@ -297,6 +298,21 @@ void main() {
       expect(find.byKey(const ValueKey('notify-kitchen')), tv ? findsNothing : findsOneWidget);
       expect(find.text('Notifications'), tv ? findsNothing : findsOneWidget);
     }
+  });
+
+  testWidgets('that sheet says what the device is for in Welsh', (tester) async {
+    await tester.runAsync(Lang.load);
+    await tester.runAsync(() => Lang.setMine('cy'));
+    final box = signedInAs(DeviceMode.display, api: api, phase: Phase.locked);
+    addTearDown(box.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: box,
+      child: MaterialApp(home: Consumer(builder: (c, ref, _) => Scaffold(body: TextButton(onPressed: () => showModeSettings(c, ref, unlocked: true), child: const Text('open'))))),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Yn rhedeg fel Dangosydd cwsmer', skipOffstage: false), findsOneWidget);
+    await tester.runAsync(() => Lang.setMine(null));
   });
 
   test('every word has its Welsh', () {

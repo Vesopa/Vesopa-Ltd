@@ -473,7 +473,7 @@ List<SettingsSection> _sections(BuildContext context, WidgetRef ref, {required S
         if (manager && (gateway == CardGateway.dojo || (stripe && stripeStatus.value?.live == false)))
           _row(const Icon(Icons.fact_check_rounded), tr('Tests for the payment companies'),
               now: stripe
-                  ? tr('Approved, declined, no funds, expired, cancelled: run each on the test reader')
+                  ? tr('Approved, declined, no funds, expired, cancelled: run each on the test card machine')
                   : tr('Every accreditation case: run it here and share the report'),
               onTap: () => _open(context, stripe ? const StripeChecklistPage() : const DojoChecklistPage())),
       ]),

@@ -112,7 +112,7 @@ token from `/api/go/mode-token`. Taken from `lib/data/api.dart`,
 | Service | Host | Direction | How it authenticates | Where |
 | --- | --- | --- | --- | --- |
 | Vesopa Auth | auth.vesopa.com | Go opens the browser (OIDC, PKCE) | Client chosen by `/api/go/vesopa/enabled`; server `VESOPA_AUTH_GO_CLIENT_ID` | `lib/data/vesopa_sso.dart` |
-| Account deletion | auth.vesopa.com/delete-account | link from More | Vesopa account | `lib/ui/pages/more.dart` |
+| Account deletion | auth.vesopa.com/delete-account | link from Settings | Vesopa account | `lib/counter/ui/settings_page.dart` |
 | go.vesopa.com | go.vesopa.com | QR links `vesopago://link?c=` and `https://go.vesopa.com/link/?c=`; `/install`; `/support` | none (public) | `lib/ui/deep_links.dart`, `web/site` |
 | Stripe Terminal (Tap to Pay, readers) | Stripe | SDK on the phone; server makes connection tokens and intents | Server keys `STRIPE_SECRET_KEY` (and the live ones in the server `.env`); the phone holds none | `lib/payments/stripe_tap.dart`, `stripe_machines.dart` (`mek_stripe_terminal`) |
 | Stripe Identity and Connect onboarding | Stripe | native sheets; server creates sessions (`GO_IDENTITY_FLOW`) | server-side keys | `packages/stripe_onboarding`, server `go_onboarding.js` |

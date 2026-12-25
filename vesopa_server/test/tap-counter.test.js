@@ -73,6 +73,7 @@ const ev = (id, kind, amount_minor, m, extra = {}) => ({
 });
 let cardRefunds = [];
 let wastage = [];
+let goDevices = [];
 let screens = [];
 let layouts = new Map();
 let written = [];
@@ -128,6 +129,7 @@ async function query(sql, args = []) {
     const mine = scoped(s, args, 'e');
     return [events.filter((e) => e.office === args[0] && within(e.at, args[1], args[2]) && mine(e)).sort((x, y) => y.at - x.at)];
   }
+  if (s.includes('FROM epos_go_devices')) return [goDevices.filter((d) => d.office === args[0])];
   if (s.includes('FROM epos_card_transactions')) return [cardRefunds.filter((c) => c.office === args[0])];
   if (s.includes('FROM epos_gift_card_txns')) return [[]];
   if (s.includes('FROM bo_stock_docs')) {
@@ -291,6 +293,18 @@ const drawer = async (body, opts) => (await call('POST', '/api/tap/drawer', { bo
     const cleaner = d.events.find((e) => e.id === 'x1');
     assert.strictEqual(cleaner.what, 'Window cleaner');
     assert.strictEqual(cleaner.at, at(530).toISOString());
+  });
+
+  await check('an iPad set up as an iPhone is read as an iPad in the log, and its name is as it was', async () => {
+    const before = events;
+    goDevices = [{ office: A, device_id: 'go-1', name: 'iPhone (Vesopa Go) 0B63', platform: 'ios', form: 'tablet' }];
+    events = [ev('i1', 'no_sale', 0, 541, { terminal: 'iPhone (Vesopa Go) 0B63' }), ev('i2', 'no_sale', 0, 540, { terminal: 'iPhone (Vesopa Go) 51B0' })];
+    const [pad, phone] = (await drawer({})).body.events;
+    events = before;
+    goDevices = [];
+    assert.deepStrictEqual([pad.terminal, pad.terminal_label], ['iPhone (Vesopa Go) 0B63', 'iPad (Vesopa Go) 0B63']);
+    assert.strictEqual(phone.terminal, 'iPhone (Vesopa Go) 51B0');
+    assert.ok(!('terminal_label' in phone), 'only where it differs');
   });
 
   await check('one device\'s drawer is its own', async () => {

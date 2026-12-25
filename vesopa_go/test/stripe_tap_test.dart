@@ -296,7 +296,7 @@ void main() {
     });
     expect(tapToPayOnThisPlatform, isFalse);
     expect(unsupportedPhone, contains('NFC'));
-    expect(otherWaysToPay(qr: false), contains('Settings, Send card payments to another device'));
+    expect(otherWaysToPay(qr: false), contains('Settings, Cards and payments, Send card payments to another device'));
     expect(otherWaysToPay(qr: false, send: false), 'Take cash.');
     StripeMachines.environment = 'sandbox';
     expect(tapToPayOnThisPlatform, isTrue);

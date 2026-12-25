@@ -103,7 +103,7 @@ Future<void> showModeSettings(BuildContext context, WidgetRef ref, {List<Widget>
           Card(
             child: ListTile(
               leading: Icon(m.mode?.icon ?? Icons.devices_rounded),
-              title: Text(tr('Runs as {0}', [m.mode?.label ?? '…'])),
+              title: Text(tr('Runs as {0}', [tr(m.mode?.label ?? '…')])),
               subtitle: Text(tr('Change what this device is used for.')),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () {

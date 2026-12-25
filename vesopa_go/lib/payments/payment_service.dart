@@ -73,7 +73,7 @@ String otherWaysToPay({bool? tap, bool qr = true, bool send = true}) => (tap ?? 
     : qr
         ? tr('Use QR Pay or cash.')
         : send
-            ? tr('Take cash, or let another phone take the card: Settings, Send card payments to another device.')
+            ? tr('Take cash, or let another phone take the card: Settings, Cards and payments, Send card payments to another device.')
             : tr('Take cash.');
 
 /// Which copy of Vesopa Go an iPhone has, for the version line in Settings:
