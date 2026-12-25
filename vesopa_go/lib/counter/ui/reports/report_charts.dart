@@ -375,7 +375,7 @@ class RingChart extends StatelessWidget {
                 Text(
                   [
                     if (whole > 0) '${(math.max(0, p.minor) * 100 / whole).round()}%',
-                    if (p.count > 0) p.count == 1 ? tr('1 payment') : tr('{0} payments', [p.count]),
+                    if (p.count > 0) p.count == 1 ? tr('1 payment') : tr('{0} payments', [p.many]),
                   ].join(' · '),
                   style: t.bodySmall?.copyWith(fontSize: 13, color: context.goMuted, fontFeatures: Tp.tabular),
                 ),
@@ -455,7 +455,7 @@ class RankedBars extends StatelessWidget {
     Widget name(Ranked r) => Text.rich(
           TextSpan(children: [
             TextSpan(text: r.name),
-            if (counts && r.count > 0) TextSpan(text: '  × ${r.count}', style: TextStyle(color: context.goMuted, fontWeight: FontWeight.w400)),
+            if (counts && r.count > 0) TextSpan(text: '  × ${r.many}', style: TextStyle(color: context.goMuted, fontWeight: FontWeight.w400)),
           ]),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
@@ -468,7 +468,7 @@ class RankedBars extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 7),
           child: Semantics(
-            label: [r.name, if (counts && r.count > 0) '${r.count}', value(r.minor), if (sum > 0) '${(r.minor * 100 / sum).round()}%'].join(', '),
+            label: [r.name, if (counts && r.count > 0) r.many, value(r.minor), if (sum > 0) '${(r.minor * 100 / sum).round()}%'].join(', '),
             excludeSemantics: true,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (large) ...[

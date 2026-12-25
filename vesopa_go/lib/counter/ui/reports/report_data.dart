@@ -18,6 +18,7 @@ import '../../data/journal.dart';
 import '../receipt_view.dart' show ddmmyy;
 
 int _n(Object? v) => v is num ? v.round() : (num.tryParse('${v ?? ''}') ?? 0).round();
+num _q(Object? v) => v is num ? v : num.tryParse('${v ?? ''}') ?? 0;
 List<Map<String, dynamic>> _list(Object? v) => [for (final x in (v is List ? v : const [])) if (x is Map) Map<String, dynamic>.from(x)];
 
 /// The periods in the order they are offered: the first few as pills, the
@@ -46,8 +47,15 @@ class Ranked {
   const Ranked(this.name, this.minor, {this.count = 0});
   final String name;
   final int minor;
-  final int count;
+
+  /// How many; a part of one for what is sold by weight.
+  final num count;
+
+  /// 12, or 0.75: never 0.7500000001.
+  String get many => countWords(count);
 }
+
+String countWords(num n) => n == n.roundToDouble() ? '${n.round()}' : n.toStringAsFixed(3).replaceFirst(RegExp(r'0+$'), '');
 
 /// One column of the sales over time.
 @immutable
@@ -123,7 +131,7 @@ class Overview {
 
   /// Biggest first, whoever sorted them.
   static List<Ranked> _ranked(Object? v, {String count = 'count'}) => [
-        for (final m in _list(v)) Ranked('${m['name'] ?? ''}'.trim().isEmpty ? tr('Other') : '${m['name']}', _n(m['total_minor']), count: _n(m[count])),
+        for (final m in _list(v)) Ranked('${m['name'] ?? ''}'.trim().isEmpty ? tr('Other') : '${m['name']}', _n(m['total_minor']), count: _q(m[count])),
       ]..sort((a, b) => b.minor.compareTo(a.minor));
 
   /// Card is one line however it was read, as the till's X report has it.

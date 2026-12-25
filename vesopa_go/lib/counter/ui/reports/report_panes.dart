@@ -617,7 +617,7 @@ class _LiveBody extends ConsumerWidget {
           for (final r in rows)
             [
               r.name,
-              if (counts) '${r.count}',
+              if (counts) r.many,
               if (averages) r.count == 0 ? '' : moneyLong((r.minor / r.count).round()),
               moneyLong(r.minor),
               if (whole > 0) '${(r.minor * 100 / whole).toStringAsFixed(1)}%' else '',
@@ -626,7 +626,7 @@ class _LiveBody extends ConsumerWidget {
         total: [
           // The back office sends the best sellers only, not every product.
           report == LiveReport.products && rows.length >= 25 ? tr('These {0} products', [rows.length]) : tr('Total'),
-          if (counts) '${rows.fold(0, (n, r) => n + r.count)}',
+          if (counts) countWords(rows.fold<num>(0, (n, r) => n + r.count)),
           if (averages) '',
           moneyLong(sum),
           if (whole > 0) '${(sum * 100 / whole).toStringAsFixed(1)}%' else '',
@@ -635,14 +635,14 @@ class _LiveBody extends ConsumerWidget {
     );
   }
 
-  String? get _beforeLabel => o.before == null ? null : (o.before!.label.isEmpty ? tr('Before') : o.before!.label);
+  String? get _beforeLabel => o.before == null ? null : (o.before!.label.isEmpty ? tr('Before') : tr(o.before!.label));
 
   /// At most [n] parts in a ring; the small ones together as Other.
   static List<Ranked> _few(List<Ranked> all, int n) => all.length <= n
       ? all
       : [
           ...all.take(n - 1),
-          Ranked(tr('Other'), all.skip(n - 1).fold(0, (a, r) => a + r.minor), count: all.skip(n - 1).fold(0, (a, r) => a + r.count)),
+          Ranked(tr('Other'), all.skip(n - 1).fold(0, (a, r) => a + r.minor), count: all.skip(n - 1).fold<num>(0, (a, r) => a + r.count)),
         ];
 
   static Widget _chartAndTable(Widget chart, ReportSection table) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

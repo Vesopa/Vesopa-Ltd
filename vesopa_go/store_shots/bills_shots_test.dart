@@ -1,3 +1,4 @@
+// ignore_for_file: invalid_use_of_visible_for_testing_member
 // Pictures of Bills (open bills, one bill), for looking at the design.
 //   FLUTTER_ROOT=<sdk> flutter test store_shots/bills_shots_test.dart
 import 'package:flutter/material.dart';

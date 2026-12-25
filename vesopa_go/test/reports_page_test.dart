@@ -393,6 +393,14 @@ void main() {
       expect([for (final r in c.rows) c.say(r.minor)], ['7.5', '4']);
     });
 
+    test('half a kilo is half a kilo', () {
+      final o = Overview.fromServer({
+        'products': [{'name': 'Welsh Cheddar', 'quantity': 0.5, 'total_minor': 700}, {'name': 'Cawl', 'quantity': 3, 'total_minor': 2100}],
+      });
+      expect([for (final p in o.products) p.many], ['3', '0.5']);
+      expect(countWords(0.1 + 0.2), '0.3');
+    });
+
     test('the names under a month of columns never touch, on any width', () {
       for (final width in [240.0, 281.0, 310.0, 340.0, 620.0]) {
         for (final (n, wide) in [(31, 62.0), (30, 58.0), (12, 34.0), (24, 34.0), (62, 60.0), (1, 40.0)]) {
@@ -425,6 +433,19 @@ void main() {
       await first;
       expect(desk.overview.value!.netMinor, 222);
       expect(desk.overview.busy, isFalse);
+    });
+
+    testWidgets("a phone's list keeps the place of the figure it waits for", (tester) async {
+      // Wide enough for the test's square letters to stay on one line.
+      _size(tester, const Size(600, 844));
+      final slow = Completer<void>();
+      final api = ReportsApi()..waits.add(slow.future);
+      await pumpReports(tester, api);
+      final before = tester.getTopLeft(find.byKey(const ValueKey('report-overview')));
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('8% more than yesterday'), findsOneWidget);
+      expect((tester.getTopLeft(find.byKey(const ValueKey('report-overview'))) - before).distance, lessThan(3));
     });
 
     testWidgets('no timer is left when the page goes', (tester) async {
@@ -506,7 +527,7 @@ void main() {
       await _open(tester, 'live-products');
       expect(find.text('These 25 products'), findsOneWidget);
       expect(find.text('Total'), findsNothing);
-      expect(find.text('Before discounts'), findsOneWidget, reason: 'or they do not add up to the net sales');
+      expect(find.textContaining('Before discounts', findRichText: true), findsOneWidget, reason: 'or they do not add up to the net sales');
     });
 
     testWidgets('connected again: the list of reports comes by itself', (tester) async {

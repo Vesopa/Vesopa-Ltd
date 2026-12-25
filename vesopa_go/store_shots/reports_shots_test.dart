@@ -1,3 +1,4 @@
+// ignore_for_file: invalid_use_of_visible_for_testing_member
 // Reports as they look on the owner's iPad (dark), in the light, and on a
 // phone, with made-up trade.
 //
@@ -84,6 +85,25 @@ void main() {
     await shot(tester, 'reports_older');
   });
 
+  testWidgets('more given back than taken', (tester) async {
+    shotSize(tester, ipad);
+    await pumpReports(
+      tester,
+      ReportsApi()
+        ..turned = (r) => {
+              ...r,
+              'series': {
+                'unit': 'hour',
+                'points': [
+                  for (final (i, (a, b)) in [(12000, 9000), (24500, 16000), (-8200, 21000), (31000, null), (0, null), (18000, null)].indexed)
+                    {'key': '$i', 'label': '${i + 11}:00', 'total_minor': a, 'count': 3, 'previous_minor': b},
+                ],
+              },
+            },
+    );
+    await shot(tester, 'reports_refunds');
+  });
+
   testWidgets('phone', (tester) async {
     shotSize(tester, phone);
     await pumpReports(tester, ReportsApi(), zs: zs);
@@ -93,6 +113,16 @@ void main() {
     await tester.drag(find.byType(ReportPage), const Offset(0, -620));
     await tester.pumpAndSettle();
     await shot(tester, 'reports_phone_overview_more');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await open(tester, 'live-time');
+    await tester.tap(find.byKey(const ValueKey('period-this_month')).last);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ReportPage), const Offset(0, -80));
+    await tester.pumpAndSettle();
+    await shot(tester, 'reports_phone_days');
+    await tester.tap(find.byKey(const ValueKey('period-today')).last);
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
     await open(tester, 'financial_summary');

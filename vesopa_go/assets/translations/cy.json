@@ -2788,5 +2788,9 @@
  "Last month to the same point": "Mis diwethaf hyd at yr un pwynt",
  "The month before": "Y mis cynt",
  "Last year to the same point": "Llynedd hyd at yr un pwynt",
- "The year before": "Y flwyddyn gynt"
+ "The year before": "Y flwyddyn gynt",
+ "Could not refresh, last at {0}": "Methu diweddaru, diwethaf am {0}",
+ "These {0} products": "Y {0} cynnyrch hyn",
+ "{0} by now yesterday": "{0} erbyn hyn ddoe",
+ "None by now yesterday": "Dim erbyn hyn ddoe"
 }

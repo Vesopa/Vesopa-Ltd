@@ -288,7 +288,7 @@ class _ReportsState extends ConsumerState<_Reports> {
                     alignment: Alignment.centerLeft,
                     child: o == null ? Text('…', style: figure?.copyWith(color: context.goMuted)) : (_desk.demo ? Text(moneyLong(o.netMinor), style: figure) : RollingText(moneyLong(o.netMinor), style: figure)),
                   ),
-                  if (o == null) Text('', style: t.bodyMedium) else if (b != null && (b.netMinor != 0 || o.netMinor != 0)) Text(ReportFigures.change(o.netMinor, b.netMinor, today: _desk.isToday).$1, style: t.bodyMedium?.copyWith(color: context.goMuted)),
+                  if (o == null) Text('\u00a0', style: t.bodyMedium) else if (b != null && (b.netMinor != 0 || o.netMinor != 0)) Text(ReportFigures.change(o.netMinor, b.netMinor, today: _desk.isToday).$1, style: t.bodyMedium?.copyWith(color: context.goMuted)),
                 ]),
               ),
               Icon(Icons.chevron_right_rounded, color: context.goMuted),

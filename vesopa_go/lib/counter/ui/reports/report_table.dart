@@ -184,11 +184,14 @@ class _ReportTableState extends State<ReportTable> {
     }
 
     return LayoutBuilder(builder: (context, box) {
-      const side = 18.0, gap = 22.0;
+      const side = 18.0;
       final rest = [for (var c = 1; c < many; c++) s.columns[c].numeric ? wants(c) : math.min(wants(c), 230.0 * scale)];
-      final others = rest.fold(0.0, (a, w) => a + w + gap);
       final room = box.maxWidth - side * 2;
       final mine = wants(0);
+      // Closer together before a last column is left half off a phone.
+      final bare = mine + rest.fold(0.0, (a, w) => a + w);
+      final gap = [22.0, 17.0, 12.0].firstWhere((g) => bare + g * rest.length <= room, orElse: () => 22.0);
+      final others = rest.fold(0.0, (a, w) => a + w + gap);
       final fits = mine + others <= room;
       // Too many columns: the names keep up to two fifths and the rest moves.
       final first = fits ? room - others : math.min(mine + 10, math.max(104.0, room * 0.4));
@@ -213,7 +216,7 @@ class _ReportTableState extends State<ReportTable> {
       Widget line2(List<String> cells, TextStyle style, {bool heading = false, bool total = false}) => band(
             heading ? headTall : tall,
             Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              for (var c = 1; c < many; c++) cell(cells[c], style, right: s.columns[c].numeric, width: rest[c - 1], pad: const EdgeInsets.only(left: gap)),
+              for (var c = 1; c < many; c++) cell(cells[c], style, right: s.columns[c].numeric, width: rest[c - 1], pad: EdgeInsets.only(left: gap)),
               const SizedBox(width: side),
             ]),
             heading: heading,
