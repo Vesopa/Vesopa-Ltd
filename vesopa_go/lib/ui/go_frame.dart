@@ -42,6 +42,7 @@ import 'pages/connection_page.dart';
 import 'pay_motion.dart' show ApprovedBurst;
 import 'pages/play_bubble.dart' show PlayTopBarButton;
 import 'pages/play_page.dart' show PlayPage;
+import 'pages/switch_venue.dart' show askToSignOut;
 import 'sounds.dart';
 import 'theme.dart';
 import 'gateway_mark.dart';
@@ -294,7 +295,11 @@ class _GoFrameState extends ConsumerState<GoFrame> {
     ref.listen(tapProvider.select((s) => s.alerts), (before, now) {
       if (now.length > (before?.length ?? 0)) GoSounds.play(ref.read(tapProvider).config.go, GoSound.kitchenReady);
     });
-    if (!s.config.licensed && !s.demo) return const Material(child: _NotLicensed());
+    // The app's pages are not there then, nor their Navigator: this one has its
+    // own for the questions it asks.
+    if (!s.config.licensed && !s.demo) {
+      return HeroControllerScope.none(child: Navigator(onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => const Scaffold(body: _NotLicensed()))));
+    }
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _touch(),
@@ -589,23 +594,16 @@ class _NotLicensed extends ConsumerWidget {
             OutlinedButton.icon(onPressed: () => ref.read(tapProvider.notifier).refresh(), icon: const Icon(Icons.refresh_rounded), label: Text(tr('Check again'))),
             OutlinedButton.icon(
               onPressed: () async {
-                // This screen sits above the app's Navigator (MaterialApp.builder),
-                // so the question is asked of the navigator itself: with this
-                // screen's own context it had nowhere to open (owner, 2026-10-31).
-                final at = goNavigator.currentContext;
-                final sure = at == null ||
-                    true == await showDialog<bool>(
-                  context: at,
-                  builder: (c) => AlertDialog(
-                    title: Text(tr('Sign out of this venue?')),
-                    content: Text(tr('This device goes back to the first screen, to sign in to another venue.')),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
-                      FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Sign out'))),
-                    ],
-                  ),
-                );
-                if (sure == true) await ref.read(tapProvider.notifier).forgetPhone();
+                final session = ref.read(tapProvider.notifier);
+                if (await askToSignOut(
+                  context,
+                  ref,
+                  title: tr('Sign out of this venue?'),
+                  body: tr('This device goes back to the first screen, to sign in to another venue.'),
+                  yes: tr('Sign out'),
+                )) {
+                  await session.forgetPhone();
+                }
               },
               icon: const Icon(Icons.logout_rounded),
               label: Text(tr('Sign out of this venue')),

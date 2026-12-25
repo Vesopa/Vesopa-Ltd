@@ -200,7 +200,7 @@ void main() {
     ];
     await tap.pullBills();
     final bills = box.read(tapProvider).bills;
-    expect(bills.containsKey('mine'), isFalse, reason: 'its own, not held by another till');
+    expect(bills['mine']!.heldBy, isNull, reason: 'its own, not held by another till');
     expect(bills['theirs']!.heldBy, 'iPad (Vesopa Go) 51B0');
     expect(bills['till']!.heldBy, 'Bar till');
 

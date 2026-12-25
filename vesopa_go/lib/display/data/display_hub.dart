@@ -77,6 +77,18 @@ class GoDisplayHub {
     _close();
   }
 
+  /// This device leaves its venue: off its displays, and the last bill they
+  /// were given is not the next venue's to show.
+  void leaveVenue() {
+    stop();
+    _token = null;
+    requests = const [];
+    paired = const [];
+    _lastBasket = _lastControl = null;
+    _lastBasketText = null;
+    _changed();
+  }
+
   void _schedule(Duration after) {
     _retry?.cancel();
     if (_stopped) return;

@@ -15,8 +15,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
-import '../../counter/data/journal.dart';
+import '../../counter/ui/receipt_view.dart' show askManager;
 import '../../data/api.dart';
+import '../../data/models.dart' show TillPermission;
 import '../../data/recent_venues.dart';
 import '../../data/session.dart';
 import '../theme.dart';
@@ -30,6 +31,41 @@ Future<void> openSwitchVenue(BuildContext context, WidgetRef ref) async {
     return;
   }
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SwitchVenuePage()));
+}
+
+/// Before this device is signed out of its venue: a manager's PIN, then the
+/// question, which says what becomes of the sales it could not send. The demo
+/// is left with no question, and where no manager is known (a venue still being
+/// set up) there is no PIN to ask for: nobody is locked in.
+Future<bool> askToSignOut(BuildContext context, WidgetRef ref, {required String title, required String body, required String yes, bool managerAsked = false}) async {
+  final s = ref.read(tapProvider);
+  if (s.demo) return true;
+  if (!managerAsked && s.staff.any((c) => c.canApprove(TillPermission.isManager))) {
+    if (await askManager(context, ref, why: title) == null || !context.mounted) return false;
+  }
+  final waiting = ref.read(tapProvider.notifier).sendWaiting();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => FutureBuilder<int>(
+      future: waiting,
+      builder: (c, left) => AlertDialog(
+        title: Text(title),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(body),
+          if (left.connectionState != ConnectionState.done) const Padding(padding: EdgeInsets.only(top: 16), child: LinearProgressIndicator()),
+          if ((left.data ?? 0) > 0) ...[
+            const SizedBox(height: 12),
+            Text(tr('Not sent to the back office yet: {0}. Nothing is lost: it stays on this device and goes when the device signs in to {1} again.', [left.data, s.venue?.name ?? tr('this venue')])),
+          ],
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: left.connectionState == ConnectionState.done ? () => Navigator.pop(c, true) : null, child: Text(yes)),
+        ],
+      ),
+    ),
+  );
+  return ok == true;
 }
 
 class SwitchVenuePage extends ConsumerStatefulWidget {
@@ -108,8 +144,6 @@ class _SwitchVenuePageState extends ConsumerState<SwitchVenuePage> {
     if (ok != true || !mounted) return;
     await _try(() async {
       final session = ref.read(tapProvider.notifier);
-      final journal = ref.read(journalProvider.notifier);
-      final from = ref.read(tapProvider).venue?.office ?? '';
       final navigator = Navigator.of(context);
       final answer = await ref.read(apiProvider).venueSwitch(
             pass: _pass,
@@ -118,9 +152,6 @@ class _SwitchVenuePageState extends ConsumerState<SwitchVenuePage> {
             device: session.terminalName,
             deviceId: session.deviceId,
           );
-      final to = '${(answer['user'] as Map?)?['officeEmail'] ?? ''}';
-      // The day's sales on this device stay with the venue they were taken in.
-      await journal.changeVenue(from, to);
       navigator.popUntil((r) => r.isFirst);
       await session.moved(answer);
     });
@@ -128,18 +159,15 @@ class _SwitchVenuePageState extends ConsumerState<SwitchVenuePage> {
 
   Future<void> _otherAccount() async {
     final name = ref.read(tapProvider).venue?.name ?? tr('this venue');
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(tr('Use another Vesopa account?')),
-        content: Text(tr('This device signs out of {0} and gives its licence back. Then sign in with the other account.', [name])),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Sign out'))),
-        ],
-      ),
+    final ok = await askToSignOut(
+      context,
+      ref,
+      title: tr('Use another Vesopa account?'),
+      body: tr('This device signs out of {0} and gives its licence back. Then sign in with the other account.', [name]),
+      yes: tr('Sign out'),
+      managerAsked: _venues != null, // to open the list
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     RecentVenues.switchOnOpen = true;
     Navigator.of(context).popUntil((r) => r.isFirst);
     await ref.read(tapProvider.notifier).forgetPhone();

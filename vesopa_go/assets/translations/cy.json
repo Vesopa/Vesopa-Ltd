@@ -2121,7 +2121,6 @@
  "{0} rows · {1}{2} · straight from your sales": "{0} rhes · {1}{2} · yn syth o'ch gwerthiannau",
  "{0} sales are still waiting to send. Switch once they have (Refresh staff and menu).": "Mae {0} gwerthiant yn dal i aros i'w hanfon. Newidiwch ar ôl iddynt fynd (Adnewyddu staff a bwydlen).",
  "{0} sales are still waiting to send. Switch once they have.": "Mae {0} gwerthiant yn dal i aros i'w hanfon. Newidiwch ar ôl iddynt fynd.",
- "{0} sales have not reached the back office yet. They will be lost.": "Nid yw {0} gwerthiant wedi cyrraedd y swyddfa gefn eto. Byddant yn cael eu colli.",
  "{0} sales · cash {1} · card {2} · by {3}": "{0} gwerthiant · arian parod {1} · cerdyn {2} · gan {3}",
  "{0} saved, {1} sent to the kitchen.": "{0} wedi'i gadw, {1} wedi'i anfon i'r gegin.",
  "{0} saved.": "{0} wedi'i gadw.",
@@ -3018,5 +3017,7 @@
  "Waiting for the connection": "Yn aros am y cysylltiad",
  "It carries on by itself.": "Bydd yn parhau ar ei ben ei hun.",
  "Orders appear here when it is back.": "Bydd archebion yn ymddangos yma pan ddaw'r cysylltiad yn ôl.",
- "Card payments carry on when it is back.": "Bydd taliadau cerdyn yn parhau pan ddaw'r cysylltiad yn ôl."
+ "Card payments carry on when it is back.": "Bydd taliadau cerdyn yn parhau pan ddaw'r cysylltiad yn ôl.",
+ "Not sent to the back office yet: {0}. Nothing is lost: it stays on this device and goes when the device signs in to {1} again.": "Heb eu hanfon i'r swyddfa gefn eto: {0}. Does dim yn cael ei golli: mae'n aros ar y ddyfais hon ac yn mynd pan fydd y ddyfais yn mewngofnodi i {1} eto.",
+ "{0} was closed on another device. {1} had been paid on it here.": "Cafodd {0} ei gau ar ddyfais arall. Roedd {1} wedi'i dalu arno yma."
 }
