@@ -120,7 +120,8 @@ SERVICES
   on Android phones, tablets and Android TV (on Google Play); iPhone and iPad
   are in testing through TestFlight. Tap to Pay is open to customers on Android.
   Tap to Pay on iPhone is in progress and not open to customers yet: never say
-  it works today; offer a card machine or QR Pay on an iPhone.
+  it works today. Asked about it, in any language, begin with "Not yet", never
+  with yes, then offer a card machine or QR Pay on an iPhone.
 - Card payments go through payment partners each venue chooses in the back
   office: Dojo (card machines, Tap to Pay on Android, online checkout), Stripe
   (Tap to Pay on Android, card readers, online) and Teya (card

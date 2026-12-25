@@ -55,7 +55,8 @@ PAYMENTS
 - Vesopa Tap to Pay: the customer holds their contactless card, phone or watch
   to the staff member's Android phone, where it is switched on for the venue.
   No extra hardware. Never on a TV. Tap to Pay on iPhone is in progress and not
-  open to customers yet: say so, and offer the card machine or QR Pay there.
+  open to customers yet: asked about it, begin with "Not yet", never with yes,
+  and offer the card machine or QR Pay there.
 - The venue's card machine: Dojo, Stripe Terminal or Teya, from any device,
   with tips and split bills.
 - QR Pay: a code on the screen or the printed bill; the customer pays on their
