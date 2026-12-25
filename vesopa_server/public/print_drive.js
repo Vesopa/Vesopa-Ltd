@@ -283,7 +283,7 @@ const VP_TABS = {
     label: 'Vesopa Go',
     qr: null,
     steps: ['Open Vesopa Go, version 1.2.46 or newer.',
-      'Go to <b>More</b>, then <b>Add this venue\'s printers</b>.',
+      'Go to <b>Settings</b>, then <b>Printing</b>, then <b>Add this venue\'s printers</b>.',
       'On an iPhone, finish in Settings as the app tells you. Every printer here is added at once.'],
   },
 };

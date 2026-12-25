@@ -966,7 +966,7 @@
   const PUSH_KINDS = [
     ['sales', 'Every sale (money in)'],
     ['refunds', 'Refunds and voids (money out)'],
-    ['offline', 'Tills and card readers offline'],
+    ['offline', 'Tills and Vesopa Readers offline'],
     ['orders', 'Online, QR and kiosk orders'],
     ['daily', 'Daily takings, at 23:20'],
   ];

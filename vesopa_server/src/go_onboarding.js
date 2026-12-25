@@ -1482,7 +1482,7 @@ function goOnboardingRoutes({
     const v = view(row, stripeRow);
     if (v.mode !== 'capped') return null;
     if (amountMinor > LIMITS.per_payment_minor) {
-      return `Until your Vesopa sign-up checks are complete, a card payment can be at most £${(LIMITS.per_payment_minor / 100).toFixed(2)}. Finish them in Vesopa Go (Settings, Account).`;
+      return `Until your Vesopa sign-up checks are complete, a card payment can be at most £${(LIMITS.per_payment_minor / 100).toFixed(2)}. Finish them in Vesopa Go (Settings, Your venue, Account checks).`;
     }
     const taken = await client.takenToday(stripeRow.account_id, optsOf(stripeRow.environment));
     if (taken + amountMinor > LIMITS.per_day_minor) {

@@ -947,7 +947,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
   router.put('/api/tap/card-provider', terminal, express.json(), async (req, res, next) => {
     try {
       const provider = String((req.body && req.body.provider) || '');
-      if (!['', 'dojo', 'teya', 'stripe'].includes(provider)) return res.status(400).json({ error: 'Choose Teya, Dojo or Vesopa Reader.' });
+      if (!['', 'dojo', 'teya', 'stripe'].includes(provider)) return res.status(400).json({ error: 'Choose Teya, Dojo or Vesopa Pay.' });
       if (provider) {
         const m = await cardMachines(req.office, req.seatId);
         if (!m[provider]) {
