@@ -336,6 +336,7 @@ async function iphone() {
   assert.deepStrictEqual([pressed.o, pressed.k, pressed.i, pressed.a], [OFFICE, 'order', 'a', 'start']);
   // Its own token has not come yet: nothing is sent to a box that cannot hear, nor a second one started.
   db.tickets.push(ticket('b', { ticketNo: '15', kind: 'sale', roomName: 'Take away', note: 'For Rhys' }));
+  db.tickets.push(ticket('gone', { kind: 'void' })); // a void slip is no order
   live.touched(OFFICE);
   await quietFor('waiting for the token');
   assert.strictEqual((await post('/api/push/live/activity', { token: IPHONE, kind: 'orders', update: HEX('b') })).status, 200);
