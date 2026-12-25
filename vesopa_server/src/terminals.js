@@ -22,6 +22,7 @@
 const express = require('express');
 const { requireAuth, requireTerminal } = require('./auth');
 const training = require('./training');
+const { goDeviceNames } = require('./go_device_names');
 const { lanRoutes, ensureTables: ensureLanTables } = require('./lan');
 
 /** Longest basket we will carry. A bill this size is a runaway, not a round. */
@@ -219,6 +220,12 @@ function terminalRoutes({ pool, broadcast, secret }) {
           [office, since, head]
         );
 
+      // Whose a table is, as people read it, beside the stored name every till
+      // compares: only where the two differ, an iPad that is stored as an iPhone.
+      const names = bills.some((b) => String(b.terminal || '').startsWith('iPhone ('))
+        ? await goDeviceNames(pool, office) : null;
+      const label = (b) => (names && names.of(b.terminal) !== b.terminal ? { terminal_label: names.of(b.terminal) } : {});
+
       res.json({
         // The cursor to send back next time. Taken from the counter rather than
         // from the rows, so a poll that happened to see nothing still moves
@@ -227,6 +234,7 @@ function terminalRoutes({ pool, broadcast, secret }) {
         ...(reset ? { reset: true } : {}),
         bills: bills.map(({ client_changed_at: changedAt, claim_rev: claimRev, ...b }) => ({
           ...b,
+          ...label(b),
           rev: Number(b.rev),
           changed_at: changedAt == null ? null : Number(changedAt),
           claim_rev: claimRev == null ? null : Number(claimRev),

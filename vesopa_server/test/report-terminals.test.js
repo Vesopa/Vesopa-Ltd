@@ -7,7 +7,9 @@
  *   node test/report-terminals.test.js
  */
 const assert = require('assert');
-const { terminalsInUse } = require('../src/reports');
+const { terminalsInUse, runReport } = require('../src/reports');
+const { tillLabels } = require('../src/till_sites');
+const { namesFrom, goDeviceNames } = require('../src/go_device_names');
 
 function pool({ names = [] } = {}) {
   return {
@@ -61,7 +63,62 @@ function pool({ names = [] } = {}) {
   assert.ok(r.includes('Bar'), 'a name given in Sites wins');
   assert.ok(!r.includes('Vesopa Go 3'), 'a hidden one is not offered');
   console.log('  ok  renamed in Sites, and a Vesopa Go handset hidden from reports');
-  console.log('2 passed');
+
+  // An iPad set up when Go called every Apple device an iPhone: its sales stay
+  // under that name, and people read iPad (owner, 2026-12-25).
+  const ipad = 'iPhone (Vesopa Go) 0B63';
+  const reported = [
+    { device_id: 'go-0b63aa', name: ipad, platform: 'ios', form: 'tablet' },
+    { device_id: 'go-51b0aa', name: 'iPhone (Vesopa Go) 51B0', platform: 'ios', form: 'phone' },
+    { device_id: 'go-b2afaa', name: 'Android (Vesopa Go) B2AF', platform: 'android', form: 'tablet' },
+    { device_id: 'go-77ddaa', name: 'iPad (Vesopa Go) 77DD', platform: 'ios', form: 'tablet' },
+  ];
+  const names = namesFrom(reported);
+  assert.strictEqual(names.of(ipad), 'iPad (Vesopa Go) 0B63');
+  assert.strictEqual(names.of(`${ipad} reader`), 'iPad (Vesopa Go) 0B63 reader');
+  for (const same of ['iPhone (Vesopa Go) 51B0', 'Android (Vesopa Go) B2AF', 'iPad (Vesopa Go) 77DD', `${ipad}9`, 'Bar', '', null]) {
+    assert.strictEqual(names.of(same), same);
+  }
+  assert.strictEqual(names.stored('0b63aa'), ipad, 'Terminals has the id without go-');
+  assert.strictEqual(names.stored('nobody'), null);
+  const none = await goDeviceNames({ query: async () => { throw new Error('no such table'); } }, 'v@example.com');
+  assert.strictEqual(none.of(ipad), ipad, 'a list never fails over a name');
+  console.log('  ok  an iPad stored as an iPhone is read as an iPad, and nothing else changes');
+
+  const venue = ({ devices = [], given = [], asked = [] } = {}) => ({
+    async query(sql, args) {
+      asked.push({ sql, args });
+      if (/ALTER TABLE bo_till_names/.test(sql)) return [{}];
+      if (/FROM epos_go_devices/.test(sql)) return [reported];
+      if (/FROM bo_terminals/.test(sql)) return [devices.map((d) => ({ ...d }))];
+      if (/FROM bo_till_names/.test(sql)) return [given];
+      if (/GROUP BY o.terminal/.test(sql) && /FROM epos_orders o\s+WHERE o.email = \?\s+GROUP BY/.test(sql)) {
+        return [[{ terminal: ipad, sales: 5 }, { terminal: 'iPhone (Vesopa Go) 51B0', sales: 2 }]];
+      }
+      return [[]];
+    },
+  });
+  const inUse = await terminalsInUse({ pool: venue(), office: 'v@example.com' });
+  assert.deepStrictEqual(inUse, [
+    { value: ipad, label: 'iPad (Vesopa Go) 0B63', sales: 5 },
+    { value: 'iPhone (Vesopa Go) 51B0', label: 'iPhone (Vesopa Go) 51B0', sales: 2 },
+  ], 'chosen by the stored name');
+  const asked = [];
+  const report = await runReport({ pool: venue({ asked }), office: 'v@example.com', siteName: 'Venue', report: 'financial_summary', period: 'today', terminal: ipad });
+  assert.strictEqual(report.terminalLabel, 'iPad (Vesopa Go) 0B63');
+  assert.ok(asked.some((q) => /o\.terminal = \?/.test(q.sql) && q.args.includes(ipad)), 'its sales are read by the stored name');
+  assert.ok(!asked.some((q) => JSON.stringify(q.args || []).includes('iPad (Vesopa Go) 0B63')), 'and never by the shown one');
+  console.log('  ok  reports show the iPad and still find its sales');
+
+  // Go gives Terminals its id only: its name comes from its own report.
+  const devices = [{ kind: 'go', terminal_no: 3, name: null, device_id: '0b63aa', device_name: null, revoked_at: null }];
+  let l = (await tillLabels(venue({ devices }), 'v@example.com')).of(ipad);
+  assert.strictEqual(l.label, 'Vesopa Go 3');
+  assert.strictEqual(l.ipad, 'iPad (Vesopa Go) 0B63');
+  l = (await tillLabels(venue({ devices, given: [{ terminal: ipad, label: 'Terrace', hidden: 0 }] }), 'v@example.com')).of(ipad);
+  assert.strictEqual(l.label, 'Terrace', 'a name given in Sites still belongs to it');
+  console.log('  ok  a Go device with no name in Terminals is its number in reports');
+  console.log('5 passed');
 })().catch((e) => {
   console.error(e);
   process.exit(1);

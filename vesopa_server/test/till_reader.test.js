@@ -36,7 +36,7 @@ function fakeReaders() {
   };
 }
 
-async function withServer(run) {
+async function withServer(run, extra = {}) {
   let clock = 1_000_000;
   const providers = [];
   const app = express();
@@ -50,6 +50,7 @@ async function withServer(run) {
     now: () => clock,
     setProvider: async (req, provider) => { providers.push(provider); return true; },
     getProvider: async () => providers[providers.length - 1] || '',
+    ...extra,
   }));
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -159,4 +160,26 @@ test('a reader box pairs when a card is tapped on it; unpair clears it', async (
     const late = await call(KITCHEN, 'GET', '/api/till/vesopa-reader/pair/status?till_id=till1&device_id=box1');
     assert.equal(late.body.state, 'expired');
   });
+});
+
+test('a reader named after an iPad that is stored as an iPhone reads iPad, on the till and in the back office', async () => {
+  const stored = 'iPhone (Vesopa Go) 0B63 reader';
+  const pool = {
+    query: async (sql) => {
+      if (/FROM epos_go_devices/.test(sql)) return [[{ device_id: 'go-0b63', name: 'iPhone (Vesopa Go) 0B63', platform: 'ios', form: 'tablet' }]];
+      if (/SELECT \* FROM epos_till_vesopa_readers/.test(sql)) return [[{ till_id: 'till1', kind: 'reader', reader_id: 'box1', reader_name: stored, till_name: 'Bar' }]];
+      return [[]];
+    },
+  };
+  const readers = fakeReaders();
+  readers.api.online = () => [{ reader_id: 'box1', name: stored, live: true }];
+  const auth = (req, res, next) => { req.user = { email: KITCHEN }; next(); };
+  await withServer(async ({ call }) => {
+    const till = (await call(KITCHEN, 'GET', '/api/till/vesopa-reader?till_id=till1')).body;
+    assert.equal(till.paired.name, 'iPad (Vesopa Go) 0B63 reader');
+    assert.equal(till.paired.online, true);
+    assert.deepEqual(till.readers.map((r) => r.name), ['iPad (Vesopa Go) 0B63 reader']);
+    const page = (await call(KITCHEN, 'GET', '/api/backoffice/vesopa-readers')).body;
+    assert.deepEqual(page.links.map((l) => [l.name, l.till_name]), [['iPad (Vesopa Go) 0B63 reader', 'Bar']]);
+  }, { pool, readers, auth });
 });

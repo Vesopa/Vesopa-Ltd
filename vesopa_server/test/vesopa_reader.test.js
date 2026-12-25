@@ -716,3 +716,23 @@ test('test cards: only the named test venues, The Vesopa Kitchen by default', ()
   assert.equal(isTestOffice('info@vesopa.com', {}), false);
   assert.equal(isTestOffice('a@b', { READER_TEST_OFFICES: 'x@y, a@b' }), true);
 });
+
+test('a reader named after an iPad from before Go knew it from an iPhone reads iPad; the stored name stays', async () => {
+  const saved = [];
+  const pool = {
+    query: async (sql, args) => {
+      if (/INSERT INTO bo_vesopa_readers/.test(sql)) saved.push(args[2]);
+      return /FROM epos_go_devices/.test(sql)
+        ? [[{ device_id: 'go-0b63', name: 'iPhone (Vesopa Go) 0B63', platform: 'ios', form: 'tablet' }]] : [[]];
+    },
+  };
+  await withServer(async (call) => {
+    const go = tillToken('kitchen@x');
+    await call(go, 'POST', '/api/go/readers/pair', { reader_id: 'VR-IPAD01', name: 'iPhone (Vesopa Go) 0B63 reader', device_id: 'go-0b63' });
+    await call(go, 'POST', '/api/go/readers/pair', { reader_id: 'VR-BAR001', name: 'Bar reader', device_id: 'go-0b63' });
+    const names = (list) => list.body.readers.map((r) => r.name).sort();
+    assert.deepEqual(names(await call(go, 'GET', '/api/go/readers')), ['Bar reader', 'iPad (Vesopa Go) 0B63 reader']);
+    assert.deepEqual(names(await call(userToken('kitchen@x'), 'GET', '/api/backoffice/readers')), ['Bar reader', 'iPad (Vesopa Go) 0B63 reader']);
+    assert.deepEqual(saved, ['iPhone (Vesopa Go) 0B63 reader', 'Bar reader']);
+  }, undefined, { pool });
+});

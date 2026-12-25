@@ -2,6 +2,7 @@ const express = require('express');
 const { requireAuth, requireTerminal } = require('./auth');
 const tillSeats = require('./till_seats');
 const licences = require('./licences');
+const { goDeviceNames } = require('./go_device_names');
 
 /**
  * The machines in a venue, and what has happened to them.
@@ -360,11 +361,12 @@ function deviceRoutes({ pool, broadcast, secret }) {
   router.get('/api/devices/seats', auth, async (req, res, next) => {
     try {
       const office = await tenantEmail(req);
-      const [limit, seats] = await Promise.all([
+      const [limit, seats, names] = await Promise.all([
         tillSeats.limitFor(pool, office),
         tillSeats.activeSeats(pool, office),
+        goDeviceNames(pool, office),
       ]);
-      res.json({ limit, in_use: seats.length, seats });
+      res.json({ limit, in_use: seats.length, seats: seats.map((s) => ({ ...s, device_name: names.of(s.device_name) })) });
     } catch (e) {
       if (e.code === 'ER_NO_SUCH_TABLE') return res.json({ limit: null, in_use: 0, seats: [] });
       next(e);

@@ -82,6 +82,13 @@ const pool = {
       return [row ? [row] : []];
     }
     if (s.startsWith('SELECT dojo_key_enc FROM epos_express_settings')) return [[]];
+    if (s.startsWith('SELECT * FROM epos_go_devices WHERE office = ?')) {
+      return [[
+        { device_id: 'go-0b63', name: 'iPhone (Vesopa Go) 0B63', platform: 'ios', form: 'tablet' },
+        { device_id: 'go-51b0', name: 'iPhone (Vesopa Go) 51B0', platform: 'ios', form: 'phone' },
+      ]];
+    }
+    if (/^SELECT r.permissions FROM backoffice_users/.test(s)) return [[]];
     if (s.startsWith('SELECT demo_of FROM offices')) return [[{ demo_of: null }]];
     if (s.startsWith('SELECT slug, enabled FROM epos_loyalty_app')) return [loyaltyApps[args[0]] ? [loyaltyApps[args[0]]] : []];
     if (s.startsWith('SELECT members_only FROM epos_loyalty_app')) return [loyaltyApps[args[0]] ? [loyaltyApps[args[0]]] : []];
@@ -415,6 +422,13 @@ async function main() {
     assert.ok(refundCall.url.startsWith('https://api.dojo.tech/'), 'a phone payment is refunded where it was taken');
     assert.ok(refundCall.init.headers.idempotencyKey);
     assert.strictEqual((await go('POST', '/api/tap/payments/pay-0003-abcd/refund', { body: { approved_by: 'Sam' } })).status, 409, 'only paid payments');
+
+    // The venue's Go devices: an iPad stored as an iPhone reads iPad.
+    const boss = require('jsonwebtoken').sign({ sub: 1, email: 'sandbox@venue.test' }, SECRET);
+    const devices = await go('GET', '/api/tap/devices', { auth: boss });
+    assert.strictEqual(devices.status, 200);
+    assert.deepStrictEqual(devices.body.devices.map((d) => [d.device_id, d.name]),
+      [['go-0b63', 'iPad (Vesopa Go) 0B63'], ['go-51b0', 'iPhone (Vesopa Go) 51B0']]);
 
     // Settings cleaning.
     assert.deepStrictEqual(tap.cleanPercents('15, 10,abc,99, 12.5,10'), [10, 12.5, 15]);

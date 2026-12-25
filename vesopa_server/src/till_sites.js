@@ -20,6 +20,7 @@
 const express = require('express');
 const { requireAuth } = require('./auth');
 const { attachAccess, requirePermission } = require('./permissions');
+const { goDeviceNames } = require('./go_device_names');
 
 const missing = (e) => e && (e.code === 'ER_NO_SUCH_TABLE' || e.code === 'ER_BAD_FIELD_ERROR');
 const COLOURS = ['#6d5efc', '#17a673', '#f59f00', '#e5484d', '#0ea5e9', '#d946ef', '#84cc16', '#f97316'];
@@ -80,19 +81,23 @@ function ensureHiddenColumn(db) {
  * that is the key. The name given in Sites (bo_till_names.label) wins;
  * otherwise the terminal number the till was signed in as (bo_terminals):
  * "Terminal 1", or "Vesopa Go 2" for a Go device; otherwise the computer's
- * name as before. Map: computer name -> { label, hidden, suggested }.
+ * name as before, an iPad's as an iPad's (go_device_names.js). Map: computer
+ * name -> { label, hidden, suggested, ipad }.
  */
 async function tillLabels(db, office) {
   const out = new Map();
   let devices = [];
   try {
     [devices] = await db.query(
-      'SELECT kind, terminal_no, name, device_name, revoked_at FROM bo_terminals WHERE office = ?',
+      'SELECT kind, terminal_no, name, device_id, device_name, revoked_at FROM bo_terminals WHERE office = ?',
       [office]
     );
   } catch (e) {
     if (!missing(e)) throw e;
   }
+  // Go tells Terminals its id and not its name, so the name comes from its report.
+  const goNames = await goDeviceNames(db, office);
+  for (const d of devices) if (d.kind === 'go' && !d.device_name) d.device_name = goNames.stored(d.device_id);
   const suggest = (raw) => {
     const match = devices
       .filter((d) => d.device_name === raw || d.name === raw)
@@ -114,10 +119,12 @@ async function tillLabels(db, office) {
   const byName = new Map(names.map((n) => [n.terminal, n]));
   return {
     of(raw) {
-      if (!raw) return { label: raw, hidden: false, suggested: null };
+      if (!raw) return { label: raw, hidden: false, suggested: null, ipad: null };
       const n = byName.get(raw) || {};
-      const suggested = suggest(raw);
-      return { label: (n.label && String(n.label).trim()) || suggested || raw, hidden: !!Number(n.hidden || 0), suggested };
+      const shown = goNames.of(raw);
+      const ipad = shown === raw ? null : shown;
+      const suggested = suggest(raw) || ipad;
+      return { label: (n.label && String(n.label).trim()) || suggested || raw, hidden: !!Number(n.hidden || 0), suggested, ipad };
     },
   };
 }
@@ -162,14 +169,14 @@ function tillSitesRoutes({ pool, broadcast, secret }) {
       const l = labels.of(s.terminal);
       tills.set(s.terminal, {
         terminal: s.terminal, label: n.label || null, site_id: n.site_id || null,
-        suggested: l.suggested, hidden: l.hidden,
+        suggested: l.suggested, ipad: l.ipad, hidden: l.hidden,
         first_sale: s.first_sale, last_sale: s.last_sale, sales_30d: Number(s.sales_30d) || 0,
       });
     }
     for (const n of names) {
       if (!tills.has(n.terminal)) {
         const l = labels.of(n.terminal);
-        tills.set(n.terminal, { terminal: n.terminal, label: n.label, site_id: n.site_id, suggested: l.suggested, hidden: l.hidden, last_sale: null, sales_30d: 0 });
+        tills.set(n.terminal, { terminal: n.terminal, label: n.label, site_id: n.site_id, suggested: l.suggested, ipad: l.ipad, hidden: l.hidden, last_sale: null, sales_30d: 0 });
       }
     }
     return {
@@ -315,7 +322,7 @@ function tillSitesRoutes({ pool, broadcast, secret }) {
         const methods = {};
         for (const x of tenders) if (x.terminal === r.terminal) methods[x.method] = Number(x.total_minor);
         return {
-          terminal: r.terminal, label: t.label || null, site_id: t.site_id || null,
+          terminal: r.terminal, label: t.label || t.ipad || null, site_id: t.site_id || null,
           sales: Number(r.sales), gross_minor: Number(r.gross_minor), tax_minor: Number(r.tax_minor),
           covers: Number(r.covers), last_sale: r.last_sale, tenders: methods,
           refunds: (refunds.get(r.terminal) || {}).n || 0, refunds_minor: (refunds.get(r.terminal) || {}).minor || 0,
@@ -324,7 +331,7 @@ function tillSitesRoutes({ pool, broadcast, secret }) {
       // Tills set up but with no sales in the window still show, at nought.
       for (const t of s.tills) {
         if (!tillRows.some((r) => r.terminal === t.terminal) && (t.site_id || t.label)) {
-          tillRows.push({ terminal: t.terminal, label: t.label, site_id: t.site_id, sales: 0, gross_minor: 0, tax_minor: 0, covers: 0, last_sale: t.last_sale, tenders: {} });
+          tillRows.push({ terminal: t.terminal, label: t.label || t.ipad || null, site_id: t.site_id, sales: 0, gross_minor: 0, tax_minor: 0, covers: 0, last_sale: t.last_sale, tenders: {} });
         }
       }
       const sum = (list, k) => list.reduce((a, r) => a + (Number(r[k]) || 0), 0);

@@ -41,6 +41,7 @@
 
 const express = require('express');
 const { requireTerminal } = require('./auth');
+const { goDeviceNames } = require('./go_device_names');
 
 const KINDS = new Set(['go', 'reader']);
 const TAP_MS = 30 * 1000;
@@ -185,7 +186,9 @@ function tillReaderRoutes({
         .map((t) => ({ kind: 'go', device_id: t.device_id, name: t.name, ready: t.ready !== false, why: t.why || null, busy: t.busy, test_only: false }));
       const boxes = (readers && readers.api ? readers.api.online(req.office) : [])
         .map((r) => ({ kind: 'reader', device_id: r.reader_id, name: r.name, ready: true, why: null, busy: false, test_only: true }));
-      const awake = [...goes, ...boxes];
+      const names = await goDeviceNames(pool, req.office);
+      const awake = [...goes, ...boxes].map((a) => ({ ...a, name: names.of(a.name) }));
+      if (mine) mine.name = names.of(mine.name);
       if (mine) mine.online = awake.some((a) => a.kind === mine.kind && a.device_id === mine.device_id);
       // This till's card provider (Devices, Terminals): 'vesopa' means its Card
       // button goes to the paired reader.
@@ -276,7 +279,8 @@ function tillReaderRoutes({
       try {
         const office = await officeOf(req);
         if (!allowed(office)) return res.json({ allowed: false, links: [] });
-        res.json({ allowed: true, links: await linksOf(office) });
+        const names = await goDeviceNames(pool, office);
+        res.json({ allowed: true, links: (await linksOf(office)).map((l) => ({ ...l, name: names.of(l.name) })) });
       } catch (e) { next(e); }
     });
 
