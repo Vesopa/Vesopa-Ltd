@@ -24,10 +24,10 @@ CONF = "/home/vesopasoftware/conf/web/vesopa.com/nginx.ssl.conf_0vesopa_show"
 NGINX = r"""# The Christmas film on vesopa.com's home page (tool/deploy_vesopa_com.py).
 # Answered before this domain's redirect; delete this file and reload to undo.
 rewrite ^/$ /_show/index.html last;
-rewrite ^/((?:show\.(?:css|js)|opening\.js|archivo-latin\.woff2|favicon\.svg|img/[a-z]+\.(?:webp|png)|film/[a-z0-9-]+\.(?:mp4|m4a|jpg)))$ /_show/$1 last;
+rewrite ^/((?:show\.(?:css|js)|opening\.js|archivo-latin\.woff2|favicon\.(?:svg|ico)|apple-touch-icon\.png|icon-(?:192|512)\.png|site\.webmanifest|robots\.txt|sitemap\.xml|img/[a-z]+\.(?:webp|png)|film/[a-z0-9-]+\.(?:mp4|m4a|jpg)))$ /_show/$1 last;
 location ^~ /_show/ {
     alias SHOW/;
-    types { text/html html; text/css css; text/javascript js; font/woff2 woff2; image/svg+xml svg; image/webp webp; image/png png; image/jpeg jpg; video/mp4 mp4; audio/mp4 m4a; }
+    types { text/html html; text/css css; text/javascript js; font/woff2 woff2; image/svg+xml svg; image/webp webp; image/png png; image/jpeg jpg; video/mp4 mp4; audio/mp4 m4a; image/x-icon ico; application/manifest+json webmanifest; text/plain txt; application/xml xml; }
     charset utf-8;
     add_header Cache-Control "public, max-age=300";
     add_header Strict-Transport-Security "max-age=31536000;" always;

@@ -18,7 +18,7 @@
   var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var size = Math.max(innerWidth, innerHeight * (innerWidth < innerHeight ? 1.2 : 1)) * Math.min(devicePixelRatio || 1, 2) > 1500 ? 1080 : 720;
   if (navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || ''))) size = 720;
-  var vids = [$('va'), $('vb')], front = 0, at = -1, held = false, t0 = 0, spent = 0, LONG = 6, refused = false;
+  var vids = [$('va'), $('vb')], front = 0, at = -1, held = false, t0 = 0, spent = 0, LONG = 6, refused = false, moving = false, away = false, solo = false;
   var ticks = [], words = document.querySelector('.words'), view = $('view'), show = $('show');
 
   R.forEach(function (r, i) {
@@ -26,37 +26,70 @@
     b.appendChild(document.createElement('i')); b.addEventListener('click', function () { go(i); }); $('ticks').appendChild(b); ticks.push(b.firstChild);
     var c = document.createElement('a'); c.className = 'card'; c.href = r[4]; c.style.setProperty('--at', r[5] + '%');
     c.innerHTML = '<img loading="lazy" alt="" width="640" height="400"><b></b><span></span><em></em>';
-    c.children[0].src = '/film/' + r[0] + '-s.jpg'; c.children[1].textContent = r[1]; c.children[2].textContent = r[2]; c.children[3].textContent = r[3]; $('grid').appendChild(c);
+    c.children[0].src = '/film/' + r[0] + '-s.jpg?v=7'; c.children[1].textContent = r[1]; c.children[2].textContent = r[2]; c.children[3].textContent = r[3]; $('grid').appendChild(c);
   });
 
   // ---- Sound ---------------------------------------------------------------------
-  // Phones and browsers give none until somebody asks for it, so there is a button.
-  // Two players, both opened by that one tap: iOS then lets each be used again.
-  var ears = [new Audio(), new Audio()], ear = 0, loud = false, now = null, bell = $('sound');
-  function src(e, name) { var u = '/film/' + name + '.m4a'; if (e.dataset.n !== name) { e.dataset.n = name; e.src = u; e.load(); } }
-  /** Plays name from `from` seconds; what sounded before stops. */
-  function sound(name, from, loop) {
-    now = name ? { name: name, at: performance.now() - (from || 0) * 1000, loop: !!loop } : null;
-    ears[ear].pause();
-    if (!loud || !name) return;
-    ear ^= 1; var e = ears[ear]; src(e, name); e.loop = !!loop;
-    var go = function () { try { if (!loop || from) e.currentTime = from || 0; } catch (x) { /* not yet */ } };
-    go(); e.play().then(function () { if (!now || now.name !== name) e.pause(); }).catch(function () {});
+  // Phones and browsers give none until somebody touches the page. The first touch
+  // anywhere opens it, and the button says so. One sound engine plays every piece,
+  // ready in memory, and follows the film's own clock: never a player of its own per
+  // scene, which iPhones and iPads stop between scenes.
+  var AC = window.AudioContext || window.webkitAudioContext, ctx = null, want = null, live = null, quiet = false, bufs = {}, tries = {}, bell = $('sound'), hum = null;
+  try { ctx = AC ? new AC() : null; } catch (e) { ctx = null; }
+  function fetched(name) {
+    if (!ctx || bufs[name] || (tries[name] || 0) > 2) return;
+    bufs[name] = 'on its way'; tries[name] = (tries[name] || 0) + 1;
+    fetch('/film/' + name + '.m4a?v=7').then(function (r) { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(function (a) {
+      return new Promise(function (ok, no) { var p = ctx.decodeAudioData(a, ok, no); if (p && p.then) p.then(ok, no); });
+    }).then(function (b) { bufs[name] = b; }).catch(function () { bufs[name] = null; });
   }
-  function soon(name) { if (loud) src(ears[ear ^ 1], name); }
-  function label() { bell.textContent = loud ? 'Mute' : 'Sound on'; bell.setAttribute('aria-pressed', String(loud)); bell.classList.toggle('off', !loud); }
-  bell.addEventListener('click', function () {
-    loud = !loud; label();
-    if (!loud) { ears.forEach(function (e) { e.pause(); }); return; }
-    var other = ears[ear]; src(other, 'tick'); other.muted = true; other.play().then(function () { if (other !== ears[ear]) { other.pause(); } other.muted = false; }).catch(function () { other.muted = false; });
-    if (at >= 0) sound(R[at][0], spent); else if (now) sound(now.name, now.loop ? 0 : (performance.now() - now.at) / 1000, now.loop);
+  function on() { return !!ctx && !quiet && ctx.state === 'running'; }
+  function drop(slow) {
+    if (!live) return;
+    var l = live, t = ctx.currentTime, f = slow || .03; live = null;
+    try { l.vol.gain.cancelScheduledValues(t); l.vol.gain.setValueAtTime(l.vol.gain.value, t); l.vol.gain.linearRampToValueAtTime(0, t + f); l.node.stop(t + f + .02); } catch (e) { /* over already */ }
+  }
+  /** Every frame: is the right piece sounding, at the right place? */
+  function follow() {
+    var t = want && on() && !document.hidden && !solo ? want.at() : null;
+    if (t === null) { drop(); return; }
+    var b = bufs[want.name]; if (!b || !b.duration) { if (live && live.name !== want.name) drop(); fetched(want.name); return; }
+    if (live && live.name === want.name) { if (want.loop || live.over || Math.abs(ctx.currentTime - live.base - t) < .11) return; }
+    if (!want.loop && t > b.duration - .05) return;
+    drop(live && live.name === 'last' ? .7 : 0);
+    // Wireless headphones are late: they are given the sound that much earlier.
+    var late = Math.min(.35, ctx.outputLatency || 0), from = Math.max(0, want.loop ? t % b.duration : t + late), n = ctx.createBufferSource(), v = ctx.createGain(), c = ctx.currentTime;
+    n.buffer = b; n.loop = !!want.loop; v.gain.setValueAtTime(0, c); v.gain.linearRampToValueAtTime(1, c + .02); n.connect(v); v.connect(ctx.destination);
+    if (from >= b.duration) return;
+    var l = live = { name: want.name, node: n, vol: v, base: c - t }; n.onended = function () { l.over = true; }; n.start(0, from);
+  }
+  /** Names the piece, and a function that says how many seconds into it we are (null: silence for now). */
+  function sound(name, at, loop) { want = name ? { name: name, at: at, loop: !!loop } : null; if (name) fetched(name); }
+  function since(from) { var t = performance.now(); return function () { return (performance.now() - t) / 1000 + (from || 0); }; }
+  function label() {
+    if (!ctx) { bell.hidden = true; return; }
+    var yes = on(); bell.classList.toggle('off', !yes); bell.lastElementChild.textContent = yes ? 'Mute' : 'Tap for sound'; bell.setAttribute('aria-label', yes ? 'Mute the sound' : 'Turn the sound on');
+  }
+  /** Only inside a touch, a click or a key. */
+  function wake() {
+    if (!ctx) return;
+    quiet = false;
+    // An iPhone or iPad set to silent still plays a film's sound: this says that it is one.
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; else if (/iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) { hum = hum || new Audio('/film/none.m4a'); hum.loop = true; var h = hum.play(); if (h) h.catch(function () {}); } } catch (e) { /* older: as it is */ }
+    try { var n = ctx.createBufferSource(); n.buffer = ctx.createBuffer(1, 1, 22050); n.connect(ctx.destination); n.start(0); } catch (e) { /* no matter */ }
+    var p = ctx.resume(); if (p && p.then) p.then(label, label);
+  }
+  if (ctx) ctx.onstatechange = label;
+  bell.addEventListener('click', function () { if (on()) { quiet = true; drop(); if (hum) hum.pause(); ctx.suspend(); label(); } else wake(); });
+  ['touchend', 'pointerup', 'click', 'keydown'].forEach(function (k) {
+    document.addEventListener(k, function (e) { if (ctx && !quiet && ctx.state !== 'running' && e.key !== 'Escape' && !bell.contains(e.target)) wake(); }, true);
   });
   label();
 
   function ready(v, i) {
-    var src = '/film/' + R[i][0] + '-' + size + '.mp4';
+    var src = '/film/' + R[i][0] + '-' + size + '.mp4?v=7';
     if (v.dataset.src === src) return;
-    v.dataset.src = src; v.style.setProperty('--at', R[i][5] + '%'); v.style.backgroundImage = 'url(/film/' + R[i][0] + '.jpg)'; v.poster = '/film/' + R[i][0] + '.jpg'; v.preload = 'auto'; v.src = src;
+    v.dataset.src = src; v.style.setProperty('--at', R[i][5] + '%'); v.style.backgroundImage = 'url(/film/' + R[i][0] + '.jpg?v=7)'; v.poster = '/film/' + R[i][0] + '.jpg?v=7'; v.preload = 'auto'; v.src = src;
   }
 
   function go(i) {
@@ -68,18 +101,20 @@
     words.classList.remove('in'); void words.offsetWidth; words.classList.add('in');
     ticks.forEach(function (t, k) { t.style.setProperty('--p', k < at ? 1 : 0); });
     spent = 0; t0 = performance.now(); view.style.setProperty('--p', 0);
-    document.documentElement.classList.add('showing'); if (!held && !still) { sound(r[0], 0); setTimeout(function () { soon(R[(at + 1) % R.length][0]); }, 1500); } else sound(null);
+    document.documentElement.classList.add('showing'); moving = false; if (still) sound(null); else { sound(r[0], function () { return moving && !held && !away ? spent : null; }); setTimeout(function () { fetched(R[(at + 1) % R.length][0]); }, 900); }
     if (!held && !still) { refused = false; var p = v.play(); if (p) p.catch(function (e) { if (e && e.name === 'NotAllowedError') refused = true; }); } // the still picture stays, the clock goes on
   }
 
   // The scene's own clock: the film's when it runs, the wall's when the browser will not play it.
   function beat(now) {
-    requestAnimationFrame(beat);
+    requestAnimationFrame(beat); run(now); follow();
+  }
+  function run(now) {
     if (at < 0 || still) { t0 = now; return; }
     if (held || away || document.hidden) { t0 = now; return; }
-    var v = vids[front], run = !v.paused && v.readyState > 2, waits = !refused && v.readyState < 3 && !v.error && now - t0 < 5000 && spent === 0;
+    var v = vids[front], runs = !v.paused && v.readyState > 2, waits = !refused && v.readyState < 3 && !v.error && now - t0 < 5000 && spent === 0;
     if (waits) return;
-    if (run) spent = v.currentTime; else spent += Math.min(.1, (now - t0) / 1000);
+    moving = true; if (runs) spent = v.currentTime; else spent += Math.min(.1, (now - t0) / 1000);
     t0 = now;
     var p = Math.min(1, spent / (LONG - .08)); view.style.setProperty('--p', p); ticks[at].style.setProperty('--p', p);
     if (p >= 1 || v.ended) go(at + 1);
@@ -87,7 +122,7 @@
 
   function hold(on) {
     held = on; $('hold').textContent = on ? 'Play' : 'Pause'; $('hold').setAttribute('aria-pressed', String(on));
-    if (on) { vids[front].pause(); ears[ear].pause(); } else { t0 = performance.now(); vids[front].play().catch(function () {}); if (at >= 0) sound(R[at][0], spent); }
+    if (on) vids[front].pause(); else { t0 = performance.now(); vids[front].play().catch(function () {}); }
   }
   $('hold').addEventListener('click', function () { if (still) { go(at + 1); return; } hold(!held); });
   if (still) $('hold').textContent = 'Next';
@@ -95,18 +130,20 @@
     if (document.querySelector('.vo') || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowRight') go(at + 1); else if (e.key === 'ArrowLeft') go(at - 1);
   });
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) { ears[ear].pause(); return; }
-    if (at >= 0 && !held && !away && !still) sound(R[at][0], spent); else if (at < 0 && now) sound(now.name, now.loop ? 0 : (performance.now() - now.at) / 1000, now.loop);
-  });
-  var x0 = null, away = false;
+  // Back from another app or a phone call: the sound was put to sleep, and wakes with the page.
+  document.addEventListener('visibilitychange', function () { if (document.hidden) follow(); else if (ctx && !quiet && !bell.classList.contains('off')) ctx.resume(); });
+  var x0 = null;
   show.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
   show.addEventListener('touchend', function (e) { if (x0 === null) return; var d = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(d) > 60) go(at + (d < 0 ? 1 : -1)); }, { passive: true });
   if ('IntersectionObserver' in window) new IntersectionObserver(function (e) {
     var seen = e[0].isIntersecting; if (at < 0 || still || held) return;
-    if (seen) { t0 = performance.now(); vids[front].play().catch(function () {}); if (away) sound(R[at][0], spent); } else { vids[front].pause(); ears[ear].pause(); }
+    if (seen) { t0 = performance.now(); vids[front].play().catch(function () {}); } else vids[front].pause();
     away = !seen;
   }, { threshold: .15 }).observe(show);
+
+  // The film in one piece has its own sound: the show above keeps quiet while it plays.
+  var whole = $('whole');
+  whole.addEventListener('play', function () { solo = true; }); ['pause', 'ended'].forEach(function (k) { whole.addEventListener(k, function () { solo = false; }); });
 
   $('again').addEventListener('click', function () { scrollTo({ top: 0 }); if (!still) hold(false); vids[front].pause(); at = -1; document.documentElement.classList.remove('showing'); open(); });
 
@@ -134,8 +171,8 @@
         last = left;
         var h = Math.floor(left / 3600), m = Math.floor(left / 60) % 60, c = left % 60;
         // The last ten are counted on the bauble itself.
-        if (left <= 10 && !still) { if (!box.classList.contains('lit')) sound('last', Math.max(0, 10 - ms / 1000)); box.classList.add('lit'); }
-        else if (!still && (!now || now.name !== 'tick')) sound('tick', 0, true);
+        if (left <= 10 && !still) { if (!box.classList.contains('lit')) sound('last', function () { return Math.max(0, 10 - (to() - time()) / 1000); }); box.classList.add('lit'); }
+        else if (!still && (!want || want.name !== 'tick')) sound('tick', since(2 - ms / 1000 % 2), true);
         n.textContent = left <= 10 && !still ? String(left || '') : (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (c < 10 ? '0' : '') + c;
         n.classList.remove('t'); void n.offsetWidth; n.classList.add('t');
       }
@@ -148,7 +185,7 @@
 
   function open() {
     var start = function () { go(0); };
-    var greet = function () { ready(vids[1], 0); if (!still) setTimeout(function () { if (at < 0) sound('open', 0); }, 0); if (window.VesopaOpening && !still) window.VesopaOpening.play({ go: 'See our 2026', last: 'Our 2026, in ten short scenes', onEnd: start }); else start(); };
+    var greet = function () { ready(vids[1], 0); if (!still) setTimeout(function () { if (at < 0) sound('open', since(0)); }, 0); if (window.VesopaOpening && !still) window.VesopaOpening.play({ go: 'See our 2026', last: 'Our 2026, in ten short scenes', onEnd: start }); else start(); };
     var early = time() < DAY && !/[?&]now=1/.test(location.search);
     $('clock').classList.toggle('eve', early);
     if (early) { countdown(function () { return DAY; }, greet); return; }
@@ -164,6 +201,7 @@
     }).catch(function () {});
   }
 
+  ['last', 'open', 'r1'].forEach(fetched);
   requestAnimationFrame(beat);
   var ask = /[?&]scene=(\d+)/.exec(location.search);
   if (ask) go(Number(ask[1]) - 1);
