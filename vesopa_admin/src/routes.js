@@ -310,7 +310,13 @@ router.get('/venues/find', signedIn, allow('licences.view', 'epos'), async (req,
 });
 
 /** Where a button on a venue list goes back to: only ever a page of this console with venues on it. */
-const listAddress = (raw) => (/^\/(venues(\/\d+)?)?(\?[\w=&%.+'()!*~-]*)?$/.test(String(raw || '')) ? String(raw) : '/venues');
+function listAddress(raw) {
+  const m = /^\/(venues(?:\/(\d+))?)?(?:\?([\w=&%.+'()!*~-]*))?$/.exec(String(raw || ''));
+  if (!m) return '/venues';
+  const words = m[3] ? `?${m[3]}` : '';
+  if (m[2]) return `/venues/${Number(m[2])}${words}`;
+  return m[1] ? `/venues${words}` : `/${words}`;
+}
 
 /** Keep a venue at the top for this admin, or stop. */
 router.post('/venues/:id/star', signedIn, csrf, allow('licences.view', 'epos'), async (req, res, next) => {

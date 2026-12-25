@@ -26,6 +26,7 @@ const LOOKS = {
 const END = '2027-01-07';
 const DRESSED = /^\/(club|teams|fixtures|whats-on|clubhouse|membership|contact|archive|news(\/[^/]+)?)?\/?$/;
 const VERSION = String(Date.now()).slice(-8);
+const PHOTO_END = '</picture></div>';
 
 const ukDay = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
 
@@ -57,8 +58,10 @@ function dress(html, look) {
     .replace('</head>', `<link rel="stylesheet" href="/css/season.css?v=${VERSION}">\n</head>`);
   if (home) {
     // The squad's photo gives way, and is not fetched behind the new picture.
-    out = out.replace(/<div class="hero-photo" aria-hidden="true"><picture[\s\S]*?<\/picture><\/div>/, air);
-    if (!out.includes('class="season-pic"')) out = out.replace(/<section class="hero"[^>]*>/, (m) => m + air);
+    const from = out.indexOf('<div class="hero-photo" aria-hidden="true"><picture');
+    const end = from < 0 ? -1 : out.indexOf(PHOTO_END, from);
+    if (end > 0) out = out.slice(0, from) + air + out.slice(end + PHOTO_END.length);
+    else { const at = out.indexOf('>', out.indexOf('<section class="hero"')) + 1; out = out.slice(0, at) + air + out.slice(at); }
     out = out.replace('<h1 class="hero-title">', `<p class="season-hello reveal"><b lang="cy">${l.cy}</b> <span>${l.en}</span></p>\n      <h1 class="hero-title">`);
   } else {
     out = out.replace('<section class="page-hero">', `<section class="page-hero">${air}`);

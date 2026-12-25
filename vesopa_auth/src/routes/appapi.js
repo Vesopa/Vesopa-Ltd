@@ -375,7 +375,8 @@ const byAddress = (bucket) => async (req, res, next) => {
   }
 };
 
-router.post('/api/app/venue-access', byAddress('app-venue-access-ip'), async (req, res, next) => {
+const venueAccessByAddress = byAddress('app-venue-access-ip');
+router.post('/api/app/venue-access', venueAccessByAddress, async (req, res, next) => {
   try {
     const auth = await authenticate(req);
     if (auth.error) return problem(res, 401, auth.error, auth.description || 'Client authentication failed.');
