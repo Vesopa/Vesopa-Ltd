@@ -38,6 +38,7 @@
  */
 
 const crypto = require('node:crypto');
+const tags = require('./reader_tags');
 
 const TYPES = new Set(['uid', 'sun', 'phone', 'vas', 'gst', 'tag', 'wallet_fp']);
 const TECHS = new Set(['ntag213', 'ntag215', 'ntag216', 'ntag', 'ultralight', 'ntag424', 'classic', 'isodep', 'phone', 'applepass', 'googlepass', 'tag']);
@@ -153,6 +154,9 @@ function credentialStore(pool, { now = () => Date.now() } = {}) {
   /** The stored form of a credential (a sun credential is hashed by its checked tag id: phase 5). */
   const hashOf = (office, cred) => crypto.createHmac('sha256', venueKey(office)).update(`${cred.type === 'sun' ? 'uid' : cred.type}:${cred.identity || cred.value}`).digest('hex');
 
+  /** What a venue's written cards are encrypted with (reader_tags.js): made from its key here, and never used for anything else. */
+  const cardKey = (office) => Buffer.from(crypto.hkdfSync('sha256', venueKey(office), Buffer.alloc(0), 'Vesopa written member card 1', 32));
+
   const publicRow = (r) => r && ({
     ref: refOf(r.hash), type: r.type, tech: r.tech, holder_kind: r.holderKind, holder_id: r.holderId,
     status: r.status, label: r.label, created_at: new Date(r.createdAt).toISOString(),
@@ -191,6 +195,10 @@ function credentialStore(pool, { now = () => Date.now() } = {}) {
       if (r.status !== 'active') return { outcome: 'refused', reason: r.status, holder: publicRow(r) };
       return { outcome: 'ok', holder: publicRow(r) };
     },
+    /** The code for a card of this venue: the number, encrypted; null when there is no number to put on it. */
+    seal: (office, number) => tags.seal(cardKey(office), number),
+    /** The number on a written card of this venue, decrypted, or null. Who may use it is resolve()'s to say. */
+    unseal: (office, cred) => (cred && cred.type === 'tag' && keys.has(office) ? tags.unseal(cardKey(office), cred.value) : null),
     /** The venue, other than this one, a written card belongs to. For test venues only. */
     elsewhere(office, cred) {
       if (!cred || cred.type !== 'tag') return null;

@@ -17,6 +17,7 @@ const { vesopaReaderRoutes } = require('../src/vesopa_reader');
 const { firmwareStore, signedText } = require('../src/reader_firmware');
 const { deviceStore, masked, boardOf } = require('../src/reader_devices');
 const creds = require('../src/reader_credentials');
+const tags = require('../src/reader_tags');
 
 const KITCHEN = 'manager@vesopa.co.uk';  // the test venue (reader_test_cards.js)
 const MEMBER = '11111111-2222-3333-4444-555555555555';
@@ -113,9 +114,33 @@ test('what it read last: the whole number at the test venue, four digits anywher
   }
 });
 
+test('what goes on a card is the number, encrypted: only its own venue\'s key opens it', () => {
+  const key = crypto.randomBytes(32);
+  for (const number of ['1', '0012', '105000123', '9999999999999999999']) {
+    const token = tags.seal(key, number);
+    assert.match(token, tags.TOKEN);
+    assert.equal(tags.unseal(key, token), number);
+    assert.notEqual(tags.seal(key, number), token, 'no two writes look alike');
+    assert.equal(tags.unseal(crypto.randomBytes(32), token), null, 'another key');
+    const bytes = Buffer.from(token, 'base64url');
+    for (let i = 0; i < 128; i++) { const b = Buffer.from(bytes); b[i >> 3] ^= 1 << (i & 7); assert.equal(tags.unseal(key, b.toString('base64url')), null, 'one bit changed'); }
+  }
+  for (const no of [null, '', 'A12', '12345678901234567890', '11111111-2222-3333-4444-555555555555']) assert.equal(tags.seal(key, no), null);
+  for (let i = 0; i < 200; i++) assert.equal(tags.unseal(key, tags.newToken()), null, 'an older card has only random bits');
+  assert.equal(tags.unseal(key, 'short'), null);
+
+  const store = creds.credentialStore(null);
+  const token = store.seal('club@a', '105000123');
+  const cred = creds.credentialOf({ type: 'tag', value: token, uid: '04A1B2C3D4E5F6' });
+  assert.equal(store.unseal('club@a', cred), '105000123');
+  assert.equal(store.unseal('club@b', cred), null);
+  store.seal('club@b', '1');
+  assert.equal(store.unseal('club@b', cred), null, 'each venue has its own key');
+});
+
 test('writing a card: named on the next tap, a copy refused, written again for someone else, wiped', async (t) => {
   const credentials = creds.credentialStore(null);
-  const { call, pair } = await start(t, { credentials, customerExists: async (_o, id) => id === MEMBER || id === OTHER });
+  const { call, pair } = await start(t, { credentials, customerExists: async (_o, id) => id === MEMBER || id === OTHER, numberOf: async (_o, id) => ({ [MEMBER]: '105000123', [OTHER]: '500777' }[id] || null) });
   const token = await pair(KITCHEN, 'VR-WRITE1');
   await call(token, 'POST', '/api/reader/hello', { ...HELLO, write: undefined });
   await call(ADMIN, 'POST', '/api/admin/readers/VR-WRITE1/register', {});
@@ -151,18 +176,32 @@ test('writing a card: named on the next tap, a copy refused, written again for s
   const first = await write({ holder_id: MEMBER, name: 'Ann Jones' });
   assert.match(first.url, /^https:\/\/go\.vesopaepos\.com\/mc\/[A-Za-z0-9_-]{22}$/);
   assert.equal(first.result.outcome, 'ok');
-  assert.match(first.result.message, /Written for Ann Jones/);
+  assert.match(first.result.message, /Written for Ann Jones, encrypted\./);
+  assert.ok(!Buffer.from(first.token, 'base64url').includes(Buffer.from('105000123')) && !first.url.includes('105000123'));
   let r = await tap(first.token);
-  assert.deepEqual([r.outcome, r.holder.id, r.credential.type], ['ok', MEMBER, 'tag']);
+  assert.deepEqual([r.outcome, r.holder.id, r.credential.type, r.sealed], ['ok', MEMBER, 'tag', true]);
+  // The number that came off the card, in admin's list (a test venue: all of it), and for Vesopa Go's own read.
+  const last = async () => (await call(ADMIN, 'GET', `${api}/live`)).body.reads[0];
+  assert.deepEqual([(await last()).kind, (await last()).card], ['written', '105000123']);
+  await call(till(KITCHEN), 'POST', '/api/go/readers/VR-WRITE1/jobs', { id: 'job-go01', kind: 'read' });
+  await call(token, 'GET', '/api/reader/jobs');
+  await call(token, 'POST', '/api/reader/jobs/job-go01/result', { status: 'read', card: { scheme: 'tag', uid: UID }, credential: { type: 'tag', value: first.token, uid: UID, tech: 'ntag215' } });
+  await new Promise((done) => setTimeout(done, 20));
+  const go = (await call(till(KITCHEN), 'GET', '/api/go/readers/VR-WRITE1/jobs/job-go01')).body.job.result;
+  assert.deepEqual([go.card.uid, go.sealed], ['105000123', true]);
+  assert.match(go.message, /on an NFC card, decrypted: a member of this venue/);
   r = await tap(first.token, '04FFFFFFFFFFFF');
   assert.deepEqual([r.outcome, r.reason], ['unknown', 'tag_unknown'], 'the same code on another chip is a copy');
   assert.match(r.message, /a copy/);
+  assert.notEqual((await last()).card, '105000123', 'a copy gives no number');
 
   // For another venue's member: this test reader says whose it is, and does not name them.
   const second = await write({ holder_id: OTHER, office: 'club@p', name: 'Dai Jones' }, first.token);
   assert.equal((await tap(first.token)).reason, 'tag_unknown', 'what was on it before is gone');
   r = await tap(second.token);
-  assert.deepEqual([r.reason, r.venue, r.holder], ['other_venue', 'Pontardawe RFC', undefined]);
+  assert.deepEqual([r.reason, r.venue, r.holder, r.sealed], ['other_venue', 'Pontardawe RFC', undefined, true]);
+  assert.match(r.message, /decrypted and read correctly/);
+  assert.equal((await last()).card, '500777');
 
   // Cancelled, but the reader was already writing: the card is known all the same.
   const { job: late } = (await call(ADMIN, 'POST', `${api}/write`, { holder_id: MEMBER, name: 'Ann Jones' })).body;

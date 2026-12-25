@@ -192,10 +192,21 @@ permanently". From admin.vesopa.com > Readers > a reader: find the member, press
 **Write to a card**, hold the card on the reader. On NTAG213/215/216 and on MIFARE
 Classic with its factory keys (`tag.h`).
 
-- What goes on is `https://go.vesopaepos.com/mc/<22 random characters>`. Who they
-  stand for is on the server, tied to the chip's own id, so a copy on another card
-  is refused. A phone that taps the card sees a page that says it is a member card
-  and nothing about whose.
+- What goes on is `https://go.vesopaepos.com/mc/<22 characters>`: the member's card
+  number, encrypted (AES-256; owner, 2026-12-25: "encrypted, similar like Google
+  Smart Tap ... it just decrypts and it reads the data"). The key is on the Vesopa
+  server only, one for each venue (`seal()` in `vesopa_server/src/reader_tags.js`), so
+  the reader passes on what it cannot read, as with a Wallet card. A member with no
+  number gets random characters instead, as cards written before did; those still work.
+- The server also keeps whom each card was written for, tied to the chip's own id, so a
+  copy on another card is refused, and blocking or removing a card works at once. A
+  phone that taps the card sees a page that says it is a member card and nothing about
+  whose.
+- It is not Smart Tap: a plain card always says the same thing, where a phone proves
+  itself anew at every tap. It tests all of the way from the card to the member except
+  the phone's own part.
+- Held loosely, a card of ours used to be taken for a plain one now and then. From
+  0.12.3 the reader asks it again, five times, before it believes that.
 - Nothing is locked: the card can be written again, or wiped. A card that holds
   something else is left alone unless **Replace what is on it** is ticked.
 - Every reader from 0.12.0 on reads them, in every job and role; check-in taps are

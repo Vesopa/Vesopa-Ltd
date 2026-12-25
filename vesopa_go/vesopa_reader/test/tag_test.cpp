@@ -143,6 +143,28 @@ int main() {
   gone.here = false;
   CHECK(write(gone, url(CODE1)) == tag::MOVED);
 
+  // look() says when a card could not be read, so that it is asked again and not taken for a plain one.
+  {
+    char c[23];
+    for (Sim s : {Sim::ntag(144), Sim::classic()}) {
+      CHECK(tag::look(s.card(), c) == tag::DONE && !c[0]);
+      CHECK(write(s, url(CODE1)) == tag::DONE);
+      again(&s);
+      CHECK(tag::look(s.card(), c) == tag::DONE && !strcmp(c, CODE1));
+      s.here = false;
+      CHECK(tag::look(s.card(), c) == tag::MOVED && !c[0]);
+      s.here = true;
+      again(&s);
+      CHECK(tag::look(s.card(), c) == tag::DONE && !strcmp(c, CODE1));
+    }
+    Sim own = Sim::classic();
+    own.key = {1, 2, 3, 4, 5, 6};
+    CHECK(tag::look(own.card(), c) == tag::PROTECTED && !c[0]);
+    Sim phone;
+    phone.kind = tag::OTHER;
+    CHECK(tag::look(phone.card(), c) == tag::WRONG_CARD && !c[0]);
+  }
+
   CHECK(tag::kindOf(0x08, 4) == tag::CLASSIC && tag::kindOf(0x18, 4) == tag::CLASSIC && tag::kindOf(0x00, 7) == tag::TYPE2);
   CHECK(tag::kindOf(0x20, 4) == tag::OTHER && tag::kindOf(0x28, 4) == tag::OTHER && tag::kindOf(0x00, 4) == tag::OTHER);
 

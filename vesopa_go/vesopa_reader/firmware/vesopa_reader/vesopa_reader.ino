@@ -47,7 +47,7 @@
 #include "smart_tap.h"
 #include "tag.h"
 
-#define FW_VERSION "0.12.2"
+#define FW_VERSION "0.12.3"
 // Found in the built file by tool/release_firmware.py, so a release is never named the wrong version.
 static const char FW_MARK[] = "vesopa-reader-fw:" FW_VERSION;
 
@@ -361,6 +361,7 @@ static void takePasses(JsonArray a) {
 // Looks for a card. With passes wanted, iPhones nearby are asked for the membership card in between.
 static bool findCard(pn532::Target &t, bool passes) {
   static bool asking = false;
+  static uint32_t fresh = 0;
   if (passes != asking) {
     asking = passes;
     pn532::findRetries(passes ? 0x00 : 0x05);
@@ -368,7 +369,13 @@ static bool findCard(pn532::Target &t, bool passes) {
   }
   if (pn532::find(t)) {
     if (passes) pn532::thruTimeout(0x0A);  // a tag's own questions need the usual time
+    fresh = millis();
     return true;
+  }
+  // Nothing for a while: the field goes off for a moment, which wakes a card left half way through a read.
+  if (millis() - fresh > 1500) {
+    pn532::fieldReset();
+    fresh = millis();
   }
   if (passes) {
     pn532::thruTimeout(0x05);  // nothing answers it: 1.6 ms
@@ -584,10 +591,22 @@ static tag::Card tagCard(pn532::Target &t) {
   tagField = &t;
   return {apduFn, tagAgain, nullptr, tag::kindOf(t.sak, t.uidLen), t.uid, t.uidLen};
 }
-// The code on a card we wrote, or "".
-static String writtenCode(pn532::Target &t) {
+// The code on a card we wrote, or "". again: the card could not be read this time. Held loosely, a card of
+// ours looks like one with its own keys, and was taken for a plain card (0.12.3): it gets five goes.
+static String writtenCode(pn532::Target &t, bool &again) {
+  static uint8_t goes = 0;
+  again = false;
+  if (t.isoDep()) return String();
   char c[tag::CODE + 1];
-  return !t.isoDep() && tag::readCode(tagCard(t), c) ? String(c) : String();
+  const tag::Outcome o = tag::look(tagCard(t), c);
+  if (o == tag::DONE || o == tag::WRONG_CARD) goes = 0;
+  else if (++goes < 5) again = true;
+  else goes = 0;
+  if (again) {
+    pn532::release();
+    pn532::fieldReset();  // so the card starts afresh
+  }
+  return String(c);
 }
 
 static void bcdDate(uint8_t out[3]) {
@@ -791,7 +810,15 @@ static void cardTick() {
     }
   }
   // A card one of our readers wrote: its code, tied to this chip.
-  const String own = (job.fromCloud || mine) && job.kind != "pay" ? writtenCode(t) : String();
+  bool again = false;
+  const String own = (job.fromCloud || mine) && job.kind != "pay" ? writtenCode(t, again) : String();
+  if (again) {
+    rlog("the card could not be read whole: trying again");
+    Guard g;
+    job.prompt = "Hold the card flat and still on the reader";
+    quietUntil = millis() + 60;
+    return;
+  }
   if (own.length()) {
     bool phone;
     const char *tech = techOf(t, phone);
@@ -945,7 +972,9 @@ static void roleTick() {
     if ((int32_t)(passQuietUntil - millis()) < 1500) passQuietUntil = millis() + 1500;  // until it is taken away
     return;
   }
-  const String own = writtenCode(t);  // a card one of our readers wrote
+  bool again = false;
+  const String own = writtenCode(t, again);  // a card one of our readers wrote
+  if (again) return;
   bool phone;
   const char *tech = techOf(t, phone);
   // An NTAG 424 DNA's SUN message, kept as its two parts (the queue keeps 48 bytes a tap).
