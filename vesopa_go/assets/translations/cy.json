@@ -3063,5 +3063,7 @@
  "Take it off the bill": "Ei dynnu oddi ar y bil",
  "We do not know yet if {0} went back, so it is still on the bill. Check it before you try anything else.": "Nid ydym yn gwybod eto a aeth {0} yn ôl, felly mae'n dal ar y bil. Gwiriwch ef cyn i chi roi cynnig ar ddim arall.",
  "Checking asks for the same refund: the customer gets the money back once only.": "Mae gwirio'n gofyn am yr un ad-daliad: dim ond unwaith y mae'r cwsmer yn cael yr arian yn ôl.",
- "Check the refund": "Gwirio'r ad-daliad"
+ "Check the refund": "Gwirio'r ad-daliad",
+ "Some of this bill was paid on another till. {0} is left to pay.": "Cafodd rhan o'r bil hwn ei thalu ar dil arall. Mae {0} ar ôl i'w dalu.",
+ "The card terminal had no connection, so no card was asked for. Nothing was taken.": "Doedd gan y derfynell gardiau ddim cysylltiad, felly ni ofynnwyd am gerdyn. Ni chymerwyd dim."
 }

@@ -15,6 +15,7 @@ import 'package:vesopa_go/counter/data/lite_state.dart';
 import 'package:vesopa_go/counter/data/open_cards.dart';
 import 'package:vesopa_go/counter/ui/pay_page.dart';
 import 'package:vesopa_go/counter/ui/qr_pay_page.dart';
+import 'package:vesopa_go/counter/ui/split_sheet.dart';
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
@@ -67,10 +68,33 @@ class _Api extends TapApi {
   @override
   Future<Map<String, dynamic>> qrStatus(String id) async => _qr(id);
 
+  /// What a cancelled code turns into; null for no signal.
+  String? qrCancelled = 'cancelled';
+  @override
+  Future<Map<String, dynamic>> qrCancel(String id) async {
+    qr = qrCancelled ?? (throw const TapApiError(0, 'No connection'));
+    return _qr(id);
+  }
+
   @override
   Future<Map<String, dynamic>> stripeReaders() async => {'readers': const <Object>[]};
+
+  /// The answer to "what became of it?" takes until this is done.
+  Completer<void>? slow;
   @override
-  Future<Map<String, dynamic>> machinePayment(String id) async => _of(id);
+  Future<Map<String, dynamic>> machinePayment(String id) async {
+    await slow?.future;
+    return _of(id);
+  }
+
+  /// What the clerk said of the customer's signature.
+  final signed = <bool>[];
+  @override
+  Future<Map<String, dynamic>> answerSignature(String id, {required bool accepted, String? by}) async {
+    signed.add(accepted);
+    return {'id': id};
+  }
+
   @override
   Future<Map<String, dynamic>> payment(String id) async => _of(id);
   @override
@@ -89,7 +113,7 @@ void main() {
   late ProviderContainer box;
   late String bill;
 
-  Future<void> open(WidgetTester tester, _Api api, {PaymentService? service, String provider = 'dojo', void Function(String bill)? before}) async {
+  Future<void> open(WidgetTester tester, _Api api, {PaymentService? service, String provider = 'dojo', void Function(String bill)? before, Map<String, dynamic> go = const {}}) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -99,16 +123,16 @@ void main() {
     ]);
     addTearDown(box.dispose);
     addTearDown(() => StripeMachines.usable.value = null);
-    final go = box.read(tapProvider.notifier);
-    go.debugLoad({
+    final session = box.read(tapProvider.notifier);
+    session.debugLoad({
       'staff': [],
       'products': [],
-      'config': {'tap_provider': provider, 'tips': false},
+      'config': {'tap_provider': provider, 'tips': false, 'go': go},
     }, venue: const Venue(name: 'The Vesopa Kitchen', office: 'kitchen@venue.test', mode: VenueMode.connected),
         clerk: Clerk(id: 1, name: 'Sam', pin: '1234', permissions: ''));
     await box.read(liteSettingsProvider.notifier).set(cardVia: provider == 'dojo' ? 'machine' : 'tap');
-    bill = go.openTab('Sale').id;
-    go.addLine(bill, const Product(id: 'p1', name: 'Coffee', priceMinor: 250, category: 'c1'));
+    bill = session.openTab('Sale').id;
+    session.addLine(bill, const Product(id: 'p1', name: 'Coffee', priceMinor: 250, category: 'c1'));
     before?.call(bill);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: box,
@@ -433,11 +457,208 @@ void main() {
     await finish(tester);
   });
 
+  Future<void> showCode(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('pay-qr')));
+    await wait(tester, 1);
+    expect(find.byType(QrPayPage), findsOneWidget);
+  }
+
+  testWidgets('QR Pay: the app was closed while the customer paid: found when the bill is opened', (tester) async {
+    final api = _Api();
+    late String kept;
+    await open(tester, api);
+    await showCode(tester);
+    expect(open_().single.via, 'qr');
+    kept = (await SharedPreferences.getInstance()).getString('go_open_card_payments')!;
+    await finish(tester);
+    await tester.pumpWidget(const SizedBox());
+
+    api.qrCancelled = 'paid';
+    await open(tester, api, before: (bill) {
+      final [one as Map] = jsonDecode(kept) as List;
+      SharedPreferences.setMockInitialValues({'go_open_card_payments': jsonEncode([{...one, 'bill': bill}])});
+    });
+    await wait(tester, 2);
+    final paid = filed().single.payments.single;
+    expect((paid.kind, paid.reference, paid.amountMinor), ('qr', 'qr:qri-1', 250));
+    expect(open_(), isEmpty);
+    await finish(tester);
+  });
+
+  testWidgets('QR Pay: no signal does not keep the clerk on the code, and the bill asks later', (tester) async {
+    final api = _Api()..qrCancelled = null;
+    await open(tester, api);
+    await showCode(tester);
+    await tester.binding.handlePopRoute();
+    await wait(tester, 1);
+    expect(find.byType(QrPayPage), findsNothing);
+    expect(find.textContaining('We do not know yet if £2.50'), findsOneWidget);
+    expect(billNow()!.dueMinor, 250);
+    api.qrCancelled = 'paid';
+    await press(tester, 'Check payment status');
+    await wait(tester, 1);
+    expect(find.text('Payment approved!'), findsOneWidget);
+    expect(filed().single.payments.single.reference, 'qr:qri-1');
+    await finish(tester);
+  });
+
+  testWidgets('QR Pay: cancelled by the clerk leaves nothing on the bill', (tester) async {
+    final api = _Api();
+    await open(tester, api);
+    await showCode(tester);
+    await tester.binding.handlePopRoute();
+    await wait(tester, 1);
+    expect(find.byType(QrPayPage), findsNothing);
+    expect(open_(), isEmpty);
+    expect(billNow()!.dueMinor, 250);
+    await finish(tester);
+  });
+
+  testWidgets('QR Pay: paid while the clerk types an email address', (tester) async {
+    final api = _Api();
+    await open(tester, api);
+    await showCode(tester);
+    await tester.tap(find.byKey(const ValueKey('qr-email')));
+    await wait(tester, 1);
+    expect(find.text('Email the pay link'), findsOneWidget);
+    api.qr = 'paid';
+    await wait(tester, 6);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Payment approved!'), findsOneWidget);
+    expect(filed().single.payments.single.reference, 'qr:qri-1');
+    await finish(tester);
+  });
+
+  /// A card payment on the bill whose answer was lost.
+  Future<void> lose(WidgetTester tester, int amountMinor, {Map<String, int> items = const {}}) async {
+    final control = PayControl();
+    unawaited(box.read(openCardsProvider.notifier).follow(
+          billId: bill,
+          amountMinor: amountMinor,
+          via: 'machine',
+          items: items,
+          control: control,
+          take: () async {
+            await control.onRef!('lost-1', known: true);
+            return const PaymentOutcome(PayResult.uncertain, paymentId: 'lost-1');
+          },
+        ));
+    await wait(tester, 1);
+    expect(open_(), hasLength(1));
+  }
+
+  testWidgets('a share split by item, paid but its answer lost: its items are paid once', (tester) async {
+    final api = _Api()..lost = const TapApiError(0, 'No connection');
+    await open(tester, api, go: const {'split_next_prompt': false}, before: (bill) {
+      box.read(tapProvider.notifier).addLine(bill, const Product(id: 'p2', name: 'Cake', priceMinor: 300, category: 'c1'));
+    });
+    await tester.tap(find.text('Split bill'));
+    await wait(tester, 1);
+    final split = tester.widget<GoSplitSheet>(find.byType(GoSplitSheet));
+    final coffee = billNow()!.lines.first.id;
+    split.plan.shares.add(GoShare()..items[coffee] = 1);
+    Navigator.of(tester.element(find.byType(GoSplitSheet))).pop<GoSplitResult>((plan: split.plan, pay: 0, print: null));
+    await wait(tester, 1);
+    await card(tester);
+    await wait(tester, 90);
+    api.answer = (_) => {'state': 'paid'};
+    await press(tester, 'Check payment status');
+    await wait(tester, 1);
+    expect(billNow()!.dueMinor, 300);
+    expect(billNow()!.lines.first.paidQuantity, 1);
+    // The next one is for whatever the clerk types.
+    await tester.tap(find.byKey(const ValueKey('pay-cash')));
+    await wait(tester, 1);
+    expect(filed().single.payments, hasLength(2));
+    expect(box.read(tapProvider).lastClosed!.lines.first.paidQuantity, 1);
+    await finish(tester);
+  });
+
+  testWidgets('found paid while another card is asked for: that one is called off', (tester) async {
+    final api = _Api()
+      ..answer = ((_) => {'state': 'paid'})
+      ..slow = Completer()
+      ..onCancel = {'state': 'cancelled'};
+    await open(tester, api, before: (bill) {
+      SharedPreferences.setMockInitialValues({
+        'go_open_card_payments': jsonEncode([
+          {'ask': 'lost-1', 'ref': 'lost-1', 'bill': bill, 'amount': 250, 'via': 'machine', 'known': true, 'at': DateTime.now().toIso8601String()},
+        ]),
+      });
+    });
+    await tester.tap(find.byKey(const ValueKey('pay-card')));
+    await wait(tester, 1);
+    await tester.tap(find.byKey(const ValueKey('another-card')));
+    await wait(tester, 1);
+    expect(api.started, hasLength(1));
+    api.slow!.complete();
+    api.answer = (id) => {'state': id == 'lost-1' ? 'paid' : 'waiting'};
+    await wait(tester, 4);
+    expect(api.cancels, 1);
+    expect(find.text('Payment approved!'), findsOneWidget);
+    expect(filed().single.payments.single.reference, 'lost-1');
+    await finish(tester);
+  });
+
+  testWidgets('asked about from two places at once: told once', (tester) async {
+    final api = _Api()
+      ..answer = ((_) => {'state': 'paid'})
+      ..slow = Completer();
+    await open(tester, api, before: (bill) {
+      SharedPreferences.setMockInitialValues({
+        'go_open_card_payments': jsonEncode([
+          {'ask': 'lost-1', 'ref': 'lost-1', 'bill': bill, 'amount': 100, 'via': 'machine', 'known': true, 'at': DateTime.now().toIso8601String()},
+        ]),
+      });
+    });
+    await press(tester, 'Check payment status');
+    api.slow!.complete();
+    await wait(tester, 1);
+    expect(find.text('£1.00 taken. £1.50 left to pay.'), findsOneWidget);
+    await wait(tester, 5);
+    expect(find.text('£1.00 taken. £1.50 left to pay.'), findsNothing);
+    expect(billNow()!.tenders, hasLength(1));
+    await finish(tester);
+  });
+
+  testWidgets('Back while the device is being asked: no card is asked for after it', (tester) async {
+    final api = _Api()..answer = (_) => {'state': 'waiting'};
+    final ready = Completer<String?>();
+    await open(tester, api, provider: 'stripe', service: _Slow(api, ready.future));
+    await card(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 50));
+    // The page is still sliding away.
+    expect(find.byType(PayPage), findsOneWidget);
+    ready.complete(null);
+    await wait(tester, 2);
+    expect(find.byType(PayPage), findsNothing);
+    expect(api.started, isEmpty);
+    await finish(tester);
+  });
+
+  testWidgets('a cancel the machine refused: the screen follows the machine again', (tester) async {
+    final api = _Api()..answer = (_) => {'state': 'waiting'};
+    await open(tester, api);
+    await card(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('stop-card')));
+    api.answer = (_) => {'state': 'waiting', 'prompt': 'Enter PIN'};
+    await wait(tester, 3);
+    expect(find.text('Cancelling on the card machine…'), findsNothing);
+    expect(find.text('The customer is entering their PIN'), findsOneWidget);
+    api.answer = (_) => {'state': 'paid'};
+    await wait(tester, 4);
+    await finish(tester);
+  });
+
   group('the bill\'s own pay sheet', () {
-    Future<void> sheet(WidgetTester tester, _Api api) async {
+    Future<void> sheet(WidgetTester tester, _Api api, {int lost = 0}) async {
       await open(tester, api);
       Navigator.of(tester.element(find.byType(PayPage))).pushReplacement(MaterialPageRoute<void>(builder: (_) => BillPage(billId: bill)));
       await wait(tester, 1);
+      if (lost > 0) await lose(tester, lost);
       await tester.tap(find.text('Take payment £2.50'));
       await wait(tester, 1);
       expect(find.byType(PaySheet), findsOneWidget);
@@ -480,6 +701,120 @@ void main() {
       await wait(tester, 2);
       expect(filed().single.payments.single.reference, api.started.single);
       expect(find.byType(PaySheet), findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets('a question the payment ended under does not take Cancel away from the next', (tester) async {
+      final api = _Api()..answer = (_) => {'state': 'waiting'};
+      await sheet(tester, api);
+      await tester.tap(find.text('Pay on the card machine'));
+      await wait(tester, 1);
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Cancel this card payment?'), findsOneWidget);
+      api.answer = (_) => {'state': 'failed'};
+      await wait(tester, 3);
+      expect(find.text('Cancel this card payment?'), findsNothing);
+      api
+        ..answer = ((_) => {'state': 'waiting'})
+        ..onCancel = {'state': 'cancelled'};
+      await tester.tap(find.text('Pay on the card machine'));
+      await wait(tester, 1);
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const ValueKey('stop-card')));
+      await wait(tester, 3);
+      expect(api.cancels, 1);
+      expect(find.text('Cancelled. Nothing was taken.'), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets('found paid while the clerk is asked about another: no second payment', (tester) async {
+      final api = _Api()
+        ..answer = ((_) => {'state': 'paid'})
+        ..slow = Completer();
+      await sheet(tester, api, lost: 100);
+      await tester.tap(find.text('Pay on the card machine'));
+      await wait(tester, 1);
+      expect(find.text('Take another card payment?'), findsOneWidget);
+      api.slow!.complete();
+      await wait(tester, 1);
+      expect(tester.takeException(), isNull);
+      if (find.byKey(const ValueKey('another-card')).evaluate().isNotEmpty) await tester.tap(find.byKey(const ValueKey('another-card')));
+      await wait(tester, 2);
+      expect(api.started, isEmpty);
+      expect(billNow()!.dueMinor, 150);
+      expect(find.byType(PaySheet), findsNothing);
+      expect(find.byType(BillPage), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets('asked twice what became of it: only the sheet closes', (tester) async {
+      final api = _Api()
+        ..answer = ((_) => {'state': 'paid'})
+        ..slow = Completer();
+      await sheet(tester, api, lost: 100);
+      await tester.tap(find.text('Check payment status'));
+      await tester.tap(find.text('Check payment status'));
+      await wait(tester, 1);
+      api.slow!.complete();
+      await wait(tester, 2);
+      expect(billNow()!.dueMinor, 150);
+      expect(find.byType(PaySheet), findsNothing);
+      expect(find.byType(BillPage), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets('asked, and still not known: said on the sheet', (tester) async {
+      final api = _Api()..answer = (_) => {'state': 'waiting'};
+      await sheet(tester, api, lost: 100);
+      await press(tester, 'Check payment status');
+      await wait(tester, 1);
+      expect(find.descendant(of: find.byType(PaySheet), matching: find.text('We do not know yet. Check the payment before taking it again.')), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets('paid on another till while the sheet was open: nothing more is taken', (tester) async {
+      for (final key in const ['Pay on the card machine', 'Cash']) {
+        final api = _Api()..answer = (_) => {'state': 'paid'};
+        await sheet(tester, api);
+        box.read(tapProvider.notifier).addTender(bill, Tender(id: 'there-$key', amountMinor: 100, kind: 'cash', at: DateTime.now(), clerk: 'Ann'));
+        await tester.pump();
+        await tester.tap(find.text(key));
+        await wait(tester, 3);
+        expect(tester.takeException(), isNull);
+        expect(api.started, isEmpty);
+        expect(billNow()!.dueMinor, 150, reason: key);
+        expect(find.byType(PaySheet), findsNothing);
+        await finish(tester);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('paid, but the bill was closed some other way: said on the sheet', (tester) async {
+      final api = _Api()..answer = (_) => {'state': 'waiting'};
+      await sheet(tester, api);
+      await tester.tap(find.text('Pay on the card machine'));
+      await wait(tester, 1);
+      box.read(openCardsProvider.notifier).putOnBill(bill, Tender(id: 'cash-1', amountMinor: 250, kind: 'cash', at: DateTime.now(), clerk: 'Sam'));
+      api.answer = (_) => {'state': 'paid'};
+      await wait(tester, 4);
+      expect(find.textContaining('£2.50 was taken, but this bill is already closed'), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets('the customer\'s signature is the clerk\'s to check', (tester) async {
+      final api = _Api()..answer = (_) => {'state': 'signature'};
+      await sheet(tester, api);
+      await tester.tap(find.text('Pay on the card machine'));
+      await wait(tester, 2);
+      expect(api.signed, isEmpty);
+      expect(find.text('Check the signature'), findsOneWidget);
+      api.answer = (_) => {'state': 'failed'};
+      await tester.tap(find.text('Decline'));
+      await wait(tester, 3);
+      expect(api.signed, [false]);
+      expect(find.textContaining('The signature was declined'), findsOneWidget);
       await finish(tester);
     });
   });

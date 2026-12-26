@@ -190,6 +190,10 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
   late final PaymentService _tillPay = tillPayments(ref.read(apiProvider));
   late final TapSession _session;
 
+  /// Held on to like [_session]: a payment that ends when this page is gone
+  /// still has a till waiting for its answer.
+  late final TapApi _api;
+
   TerminalAsk? _ask;
   PayStep? _step;
   PaymentOutcome? _result;
@@ -211,6 +215,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     // The venue's live connection: a till asking to pair, or a new amount,
     // heard at once instead of at the next hello.
     _session = ref.read(tapProvider.notifier)..terminalNudge = _nudged;
+    _api = ref.read(apiProvider);
     WakelockPlus.enable().catchError((Object _) {});
     unawaited(_ready());
     _listenLocally();
@@ -436,14 +441,13 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
   }
 
   Future<void> _tell(TerminalAsk ask, String status, {PayStep? step, PaymentOutcome? outcome, bool uncertain = false}) async {
-    final session = ref.read(tapProvider.notifier);
     // The verdict matters more than anything else this page sends: tried
     // until it lands, for as long as the page is open.
     for (var attempt = 0; attempt < (outcome == null ? 1 : 30); attempt++) {
       try {
-        await ref.read(apiProvider).terminalUpdate(
+        await _api.terminalUpdate(
               ask.id,
-              deviceId: session.deviceId,
+              deviceId: _session.deviceId,
               status: status,
               step: step?.name,
               paymentId: outcome?.paymentId,
@@ -470,15 +474,31 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
         uncertain: done['uncertain'] == true,
       );
 
+  /// The server told that this device has the till's payment, before any card
+  /// is asked for: what it says of it now, or null when it cannot be told.
+  /// "started" is the only yes. The till may have cancelled it a moment ago, or
+  /// been told that nobody picked it up, and heard "nothing was taken"
+  /// (2026-12-26: the card was asked for all the same).
+  Future<String?> _pickUp(TerminalAsk ask) async {
+    for (var tries = 0; tries < 3 && mounted; tries++) {
+      try {
+        final r = await _api.terminalUpdate(ask.id, deviceId: _session.deviceId, status: 'started', step: PayStep.preparing.name, gateway: 'stripe');
+        return '${r['status']}';
+      } on TapApiError catch (e) {
+        if (!unreached(e.status)) return 'gone';
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    }
+    return null;
+  }
+
   Future<void> _take(TerminalAsk ask) async {
     final control = PayControl();
     // The till can look the payment up from here on, should this device go.
-    final api = ref.read(apiProvider);
-    final device = ref.read(tapProvider.notifier).deviceId;
     control.onRef = (id, {required known}) async {
       if (!id.startsWith('pi_')) return;
-      unawaited(api
-          .terminalUpdate(ask.id, deviceId: device, status: 'started', paymentId: id, gateway: 'stripe')
+      unawaited(_api
+          .terminalUpdate(ask.id, deviceId: _session.deviceId, status: 'started', paymentId: id, gateway: 'stripe')
           .then((_) {}, onError: (Object _) {}));
     };
     setState(() {
@@ -491,15 +511,22 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     unawaited(HapticFeedback.mediumImpact());
     // Over the local link the till is already following here: the server is
     // told without holding up the card.
+    PaymentOutcome? not;
     if (ask.lan) {
       unawaited(_tell(ask, 'started', step: PayStep.preparing));
     } else {
-      await _tell(ask, 'started', step: PayStep.preparing);
+      final status = await _pickUp(ask);
+      if (status == null) {
+        not = PaymentOutcome(PayResult.unavailable, message: tr('The card terminal had no connection, so no card was asked for. Nothing was taken.'));
+      } else if (status != 'started') {
+        if (mounted) _clear();
+        return;
+      }
     }
     PaymentOutcome outcome;
     try {
       // Vesopa Tap to Pay only, whatever card machine the venue uses.
-      outcome = await _tillPay.take(
+      outcome = not ?? await _tillPay.take(
             amountMinor: ask.amountMinor,
             billRef: ask.reference,
             clerk: ask.clerk ?? ask.from,

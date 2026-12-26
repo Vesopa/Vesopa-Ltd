@@ -21,7 +21,7 @@ import '../../counter/data/lite_state.dart';
 import '../../counter/data/open_cards.dart';
 import '../../counter/ui/open_card_bar.dart';
 import '../../counter/ui/payment_tabs.dart' show canTapHere;
-import '../../counter/ui/qr_pay_page.dart' show showQrPay;
+import '../../counter/ui/qr_pay_page.dart' show takeQrPay;
 import '../pay_motion.dart';
 import '../theme.dart';
 import '../gateway_mark.dart';
@@ -49,6 +49,9 @@ class _PaySheetState extends ConsumerState<PaySheet> {
   PayControl? _control;
   bool _busy = false;
   VoidCallback? _unask;
+
+  /// Why this sheet is to close: what it asks for is no longer what is due.
+  String? _over;
 
   int get _tip => tipPercent(widget.amountMinor, _tipPercent);
 
@@ -104,14 +107,49 @@ class _PaySheetState extends ConsumerState<PaySheet> {
     }
   }
 
-  Future<void> _check(OpenCard card) async =>
-      _found(await ProviderScope.containerOf(context, listen: false).read(openCardsProvider.notifier).check(card));
+  /// Asked, and answered on the sheet itself: a bar at the foot of the page is
+  /// behind it.
+  Future<void> _check(OpenCard card) async {
+    final gateway = ref.read(cardGatewayProvider)?.label ?? tr('The bank');
+    setState(() => _outcome = PaymentOutcome(PayResult.uncertain, message: tr('Asking {0} what happened to this payment…', [gateway])));
+    final end = await ProviderScope.containerOf(context, listen: false).read(openCardsProvider.notifier).check(card);
+    if (end.paid) return _found(end);
+    if (mounted) setState(() => _outcome = end.outcome ?? const PaymentOutcome(PayResult.uncertain));
+  }
 
   /// Paid: it is on the bill, and this sheet asked for money no longer due.
   void _found(CardEnd end) {
     if (!mounted) return tellCardEnd(end);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(cardEndWords(end) ?? tr('Cancelled. Nothing was taken.'))));
-    if (end.paid && _control == null) Navigator.pop(context, true);
+    _close(cardEndWords(end)!);
+  }
+
+  /// Closes this sheet and says why, once, with any question or code on top of
+  /// it. A card being asked for is called off first, and seen to its end.
+  void _close(String words) {
+    if (_over != null) return;
+    _over = words;
+    final control = _control;
+    control == null ? _leave() : control.cancel();
+  }
+
+  void _leave() {
+    final sheet = ModalRoute.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_over!)));
+    // Put away by hand a moment ago.
+    if (sheet?.isActive != true) return;
+    Navigator.of(context)
+      ..popUntil((r) => r == sheet)
+      ..pop(true);
+  }
+
+  /// Whether the bill still has this much to pay. Another till may have taken
+  /// some of it, or all, while this sheet was open: then it closes.
+  bool _stillDue() {
+    if (!mounted || _over != null || ModalRoute.of(context)?.isActive == false) return false;
+    final due = ref.read(tapProvider).bills[widget.bill.id]?.dueMinor ?? 0;
+    if (due >= widget.amountMinor) return true;
+    _close(due <= 0 ? tr('This bill is no longer open') : tr('Some of this bill was paid on another till. {0} is left to pay.', [money(due)]));
+    return false;
   }
 
   void _pay(String via) => via == 'qr' ? _qr() : _card(via);
@@ -121,14 +159,11 @@ class _PaySheetState extends ConsumerState<PaySheet> {
     if (_busy) return;
     _busy = true;
     try {
-      if (!await _another() || !mounted) return;
+      if (!await _another() || !_stillDue() || !mounted) return;
       _via = 'qr';
-      final paid = await showQrPay(context, bill: widget.bill, amountMinor: widget.amountMinor + _tip);
-      if (paid == null || !mounted) return;
-      final id = 'qr-${paid.intentId}';
-      setState(() => _outcome = PaymentOutcome(PayResult.paid, paymentId: id));
-      HapticFeedback.heavyImpact();
-      _settle('qr', id, reference: 'qr:${paid.intentId}');
+      final cards = ProviderScope.containerOf(context, listen: false).read(openCardsProvider.notifier);
+      final end = await takeQrPay(context, cards, bill: widget.bill, amountMinor: widget.amountMinor, tipMinor: _tip, items: widget.items);
+      if (end != null) _ended(end);
     } finally {
       _busy = false;
     }
@@ -144,7 +179,7 @@ class _PaySheetState extends ConsumerState<PaySheet> {
     if (open == null) return true;
     final answer = await askAnotherCard(context, open);
     if (answer == AnotherCard.check) await _check(open);
-    return answer == AnotherCard.take;
+    return answer == AnotherCard.take && _over == null;
   }
 
   /// One press at a time, and always an answer.
@@ -184,8 +219,8 @@ class _PaySheetState extends ConsumerState<PaySheet> {
         return;
       }
     }
-    if (!mounted) return;
-    final control = PayControl();
+    if (!_stillDue()) return;
+    final control = PayControl(checkSignature: () => askSignature(mounted ? context : null));
     setState(() {
       _step = PayStep.preparing;
       _outcome = null;
@@ -222,15 +257,22 @@ class _PaySheetState extends ConsumerState<PaySheet> {
     );
     _control = null;
     _unask?.call();
-    if (end == null) return;
-    // On its bill already, whether or not this sheet is still here.
+    if (end != null) _ended(end);
+  }
+
+  /// How a payment ended: on its bill already, whether or not this sheet is
+  /// still here.
+  void _ended(CardEnd end) {
     if (!mounted) return tellCardEnd(end);
+    if (_over != null && !end.paid && !end.uncertain) return _leave();
     setState(() {
       _outcome = end.outcome;
       _step = null;
       _closesBill = end.sale != null;
     });
-    if (end.paid) HapticFeedback.heavyImpact();
+    if (!end.paid) return;
+    HapticFeedback.heavyImpact();
+    if (!end.onBill) sayBillGone(context, cardEndWords(end)!);
   }
 
   /// Back while the card is being asked for.
@@ -242,21 +284,23 @@ class _PaySheetState extends ConsumerState<PaySheet> {
     if (stop) control.cancel();
   }
 
-  void _settle(String kind, String id, {String? reference}) {
-    final s = ref.read(tapProvider);
-    _closesBill = (s.bills[widget.bill.id]?.dueMinor ?? 0) - widget.amountMinor <= 0;
-    ref.read(tapProvider.notifier).addTender(
+  void _takeCash() {
+    // Not beside a card that is about to be asked for.
+    if (_busy || !_stillDue()) return;
+    final put = ref.read(openCardsProvider.notifier).putOnBill(
           widget.bill.id,
           Tender(
-              id: id,
+              id: DateTime.now().microsecondsSinceEpoch.toString(),
               amountMinor: widget.amountMinor,
-              tipMinor: kind == 'cash' ? 0 : _tip,
-              kind: kind,
+              kind: 'cash',
               at: DateTime.now(),
-              clerk: s.clerk?.name ?? '',
-              reference: reference),
+              clerk: ref.read(tapProvider).clerk?.name ?? ''),
           items: widget.items,
         );
+    setState(() {
+      _cash = true;
+      _closesBill = put.sale != null;
+    });
   }
 
   Future<void> _receipt() async {
@@ -336,7 +380,7 @@ class _PaySheetState extends ConsumerState<PaySheet> {
         PayStep.pin => tr('The customer is entering their PIN'),
         PayStep.signature => tr('Check the customer\'s signature'),
         PayStep.cancelling => tr('Cancelling on the card machine…'),
-        PayStep.confirming => tr('Confirming with Dojo…'),
+        PayStep.confirming => tr('Authorising with the bank'),
         PayStep.done => tr('Done'),
       };
       return SafeArea(
@@ -360,10 +404,7 @@ class _PaySheetState extends ConsumerState<PaySheet> {
       for (final w in ways.skip(1)) OutlinedButton.icon(onPressed: () => _pay(w.via), icon: Icon(w.icon), label: Text(w.label, textAlign: TextAlign.center)),
       if (config.allowCash)
         OutlinedButton.icon(
-          onPressed: () {
-            _settle('cash', DateTime.now().microsecondsSinceEpoch.toString());
-            setState(() => _cash = true);
-          },
+          onPressed: _takeCash,
           icon: const Icon(Icons.payments_rounded),
           label: Text(tr('Cash')),
         ),

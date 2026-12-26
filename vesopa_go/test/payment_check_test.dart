@@ -30,6 +30,17 @@ class _Sheet implements Pay {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+/// Has the payment, and then takes its time to say it cannot be reached.
+class _Slow extends TapApi {
+  @override
+  Future<Map<String, dynamic>> terminalPay({required String deviceId, required int amountMinor, String? reference, required String from, String? clerk, String? id}) async => {'id': id};
+  @override
+  Future<Map<String, dynamic>> terminalRequest(String id) async {
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    throw const TapApiError(0, 'No connection');
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final asked = <String>[];
@@ -210,6 +221,52 @@ void main() {
       sendUntilAnswered<void>(() async => throw n++ == 0 ? const TapApiError(0, 'No signal') : const TapApiError(409, 'Busy')),
       throwsA(isA<TapApiError>().having(answerLost, 'lost', isTrue)),
     );
+  });
+
+  test('QR Pay: paid, or its code is called off, and nothing said until it is known', () async {
+    for (final (answer, result) in const [
+      ((200, {'status': 'paid', 'intent_id': 'pi_dojo'}), (PayResult.paid, 'qr-pi_dojo')),
+      ((200, {'status': 'cancelled', 'intent_id': 'pi_dojo'}), (PayResult.cancelled, 'qr-pi_dojo')),
+      ((409, {'error': 'The customer may be paying now.'}), (null, null)),
+      ((0, <String, Object?>{}), (null, null)),
+    ]) {
+      expect(await look('qr-ask:qr-abc', {'POST /api/tap/qr/qr-abc/cancel': answer}), result);
+    }
+  });
+
+  test('an older server that says "not here": certain only after its own answer, not the gateway\'s', () async {
+    // 504 from the server in front, which gave up while the payment was being started.
+    Future<PaymentOutcome> take((int, Map<String, Object?>) first) => DojoCardMachine(office({'POST /api/tap/payments': first})).take(amountMinor: 250);
+    expect((await take((504, const {}))).result, PayResult.uncertain);
+    expect((await take((502, const {'error': 'The card machine did not start: busy'}))).result, PayResult.unavailable);
+  });
+
+  test('a cancel for a Teya machine that never got there is sent again, not called refused', () async {
+    SharedPreferences.setMockInitialValues({'go_teya_machine': 'T1'});
+    var refused = 0;
+    final control = PayControl()
+      ..onCancelRefused = (() => refused += 1)
+      ..cancel();
+    final o = await TeyaCardMachine(office({
+      'POST /api/till/teya/payments': (201, {'id': 'pr_1'}),
+      'POST /api/till/teya/payments/pr_1/cancel': [(0, <String, Object?>{}), (200, <String, Object?>{})],
+      'GET /api/till/teya/payments/pr_1': [(200, {'id': 'pr_1', 'final': false}), (200, {'id': 'pr_1', 'final': true, 'outcome': 'cancelled'})],
+    }), const TeyaSettings(enabled: true), tillName: 'Till').take(amountMinor: 250, control: control);
+    expect(o.result, PayResult.cancelled);
+    expect(refused, 0);
+    expect(asked.where((a) => a.endsWith('/cancel')), hasLength(2));
+  });
+
+  test('a Go terminal on a network that never answers: the clerk is not held for half an hour', () async {
+    final o = await takeOnGoTerminal(
+      _Slow(),
+      terminal: const GoTerminalChoice('dev-1', 'Bar phone'),
+      amountMinor: 250,
+      from: 'Till',
+      every: Duration.zero,
+      quiet: const Duration(milliseconds: 100),
+    ).timeout(const Duration(seconds: 1));
+    expect(o.result, PayResult.uncertain);
   });
 
   test('refused after it was written down: crossed out again, so no bar stays on the bill', () async {

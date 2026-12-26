@@ -4,9 +4,11 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 import '../../data/models.dart' show money;
+import '../../ui/adaptive.dart';
 import '../../ui/go_frame.dart' show goNavigator;
 import '../../ui/theme.dart';
 import '../data/open_cards.dart';
@@ -85,6 +87,39 @@ Future<bool> askStopCard(BuildContext context, {required void Function(VoidCallb
       },
     ) ??
     false;
+
+/// The card machine asks the clerk to check the customer's signature
+/// (Dojo TS-05/TS-08). An alert with the destructive choice on the left,
+/// as Apple's guidelines lay a two-button alert out. [page] is null when the
+/// one that asked for the card is gone: it is asked wherever the clerk is.
+Future<bool> askSignature(BuildContext? page) async {
+  final context = page ?? goNavigator.currentContext;
+  if (context == null) return true;
+  HapticFeedback.mediumImpact();
+  final ok = await showAdaptiveDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => AlertDialog.adaptive(
+      title: Text(tr('Check the signature')),
+      content: Text(tr('Compare the customer\'s signature on the card machine\'s slip with the one on the back of their card.')),
+      actions: [
+        adaptiveAction(c, label: tr('Decline'), destructive: true, onPressed: () => Navigator.pop(c, false)),
+        adaptiveAction(c, label: tr('Accept'), primary: true, onPressed: () => Navigator.pop(c, true)),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
+/// Money taken for a bill that was closed some other way: it stays up until
+/// it has been read.
+void sayBillGone(BuildContext context, String words) => showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        content: Text(words),
+        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('OK')))],
+      ),
+    );
 
 /// How [end] is told when the page that asked for the card is gone.
 void tellCardEnd(CardEnd end) {

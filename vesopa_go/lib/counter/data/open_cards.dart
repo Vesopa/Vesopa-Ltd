@@ -77,7 +77,14 @@ class OpenCard {
 
   /// The payment on the bill once it is paid, known by [paymentId].
   Tender tender(String paymentId) => Tender(
-        id: paymentId, amountMinor: amountMinor, tipMinor: tipMinor, kind: via, at: DateTime.now(), clerk: clerk, reference: paymentId);
+        id: paymentId,
+        amountMinor: amountMinor,
+        tipMinor: tipMinor,
+        kind: via,
+        at: DateTime.now(),
+        clerk: clerk,
+        // On the bill QR Pay's are known by qr:<the payment's own id>.
+        reference: via == 'qr' ? paymentId.replaceFirst('qr-', 'qr:') : paymentId);
 }
 
 /// How a card payment stands: null [outcome] when nobody could say.
@@ -188,8 +195,15 @@ class OpenCards extends Notifier<List<OpenCard>> {
     return _settle(card ?? as(outcome.paymentId ?? ''), outcome);
   }
 
+  /// Look-ups running now: asked for twice, it is one question and one answer.
+  final _looking = <String, Future<CardEnd>>{};
+
   /// What became of [card], looked up and, when it is certain, settled.
-  Future<CardEnd> check(OpenCard card) async {
+  Future<CardEnd> check(OpenCard card) => _looking[card.ask] ??= _check(card).whenComplete(() {
+        _looking.remove(card.ask);
+      });
+
+  Future<CardEnd> _check(OpenCard card) async {
     if (card.ref.isEmpty || isRunning(card)) return CardEnd(card, null);
     // Teya's own software has to be running before it can be asked.
     if (card.ref.startsWith(teyaSdkPrefix)) await ref.read(paymentsProvider).whyUnavailable();
