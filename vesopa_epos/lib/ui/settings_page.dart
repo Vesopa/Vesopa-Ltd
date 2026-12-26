@@ -586,7 +586,14 @@ class SettingsPage extends ConsumerWidget {
 
     if (quit != true) return;
 
-    await quitNow(closeFirst: () => ref.read(databaseProvider).close());
+    // Said first: a till that only goes quiet is told of as offline.
+    await quitNow(closeFirst: () async {
+      await ref
+          .read(deviceRegistryProvider)
+          .offline(await terminalDeviceId())
+          .timeout(const Duration(seconds: 2), onTimeout: () => false);
+      await ref.read(databaseProvider).close();
+    });
   }
 }
 
