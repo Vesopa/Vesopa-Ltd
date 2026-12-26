@@ -89,6 +89,30 @@ Future<void> openPayment(BuildContext context, String billId, Tender payment) =>
       builder: (_) => GiveBackSheet(billId: billId, payment: payment),
     );
 
+/// "Paid so far" on the sale screen: straight to the payment when there is only
+/// one, or a list of them to choose from.
+Future<void> openPaid(BuildContext context, Bill bill) async {
+  if (bill.tenders.length == 1) return openPayment(context, bill.id, bill.tenders.single);
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: 640),
+    builder: (_) => Consumer(builder: (context, ref, _) {
+      final paid = ref.watch(tapProvider.select((s) => s.bills[bill.id]?.tenders)) ?? const <Tender>[];
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('Paid so far'), style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            for (final t in paid) PaymentRow(key: ValueKey('paid-${t.id}'), billId: bill.id, payment: t),
+          ]),
+        ),
+      );
+    }),
+  );
+}
+
 /// Before more is taken on a bill: a payment that may have gone back is looked
 /// at first, or the wrong amount is asked for. False when it is to be pressed
 /// again, the bill having changed.

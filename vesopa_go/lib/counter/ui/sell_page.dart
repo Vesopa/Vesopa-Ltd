@@ -249,7 +249,7 @@ class _SellPageState extends ConsumerState<SellPage> {
         // the kitchen has is closed as Open bills closes it, so it is told.
         final bill = _bill;
         if (bill == null) return;
-        if (bill.paidMinor > 0) return _say(tr('Part of this sale is paid. Take the rest first.'));
+        if (bill.paidMinor > 0) return _say(tr('Part of this sale is paid. Take the rest, or press Paid so far to give it back.'));
         if (bill.lines.any((l) => l.sent)) return closeBill(context, ref, bill);
         final why = await askReason(context, ref, 'cancel', title: tr('Cancel this sale?'), subtitle: tr('Everything comes off. Nothing has been taken.'));
         if (why == null) return;
@@ -264,7 +264,7 @@ class _SellPageState extends ConsumerState<SellPage> {
         final begun = bill.paidMinor > 0 || bill.lines.any((l) => l.sent);
         final hasBills = !standalone && s.config.featureOn('tables');
         if (begun && !hasBills) {
-          return _say(bill.paidMinor > 0 ? tr('Part of this sale is paid. Take the rest first.') : tr('The kitchen has this sale. Take the payment, or cancel it, first.'));
+          return _say(bill.paidMinor > 0 ? tr('Part of this sale is paid. Take the rest, or press Paid so far to give it back.') : tr('The kitchen has this sale. Take the payment, or cancel it, first.'));
         }
         if (bill.tableId != null || begun) {
           ref.read(currentSaleProvider.notifier).finished();

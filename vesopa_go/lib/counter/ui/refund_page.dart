@@ -827,7 +827,7 @@ class _MachineRefundPageState extends ConsumerState<MachineRefundPage> {
         heading: widget.paymentId == null ? tr('Refund on the card machine') : tr('Refund to the card'),
         step: mapped.step,
         detail: _step == PayStep.onMachine ? tr('Ask the customer to present their card on the card machine') : mapped.detail,
-        device: "The venue's card machine",
+        device: tr("The venue's card machine"),
         machine: true,
         result: r == null ? null : (r.result == PayResult.declined ? PaymentOutcome(PayResult.declined, message: r.message == 'Declined' ? tr('The refund was declined. Nothing went back.') : r.message) : r),
         actions: [

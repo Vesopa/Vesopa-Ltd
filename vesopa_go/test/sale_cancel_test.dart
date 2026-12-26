@@ -13,6 +13,7 @@ import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/demo_venue.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
+import 'package:vesopa_go/ui/pages/give_back_sheet.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
 const _burger = Product(id: 'p1', name: 'Burger', priceMinor: 1000, category: 'food', plu: 7, stations: ['kp1']);
@@ -99,7 +100,7 @@ void main() {
   testWidgets('Cancel on one part paid: told so, and no void', (tester) async {
     final (api, box, id) = await open(tester, paid: 400);
     await key(tester, 'Cancel');
-    expect(find.text('Part of this sale is paid. Take the rest first.'), findsOneWidget);
+    expect(find.text('Part of this sale is paid. Take the rest, or press Paid so far to give it back.'), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
     expect(box.read(tapProvider).bills.containsKey(id), isTrue);
     expect(api.voids, isEmpty);
@@ -118,7 +119,26 @@ void main() {
   testWidgets('New bill on one part paid, with no Bills page to find it on: it stays on the screen', (tester) async {
     final (_, box, id) = await open(tester, paid: 400, mode: VenueMode.standalone);
     await key(tester, 'New bill');
-    expect(find.text('Part of this sale is paid. Take the rest first.'), findsOneWidget);
+    expect(find.text('Part of this sale is paid. Take the rest, or press Paid so far to give it back.'), findsOneWidget);
     expect(box.read(currentSaleProvider), id);
+  });
+
+  testWidgets('Paid so far, pressed on the sale screen, is the way to give it back', (tester) async {
+    final (_, box, id) = await open(tester, paid: 400);
+    await tester.tap(find.byKey(const ValueKey('panel-paid')));
+    await tester.pumpAndSettle();
+    expect(find.byType(GiveBackSheet), findsOneWidget, reason: 'one payment: straight to it');
+    Navigator.of(tester.element(find.byType(GiveBackSheet))).pop();
+    await tester.pumpAndSettle();
+
+    box.read(tapProvider.notifier).addTender(id, Tender(id: 'd', amountMinor: 100, kind: 'cash', at: DateTime(2026, 12, 26)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('panel-paid')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PaymentRow), findsNWidgets(2), reason: 'two: a list to choose from');
+    await tester.tap(find.byKey(const ValueKey('payment-d')));
+    await tester.pumpAndSettle();
+    expect(find.byType(GiveBackSheet), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
