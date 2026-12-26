@@ -81,7 +81,57 @@ void main() {
     expect(office.asked, ['/till/products', '/health']);
     await tester.pump(const Duration(seconds: 30));
     expect(said, isEmpty);
-    expect(now().backs, 0, reason: 'a page is not read again for one lost request');
+    expect(now().backs, 0, reason: 'the menu and the bills are not read again for one lost request');
+  });
+
+  testWidgets('a page whose one request was lost asks again by itself, but not over and over', (tester) async {
+    await running(tester);
+    var reads = 0;
+    box.listen(connectionProvider.select((c) => c.reads), (_, _) => reads++);
+    office.lose = 1;
+    await ask();
+    await tester.pump();
+    expect((reads, now().backs), (1, 0));
+    // One that is never answered, though the back office is there.
+    for (var s = 0; s < 60; s++) {
+      it().heard('/api/till/stripe/readers', 503, Duration.zero);
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(said, isEmpty);
+    expect(reads, inInclusiveRange(2, 4));
+    // The bar does not count it twice when the line really goes and comes.
+    reads = 0;
+    office.fails = noName;
+    await ask();
+    await tester.pump();
+    office.fails = null;
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(minutes: 2));
+    expect((reads, now().backs), (1, 1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('what was being read as the phone was put away is read again in front', (tester) async {
+    await running(tester);
+    it().away();
+    office.lose = 1;
+    await ask(); // the phone went to sleep on it
+    await tester.pump(const Duration(minutes: 5));
+    expect(now().reads, 0, reason: 'nothing is read out of sight');
+    it().front();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 10));
+    expect(said, isEmpty);
+    expect(now().reads, 1);
+    // And one that only gives up once the first has been answered.
+    it().away();
+    it().front();
+    await tester.pump(const Duration(seconds: 1));
+    office.lose = 1;
+    await ask();
+    await tester.pump();
+    expect(now().reads, 2);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('not when the back office itself says no', (tester) async {

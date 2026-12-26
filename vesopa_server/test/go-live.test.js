@@ -14,7 +14,8 @@
  *     screen, with its switch on; a box that should not be there goes at once;
  *   - one box for each phone, however long its token does not come, and an ordinary
  *     notification for a new order meanwhile, and on Android;
- *   - signed out, another venue, another token of Firebase's: the box follows;
+ *   - signed out, another venue, another token of Firebase's: the box follows, and
+ *     so does what is said of a TV;
  *   - ordinary notifications carry their channel and colour for Go, and nothing
  *     new for a club's app;
  *   - no table, no Firebase: no box, and no error.
@@ -43,8 +44,8 @@ const sleep = (n) => new Promise((go) => { setTimeout(go, n); });
 const until = async (what, fn) => { for (let i = 0; i < 1200; i++) { const v = await fn(); if (v) return v; await sleep(10); } throw new Error(`never: ${what}`); };
 
 /** The tables this uses, in memory: enough SQL for exactly these statements. */
-function fakePool() {
-  const db = { bo_push_live: [], bo_push_live_boxes: [], bo_live_casts: [], bo_live_orders: [], bo_push_devices: [], bo_go_device_modes: [], bo_till_seats: [], tickets: [], reads: 0 };
+function fakePool(kept) {
+  const db = kept || { bo_push_live: [], bo_push_live_boxes: [], bo_live_casts: [], bo_live_orders: [], bo_push_devices: [], bo_go_device_modes: [], bo_till_seats: [], tickets: [], reads: 0 };
   const KEYS = { bo_push_live: ['token_hash'], bo_push_live_boxes: ['token_hash', 'kind'], bo_live_casts: ['id'], bo_live_orders: ['ticket_id'], bo_push_devices: ['token_hash'] };
   const run = async (sql, args = []) => {
     if (db.broken) { const e = new Error('no such table'); e.code = 'ER_NO_SUCH_TABLE'; throw e; }
@@ -110,8 +111,8 @@ function fakeKitchen(db, modes = {}) {
 }
 const ticket = (id, o = {}) => ({ id, office: OFFICE, orderId: `bill-${id}`, ticketNo: null, tableNumber: null, kind: 'table', placedAt: new Date(), lines: [{ quantity: 2, name: 'Flat white' }, { quantity: 2, name: 'Oat milk', isModifier: true }, { quantity: 1, name: 'Toastie' }], stations: [{ station: 'kp1', status: 'open' }], ...o });
 
-async function world({ everyMs = 60, goneMs = 90000, firebase = true, modes, language = 'en' } = {}) {
-  const pool = fakePool();
+async function world({ everyMs = 60, goneMs = 90000, firebase = true, modes, language = 'en', db: kept } = {}) {
+  const pool = fakePool(kept);
   const { db } = pool;
   const sent = [];
   const answers = { next: null };
@@ -630,6 +631,20 @@ async function ordinaryKitchen() {
   ok('Android, and an iPhone with no boxes: one ordinary notification for each new order and each Ready');
   w.close();
 
+  // Firebase cannot be reached for a moment: the order is told of when it can be, once.
+  const f = await world();
+  f.phone(PHONE, 'android');
+  let down = 2;
+  f.answers.next = () => (down-- > 0 ? 'later' : 'ok');
+  f.db.tickets.push(ticket('a'));
+  f.live.touched(OFFICE);
+  await until('told', () => f.sent.some((s) => s.r === 'ok'));
+  f.live.touched(OFFICE);
+  await sleep(200);
+  assert.deepStrictEqual(f.sent.map((s) => s.r), ['later', 'later', 'ok']);
+  ok('a new order that Firebase could not take is tried again');
+  f.close();
+
   // Nobody was a kitchen screen for an hour: the next one is not told of all that came meanwhile.
   const l = await world();
   const d = l.phone(PHONE, 'android');
@@ -729,6 +744,10 @@ async function stuck() {
   assert.deepStrictEqual(m.sent[3].message.notification, { title: 'Ready to go out', body: 'Order 14 · Counter' });
   await m.minutes(1);
   assert.strictEqual(m.events().length, 4);
+  // Ready pressed on that box, which cannot say so: the phone that pressed it is not rung for it.
+  await m.live.act({ o: OFFICE, k: 'order', i: 'b', a: 'ready', d: bo.hash(IPHONE).slice(0, 10) });
+  await m.minutes(2);
+  assert.strictEqual(m.events().filter((e) => e === 'told').length, 2, 'its own press');
   // Switched off, or an EPOS: not a word.
   d.prefs = JSON.stringify({ kitchen: false });
   notices.changed(OFFICE);
@@ -1028,6 +1047,65 @@ async function tvSwitch() {
   w.close();
 }
 
+/** A TV goes on while the phone that put it there does not stay the same. */
+async function tvMoves() {
+  const w = await world();
+  const { db, sent, live, post, socket, next, quietFor } = w;
+  const hello = (token, platform, as) => post('/api/push/device', { token, platform, app: 'go', mode: 'epos' }, as);
+  await hello(PHONE, 'android');
+  const { json } = await post('/till/play/cast/token', { role: 'customer', tv: 'Counter TV', fcm: PHONE, platform: 'android' });
+  await socket(json.token);
+  assert.strictEqual((await next('on')).data.on, '1');
+  await post('/api/push/device/remove', { token: PHONE });
+  assert.strictEqual((await next('signed out')).data.on, '0');
+  await hello(PHONE, 'android', { token: jwt.sign({ scope: 'terminal', office: OTHER }, SECRET) });
+  db.tickets.push(ticket('a'));
+  live.touched(OFFICE);
+  await quietFor('the phone is another venue\'s now');
+  assert.ok(live.casts.get(json.id).on, 'the TV goes on');
+  assert.strictEqual(sent.length, 2);
+  w.close();
+  ok('a phone that went to another venue hears no more of the first one\'s TV');
+
+  // Firebase gave the iPad another token while its box stands.
+  const m = await world();
+  const NEW = 'an-iphone:'.padEnd(60, 'n');
+  const own = (token) => m.post('/api/push/device', { token, platform: 'ios', app: 'go', device_id: 'ipad-1', mode: 'epos' });
+  await own(IPHONE);
+  await m.post('/api/push/live', { token: IPHONE, platform: 'ios', start: START });
+  const tv = (await m.post('/till/play/cast/token', { role: 'customer', tv: 'Counter TV', fcm: IPHONE, platform: 'ios' })).json;
+  await m.socket(tv.token);
+  await m.next('a start');
+  await m.post('/api/push/live/activity', { token: IPHONE, kind: 'cast', update: HEX('d') });
+  await m.next('its token');
+  await own(NEW);
+  await m.post('/api/push/live', { token: NEW, platform: 'ios', start: START });
+  await m.post('/live/act', { t: tv.act.stop }, { token: null });
+  await until('the box goes with the TV', () => m.events().includes('end'));
+  const { message } = m.sent.find((s) => s.message.apns.payload.aps.event === 'end');
+  assert.deepStrictEqual([message.token, message.apns.live_activity_token, m.db.bo_push_live_boxes.length], [NEW, HEX('d'), 0]);
+  assert.strictEqual(m.db.bo_live_casts[0].token, NEW);
+  m.close();
+
+  // The TV is off, its box cannot be ended yet, and this server starts again.
+  const r = await world();
+  r.phone(IPHONE, 'ios', {}, { mode: 'epos' });
+  await r.post('/api/push/live', { token: IPHONE, platform: 'ios', start: START });
+  const off = (await r.post('/till/play/cast/token', { role: 'customer', tv: 'Counter TV', fcm: IPHONE, platform: 'ios' })).json;
+  await r.socket(off.token);
+  await r.next('a start');
+  await r.post('/live/act', { t: off.act.stop }, { token: null });
+  Object.assign(r.db.bo_push_live_boxes[0], { state: 'on', update_token: HEX('d') });
+  const after = await world({ db: r.db });
+  await after.live.resume();
+  await after.live.sweep();
+  await until('ended after the restart', () => after.events().includes('end'));
+  assert.strictEqual(after.db.bo_push_live_boxes.length, 0);
+  r.close();
+  after.close();
+  ok('and its box goes when the TV does, with another token from Firebase or after a restart');
+}
+
 async function safety() {
   const w = await world();
   const { db, post, live, sent } = w;
@@ -1132,6 +1210,7 @@ async function ordinary() {
     await swiped();
     await crossing();
     await tvSwitch();
+    await tvMoves();
   });
   await safety();
   await ordinary();

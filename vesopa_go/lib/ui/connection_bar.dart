@@ -158,6 +158,8 @@ class _ConnectionBarState extends ConsumerState<ConnectionBar> with SingleTicker
   double _lift(BuildContext context, DeviceMode mode) {
     final media = MediaQuery.of(context);
     final keys = switch (mode) {
+      // The PIN page has none there, and its own are still used: under them.
+      _ when ref.watch(tapProvider.select((s) => s.phase == Phase.locked)) => 16.0,
       DeviceMode.epos => media.size.shortestSide >= 600 ? 84.0 : (media.size.width > media.size.height ? 64.0 : 112.0),
       DeviceMode.terminal => 48.0, // its name along the bottom
       _ => 16.0,

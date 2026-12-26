@@ -425,19 +425,26 @@ function createGoLive({
       // Only what rings: in this look, or since the box that cannot say it was started.
       const stuck = box === 'stuck' && await rowOf(p.hash, 'orders');
       const since = stuck ? stuck.started_ms : box === 'none' && p.said ? at - 1 : Infinity;
-      await tellPlain(p, office, live.filter((o) => v.rang.get(o.id) > since && by.get(o.id) !== p.id), wordsOf);
+      if (since < Infinity) await tellPlain(p, office, live, { rang: v.rang, since, by, wordsOf });
     }));
   }
 
   const heard = new Set(); // `${hash}|${order}|${stage}`: said there in the ordinary way
-  async function tellPlain(phone, office, orders, wordsOf) {
+  const owed = new Set(); // the same: Firebase could not be reached with it
+  async function tellPlain(phone, office, orders, { rang, since, by, wordsOf }) {
     for (const o of orders) {
       const key = `${phone.hash}|${o.id}|${o.stage}`;
-      if (heard.has(key)) continue;
+      if (heard.has(key) || !(rang.get(o.id) > since || owed.has(key))) continue;
       heard.add(key);
       if (heard.size > 5000) heard.delete(heard.values().next().value);
+      if (by.get(o.id) === phone.id) continue; // its own press
       const result = await send(kitchenMessage(phone.token, { id: o.id, ...wordsOf(o) }), { which: 'go' });
+      owed.delete(key);
       if (['failed', 'later'].includes(result)) heard.delete(key);
+      if (result === 'later') {
+        owed.add(key);
+        if (now() - rang.get(o.id) < 5 * MIN) later(office, everyMs);
+      }
       if (result === 'gone') { // Vesopa Go is not on that phone any more
         await quiet('UPDATE bo_push_devices SET disabled_at = NOW() WHERE token_hash = ?', [phone.hash]);
         phones.delete(office);
@@ -581,8 +588,10 @@ function createGoLive({
     }
     await quiet('DELETE FROM bo_push_live WHERE token_hash = ? AND office = ?', [hash, office]);
   }
-  /** The same phone under a new token of Firebase's: its boxes go with it. */
+  /** The same phone under a new token of Firebase's: its boxes go with it, and the TVs it put on. */
   async function moveTo(from, to) {
+    const [now] = await quiet('SELECT token FROM bo_push_devices WHERE token_hash = ?', [to]);
+    for (const c of now ? [...casts.values()].filter((x) => x.hash === from) : []) saveCast(Object.assign(c, { token: now.token, hash: to, told: null }));
     const [live] = await quiet('SELECT * FROM bo_push_live WHERE token_hash = ?', [from]);
     for (const kind of ['orders', 'cast']) {
       const row = await rowOf(from, kind);
@@ -641,7 +650,7 @@ function createGoLive({
   const casts = new Map(); // id -> { id, office, role, till, tv, token, hash, platform, since, on, seen, over, stopped, told, tries }
   const saveCast = (c) => quiet(
     `INSERT INTO bo_live_casts (id, office, role, till, tv, token, platform, since, over_ms, stopped) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE role = VALUES(role), till = VALUES(till), over_ms = VALUES(over_ms), stopped = VALUES(stopped)`,
+     ON DUPLICATE KEY UPDATE role = VALUES(role), till = VALUES(till), token = VALUES(token), over_ms = VALUES(over_ms), stopped = VALUES(stopped)`,
     [c.id, c.office, c.role, c.till, c.tv, c.token, c.platform, c.since, c.over, c.stopped ? 1 : 0]);
   const fromRow = (r) => ({ id: r.id, office: r.office, role: r.role, till: r.till || null, tv: r.tv, token: r.token || null, hash: r.token ? bo.hash(r.token) : '', platform: r.platform || null, since: Number(r.since), on: true, seen: now(), over: r.over_ms == null ? null : Number(r.over_ms), stopped: Boolean(Number(r.stopped)), told: null, tries: 0 });
   async function castRow(id, office) {
@@ -706,9 +715,10 @@ function createGoLive({
   const showing = (c) => c.on && !c.over && now() - c.since * 1000 < LONGEST;
 
   async function tellAndroid(c, phones, count) {
-    // Its switch is off, or it was signed out: the TV goes on, the phone says nothing of it.
+    // Its switch is off, it was signed out, or it is another venue's now: the TV goes on, the phone says nothing of it.
     const phone = phones.find((p) => p.hash === c.hash);
-    const wanted = !phone || phone.tv;
+    const [row] = phone ? [] : await quiet('SELECT office FROM bo_push_devices WHERE token_hash = ?', [c.hash]);
+    const wanted = phone ? phone.tv : !row || notices.sameVenue(row.office, c.office);
     const on = showing(c) && wanted;
     const forget = () => { if (c.over && casts.get(c.id) === c) casts.delete(c.id); };
     if (!c.token) return forget();
@@ -919,10 +929,14 @@ function createGoLive({
     for (const o of offices) touched(o);
   }
 
-  /** After a restart: the TVs that were on have 90 seconds to say that they still are. */
+  /** After a restart: the TVs that were on have 90 seconds to say that they still are. One that is over, whose box still stands, has it taken away. */
   async function resume() {
     if (!firebase()) return;
     const at = now();
+    for (const b of await quiet("SELECT ref, office FROM bo_push_live_boxes WHERE kind = 'cast' AND state <> 'gone'")) {
+      const c = casts.has(b.ref) ? null : await castRow(b.ref, b.office);
+      if (c && !casts.has(c.id)) casts.set(c.id, c);
+    }
     for (const r of await quiet('SELECT * FROM bo_live_casts WHERE over_ms IS NULL AND since > ?', [Math.floor((at - 24 * HOUR) / 1000)])) if (!casts.has(r.id)) casts.set(r.id, fromRow(r));
     await quiet('DELETE FROM bo_live_casts WHERE since < ?', [Math.floor((at - 7 * 24 * HOUR) / 1000)]);
     await quiet('DELETE FROM bo_live_orders WHERE made_ms < ?', [at - 7 * 24 * HOUR]);

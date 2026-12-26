@@ -40,30 +40,33 @@ class GoSplitPlan {
   final List<GoShare> shares = [];
   final Set<int> paid = {};
 
-  /// Each share's money, adding up to what the bill still owes.
+  /// Each share's money, adding up to what the bill still owes: nothing for one
+  /// that is paid.
   List<int> amounts(Bill bill) {
     final due = bill.dueMinor;
     switch (method) {
       case GoSplitMethod.equally:
-        return splitEqually(due, ways);
+        final left = splitEqually(due, (ways - paid.length).clamp(1, ways)).iterator;
+        return [for (var i = 0; i < ways; i++) !paid.contains(i) && left.moveNext() ? left.current : 0];
       case GoSplitMethod.amount:
         final out = <int>[];
         var left = due;
-        for (final s in shares) {
-          final a = (s.amountMinor ?? 0).clamp(0, left);
+        for (final (i, s) in shares.indexed) {
+          final a = paid.contains(i) ? 0 : (s.amountMinor ?? 0).clamp(0, left);
           out.add(a);
           left -= a;
         }
         if (left > 0) out.add(left);
         return out;
       case GoSplitMethod.items:
-        final out = [for (final s in shares) priceOfItems(bill, s.items)];
+        final out = [for (final (i, s) in shares.indexed) paid.contains(i) ? 0 : priceOfItems(bill, s.items)];
         final pooled = _poolCount(bill) > 0;
-        if (out.isNotEmpty && !pooled) {
+        final last = [for (var i = 0; i < out.length; i++) i].where((i) => !paid.contains(i)).lastOrNull;
+        if (last != null && !pooled) {
           // The last share takes what the bill still owes, so rounding at the
           // bill's rate can never leave a penny over or short.
-          final before = out.take(out.length - 1).fold<int>(0, (a, b) => a + b);
-          out[out.length - 1] = (due - before).clamp(0, due);
+          out[last] = 0;
+          out[last] = (due - out.fold<int>(0, (a, b) => a + b)).clamp(0, due);
         } else if (pooled) {
           // What is still in the pool is a share of its own.
           out.add((due - out.fold<int>(0, (a, b) => a + b)).clamp(0, due));
@@ -74,7 +77,8 @@ class GoSplitPlan {
 
   int count(Bill bill) => amounts(bill).length;
 
-  int allocated(String lineId) => shares.fold<int>(0, (s, x) => s + (x.items[lineId] ?? 0));
+  /// On a share still to pay: a paid one's items are paid on the bill itself.
+  int allocated(String lineId) => [for (final (i, x) in shares.indexed) if (!paid.contains(i)) x.items[lineId] ?? 0].fold<int>(0, (s, n) => s + n);
 
   int _poolCount(Bill bill) =>
       bill.lines.fold<int>(0, (s, l) => s + (l.unpaidQuantity - allocated(l.id)).clamp(0, l.unpaidQuantity));

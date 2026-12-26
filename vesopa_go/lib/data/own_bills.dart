@@ -42,6 +42,7 @@ class OwnBills {
 
   String get _key => 'vesopa_go_bills@$office';
   String? _last;
+  Future<void> _written = Future.value();
 
   static Future<OwnBills> load(String office) async {
     final own = OwnBills(office);
@@ -76,8 +77,9 @@ class OwnBills {
   static bool _walkedAway(Bill b) =>
       b.tableId == null && b.tenders.isEmpty && b.openedAt != null && DateTime.now().difference(b.openedAt!) > const Duration(hours: 12);
 
-  /// Keep [now], the bills this device holds. Written only when it changed.
-  Future<void> save(Iterable<Bill> now) async {
+  /// Keep [now], the bills this device holds. Written only when it changed;
+  /// done once it is on the device.
+  Future<void> save(Iterable<Bill> now) {
     bills
       ..clear()
       // A sale nobody has rung anything on yet is not worth coming back to.
@@ -98,8 +100,12 @@ class OwnBills {
       ],
       'closed': closed,
     });
-    if (raw == _last) return;
+    if (raw == _last) return _written;
     _last = raw;
+    return _written = _write(raw);
+  }
+
+  Future<void> _write(String raw) async {
     try {
       await (await SharedPreferences.getInstance()).setString(_key, raw);
     } catch (_) {
@@ -133,7 +139,11 @@ Map<String, Object?> billToJson(Bill b) => {
       ],
       'tenders': [
         for (final t in b.tenders)
-          {'id': t.id, 'amount': t.amountMinor, 'tip': t.tipMinor, 'kind': t.kind, 'at': t.at.toIso8601String(), 'clerk': t.clerk, 'ref': ?t.reference},
+          {
+            'id': t.id, 'amount': t.amountMinor, 'tip': t.tipMinor, 'kind': t.kind, 'at': t.at.toIso8601String(), 'clerk': t.clerk, 'ref': ?t.reference,
+            if (t.items.isNotEmpty) 'items': t.items,
+            'back': ?t.back?.toJson(),
+          },
       ],
       'voids': [
         for (final v in b.voids)
@@ -187,6 +197,8 @@ Bill billFromJson(Map<String, dynamic> j) {
           at: DateTime.parse('${t['at']}'),
           clerk: '${t['clerk'] ?? ''}',
           reference: t['ref'] as String?,
+          items: {for (final e in (t['items'] as Map? ?? const {}).entries) '${e.key}': _int(e.value) ?? 0},
+          back: t['back'] is Map ? GivingBack.fromJson(Map<String, dynamic>.from(t['back'] as Map)) : null,
         ),
     ],
     voids: [

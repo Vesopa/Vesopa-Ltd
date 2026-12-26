@@ -341,14 +341,17 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
     r.step = clamp(body.step, 24) || r.step;
     r.message = clamp(body.message, 300) || null;
     r.uncertain = body.uncertain === true;
-    if (body.payment_id) r.paymentId = clamp(body.payment_id, 120);
+    const named = clamp(body.payment_id, 120);
+    const newPayment = !!named && named !== r.paymentId;
+    if (named) r.paymentId = named;
     if (body.gateway) r.gateway = clamp(body.gateway, 24);
     if (body.card_brand) r.cardBrand = clamp(body.card_brand, 24);
     if (body.card_last4) r.last4 = clamp(body.card_last4, 4).replace(/\D/g, '') || null;
     if (body.auth_code) r.authCode = clamp(body.auth_code, 24);
     r.updated = now();
-    // Steps are many and cheap; the verdict is what must survive a restart.
-    if (FINAL.has(r.status) || status === 'started' && !r.savedStart) {
+    // Steps are many and cheap; the verdict is what must survive a restart, and
+    // the payment a till looks up when there is none.
+    if (FINAL.has(r.status) || newPayment || !r.savedStart) {
       r.savedStart = true;
       await saved(r);
     } else {

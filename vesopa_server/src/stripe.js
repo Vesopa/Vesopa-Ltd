@@ -507,7 +507,7 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
         const pi = await client.createTerminalPayment(row.account_id, {
           amountMinor: amount,
           reference: b.reference ? String(b.reference).slice(0, 80) : undefined,
-          description: b.description ? String(b.description).slice(0, 200) : 'Vesopa Go, card reader',
+          description: b.description ? String(b.description).slice(0, 200) : 'Vesopa Go, card machine',
         }, client.optsFor(row));
         // Before the reader is told, so the device can always find it.
         if (id) await asks.save(req.office, id, { paymentId: pi.id, reader });

@@ -330,6 +330,42 @@ test('the terminal\'s own answer settles "we do not know", and nothing else', as
   });
 });
 
+test('the payment at Stripe is still known after a restart, for the till to look up', async () => {
+  let row = null;
+  const pool = {
+    query: async (sql, v) => {
+      if (sql.includes('INSERT INTO epos_go_terminal_requests')) {
+        row = { id: v[0], office: v[1], device_id: v[2], amount_minor: v[3], from_name: v[5], status: v[7], payment_id: v[9], uncertain: v[15], created_at: new Date() };
+      }
+      return [sql.startsWith('SELECT * FROM epos_go_terminal_requests') && row ? [row] : []];
+    },
+  };
+  // Each call on a server that has only just started.
+  const call = async (method, path, body) => {
+    const app = express();
+    app.use(goTerminalRoutes({ secret: SECRET, pool }));
+    const server = http.createServer(app);
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const send = async (m, p, b) => (await fetch(`http://127.0.0.1:${server.address().port}${p}`, {
+      method: m, headers: { Authorization: `Bearer ${tokenFor('kitchen@x')}`, 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined,
+    })).json();
+    try {
+      return await (typeof method === 'function' ? method(send) : send(method, path, body));
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  };
+  let id;
+  await call(async (send) => {
+    await send('POST', '/api/go/terminal/hello', { device_id: 'phone', name: 'Bar phone' });
+    id = (await send('POST', '/api/go/terminal/pay', { device_id: 'phone', amount_minor: 500 })).id;
+    await send('POST', `/api/go/terminal/requests/${id}/update`, { device_id: 'phone', status: 'started' });
+    await send('POST', `/api/go/terminal/requests/${id}/update`, { device_id: 'phone', status: 'started', payment_id: 'pi_7' });
+  });
+  const back = await call('GET', `/api/go/terminal/requests/${id}`);
+  assert.deepEqual([back.status, back.uncertain, back.payment_id], ['failed', true, 'pi_7']);
+});
+
 test('a till that gave up on a payment never has it taken late', async () => {
   await withServer(async (call) => {
     await call('kitchen@x', 'POST', '/api/go/terminal/hello', { device_id: 'phone', name: 'Bar phone' });

@@ -127,8 +127,9 @@ class _GoNoticesState extends ConsumerState<GoNotices> with WidgetsBindingObserv
 
   @override
   Widget build(BuildContext context) {
-    // Asked when a clerk signs on: after sign-in, never on a cold start.
-    ref.listen(tapProvider.select((s) => s.phase), (prev, next) {
+    // Asked when a clerk signs on: after sign-in, never on a cold start. The venue
+    // may be changed on the PIN pad, with no other phase between the two.
+    ref.listen(tapProvider.select((s) => (s.phase, s.venue?.office)), (prev, next) {
       if (prev != next) _signedIn(ask: true);
     });
     // What it runs as was found out, or changed: it is told other things now.

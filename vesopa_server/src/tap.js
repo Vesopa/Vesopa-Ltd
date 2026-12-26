@@ -191,7 +191,7 @@ async function dojo(key, method, path, { body, version = API_VERSION, fetchImpl,
   if (!response.ok) {
     const said = (json && (json.title || json.detail || json.message || json.error)) || text.slice(0, 200) || response.statusText;
     // 502 whatever Dojo answered: to the phone it is the payment service, not this request, that failed.
-    throw new TapError(502, 'Dojo said: ' + String(said).split(key).join('<key>'));
+    throw Object.assign(new TapError(502, 'Dojo said: ' + String(said).split(key).join('<key>')), { dojo: response.status });
   }
   return json;
 }
@@ -1409,13 +1409,16 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
           ref = String(session.id);
         }
       } catch (e) {
-        throw new TapError(502, 'The card machine did not start the refund: ' + e.message);
+        // Refused is certain; an answer that never came is not (`started`, as below).
+        const no = e.status >= 400 && e.status < 500 && e.status !== 408;
+        throw new TapError(502, 'The card machine did not start the refund: ' + e.message, no ? { started: false } : {});
       }
       if (linked) amount = left;
       const row = {
         id, office: req.office, terminal: who(req), payment_id: sale ? sale.id : null, machine_ref: ref, linked: linked ? 1 : 0,
         amount_minor: amount, state: 'waiting', approved_by: approvedBy, reason,
-        bill_ref: String(b.bill_ref || (sale && sale.bill_ref) || '').slice(0, 64) || null,
+        // Off a bill that is still open: no refund of the sale it will be.
+        bill_ref: b.off_bill === true ? null : String(b.bill_ref || (sale && sale.bill_ref) || '').slice(0, 64) || null,
         environment: m.connect ? 'live' : m.environment,
       };
       await pool.query(
@@ -1523,6 +1526,13 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
    * A refund of a paid payment, all or part. The phone asks only after a
    * manager's PIN (the app's void rule); who approved it is kept in the card
    * log. Refunds go back to the card that paid, never as cash.
+   *
+   * With `off_bill` the payment comes off a bill that is still open. The card
+   * log then names no bill for it: the bill is paid some other way later, and
+   * would read as part refunded (receipt_status.js).
+   *
+   * A refund Dojo or the machine said no to answers `started: false`. Without
+   * that, the money may have gone back.
    */
   router.post('/api/tap/payments/:id/refund', terminal, async (req, res, next) => {
     try {
@@ -1556,7 +1566,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
         if (outcome !== 'paid') {
           throw new TapError(502, outcome === 'waiting'
             ? 'The card machine has not answered the refund. Check it before trying again.'
-            : `The card machine did not refund it (${outcome}).`);
+            : `The card machine did not refund it (${outcome}).`, outcome === 'waiting' ? {} : { started: false });
         }
       } else if (row.via === 'machine') {
         const m = await machineFor(row.office);
@@ -1576,12 +1586,15 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
         `INSERT IGNORE INTO epos_card_transactions
            (id, office, terminal, at, kind, outcome, amount_minor, intent_id, dojo_status, message, order_id, software_house_id)
          VALUES (?, ?, ?, UTC_TIMESTAMP(), 'refund', 'approved', ?, ?, 'Refunded', ?, ?, ?)`,
-        [rid, row.office, who(req), amount, row.intent_id, `${reason} (approved by ${approvedBy})`.slice(0, 500), row.bill_ref,
+        [rid, row.office, who(req), amount, row.intent_id, `${reason} (approved by ${approvedBy})`.slice(0, 500), b.off_bill === true ? null : row.bill_ref,
           partnerIds('').softwareHouseId]
       ).catch((e) => console.warn('[tap] refund log:', e.message));
       res.json({ ...view(row), refunded_minor: refunded, state: refunded >= total ? 'refunded' : 'paid' });
     } catch (e) {
-      if (e && e.name === 'DojoError') return res.status(502).json({ error: 'Dojo refused the refund: ' + e.message });
+      const said = e && (e.dojo || (e.name === 'DojoError' && e.status));
+      const no = said >= 400 && said < 500 && ![408, 409, 429].includes(said) ? { started: false } : {};
+      if (e && e.name === 'DojoError') return res.status(502).json({ error: 'Dojo refused the refund: ' + e.message, ...no });
+      if (e instanceof TapError) Object.assign(e.extra, no);
       send(res, e, next);
     }
   });

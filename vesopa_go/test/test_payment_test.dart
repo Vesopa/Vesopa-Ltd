@@ -175,6 +175,14 @@ void main() {
     final all = journal.record(await sell([_paid(1000, 'machine', 'test:pi_1')]), categoryNames: const {});
     expect(refundElsewhere(all), 'Paid with a test card: no money was taken, so there is nothing to give back.');
 
+    // Taken by the version before, which made no mark: known by its reference.
+    final before = SaleRecord.fromJson({...all.toJson(), 'pay': const [{'k': 'machine', 'a': 600, 'r': 'test:pi_1'}, {'k': 'tap', 'a': 400, 'r': 'test:2'}]});
+    expect(before.isTest, isFalse);
+    expect(refundElsewhere(before), 'Paid with a test card: no money was taken, so there is nothing to give back.');
+    expect(refundElsewhere(before, practice: true), isNull, reason: 'a pretend payment counts in a practice venue');
+    final mixed = SaleRecord.fromJson({...all.toJson(), 'pay': const [{'k': 'machine', 'a': 600, 'r': 'test:pi_1'}, {'k': 'cash', 'a': 400}]});
+    expect(refundElsewhere(mixed), isNull);
+
     // The real card is found behind the test one, for what it paid.
     const real = '0b0f0b9c-6d9e-4c43-9a51-7c1f9f1e0a01';
     final part = journal.record(await sell([_paid(400, 'machine', 'test:pi_1'), _paid(600, 'machine', real)]), categoryNames: const {});

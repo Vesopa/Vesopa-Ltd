@@ -121,6 +121,16 @@ void main() {
     expect((api.devices.last['prefs']! as Map)['kitchen'], isFalse);
   });
 
+  testWidgets('another venue chosen on the PIN pad: the phone signs up there at once', (tester) async {
+    final box = await open(tester, DeviceMode.epos);
+    expect(api.devices, hasLength(1));
+    await GoPush.signedOut(api);
+    api.token = 'the-other-venue';
+    (box.read(tapProvider.notifier) as FakeTap).moveTo('other@venue.test');
+    await tester.pumpAndSettle();
+    expect(api.devices, hasLength(2));
+  });
+
   testWidgets('an older server is told again when Go comes back: a newer one may answer by then', (tester) async {
     api.older = true;
     await open(tester, DeviceMode.kitchen);

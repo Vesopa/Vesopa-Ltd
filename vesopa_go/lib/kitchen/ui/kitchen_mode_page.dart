@@ -654,6 +654,7 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
     final board = ref.watch(ticketBoardProvider);
     final inbox = ref.watch(dineInInboxProvider);
     whenBack(ref, () {
+      if (_problem != null) unawaited(_start());
       if (_boardFor != null) unawaited(ref.read(ticketBoardProvider.notifier).refresh());
     });
     // The credential went bad (signed out at the server): ask for another.
@@ -768,20 +769,25 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
         data: Tp.theme(Brightness.dark),
         child: SafeArea(
           top: false,
-          child: Stack(children: [
-            body,
-            if (_popup != null)
-              Positioned.fill(
-                child: _NewOrderCard(
-                  ticket: ref.watch(ticketBoardProvider).tickets.where((x) => x.id == _popup!.id).firstOrNull ?? _popup!,
-                  session: session ?? KitchenSession.empty,
-                  now: board.now,
-                  profile: profile,
-                  seconds: _popupSecs,
-                  onClose: _closePopup,
+          // Tickets are finished while it is down too: the connection bar gets
+          // a strip of its own, and no Done is under it.
+          child: Padding(
+            padding: EdgeInsets.only(bottom: ref.watch(connectionProvider.select((c) => c.down)) ? _barStrip(context) : 0),
+            child: Stack(children: [
+              body,
+              if (_popup != null)
+                Positioned.fill(
+                  child: _NewOrderCard(
+                    ticket: ref.watch(ticketBoardProvider).tickets.where((x) => x.id == _popup!.id).firstOrNull ?? _popup!,
+                    session: session ?? KitchenSession.empty,
+                    now: board.now,
+                    profile: profile,
+                    seconds: _popupSecs,
+                    onClose: _closePopup,
+                  ),
                 ),
-              ),
-          ]),
+            ]),
+          ),
         ),
       ),
     );
@@ -859,6 +865,10 @@ String _elapsed(Duration d) {
 /// The same for every ticket, so the board reads as a grid; a ticket with more
 /// than fits says so and opens whole when tapped.
 double _boxHeight(bool phone) => phone ? 300 : 340;
+
+/// What the connection bar takes along the bottom while it is up, in large
+/// letters too (its own are never over 1.6).
+double _barStrip(BuildContext context) => MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6).scale(88);
 
 class _OpenBoard extends ConsumerWidget {
   const _OpenBoard({required this.tickets, required this.session, required this.now, required this.profile, required this.flash, required this.phone});
@@ -958,7 +968,7 @@ Future<void> showFullTicket(BuildContext context, {required Ticket ticket, requi
           final live = board.tickets.where((x) => x.id == ticket.id).firstOrNull ?? ticket;
           return SingleChildScrollView(
             controller: scroll,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            padding: EdgeInsets.fromLTRB(16, 0, 16, ref.watch(connectionProvider.select((c) => c.down)) ? _barStrip(c) + MediaQuery.viewPaddingOf(c).bottom : 24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _TicketCard(ticket: live, session: session, now: board.now, profile: profile, onDone: () => Navigator.pop(c)),
               const SizedBox(height: 12),

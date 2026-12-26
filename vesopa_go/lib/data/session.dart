@@ -26,7 +26,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
-import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding;
+import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -721,6 +721,9 @@ class TapSession extends Notifier<TapState> {
         await _store.write(key: _kindKey, value: _kind);
       }
     } catch (_) {
+      // An iPhone that a notification woke while it was locked cannot read them
+      // until it is unlocked: not signed out, so read again once Go is opened.
+      if (await _onceOpened()) return ref.mounted ? _boot() : null;
       // a phone restored from a backup can lose its Keychain items: set up again
     }
     if (!ref.mounted) return;
@@ -747,6 +750,16 @@ class TapSession extends Notifier<TapState> {
     startTerminalSettingsPush(apiBase: api.base);
     await _loadCache();
     await refresh();
+  }
+
+  /// Started out of sight: waits until Go is opened. False when it already is.
+  Future<bool> _onceOpened() async {
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) return false;
+    final opened = Completer<void>();
+    final life = AppLifecycleListener(onResume: opened.complete);
+    await opened.future;
+    life.dispose();
+    return true;
   }
 
   /// Try everything with the demo venue: no back office, pretend payments.
@@ -828,7 +841,7 @@ class TapSession extends Notifier<TapState> {
     final pairing = await TeyaMobileSdk.instance.start(teya.sdk!, instanceId: deviceId);
     TapApi.teyaSdkRefund = (paymentId, amount) async {
       final r = await TeyaMobileSdk.instance.refund(paymentId, amount, currency: state.config.currency);
-      if (!r.ok) throw TapApiError(409, r.message);
+      if (!r.ok) throw TapApiError(r.sure ? 409 : 0, r.message);
       return {'ok': true, 'refund_id': r.refundId, 'message': r.message};
     };
     return pairing;
@@ -1021,10 +1034,12 @@ class TapSession extends Notifier<TapState> {
 
   /// Why this device cannot change venue just now, or null when it can.
   Future<String?> cannotMove() async {
-    await _flushOutbox();
-    if (state.pendingSync > 0) {
+    final left = await sendWaiting();
+    // Nothing in a test venue is real: a sale it cannot send keeps nobody there.
+    if (state.venue?.test ?? false) return null;
+    if (left > 0) {
       // Never leave sales behind that the back office has not had yet.
-      return tr('{0} sales are still waiting to send. Switch once they have.', [state.pendingSync]);
+      return tr('{0} sales are still waiting to send. Switch once they have.', [left]);
     }
     // Beside tills, an open bill is in the back office for the others to
     // finish. On its own, this device is the only place it is.
@@ -1047,6 +1062,9 @@ class TapSession extends Notifier<TapState> {
     final venue = Venue(name: '${user['officeName'] ?? tr('Your venue')}', office: office, mode: state.venue?.mode ?? VenueMode.connected);
     await _leaveVenue(api); // with the old token, while it is still set
     try {
+      // The old venue's name goes first: cut short between the two, this device
+      // must never start with one venue's sign-in under the other's name.
+      await _store.delete(key: _venueKey);
       await _store.write(key: _tokenKey, value: token);
       await _store.write(key: _venueKey, value: jsonEncode(venue.toJson()));
     } catch (_) {}
@@ -1091,6 +1109,7 @@ class TapSession extends Notifier<TapState> {
     _cursor = 0;
     _readyTickets.clear();
     _partPaid.clear();
+    _unheard.clear();
     ref.invalidate(qrBillPaymentsProvider);
     ref.invalidate(clerkSaleOfferProvider);
   }
@@ -1154,8 +1173,8 @@ class TapSession extends Notifier<TapState> {
       _readKeptAgain();
     }
     try {
+      await _store.delete(key: _venueKey); // first, as in [moved]
       await _store.delete(key: _tokenKey);
-      await _store.delete(key: _venueKey);
     } catch (_) {}
     api
       ..token = null
@@ -1373,14 +1392,14 @@ class TapSession extends Notifier<TapState> {
         }
         // After a restart the plan knows better than this device whose it is.
         if (!_unchecked.contains(row['id']) && _staleForUs(row)) continue;
-        final mirrored = _billFromFeed(row);
-        if (mirrored != null) bills[mirrored.id] = mirrored;
+        _mirror(row, bills);
       }
       for (final g in feed['removed'] as List? ?? const []) {
         final id = (g as Map)['id'] as String?;
         if (id != null && bills[id]?.heldBy != null) bills.remove(id);
       }
-      final again = whole ? _checkKept(feed, bills) : const <String>[];
+      final again = {if (whole) ..._checkKept(feed, bills), ..._unheard};
+      _unheard.clear();
       _cursor = (feed['rev'] as num?)?.toInt() ?? _cursor;
       state = state.copyWith(bills: bills, sharing: true);
       again.forEach(_shareAgain);
@@ -1401,8 +1420,8 @@ class TapSession extends Notifier<TapState> {
     final paid = await Future.wait([
       for (final id in ids)
         ref.read(apiProvider).receipt(id).then((r) => r['order'] != null, onError: (Object e) {
-          // No answer: the plan is read again. No such receipt: it is open.
-          if (e is TapApiError && e.status == 0) throw e;
+          // No answer, or not now: the plan is read again. No such receipt: it is open.
+          if (e is TapApiError && e.status != 404 && e.status != 500) throw e;
           return false;
         }),
     ]);
@@ -1467,16 +1486,46 @@ class TapSession extends Notifier<TapState> {
     return again;
   }
 
+  /// Bills of ours whose last change did not reach the back office. It goes
+  /// again once the plan has been read: until then a till taking one over would
+  /// get it without what was added here, and another may have it already.
+  final _unheard = <String>{};
+
   void _shareAgain(String id) {
     final bill = state.bills[id];
     if (bill != null) _put(bill);
   }
 
+  /// A bill another terminal has, as it is there. One this device had goes to
+  /// it; money taken here that its copy does not have is said, or the customer
+  /// would be asked for it again.
+  void _mirror(Map<String, dynamic> row, Map<String, Bill> bills) {
+    final theirs = _billFromFeed(row);
+    if (theirs == null) return;
+    final here = bills[theirs.id];
+    bills[theirs.id] = theirs;
+    if (here == null || here.heldBy != null || here.tenders.isEmpty) return;
+    // The payments go with the bill, but not that one of them may have gone back.
+    final asked = here.tenders.where((t) => t.back != null).fold(0, (s, t) => s + t.totalMinor);
+    if (asked > 0) {
+      final said = tr('{0} is on {1} now. {2} of it was to go back, and we do not know yet if it did: check it before more is taken there.', [here.name, theirs.heldBy, money(asked)]);
+      state = state.copyWith(alerts: [said, ...state.alerts]);
+    }
+    final there = {for (final x in (row['payload'] as Map)['payments'] as List? ?? const []) '${(x as Map)['id']}'};
+    final missing = here.tenders.where((t) => !there.contains(t.id)).fold(0, (s, t) => s + t.amountMinor);
+    if (missing > 0) _sayPaidHere(theirs, missing);
+  }
+
+  void _sayPaidHere(Bill bill, int minor) {
+    final said = tr('{0} is on {1} now. {2} paid on it here is not on its bill there.', [bill.name, bill.heldBy, money(minor)]);
+    state = state.copyWith(alerts: [said, ...state.alerts]); // stays up until somebody presses OK
+  }
+
   /// What this device holds, kept on it.
-  void _keepBills() {
+  Future<void> _keepBills() async {
     final office = state.venue?.office;
     if (state.demo || office == null || office != _own.office) return;
-    unawaited(_own.save([for (final b in state.bills.values) if (b.heldBy == null) b]));
+    await _own.save([for (final b in state.bills.values) if (b.heldBy == null) b]);
   }
 
   /// The back office has [bill] as it was sent.
@@ -1485,7 +1534,10 @@ class TapSession extends Notifier<TapState> {
     final mark = _own.marks[bill.id];
     if (rev == null || mark == null) return;
     mark.rev = rev;
-    if (identical(state.bills[bill.id], bill)) mark.unsent = false;
+    if (identical(state.bills[bill.id], bill)) {
+      mark.unsent = false;
+      _unheard.remove(bill.id);
+    }
     _keepBills();
   }
 
@@ -1549,9 +1601,7 @@ class TapSession extends Notifier<TapState> {
       final row = {...Map<String, dynamic>.from(d), 'id': id};
       if (row['terminal'] == terminalName) return;
       if (_staleForUs(row)) return;
-      final mirrored = _billFromFeed(row);
-      if (mirrored == null) return;
-      bills[id] = mirrored;
+      _mirror(row, bills);
     }
     state = state.copyWith(bills: bills, sharing: true);
   }
@@ -1577,19 +1627,20 @@ class TapSession extends Notifier<TapState> {
   /// does not come across, so finished here they would be charged in full.
   final Set<String> _partPaid = {};
 
-  /// [ours]: one of this device's own, with the choices on its lines and what
-  /// was taken off it, as [openBillPayload] wrote them.
+  /// One a Go device wrote ([openBillPayload]) has the choices on its lines and
+  /// what was taken off it. [ours]: this device's own, with what was paid on it.
   Bill? _billFromFeed(Map<String, dynamic> row, {bool ours = false}) {
     final p = row['payload'];
     if (p is! Map) return null;
     final payload = Map<String, dynamic>.from(p);
+    final go = payload.containsKey('service_percent');
     final paid = [for (final x in payload['payments'] as List? ?? const []) ((x as Map)['amount_minor'] as num?) ?? 0].fold<num>(0, (a, b) => a + b);
     paid > 0 ? _partPaid.add('${row['id']}') : _partPaid.remove('${row['id']}');
     final number = (row['table_number'] as num?)?.toInt();
     final table = number == null ? null : state.tables.where((t) => t.number == number).firstOrNull;
     final lines = <BillLine>[];
     final choices = <String, List<Choice>>{};
-    if (ours) {
+    if (go) {
       for (final m in (payload['lines'] as List? ?? const []).whereType<Map<dynamic, dynamic>>()) {
         if (m['is_modifier'] == true) (choices['${m['parent_line_id']}'] ??= []).add(Choice('${m['name']}', (m['unit_price_minor'] as num?)?.toInt() ?? 0, (m['plu_id'] as num?)?.toInt()));
       }
@@ -1598,14 +1649,15 @@ class TapSession extends Notifier<TapState> {
       final m = Map<String, dynamic>.from(l as Map);
       if (m['is_modifier'] == true) continue;
       final plu = (m['plu_id'] as num?)?.toInt();
+      final price = (m['unit_price_minor'] as num?)?.toInt();
       final known = plu == null ? null : state.products.where((x) => x.plu == plu).firstOrNull;
       lines.add(BillLine(
         id: '${m['id']}',
-        product: known ??
-            Product(id: 'plu$plu', plu: plu, name: '${m['name']}', priceMinor: (m['unit_price_minor'] as num?)?.toInt() ?? 0, category: ''),
+        // At the price it was sold at there, whatever the menu here says.
+        product: known?.at(price ?? known.priceMinor) ?? Product(id: 'plu$plu', plu: plu, name: '${m['name']}', priceMinor: price ?? 0, category: ''),
         quantity: (m['quantity'] as num?)?.toInt() ?? 1,
         choices: choices['${m['id']}'] ?? const [],
-        seat: ours ? (m['seat'] as num?)?.toInt() ?? 0 : 0,
+        seat: go ? (m['seat'] as num?)?.toInt() ?? 0 : 0,
         note: '${m['notes'] ?? m['note'] ?? ''}',
         sent: m['kitchen_printed_at'] != null,
         addedBy: '${m['added_by'] ?? ''}',
@@ -1619,13 +1671,25 @@ class TapSession extends Notifier<TapState> {
       roomId: (row['room_id'] as num?)?.toInt(),
       covers: (row['covers'] as num?)?.toInt() ?? 0,
       lines: lines,
+      tenders: [
+        if (ours)
+          for (final t in (payload['payments'] as List? ?? const []).whereType<Map<dynamic, dynamic>>())
+            Tender(
+              id: '${t['id']}',
+              amountMinor: (t['amount_minor'] as num?)?.toInt() ?? 0,
+              tipMinor: (t['gratuity_minor'] as num?)?.toInt() ?? 0,
+              kind: '${t['kind'] ?? (t['method'] == 'card' ? 'machine' : t['method'])}',
+              at: DateTime.tryParse('${t['taken_at']}')?.toLocal() ?? DateTime.now(),
+              reference: t['reference'] as String?,
+            ),
+      ],
       heldBy: ours ? null : labelOf('${row['terminal'] ?? 'another till'}', label: row['terminal_label'] as String?),
       clerk: '${row['clerk_name'] ?? ''}',
       staffId: (row['staff_id'] as num?)?.toInt(),
-      serviceChargePercent: ours ? (payload['service_percent'] as num?)?.toDouble() ?? 0 : 0,
+      serviceChargePercent: go ? (payload['service_percent'] as num?)?.toDouble() ?? 0 : 0,
     );
     final total = (payload['total_minor'] as num?)?.toInt();
-    if (!ours || total == null) return bill;
+    if (!go || total == null) return bill;
     // A discount, a voucher or a member's price is on the plan only as a total.
     final off = bill.subtotalMinor - bill.discountMinor - (total / (1 + bill.serviceChargePercent / 100)).round();
     return off > 0 ? bill.copyWith(discountFixedMinor: off) : bill;
@@ -1644,10 +1708,13 @@ class TapSession extends Notifier<TapState> {
       return false;
     }
     try {
-      await ref.read(apiProvider).claimBill(billId, terminalName);
+      final visit = _visit;
+      final there = await ref.read(apiProvider).claimBill(billId, terminalName);
+      if (visit != _visit) return false;
       _claimedAt[billId] = DateTime.now().toUtc();
       _own.marks[billId] = BillMark(claimedAt: _claimedAt[billId]);
-      _put(bill.copyWith(clearHeldBy: true));
+      // As it stands there now: the copy here may be from before its last item.
+      _put((_billFromFeed({'id': billId, ...there}, ours: true) ?? bill).copyWith(clearHeldBy: true));
       return true;
     } on TapApiError catch (e) {
       state = state.copyWith(message: e.message);
@@ -1938,7 +2005,7 @@ class TapSession extends Notifier<TapState> {
       for (final l in bill.lines)
         items.containsKey(l.id) ? l.copyWith(paidQuantity: l.paidQuantity + items[l.id]!) : l,
     ];
-    final next = bill.copyWith(lines: lines, tenders: [...bill.tenders, tender]);
+    final next = bill.copyWith(lines: lines, tenders: [...bill.tenders, items.isEmpty ? tender : tender.copyWith(items: items)]);
     if (tender.kind != 'cash') {
       state = state.copyWith(recent: [
         RecentPayment(paymentId: tender.id, billId: bill.id, billName: bill.name, amountMinor: tender.amountMinor,
@@ -1975,7 +2042,63 @@ class TapSession extends Notifier<TapState> {
       }
     } else {
       _put(next);
+      // Another terminal took it over while the customer paid here.
+      if (bill.heldBy != null) _sayPaidHere(bill, tender.amountMinor);
     }
+  }
+
+  /// A payment on an open bill is asked to go back, or is known not to have
+  /// ([back] is null): on this device before anything is sent.
+  Future<void> givingBack(String billId, String tenderId, GivingBack? back) async {
+    final bill = state.bills[billId];
+    if (bill == null) return;
+    state = state.copyWith(bills: {
+      ...state.bills,
+      billId: bill.copyWith(tenders: [for (final t in bill.tenders) t.id == tenderId ? t.goingBack(back) : t]),
+    });
+    // Trouble writing it down never stops the money.
+    await _keepBills().timeout(const Duration(seconds: 2), onTimeout: () {});
+  }
+
+  /// [tender] went back for certain: off its bill, and what it paid for of a
+  /// split by item is to pay again.
+  ///
+  /// It is no refund to the reports: takings, drawer and Z have a bill's
+  /// payments only once it closes, so this one was never in them. The void log
+  /// says who did it, with the amount in words: nothing was taken off a bill.
+  Future<void> givenBack(String billId, Tender tender, GivingBack back, {required String how}) async {
+    if (!state.demo) {
+      // Before it is off the bill, so it is never written nowhere: told again,
+      // the log takes the same id once.
+      await _outbox.keep('/till/voids', voidPayload(billId,
+          id: back.id, office: state.venue?.office, terminal: terminalName, by: state.clerk, approvedBy: back.by,
+          reason: tr('Payment given back: {0}', [back.reason]), items: '$how ${money(tender.totalMinor)}', scope: 'item', amountMinor: 0, givenBackMinor: tender.totalMinor))
+          .timeout(const Duration(seconds: 2), onTimeout: () {});
+      unawaited(_flushOutbox());
+    }
+    final bill = state.bills[billId];
+    if (bill != null && bill.heldBy != null) {
+      // Taken over while the money went back: only the bill there can say so.
+      final said = tr('{0} is on {1} now. {2} was given back here: check that it is not still paid there.', [bill.name, bill.heldBy, money(tender.totalMinor)]);
+      state = state.copyWith(alerts: [said, ...state.alerts]); // stays up until somebody presses OK
+      return;
+    }
+    if (bill == null || !bill.tenders.any((t) => t.id == tender.id)) return;
+    final rest = [for (final t in bill.tenders) if (t.id != tender.id) t];
+    _put(bill.copyWith(
+      tenders: rest,
+      // With no payment left nothing is paid, also where an older version did
+      // not say which items it was for.
+      lines: [
+        for (final l in bill.lines)
+          l.copyWith(paidQuantity: rest.isEmpty ? 0 : (l.paidQuantity - (tender.items[l.id] ?? 0)).clamp(0, l.quantity)),
+      ],
+      voids: [
+        ...bill.voids,
+        VoidRecord(name: how, quantity: 0, amountMinor: tender.totalMinor, reason: back.reason, by: state.clerk?.name ?? '', approvedBy: back.by),
+      ],
+    ));
+    refunded(tender.id, tender.totalMinor);
   }
 
   /// A refund the server made, recorded against today's payment.
@@ -2009,7 +2132,7 @@ class TapSession extends Notifier<TapState> {
           }, key: bill.id);
         } catch (_) {}
       }
-      unawaited(ref.read(apiProvider).saveBill(payload).then((r) => _taken(bill, r), onError: (Object _) {}));
+      unawaited(ref.read(apiProvider).saveBill(payload).then((r) => _taken(bill, r), onError: (Object _) => _unheard.add(bill.id)));
     }
   }
 }

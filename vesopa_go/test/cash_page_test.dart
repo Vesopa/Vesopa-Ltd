@@ -138,13 +138,16 @@ void main() {
 
   group('The figures', () {
     test('from this device: a float replaces the last, and End of day starts again', () {
-      final now = DateTime.now();
-      DrawerEvent move(DrawerKind k, int minor, int minutesAgo) => DrawerEvent(id: '$k$minutesAgo', kind: k, at: now.subtract(Duration(minutes: minutesAgo)), amountMinor: minor);
+      // A share of today rather than minutes ago, which just after midnight is
+      // yesterday and rightly not counted.
+      final now = DateTime.now(), today = now.difference(DateTime(now.year, now.month, now.day));
+      DateTime ago(int minutes) => now.subtract(today * (minutes / 1440));
+      DrawerEvent move(DrawerKind k, int minor, int minutesAgo) => DrawerEvent(id: '$k$minutesAgo', kind: k, at: ago(minutesAgo), amountMinor: minor);
       final moves = [move(DrawerKind.float, 10000, 5), move(DrawerKind.paidOut, 450, 10), move(DrawerKind.paidIn, 2000, 20), move(DrawerKind.float, 5000, 300)];
       final day = DrawerDay.here(JournalState(sales: [_cashSale(3000)]), moves);
       expect((day.floatMinor, day.paidInMinor, day.paidOutMinor, day.expectedMinor), (10000, 2000, 450, 14550));
       expect([for (final e in day.events) e.kind], [DrawerKind.float, DrawerKind.paidOut, DrawerKind.paidIn, DrawerKind.float]);
-      final z = ZSummary(number: 1, from: now, to: now.subtract(const Duration(minutes: 7)), sales: 1, netMinor: 0, cashMinor: 0, cardMinor: 0, refundsMinor: 0, by: '');
+      final z = ZSummary(number: 1, from: now, to: ago(7), sales: 1, netMinor: 0, cashMinor: 0, cardMinor: 0, refundsMinor: 0, by: '');
       expect(DrawerDay.here(JournalState(zs: [z]), moves).expectedMinor, 10000);
     });
 

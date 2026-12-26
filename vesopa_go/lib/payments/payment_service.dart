@@ -129,6 +129,7 @@ Future<PaymentOutcome> followMachine({
 }) async {
   var until = DateTime.now().add(Duration(seconds: seconds));
   var cancelSent = false;
+  var refused = false;
   var answered = false;
   bool? signature;
   PayStep? last;
@@ -145,7 +146,8 @@ Future<PaymentOutcome> followMachine({
       try {
         final r = await cancel();
         if (r['state'] == 'cancelled') return PaymentOutcome(PayResult.cancelled, paymentId: id);
-        if (r['cancel_refused'] == true) control.onCancelRefused?.call();
+        // Too late to stop: the screen follows the machine again.
+        if (refused = r['cancel_refused'] == true) control.onCancelRefused?.call();
       } on TapApiError catch (e) {
         // The verdict is the machine's; a cancel that never got there is sent again.
         cancelSent = !answerLost(e);
@@ -182,7 +184,7 @@ Future<PaymentOutcome> followMachine({
         default:
           answered = false;
           final prompt = '${p['prompt'] ?? ''}'.toLowerCase();
-          if (!cancelSent) {
+          if (!cancelSent || refused) {
             step(prompt.contains('pin')
                 ? PayStep.pin
                 : (prompt.contains('author') || prompt.contains('process') || prompt.contains('remove'))

@@ -15,7 +15,7 @@ import 'package:vesopa_go/l10n/tr.dart';
 
 import '../../data/day_report.dart';
 import '../../data/journal.dart';
-import '../receipt_view.dart' show ddmmyy;
+import '../receipt_view.dart' show ddmmyy, payKind;
 
 int _n(Object? v) => v is num ? v.round() : (num.tryParse('${v ?? ''}') ?? 0).round();
 num _q(Object? v) => v is num ? v : num.tryParse('${v ?? ''}') ?? 0;
@@ -204,7 +204,11 @@ class Overview {
         refundsMinor: r.refundsMinor,
         refundCount: r.refundCount,
         points: _hours(r.byHour),
-        payments: [if (r.cardMinor != 0) Ranked(tr('Card'), r.cardMinor), if (r.cashMinor != 0) Ranked(tr('Cash'), r.cashMinor)]..sort((a, b) => b.minor.compareTo(a.minor)),
+        payments: [
+          if (r.cardMinor != 0) Ranked(tr('Card'), r.cardMinor),
+          if (r.cashMinor != 0) Ranked(tr('Cash'), r.cashMinor),
+          for (final e in r.creditMinor.entries) Ranked(payKind(e.key), e.value),
+        ]..sort((a, b) => b.minor.compareTo(a.minor)),
         departments: [for (final s in r.byCategory) Ranked(s.label, s.minor, count: s.count)],
         products: [for (final s in r.byProduct.take(25)) Ranked(s.label, s.minor, count: s.count)],
         staff: [for (final s in r.byClerk) Ranked(s.label, s.minor, count: s.count)],
@@ -226,6 +230,7 @@ String payMethodName(String m) => switch (m.toLowerCase()) {
       'voucher' => tr('Voucher'),
       'gift_card' || 'gift' || 'giftcard' => tr('Gift card'),
       'points' => tr('Points'),
+      'deposit' => tr('Deposit'),
       _ => m.isEmpty ? tr('Other') : '${m[0].toUpperCase()}${m.substring(1).replaceAll('_', ' ')}',
     };
 

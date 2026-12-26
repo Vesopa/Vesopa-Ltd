@@ -41,7 +41,7 @@ void main() {
     }
   }
 
-  Future<void> open(WidgetTester tester, Widget home, {List<Map<String, Object?>> staff = const [_staff, _manager], bool licensed = true, bool demo = false, int waiting = 0}) async {
+  Future<void> open(WidgetTester tester, Widget home, {List<Map<String, Object?>> staff = const [_staff, _manager], bool licensed = true, bool demo = false, int waiting = 0, VenueMode mode = VenueMode.connected}) async {
     Journal.persist = false;
     tester.view.physicalSize = const Size(1180, 820);
     tester.view.devicePixelRatio = 1;
@@ -65,7 +65,7 @@ void main() {
       session.startDemo();
     } else {
       session.debugLoad({'staff': staff, 'products': const [], 'config': {'go_licensed': licensed}},
-          venue: const Venue(name: 'The Arms', office: _office, mode: VenueMode.connected), clerk: _clerk);
+          venue: Venue(name: 'The Arms', office: _office, mode: mode), clerk: _clerk);
     }
     await tester.pumpWidget(UncontrolledProviderScope(container: box, child: home));
     await settle(tester);
@@ -123,6 +123,23 @@ void main() {
     await tester.tap(find.text('Forget it'));
     await settle(tester);
     expect(s().phase, Phase.welcome);
+  });
+
+  testWidgets('a manager who has no PIN to type: nobody is locked in', (tester) async {
+    await open(tester, settings(), staff: [_staff, {..._manager, 'pin': ''}]);
+    await forget(tester);
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.text('Forget it'));
+    await settle(tester);
+    expect(s().phase, Phase.welcome);
+  });
+
+  testWidgets('a venue with no tills: its unpaid bills are only here, and that is said', (tester) async {
+    await open(tester, settings(), staff: const [_staff], mode: VenueMode.standalone);
+    final session = box.read(tapProvider.notifier);
+    session.addLine(session.openTab('Sale').id, const Product(id: 'p', name: 'Becks', priceMinor: 500, category: 'beer'));
+    await forget(tester);
+    expect(find.text('Unpaid bills on this device: 1. They stay on it, and are back when it signs in to The Arms again.'), findsOneWidget);
   });
 
   testWidgets('the demo is left with no question', (tester) async {

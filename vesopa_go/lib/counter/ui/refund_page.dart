@@ -16,6 +16,7 @@ import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/l10n/tr.dart';
+import 'package:vesopa_go/payments/payment_check.dart' show answerLost;
 import 'package:vesopa_go/payments/payment_service.dart';
 import 'package:vesopa_go/ui/adaptive.dart';
 import 'package:vesopa_go/ui/gateway_mark.dart' show CardGateway, cardGatewayProvider;
@@ -714,12 +715,18 @@ class _RefundStepsState extends ConsumerState<_RefundSteps> {
 /// A refund on the venue's card machine, shown as a card payment is: the
 /// machine's prompts as steps, the clerk's signature check, and Cancel.
 class MachineRefundPage extends ConsumerStatefulWidget {
-  const MachineRefundPage({super.key, required this.amountMinor, required this.reason, required this.approvedBy, this.paymentId, this.billRef});
+  const MachineRefundPage({super.key, required this.amountMinor, required this.reason, required this.approvedBy, this.paymentId, this.billRef, this.id, this.offBill = false});
   final int amountMinor;
   final String reason;
   final String approvedBy;
   final String? paymentId;
   final String? billRef;
+
+  /// The id to ask for it with, where somebody has to look it up later.
+  final String? id;
+
+  /// Off a bill that is still open (give_back.dart).
+  final bool offBill;
   @override
   ConsumerState<MachineRefundPage> createState() => _MachineRefundPageState();
 }
@@ -770,7 +777,7 @@ class _MachineRefundPageState extends ConsumerState<MachineRefundPage> {
       outcome = PaymentOutcome(_control.cancelRequested ? PayResult.cancelled : PayResult.paid, paymentId: 'demo');
     } else {
       final api = ref.read(apiProvider);
-      final id = const Uuid().v4();
+      final id = widget.id ?? const Uuid().v4();
       try {
         await api.startMachineRefund(
           id: id,
@@ -780,6 +787,7 @@ class _MachineRefundPageState extends ConsumerState<MachineRefundPage> {
           paymentId: widget.paymentId,
           billRef: widget.billRef,
           terminalId: await deviceMachine(),
+          offBill: widget.offBill,
         );
         if (mounted) setState(() => _step = PayStep.onMachine);
         outcome = await followMachine(
@@ -791,7 +799,8 @@ class _MachineRefundPageState extends ConsumerState<MachineRefundPage> {
           control: _control,
         );
       } on TapApiError catch (e) {
-        outcome = PaymentOutcome(PayResult.unavailable, message: e.message);
+        // With no answer the machine may have been asked all the same.
+        outcome = PaymentOutcome(widget.offBill && answerLost(e) ? PayResult.uncertain : PayResult.unavailable, message: e.message);
       }
     }
     if (!mounted) return;
@@ -818,7 +827,7 @@ class _MachineRefundPageState extends ConsumerState<MachineRefundPage> {
         heading: widget.paymentId == null ? tr('Refund on the card machine') : tr('Refund to the card'),
         step: mapped.step,
         detail: _step == PayStep.onMachine ? tr('Ask the customer to present their card on the card machine') : mapped.detail,
-        device: "The venue's card machine",
+        device: tr("The venue's card machine"),
         machine: true,
         result: r == null ? null : (r.result == PayResult.declined ? PaymentOutcome(PayResult.declined, message: r.message == 'Declined' ? tr('The refund was declined. Nothing went back.') : r.message) : r),
         actions: [

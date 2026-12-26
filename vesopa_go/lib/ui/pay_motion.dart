@@ -52,7 +52,7 @@ class _TapPromptState extends State<TapPrompt> with TickerProviderStateMixin {
         PayStep.pin => tr('The customer is entering their PIN'),
         PayStep.signature => tr('Check the customer\'s signature'),
         PayStep.cancelling => tr('Cancelling on the card machine…'),
-        PayStep.confirming => tr('Confirming with Dojo…'),
+        PayStep.confirming => tr('Authorising with the bank'),
         PayStep.done => tr('Done'),
       };
 

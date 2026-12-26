@@ -9,6 +9,7 @@ import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
 import '../../data/session.dart';
+import '../../ui/pages/give_back_sheet.dart' show paymentsSettled;
 import '../data/lite_state.dart';
 import 'pay_page.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -121,6 +122,9 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
                     onPressed: _minor == 0
                         ? null
                         : () async {
+                            // A payment on the sale it goes on may have gone back.
+                            final sale = widget.terminal ? null : ref.read(currentSaleProvider);
+                            if (sale != null && (!await paymentsSettled(context, ref, sale) || !context.mounted)) return;
                             final id = _add();
                             final session = ref.read(tapProvider.notifier);
                             await Navigator.of(context).push(MaterialPageRoute<void>(

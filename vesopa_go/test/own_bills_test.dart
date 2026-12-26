@@ -1,12 +1,14 @@
 // The tables open on this device come back after Go is closed or updated
 // (2026-12-25): with what was paid on them, never one that was paid or closed
 // elsewhere, and never over a newer copy.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_go/counter/data/give_back.dart';
 import 'package:vesopa_go/counter/data/journal.dart';
 import 'package:vesopa_go/counter/data/lite_state.dart';
 import 'package:vesopa_go/data/api.dart';
@@ -29,6 +31,7 @@ class _Plan extends TapApi {
   final removed = <String>{};
   final calls = <String>[];
   final paid = <String>{}; // the sales it has
+  int? trouble; // what it answers when asked for a receipt
 
   void _up() {
     if (down) throw const TapApiError(0, 'No connection');
@@ -55,10 +58,36 @@ class _Plan extends TapApi {
   }
 
   @override
+  Future<Map<String, dynamic>> claimBill(String id, String terminal) async {
+    _up();
+    calls.add('claim $id');
+    return bills[id] = {...bills[id]!, 'terminal': terminal, 'rev': ++rev};
+  }
+
+  @override
   Future<Map<String, dynamic>> receipt(String id) async {
     _up();
+    if (trouble != null) throw TapApiError(trouble!, 'Not now');
     if (!paid.contains(id)) throw const TapApiError(404, 'No such receipt');
     return {'order': {'id': id}, 'lines': <Object>[]};
+  }
+
+  /// A refund asked for, and what the back office has of its payment.
+  bool refunded = false;
+  int asked = 0;
+  @override
+  Future<Map<String, dynamic>> payment(String id) async => {'state': refunded ? 'refunded' : 'paid', 'refunded_minor': refunded ? 1000 : 0};
+  @override
+  Future<Map<String, dynamic>> giveBack(String id, {required int amountMinor, required String approvedBy, required String reason}) {
+    asked++;
+    return Completer<Map<String, dynamic>>().future;
+  }
+
+  final posts = <String>[];
+  @override
+  Future<Map<String, dynamic>> post(String path, Map<String, Object?> body) {
+    posts.add(path);
+    return super.post(path, body);
   }
 
   @override
@@ -158,6 +187,28 @@ void main() {
     expect(back.member!.multiplier, 1.5);
   });
 
+  test('Go closed while a payment goes back: it is still paid after the restart, then off the bill once', () async {
+    final id = await serve();
+    const card = '3f2b8a10-1111-4222-8333-444455556666';
+    session().addTender(id, Tender(id: card, amountMinor: 1000, tipMinor: 0, kind: 'tap', at: DateTime.now(), reference: card), items: {s().bills[id]!.lines.first.id: 2});
+    await _rest();
+    GiveBack giving() => box!.read(giveBackProvider);
+    unawaited(giving().give(id, s().bills[id]!.tenders.single, way: BackWay.card, reason: 'Wrong amount', by: 'Jo', onMachine: (_) async => null));
+    await _rest();
+    expect(plan.asked, 1);
+    await open();
+    final paid = s().bills[id]!.tenders.single;
+    expect((s().bills[id]!.dueMinor, paid.back?.by, paid.back?.reason), (2250, 'Jo', 'Wrong amount'));
+    plan.refunded = true;
+    expect((await giving().check(id, paid, ask: false)).given, isTrue);
+    expect((s().bills[id]!.dueMinor, s().bills[id]!.lines.first.paidQuantity, plan.asked), (3250, 0, 1));
+    await _rest();
+    // And stays off it, with who did it in the void log.
+    await open();
+    expect((s().bills[id]!.dueMinor, s().bills[id]!.voids.single.approvedBy), (3250, 'Jo'));
+    expect(plan.posts, ['/till/voids']);
+  });
+
   test('an open table is back after a restart, with what was paid on it, and is not sent again', () async {
     final id = await serve();
     session().addTender(id, cash(1000));
@@ -203,10 +254,15 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await open();
     plan.calls.clear();
+    // The back office is starting again: nobody can say yet, so it waits.
+    plan.trouble = 503;
+    await session().pullBills();
+    expect(s().bills, isEmpty);
+    plan.trouble = null;
     await session().pullBills();
     await _rest();
     expect(s().bills, isEmpty);
-    expect(plan.calls, ['read', 'close $id settled']);
+    expect(plan.calls, ['read', 'read', 'close $id settled']);
   });
 
   test('paid here while the back office could not be told: not back, and it is told', () async {
@@ -313,5 +369,105 @@ void main() {
     expect(s().bills, isEmpty);
     expect(box!.read(currentSaleProvider), isNull);
     expect(plan.calls, isEmpty);
+  });
+
+  test('a change that did not get through goes when the plan is next read, and only then', () async {
+    final id = await serve();
+    plan.down = true;
+    session().addLine(id, _becks);
+    await _rest();
+    plan
+      ..down = false
+      ..calls.clear();
+    await session().pullBills();
+    await _rest();
+    expect(plan.calls, ['read', 'save $id']);
+    expect((plan.bills[id]!['payload'] as Map)['total_minor'], 3750);
+    await session().pullBills();
+    await _rest();
+    expect(plan.calls, ['read', 'save $id', 'read'], reason: 'once is enough');
+  });
+
+  test('what was paid is on the plan: another device does not ask for it again, and it is back without the kept copy', () async {
+    final id = await serve();
+    session().addTender(id, cash(1000));
+    await _rest();
+    final row = plan.bills[id]!;
+    expect((row['payload'] as Map)['payments'], [
+      containsPair('id', 'c1000'),
+    ]);
+
+    // Nothing kept on the device.
+    box!.dispose();
+    box = null;
+    SharedPreferences.setMockInitialValues({});
+    await open();
+    await session().pullBills();
+    expect((s().bills[id]!.dueMinor, s().bills[id]!.tenders.single.kind), (2250, 'cash'));
+
+    // Another Go sees whose it is, and that a part of it is paid there.
+    plan.bills[id] = {...row, 'terminal': 'iPhone (Vesopa Go) 9999', 'rev': ++plan.rev};
+    await session().pullBills();
+    expect(s().bills[id]!.heldBy, 'iPhone (Vesopa Go) 9999');
+    expect(await session().claim(id), isFalse);
+  });
+
+  test('taken over by a till that was never told of a payment here: it is said', () async {
+    final id = await serve();
+    plan.down = true;
+    session().addTender(id, cash(1000));
+    await _rest();
+    plan
+      ..down = false
+      ..bills[id] = {...plan.bills[id]!, 'terminal': 'Main till', 'rev': ++plan.rev}
+      ..calls.clear();
+    await session().pullBills();
+    await _rest();
+    expect(s().bills[id]!.heldBy, 'Main till');
+    expect(s().alerts, ['Table 7 is on Main till now. £10.00 paid on it here is not on its bill there.']);
+    expect(plan.calls, ['read'], reason: 'never over the till\'s');
+  });
+
+  test('taken over by a till while a payment on it may have gone back: it is said', () async {
+    final id = await serve();
+    session().addTender(id, cash(1000));
+    final paid = s().bills[id]!.tenders.single;
+    await session().givingBack(id, paid.id, GivingBack(id: 'r', reason: 'Wrong amount', by: 'Sam', at: DateTime.now()));
+    await _rest();
+    plan.bills[id] = {...plan.bills[id]!, 'terminal': 'Main till', 'rev': ++plan.rev};
+    await session().pullBills();
+    expect(s().bills[id]!.heldBy, 'Main till');
+    expect(s().alerts, ['Table 7 is on Main till now. £10.00 of it was to go back, and we do not know yet if it did: check it before more is taken there.']);
+  });
+
+  test('taken over by a till while the customer paid a part by card here: it is said', () async {
+    final id = await serve();
+    plan.bills[id] = {...plan.bills[id]!, 'terminal': 'Main till', 'rev': ++plan.rev};
+    await session().pullBills();
+    expect(s().alerts, isEmpty);
+    session().addTender(id, Tender(id: 'pi_1', amountMinor: 1000, kind: 'machine', at: DateTime.now(), reference: 'pi_1'));
+    plan.bills[id] = {...plan.bills[id]!, 'rev': ++plan.rev};
+    await session().pullBills();
+    expect(s().alerts, ['Table 7 is on Main till now. £10.00 paid on it here is not on its bill there.']);
+  });
+
+  test('taking a bill over takes it as it stands there now, with its extras, prices and discount', () async {
+    final id = await serve();
+    session().setDiscount(id, fixedMinor: 300, reason: 'Regular');
+    await _rest();
+    plan.bills[id] = {...plan.bills[id]!, 'terminal': 'iPhone (Vesopa Go) 9999', 'rev': ++plan.rev};
+    await session().pullBills();
+    expect(s().bills[id]!.totalMinor, 2950, reason: 'as the other device has it');
+
+    // One more beer there, not heard of here yet.
+    final there = Map<String, dynamic>.from(plan.bills[id]!['payload'] as Map);
+    final lines = [...there['lines'] as List];
+    lines[0] = {...lines[0] as Map, 'quantity': 3, 'unit_price_minor': 450};
+    plan.bills[id] = {...plan.bills[id]!, 'payload': {...there, 'lines': lines, 'total_minor': 3300}, 'total_minor': 3300};
+    expect(await session().claim(id), isTrue);
+    await _rest();
+    final now = s().bills[id]!;
+    expect((now.heldBy, now.lines.first.quantity, now.lines.first.product.priceMinor, now.totalMinor), (null, 3, 450, 3300));
+    expect((plan.bills[id]!['payload'] as Map)['total_minor'], 3300);
   });
 }

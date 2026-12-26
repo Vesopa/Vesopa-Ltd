@@ -139,6 +139,13 @@ class Product {
 
   /// A choice the clerk must make (cooking, side), as the till's modifiers.
   final List<OptionGroup> options;
+
+  /// The same at another price: a line keeps the one it was sold at.
+  Product at(int minor) => minor == priceMinor
+      ? this
+      : Product(
+          id: id, name: name, priceMinor: minor, category: category, allergens: allergens, course: course, outOfStock: outOfStock,
+          options: options, plu: plu, taxPercent: taxPercent, stations: stations, imageUrl: imageUrl);
 }
 
 @immutable
@@ -284,12 +291,15 @@ class Tender {
     required this.at,
     this.clerk = '',
     this.reference,
+    this.items = const {},
+    this.back,
   });
   final String id;
 
   /// Towards the bill (the tip is on top, in [tipMinor]).
   final int amountMinor;
   final int tipMinor;
+  int get totalMinor => amountMinor + tipMinor;
 
   /// `tap` (phone NFC), `machine` (Dojo card machine), `cash`.
   final String kind;
@@ -298,9 +308,43 @@ class Tender {
 
   /// Dojo's payment intent for a card payment.
   final String? reference;
+
+  /// How many of which lines it paid for, of a bill split by item.
+  final Map<String, int> items;
+
+  /// Asked to go back, and nobody has said yet whether it did (give_back.dart).
+  final GivingBack? back;
+
+  Tender copyWith({Map<String, int>? items}) => _with(items ?? this.items, back);
+  Tender goingBack(GivingBack? back) => _with(items, back);
+  Tender _with(Map<String, int> items, GivingBack? back) => Tender(
+      id: id, amountMinor: amountMinor, tipMinor: tipMinor, kind: kind, at: at, clerk: clerk, reference: reference, items: items, back: back);
 }
 
-/// A sent line taken off a bill: who, why, and who approved it.
+/// A payment being given back off a bill that is still open: what to ask about
+/// it by, and what to write down once it is certain.
+@immutable
+class GivingBack {
+  const GivingBack({required this.id, required this.reason, required this.by, required this.at, this.machine = false});
+  factory GivingBack.fromJson(Map<String, dynamic> j) => GivingBack(
+      id: '${j['id']}', reason: '${j['why']}', by: '${j['by']}', at: DateTime.parse('${j['at']}'), machine: j['machine'] == true);
+
+  /// Its own id: the card machine's refund, and its line in the void log.
+  final String id;
+  final String reason;
+
+  /// The manager who approved it.
+  final String by;
+  final DateTime at;
+
+  /// On the card machine, and not straight to the card.
+  final bool machine;
+
+  Map<String, Object?> toJson() => {'id': id, 'why': reason, 'by': by, 'at': at.toIso8601String(), if (machine) 'machine': true};
+}
+
+/// A sent line taken off a bill: who, why, and who approved it. With no
+/// quantity it is a payment that was given back, named as it was paid.
 @immutable
 class VoidRecord {
   const VoidRecord({required this.name, required this.quantity, required this.amountMinor, required this.reason, required this.by, required this.approvedBy});
@@ -312,7 +356,9 @@ class VoidRecord {
   final String approvedBy;
 
   @override
-  String toString() => tr('Void {0}× {1} ({2}): {3}. By {4}, approved by {5}', [quantity, name, money(amountMinor), reason, by, approvedBy]);
+  String toString() => quantity == 0
+      ? tr('Payment given back: {0} {1} ({2}). By {3}, approved by {4}', [name, money(amountMinor), reason, by, approvedBy])
+      : tr('Void {0}× {1} ({2}): {3}. By {4}, approved by {5}', [quantity, name, money(amountMinor), reason, by, approvedBy]);
 }
 
 /// An open bill: a table's, or a tab's.
