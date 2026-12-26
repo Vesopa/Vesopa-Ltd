@@ -828,7 +828,7 @@ class TapSession extends Notifier<TapState> {
     final pairing = await TeyaMobileSdk.instance.start(teya.sdk!, instanceId: deviceId);
     TapApi.teyaSdkRefund = (paymentId, amount) async {
       final r = await TeyaMobileSdk.instance.refund(paymentId, amount, currency: state.config.currency);
-      if (!r.ok) throw TapApiError(409, r.message);
+      if (!r.ok) throw TapApiError(r.sure ? 409 : 0, r.message);
       return {'ok': true, 'refund_id': r.refundId, 'message': r.message};
     };
     return pairing;
@@ -1473,10 +1473,10 @@ class TapSession extends Notifier<TapState> {
   }
 
   /// What this device holds, kept on it.
-  void _keepBills() {
+  Future<void> _keepBills() async {
     final office = state.venue?.office;
     if (state.demo || office == null || office != _own.office) return;
-    unawaited(_own.save([for (final b in state.bills.values) if (b.heldBy == null) b]));
+    await _own.save([for (final b in state.bills.values) if (b.heldBy == null) b]);
   }
 
   /// The back office has [bill] as it was sent.
@@ -1938,7 +1938,7 @@ class TapSession extends Notifier<TapState> {
       for (final l in bill.lines)
         items.containsKey(l.id) ? l.copyWith(paidQuantity: l.paidQuantity + items[l.id]!) : l,
     ];
-    final next = bill.copyWith(lines: lines, tenders: [...bill.tenders, tender]);
+    final next = bill.copyWith(lines: lines, tenders: [...bill.tenders, items.isEmpty ? tender : tender.copyWith(items: items)]);
     if (tender.kind != 'cash') {
       state = state.copyWith(recent: [
         RecentPayment(paymentId: tender.id, billId: bill.id, billName: bill.name, amountMinor: tender.amountMinor,
@@ -1976,6 +1976,54 @@ class TapSession extends Notifier<TapState> {
     } else {
       _put(next);
     }
+  }
+
+  /// A payment on an open bill is asked to go back, or is known not to have
+  /// ([back] is null): on this device before anything is sent.
+  Future<void> givingBack(String billId, String tenderId, GivingBack? back) async {
+    final bill = state.bills[billId];
+    if (bill == null) return;
+    state = state.copyWith(bills: {
+      ...state.bills,
+      billId: bill.copyWith(tenders: [for (final t in bill.tenders) t.id == tenderId ? t.goingBack(back) : t]),
+    });
+    // Trouble writing it down never stops the money.
+    await _keepBills().timeout(const Duration(seconds: 2), onTimeout: () {});
+  }
+
+  /// [tender] went back for certain: off its bill, and what it paid for of a
+  /// split by item is to pay again.
+  ///
+  /// It is no refund to the reports: takings, drawer and Z have a bill's
+  /// payments only once it closes, so this one was never in them. The void log
+  /// says who did it, with the amount in words: nothing was taken off a bill.
+  Future<void> givenBack(String billId, Tender tender, GivingBack back, {required String how}) async {
+    if (!state.demo) {
+      // Before it is off the bill, so it is never written nowhere: told again,
+      // the log takes the same id once.
+      await _outbox.keep('/till/voids', voidPayload(billId,
+          id: back.id, office: state.venue?.office, terminal: terminalName, by: state.clerk, approvedBy: back.by,
+          reason: tr('Payment given back: {0}', [back.reason]), items: '$how ${money(tender.totalMinor)}', scope: 'item', amountMinor: 0))
+          .timeout(const Duration(seconds: 2), onTimeout: () {});
+      unawaited(_flushOutbox());
+    }
+    final bill = state.bills[billId];
+    if (bill == null || !bill.tenders.any((t) => t.id == tender.id)) return;
+    final rest = [for (final t in bill.tenders) if (t.id != tender.id) t];
+    _put(bill.copyWith(
+      tenders: rest,
+      // With no payment left nothing is paid, also where an older version did
+      // not say which items it was for.
+      lines: [
+        for (final l in bill.lines)
+          l.copyWith(paidQuantity: rest.isEmpty ? 0 : (l.paidQuantity - (tender.items[l.id] ?? 0)).clamp(0, l.quantity)),
+      ],
+      voids: [
+        ...bill.voids,
+        VoidRecord(name: how, quantity: 0, amountMinor: tender.totalMinor, reason: back.reason, by: state.clerk?.name ?? '', approvedBy: back.by),
+      ],
+    ));
+    refunded(tender.id, tender.totalMinor);
   }
 
   /// A refund the server made, recorded against today's payment.

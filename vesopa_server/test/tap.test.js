@@ -160,7 +160,8 @@ const pool = {
       return [{ affectedRows: 1 }];
     }
     if (s.startsWith('INSERT IGNORE INTO epos_card_transactions')) {
-      if (!cardLog.has(args[0])) cardLog.set(args[0], { office: args[1], outcome: args[3], amount: args[4] });
+      // The bill it names comes last but one, whatever is written of it.
+      if (!cardLog.has(args[0])) cardLog.set(args[0], { office: args[1], outcome: args[3], amount: args[4], bill: args.at(-2) });
       return [{ affectedRows: 1 }];
     }
     throw new Error('unexpected SQL in test: ' + s.slice(0, 80));
@@ -181,6 +182,7 @@ let sessionStatus = 'InitiateRequested';
 let sessionCancels = true;
 let startFails = null; // the machine's session: a status it answers, or 0 for no answer
 let startWaits = null;
+let refundFails = null; // the same for a refund
 let intentCancels = true;
 const signatures = [];
 let intentCount = 0;
@@ -198,7 +200,11 @@ async function fakeFetch(url, init) {
   if (/\/terminal-sessions\/[^/]+\/signature$/.test(url)) { signatures.push(JSON.parse(init.body).accepted); return reply(200, {}); }
   if (/\/terminal-sessions\/[^/]+\/cancel$/.test(url)) return sessionCancels ? reply(200, {}) : reply(422, { title: 'Card is in' });
   if (/\/terminal-sessions\/[^/]+$/.test(url)) return reply(200, { status: sessionStatus, notificationEvents: [{ notificationType: 'EnterPin' }] });
-  if (url.endsWith('/refunds') && init.method === 'POST') return reply(200, { refundId: 'rf_1' });
+  if (url.endsWith('/refunds') && init.method === 'POST') {
+    if (refundFails === 0) throw new Error('timed out');
+    if (refundFails) return reply(refundFails, { title: 'Not today' });
+    return reply(200, { refundId: 'rf_1' });
+  }
   if (url.endsWith('/payment-intents') && init.method === 'POST') {
     intentCount += 1;
     return reply(200, { id: `pi_test_${intentCount}`, status: 'Created' });
@@ -514,6 +520,37 @@ async function main() {
     assert.ok(refundCall.url.startsWith('https://api.dojo.tech/'), 'a phone payment is refunded where it was taken');
     assert.ok(refundCall.init.headers.idempotencyKey);
     assert.strictEqual((await go('POST', '/api/tap/payments/pay-0003-abcd/refund', { body: { approved_by: 'Sam' } })).status, 409, 'only paid payments');
+    const logged = () => [...cardLog.values()].at(-1).bill;
+    assert.strictEqual(logged(), 'table-6', 'a refund of a sale names it');
+
+    // A payment given back off a bill that is still open: the card log names no
+    // bill, or the sale it becomes would read as part refunded. A plain no says
+    // so; anything else may have gone through.
+    const back = (id, extra = {}, auth) => go('POST', `/api/tap/payments/${id}/refund`, { auth, body: { approved_by: 'Sam', off_bill: true, ...extra } });
+    for (const [id, via] of [['pay-0030-abcd', 'tap'], ['pay-0031-abcd', 'machine']]) {
+      const auth = via === 'machine' ? token('machine@venue.test') : undefined;
+      payments.set(id, { ...payments.get(via === 'machine' ? 'pay-0010-abcd' : 'pay-0001-abcd'), id, via, state: 'paid', refunded_minor: 0 });
+      refundFails = 422;
+      assert.deepStrictEqual([(await back(id, {}, auth)).status, (await back(id, {}, auth)).body.started], [502, false], `${via}: Dojo said no`);
+      for (const lost of [0, 500, 409]) {
+        refundFails = lost;
+        const r = await back(id, {}, auth);
+        assert.ok(r.status >= 500 && r.body.started === undefined, `${via}: ${lost} settles nothing`);
+      }
+      refundFails = null;
+      assert.strictEqual((await back(id, {}, auth)).body.state, 'refunded');
+      assert.strictEqual(logged(), null, `${via}: no bill in the card log`);
+    }
+    payments.get('pay-0031-abcd').state = 'paid';
+    payments.get('pay-0031-abcd').refunded_minor = 0;
+    await go('POST', '/api/tap/machine-refunds', { ...mm, body: { id: 'mref-0005-abcd', amount_minor: total10, payment_id: 'pay-0031-abcd', approved_by: 'Sam', off_bill: true } });
+    assert.strictEqual(machineRefunds.get('mref-0005-abcd').bill_ref, null);
+    for (const [fails, started] of [[422, false], [0, undefined], [500, undefined]]) {
+      startFails = fails;
+      const r = await go('POST', '/api/tap/machine-refunds', { ...mm, body: { id: 'mref-0006-abcd', amount_minor: 100, approved_by: 'Sam' } });
+      assert.deepStrictEqual([r.status, r.body.started], [502, started], `the machine answered ${fails}`);
+    }
+    startFails = null;
 
     // The venue's Go devices: an iPad stored as an iPhone reads iPad.
     const boss = require('jsonwebtoken').sign({ sub: 1, email: 'sandbox@venue.test' }, SECRET);

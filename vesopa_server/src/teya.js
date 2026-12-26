@@ -1321,7 +1321,8 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
       );
       if (orig && orig.status !== 'SUCCESSFUL') return res.status(409).json({ error: 'That card payment did not go through, so there is nothing to refund.' });
       if (orig && amount > orig.amount_minor + orig.tip_minor - orig.refunded_minor) {
-        return res.status(400).json({ error: `Only £${((orig.amount_minor + orig.tip_minor - orig.refunded_minor) / 100).toFixed(2)} of this payment is left to refund.` });
+        const left = orig.amount_minor + orig.tip_minor - orig.refunded_minor;
+        return res.status(400).json({ error: `Only £${(left / 100).toFixed(2)} of this payment is left to refund.`, left_minor: left });
       }
       const gatewayId = (orig && orig.gateway_payment_id) || gw;
       const env_ = orig ? orig.environment : env;

@@ -936,6 +936,7 @@ class TapApi {
     String? paymentId,
     String? billRef,
     String? terminalId,
+    bool offBill = false,
   }) =>
       _send('POST', '/api/tap/machine-refunds', {
         'id': id,
@@ -945,6 +946,7 @@ class TapApi {
         'payment_id': ?paymentId,
         'bill_ref': ?billRef,
         'terminal_id': ?terminalId,
+        if (offBill) 'off_bill': true,
       });
   Future<Map<String, dynamic>> machineRefund(String id) => _send('GET', '/api/tap/machine-refunds/$id');
   Future<void> answerRefundSignature(String id, {required bool accepted}) =>
@@ -991,6 +993,18 @@ class TapApi {
       'reason': reason,
     });
   }
+
+  /// All of a payment back to its card, off a bill that is still open: the
+  /// back office then does not take it for a refund of the sale the bill
+  /// becomes. Asked again after a lost answer, the money goes back once.
+  Future<Map<String, dynamic>> giveBack(String id, {required int amountMinor, required String approvedBy, required String reason}) =>
+      isStripePayment(id) || id.startsWith('teya:')
+          ? refund(id, amountMinor: amountMinor, approvedBy: approvedBy, reason: reason, attempt: '0-$amountMinor')
+          : _send('POST', '/api/tap/payments/$id/refund', {'amount_minor': amountMinor, 'approved_by': approvedBy, 'reason': reason, 'off_bill': true});
+
+  /// Money a gift card paid towards a bill, back on the card.
+  Future<Map<String, dynamic>> giftCardBack(String orderId, {required int amountMinor, required String clerk, required String reason}) =>
+      _send('POST', '/api/gift-cards/reverse', {'office': office, 'order_id': orderId, 'amount_minor': amountMinor, 'clerk_name': clerk, 'note': reason});
 
   // ---- Teya card machines (the till's own routes, vesopa_server src/teya.js) ----
 

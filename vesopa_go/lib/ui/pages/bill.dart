@@ -19,6 +19,7 @@ import '../../data/models.dart';
 import '../../data/payloads.dart' show voidPayload;
 import '../../data/session.dart';
 import '../theme.dart';
+import 'give_back_sheet.dart';
 import 'member_sheet.dart';
 import 'open_bills.dart';
 import 'pay_sheet.dart';
@@ -189,6 +190,7 @@ Future<void> _pay(BuildContext context, WidgetRef ref, Bill bill, int amount, {M
     _say(ScaffoldMessenger.of(context), now?.heldBy == null ? tr('This bill is no longer open') : tr('{0} is open on {1}', [billTitle(now!), shortTerminal(now.heldBy!)]));
     return;
   }
+  if (now.tenders.any((t) => t.back != null) && (!await paymentsSettled(context, ref, bill.id) || !context.mounted)) return;
   // The key goes with the bill once it is paid, so its page is held on to here.
   final (route, back, box) = (ModalRoute.of(context), Navigator.of(context), ProviderScope.containerOf(context, listen: false));
   await showModalBottomSheet<bool>(
@@ -651,6 +653,9 @@ class _Sums extends ConsumerWidget {
             ]),
           ),
         if (paid > 0) row(tr('Paid so far'), -paid, detail: how),
+        // Each to press, to give it back. Vesopa's to change once paid online
+        // at a Bangladesh venue.
+        if (mine && !session.lockedOnline(bill)) for (final t in bill.tenders) PaymentRow(key: ValueKey('paid-${t.id}'), billId: bill.id, payment: t),
         Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1, thickness: 1, color: Theme.of(context).colorScheme.outlineVariant)),
         Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, children: [
           Text(tr('To pay'), style: t.titleLarge),

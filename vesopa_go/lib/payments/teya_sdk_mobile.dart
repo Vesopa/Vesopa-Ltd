@@ -215,11 +215,13 @@ class TeyaMobileSdk {
 
   /// Refund a Teya payment on its card (Teya's refundPayment). [paymentId] is
   /// the gateway payment id (the bill's reference after `teya:`).
-  Future<({bool ok, String? refundId, String message})> refund(String paymentId, int amountMinor, {String currency = 'GBP'}) async {
+  /// Not [sure]: it may have gone back all the same.
+  Future<({bool ok, bool sure, String? refundId, String message})> refund(String paymentId, int amountMinor, {String currency = 'GBP'}) async {
     final r = await _call('refund', {'paymentId': paymentId, 'amount': amountMinor, 'currency': currency});
     final result = '${r['result'] ?? ''}';
     return (
       ok: result == 'Success',
+      sure: const {'Success', 'InvalidAmountOrPaymentId', 'AmountExceedsAllowed', 'Declined', 'Cancelled'}.contains(result),
       refundId: r['refundId'] as String?,
       message: switch (result) {
         'Success' => tr('Refunded to the card.'),
