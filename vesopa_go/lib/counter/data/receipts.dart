@@ -360,9 +360,11 @@ List<int> lineNumbers(SaleRecord s, Map<int, int> going) {
 /// taken by a till's own Dojo, Stripe or QR Pay is held by that till's account.
 ///
 /// One a test card paid is not refunded at all: nothing came in, and cash given
-/// for it would be the venue's own.
-String? refundElsewhere(SaleRecord sale, {String thisDevice = ''}) {
-  if (sale.isTest) return tr('Paid with a test card: no money was taken, so there is nothing to give back.');
+/// for it would be the venue's own. One taken by a version before the mark is
+/// known by its references; in a [practice] venue a pretend payment counts.
+String? refundElsewhere(SaleRecord sale, {String thisDevice = '', bool practice = false}) {
+  bool test(Paid p) => (p.kind == 'machine' || p.kind == 'tap') && (p.reference ?? '').startsWith('test:');
+  if (sale.isTest || (!practice && sale.payments.isNotEmpty && sale.payments.every(test))) return tr('Paid with a test card: no money was taken, so there is nothing to give back.');
   if (!sale.fromServer) return null;
   if (sale.payments.any((p) => !const {'cash', 'tap', 'machine', 'qr', 'online'}.contains(p.kind))) {
     return tr('Paid with a gift card, points or a deposit. Refund it on the till, under Receipts.');

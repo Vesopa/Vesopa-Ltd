@@ -363,6 +363,7 @@ List<PrintLine> reportLines(DayReport r, TapState s, {required String title, Dat
     rule,
     PrintLine(tr('Cash'), money(r.cashMinor)),
     PrintLine(tr('Card'), money(r.cardMinor)),
+    for (final e in r.creditMinor.entries) PrintLine(payKind(e.key), money(e.value)),
     if (r.tipsMinor > 0) PrintLine(tr('Tips'), money(r.tipsMinor)),
     if (r.refundsMinor > 0) PrintLine(tr('Refunds ({0})', [r.refundCount]), '-${money(r.refundsMinor)}'),
     if (r.testMinor > 0) PrintLine(tr('Test payments (not counted)'), money(r.testMinor)),
