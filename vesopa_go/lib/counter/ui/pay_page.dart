@@ -15,7 +15,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:vesopa_go/ui/adaptive.dart';
 import 'package:vesopa_go/display/data/display_feed.dart' show displayCardProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../payments/go_terminal.dart';
@@ -127,26 +126,9 @@ class _PayPageState extends ConsumerState<PayPage> {
 
   Bill? get _bill => ref.read(tapProvider).bills[widget.billId];
 
-  /// The card machine asks the clerk to check the customer's signature
-  /// (Dojo TS-05/TS-08). An alert with the destructive choice on the left,
-  /// as Apple's guidelines lay a two-button alert out.
-  Future<bool> _checkSignature() async {
-    if (!mounted) return true;
-    HapticFeedback.mediumImpact();
-    final ok = await showAdaptiveDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (c) => AlertDialog.adaptive(
-        title: Text(tr('Check the signature')),
-        content: Text(tr('Compare the customer\'s signature on the card machine\'s slip with the one on the back of their card.')),
-        actions: [
-          adaptiveAction(c, label: tr('Decline'), destructive: true, onPressed: () => Navigator.pop(c, false)),
-          adaptiveAction(c, label: tr('Accept'), primary: true, onPressed: () => Navigator.pop(c, true)),
-        ],
-      ),
-    );
-    return ok ?? false;
-  }
+  /// Still the clerk's page: not one Back has just closed, which is there until
+  /// it has slid away. A card asked for then had nobody watching it.
+  bool get _here => mounted && (ModalRoute.of(context)?.isActive ?? true);
 
   /// The card payment, in the customer's words, for a customer display that
   /// follows this device (display/data/display_feed.dart).
@@ -276,6 +258,8 @@ class _PayPageState extends ConsumerState<PayPage> {
     await _cards.load();
     for (final card in _cards.of(widget.billId)) {
       final end = await _cards.check(card);
+      // Another one asked for meanwhile is for money that is no longer due.
+      if (end.sale != null) _control?.cancel();
       if (end.paid) _paid(end);
     }
   }
@@ -321,9 +305,10 @@ class _PayPageState extends ConsumerState<PayPage> {
         var tip = _presetTip;
         if (tip == 0 && (widget.tips ?? (config.tips && config.go.customerTip)) && config.tipPercents.isNotEmpty) {
           final chosen = await askTip(context, dueMinor: bill.dueMinor, percents: config.tipPercents);
-          if (chosen == null || !mounted) return;
+          if (chosen == null) return;
           tip = chosen;
         }
+        if (!_here) return;
         _sendFirst(bill);
         final card = amount.clamp(1, bill.dueMinor);
         final api = ref.read(apiProvider);
@@ -375,16 +360,7 @@ class _PayPageState extends ConsumerState<PayPage> {
     _billGone(tr('{0} was taken, but this bill is already closed. Refund it, or ring it up as a new sale.', [money(tender.amountMinor)]));
   }
 
-  void _billGone(String words) {
-    if (!mounted) return;
-    showDialog<void>(
-      context: context,
-      builder: (c) => AlertDialog(
-        content: Text(words),
-        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('OK')))],
-      ),
-    );
-  }
+  void _billGone(String words) => mounted ? sayBillGone(context, words) : null;
 
   /// What the clerk sees once money is on the bill: the receipt, or what is
   /// left to pay.
@@ -403,9 +379,17 @@ class _PayPageState extends ConsumerState<PayPage> {
     }
   }
 
+  /// The last payment [_paid] told: asked about from two places at once, its
+  /// receipt is printed once.
+  CardEnd? _told;
+
   /// A card payment that went through, on its bill already (open_cards.dart).
   void _paid(CardEnd end) {
     if (!mounted) return tellCardEnd(end);
+    if (identical(_told, end)) return;
+    _told = end;
+    // Its items are paid: the next payment is not for them again.
+    if (mapEquals(end.card.items, _splitItems)) _splitItems = const {};
     if (end.onBill) return _taken(end.card.amountMinor, end.sale);
     _billGone(cardEndWords(end)!);
   }
@@ -564,10 +548,10 @@ class _PayPageState extends ConsumerState<PayPage> {
       tip = chosen;
     }
     // Paid, in part or in full, while the customer chose: never more than is due.
-    final now = _bill;
+    final now = _here ? _bill : null;
     if (now == null || now.dueMinor <= 0) return;
     _sendFirst(now);
-    final control = PayControl(checkSignature: _checkSignature)
+    final control = PayControl(checkSignature: () => askSignature(mounted ? context : null))
       ..onCancelRefused = () {
         if (!mounted) return;
         _leaving = false;
@@ -648,7 +632,6 @@ class _PayPageState extends ConsumerState<PayPage> {
 
     if (end == null) return _leaving && Navigator.of(context).canPop() ? leave(_problem ?? tr('Cancelled. Nothing was taken.')) : null;
     if (end.paid) {
-      _splitItems = const {};
       // The rail finishes on Complete before the receipt, as the till's.
       setState(() {
         _step = null;
@@ -727,7 +710,7 @@ class _PayPageState extends ConsumerState<PayPage> {
       if (r == PayResult.uncertain && (_asked?.ref.isNotEmpty ?? false))
         (icon: Icons.manage_search_rounded, label: tr('Check payment status'), onPressed: _checkResult, primary: true),
       if (r != PayResult.uncertain) ...[
-        (icon: Icons.refresh_rounded, label: tr('Try again'), onPressed: () => then(() => _card(_via, amount: again)), primary: true),
+        (icon: Icons.refresh_rounded, label: tr('Try again'), onPressed: () => then(() => _via == 'qr' ? _qr(again) : _card(_via, amount: again)), primary: true),
         if (other != null)
           (
             icon: _via == 'tap' ? Icons.point_of_sale_rounded : Icons.contactless_rounded,
@@ -735,7 +718,7 @@ class _PayPageState extends ConsumerState<PayPage> {
             onPressed: () => then(() => other.take(again)),
             primary: false,
           ),
-        (icon: Icons.qr_code_2_rounded, label: tr('QR Pay'), onPressed: () => then(() => _qr(again)), primary: false),
+        if (_via != 'qr') (icon: Icons.qr_code_2_rounded, label: tr('QR Pay'), onPressed: () => then(() => _qr(again)), primary: false),
       ],
       // Apple 5.10: a receipt for the customer whether or not it went through.
       if (r == PayResult.declined || r == PayResult.cancelled)
@@ -866,7 +849,7 @@ class _PayPageState extends ConsumerState<PayPage> {
       topInset: _facing ? 84 : 0,
       facing: _facing,
       amountMinor: _cardAmount + _tip,
-      heading: _facing ? (ref.read(tapProvider).venue?.name ?? tr('Pay by card')) : (machine ? tr('Card machine') : tapName()),
+      heading: _facing ? (ref.read(tapProvider).venue?.name ?? tr('Pay by card')) : (machine ? tr('Card machine') : _via == 'qr' ? tr('QR Pay') : tapName()),
       step: step,
       detail: _facing && step == CardStep.present ? tr('Hold your card or phone flat against the top of this device') : words,
       device: _facing ? null : (machine ? "The venue's card machine" : ref.read(tapProvider.notifier).terminalLabel),
@@ -962,7 +945,6 @@ class _PayPageState extends ConsumerState<PayPage> {
       return;
     }
     _sendFirst(bill);
-    final clerk = ref.read(tapProvider).clerk?.name ?? '';
     // A member's email, for the Email link key.
     String? email;
     final member = bill.member;
@@ -974,17 +956,13 @@ class _PayPageState extends ConsumerState<PayPage> {
         }
       } catch (_) {}
     }
-    if (!mounted) return;
-    final paid = await showQrPay(context, bill: bill, amountMinor: amount.clamp(1, bill.dueMinor), customerName: member?.name, customerEmail: email);
-    if (paid == null) return;
-    _take(Tender(
-      id: 'qr-${paid.intentId}',
-      amountMinor: paid.amountMinor,
-      kind: 'qr',
-      at: DateTime.now(),
-      clerk: clerk,
-      reference: 'qr:${paid.intentId}',
-    ));
+    final due = _here ? _bill?.dueMinor ?? 0 : 0;
+    if (due <= 0 || !mounted) return;
+    final end = await takeQrPay(context, _cards,
+        bill: bill, amountMinor: amount.clamp(1, due), items: _splitItems, customerName: member?.name, customerEmail: email);
+    if (end == null) return;
+    // Not known: the bar on the bill says so.
+    end.paid ? _paid(end) : tellCardEnd(end);
   }
 
   /// A card taken on a machine Go is not connected to (the till's Manual

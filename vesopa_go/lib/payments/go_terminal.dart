@@ -94,6 +94,7 @@ Future<PaymentOutcome> takeOnGoTerminal(
   void Function(PayStep step)? onStep,
   PayControl? control,
   Duration every = const Duration(seconds: 1),
+  Duration quiet = const Duration(seconds: 90),
 }) async {
   onStep?.call(PayStep.preparing);
   // Named here, so sent twice it is one payment.
@@ -114,6 +115,7 @@ Future<PaymentOutcome> takeOnGoTerminal(
   await control?.onRef?.call(asked, known: true);
   onStep?.call(PayStep.onMachine);
   var cancelSent = false;
+  final heard = Stopwatch()..start();
   var silent = 0;
   PayStep? last;
   while (true) {
@@ -131,12 +133,15 @@ Future<PaymentOutcome> takeOnGoTerminal(
     try {
       r = await api.terminalRequest(id);
       silent = 0;
+      heard.reset();
     } on TapApiError catch (e) {
       if (e.status == 404) {
         return PaymentOutcome(PayResult.uncertain, paymentId: asked, message: tr('The card terminal lost this payment. Check it before taking it again.'));
       }
       // No signal on this device. The terminal may still be taking the card.
-      if (++silent > 90) {
+      // By the clock too: a network that never answers takes 20 seconds a time,
+      // which would keep the clerk on this page for half an hour.
+      if (++silent > 90 || heard.elapsed > quiet) {
         return PaymentOutcome(PayResult.uncertain, paymentId: asked, message: tr('No answer from the card terminal. Check it before taking the payment again.'));
       }
       continue;

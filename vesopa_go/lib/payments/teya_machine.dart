@@ -159,8 +159,10 @@ class TeyaCardMachine implements PaymentService {
         onStep?.call(PayStep.cancelling);
         try {
           await cancel(id);
-        } on TapApiError {
-          control.onCancelRefused?.call();
+        } on TapApiError catch (e) {
+          // One that never got there is sent again.
+          cancelSent = !answerLost(e);
+          if (cancelSent) control.onCancelRefused?.call();
         }
       }
       try {

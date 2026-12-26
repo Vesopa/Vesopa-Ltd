@@ -15,6 +15,7 @@
 ///   teya-ask:our id   the same, when Teya's id never came
 ///   teya-sdk:our id   Teya's own software on this device
 ///   go:our id         another Vesopa Go as the card terminal
+///   qr-ask:our id     QR Pay, the customer's own phone
 library;
 
 import 'dart:async';
@@ -33,6 +34,7 @@ const stripeAskPrefix = 'stripe:';
 const teyaAskPrefix = 'teya-ask:';
 const teyaSdkPrefix = 'teya-sdk:';
 const goTerminalPrefix = 'go:';
+const qrAskPrefix = 'qr-ask:';
 
 /// Whether [e] leaves it open if the card was asked: no answer at all, or the
 /// server's own trouble, unless it says for certain that nothing was started.
@@ -49,6 +51,10 @@ PaymentOutcome notKnown(String ref) => PaymentOutcome(PayResult.uncertain,
 @visibleForTesting
 Duration lookEvery = const Duration(seconds: 2);
 
+/// Whether it was Vesopa itself that answered with [e], and not only the server
+/// in front of it, which gives up while the payment may still be starting.
+bool _vesopaSaid(TapApiError e) => e.status != 0 && e.body['error'] != null;
+
 /// Whether the server has a payment whose sending ended in [lost]: true, false
 /// (it never got there, so nothing was taken), or null when nobody could say.
 Future<bool?> findSent(TapApiError lost, Future<void> Function() look) async {
@@ -63,7 +69,7 @@ Future<bool?> findSent(TapApiError lost, Future<void> Function() look) async {
       // An older server only says "not here". That settles it when the server
       // itself answered with the trouble, not when the message may still be on
       // its way.
-      if (e.status == 404 && lost.status != 0) return false;
+      if (e.status == 404 && _vesopaSaid(lost)) return false;
     }
   }
   return null;
@@ -92,6 +98,7 @@ Future<T> sendUntilAnswered<T>(Future<T> Function() send) async {
 Future<PaymentOutcome?> lookUpPayment(TapApi api, String ref, {bool known = true}) async {
   try {
     if (ref.startsWith(goTerminalPrefix)) return await _onTerminal(api, ref);
+    if (ref.startsWith(qrAskPrefix)) return await _qr(api, ref.substring(qrAskPrefix.length));
     if (ref.startsWith(teyaSdkPrefix)) return await TeyaMobileSdk.instance.whatBecameOf(ref.substring(teyaSdkPrefix.length));
     if (ref.startsWith(teyaAskPrefix)) {
       final id = (await api.teyaAsked(ref.substring(teyaAskPrefix.length)))['id'];
@@ -157,6 +164,18 @@ Future<PaymentOutcome> _stripe(TapApi api, String id, String? reader) async {
     'canceled' => PayResult.cancelled,
     _ => PayResult.uncertain,
   }, paymentId: id);
+}
+
+/// Nobody is showing its code any more, so it is called off, unless the
+/// customer had paid by then.
+Future<PaymentOutcome> _qr(TapApi api, String id) async {
+  final p = await api.qrCancel(id);
+  return PaymentOutcome(switch ('${p['status']}') {
+    'paid' => PayResult.paid,
+    'cancelled' || 'expired' => PayResult.cancelled,
+    'failed' => PayResult.declined,
+    _ => PayResult.uncertain,
+  }, paymentId: 'qr-${p['intent_id'] ?? id}');
 }
 
 Future<PaymentOutcome> _onTerminal(TapApi api, String ref) async {
