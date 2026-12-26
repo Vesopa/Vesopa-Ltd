@@ -369,6 +369,23 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('the device goes to another venue while the customer pays: kept for its own bill', (tester) async {
+    final api = _Api()..answer = (_) => {'state': 'waiting'};
+    await open(tester, api);
+    await card(tester);
+    Navigator.of(tester.element(find.byType(PayPage))).pop();
+    await wait(tester, 1);
+    box.read(tapProvider.notifier).debugLoad({'staff': [], 'products': [], 'config': {}},
+        venue: const Venue(name: 'The Inn', office: 'inn@venue.test', mode: VenueMode.connected), clerk: Clerk(id: 2, name: 'Ed', pin: '1', permissions: ''));
+    expect(billNow(), isNull);
+    api.answer = (_) => {'state': 'paid'};
+    await wait(tester, 4);
+    // Its bill is put away with its venue, and still unpaid there.
+    expect(open_().single.billId, bill);
+    expect(filed(), isEmpty);
+    await finish(tester);
+  });
+
   testWidgets('one press at a time', (tester) async {
     final api = _Api()..answer = (_) => {'state': 'waiting'};
     final slow = Completer<String?>();

@@ -163,6 +163,7 @@ class OpenCards extends Notifier<List<OpenCard>> {
     required Future<PaymentOutcome?> Function() take,
   }) async {
     final at = DateTime.now();
+    final office = ref.read(apiProvider).office;
     final clerk = ref.read(tapProvider).clerk?.name ?? '';
     OpenCard as(String ref, {bool known = false}) => OpenCard(
         ask: control.askId, ref: ref, billId: billId, amountMinor: amountMinor, tipMinor: tipMinor, via: via, items: items, clerk: clerk, known: known, at: at);
@@ -180,6 +181,7 @@ class OpenCards extends Notifier<List<OpenCard>> {
     } finally {
       _following.remove(control.askId);
     }
+    if (card != null && _elsewhere(office)) return CardEnd(card!, notKnown(card!.ref));
     if (outcome == null) {
       if (card != null) _remove(card!);
       return null;
@@ -188,12 +190,19 @@ class OpenCards extends Notifier<List<OpenCard>> {
     return _settle(card ?? as(outcome.paymentId ?? ''), outcome);
   }
 
+  /// The device has gone to another venue since [office]. A payment asked for
+  /// there stays written down: its bill is put away with the venue, and only
+  /// that back office can say how it ended.
+  bool _elsewhere(String? office) => ref.read(apiProvider).office != office;
+
   /// What became of [card], looked up and, when it is certain, settled.
   Future<CardEnd> check(OpenCard card) async {
     if (card.ref.isEmpty || isRunning(card)) return CardEnd(card, null);
     // Teya's own software has to be running before it can be asked.
     if (card.ref.startsWith(teyaSdkPrefix)) await ref.read(paymentsProvider).whyUnavailable();
-    return _settle(card, await lookUpPayment(ref.read(apiProvider), card.ref, known: card.known));
+    final office = ref.read(apiProvider).office;
+    final outcome = await lookUpPayment(ref.read(apiProvider), card.ref, known: card.known);
+    return _elsewhere(office) ? CardEnd(card, null) : _settle(card, outcome);
   }
 
   CardEnd _settle(OpenCard card, PaymentOutcome? outcome) {

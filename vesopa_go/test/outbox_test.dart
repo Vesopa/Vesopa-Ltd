@@ -5,6 +5,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/outbox.dart';
 
@@ -33,6 +35,15 @@ class _Api extends TapApi {
     sent.add('${body['id']} as $as');
     return const {};
   }
+}
+
+/// A phone whose store will not open.
+class _Broken extends InMemorySharedPreferencesStore {
+  _Broken() : super.empty();
+  @override
+  Future<Map<String, Object>> getAll() async => throw Exception('the store will not open');
+  @override
+  Future<Map<String, Object>> getAllWithParameters(Object? parameters) async => throw Exception('the store will not open');
 }
 
 void main() {
@@ -137,5 +148,16 @@ void main() {
     api.down = false;
     await box.flush();
     expect(api.sent, hasLength(3));
+  });
+
+  test('a store that will not open: the sale is still sent, and waits as long as Go runs', () async {
+    SharedPreferencesStorePlatform.instance = _Broken();
+    api.down = true;
+    await box.add('/till/orders', {'id': 's1', 'email': _a});
+    expect(await box.pending(), 1);
+    api.down = false;
+    await box.flush();
+    expect(api.sent, ['s1 as $_a']);
+    expect(await box.pending(), 0);
   });
 }

@@ -35,12 +35,12 @@ Future<void> openSwitchVenue(BuildContext context, WidgetRef ref) async {
 
 /// Before this device is signed out of its venue: a manager's PIN, then the
 /// question, which says what becomes of the sales it could not send. The demo
-/// is left with no question, and where no manager is known (a venue still being
-/// set up) there is no PIN to ask for: nobody is locked in.
+/// is left with no question, and where no manager with a PIN is known (a venue
+/// still being set up) there is none to ask for: nobody is locked in.
 Future<bool> askToSignOut(BuildContext context, WidgetRef ref, {required String title, required String body, required String yes, bool managerAsked = false}) async {
   final s = ref.read(tapProvider);
   if (s.demo) return true;
-  if (!managerAsked && s.staff.any((c) => c.canApprove(TillPermission.isManager))) {
+  if (!managerAsked && s.staff.any((c) => c.pin.isNotEmpty && c.canApprove(TillPermission.isManager))) {
     if (await askManager(context, ref, why: title) == null || !context.mounted) return false;
   }
   final waiting = ref.read(tapProvider.notifier).sendWaiting();

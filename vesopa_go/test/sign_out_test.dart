@@ -125,6 +125,15 @@ void main() {
     expect(s().phase, Phase.welcome);
   });
 
+  testWidgets('a manager who has no PIN to type: nobody is locked in', (tester) async {
+    await open(tester, settings(), staff: [_staff, {..._manager, 'pin': ''}]);
+    await forget(tester);
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.text('Forget it'));
+    await settle(tester);
+    expect(s().phase, Phase.welcome);
+  });
+
   testWidgets('the demo is left with no question', (tester) async {
     await open(tester, settings(), demo: true);
     await forget(tester, 'Leave the demo');

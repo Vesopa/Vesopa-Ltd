@@ -26,7 +26,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
-import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding;
+import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -721,6 +721,9 @@ class TapSession extends Notifier<TapState> {
         await _store.write(key: _kindKey, value: _kind);
       }
     } catch (_) {
+      // An iPhone that a notification woke while it was locked cannot read them
+      // until it is unlocked: not signed out, so read again once Go is opened.
+      if (await _onceOpened()) return ref.mounted ? _boot() : null;
       // a phone restored from a backup can lose its Keychain items: set up again
     }
     if (!ref.mounted) return;
@@ -747,6 +750,16 @@ class TapSession extends Notifier<TapState> {
     startTerminalSettingsPush(apiBase: api.base);
     await _loadCache();
     await refresh();
+  }
+
+  /// Started out of sight: waits until Go is opened. False when it already is.
+  Future<bool> _onceOpened() async {
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) return false;
+    final opened = Completer<void>();
+    final life = AppLifecycleListener(onResume: opened.complete);
+    await opened.future;
+    life.dispose();
+    return true;
   }
 
   /// Try everything with the demo venue: no back office, pretend payments.
@@ -1021,10 +1034,12 @@ class TapSession extends Notifier<TapState> {
 
   /// Why this device cannot change venue just now, or null when it can.
   Future<String?> cannotMove() async {
-    await _flushOutbox();
-    if (state.pendingSync > 0) {
+    final left = await sendWaiting();
+    // Nothing in a test venue is real: a sale it cannot send keeps nobody there.
+    if (state.venue?.test ?? false) return null;
+    if (left > 0) {
       // Never leave sales behind that the back office has not had yet.
-      return tr('{0} sales are still waiting to send. Switch once they have.', [state.pendingSync]);
+      return tr('{0} sales are still waiting to send. Switch once they have.', [left]);
     }
     // Beside tills, an open bill is in the back office for the others to
     // finish. On its own, this device is the only place it is.
