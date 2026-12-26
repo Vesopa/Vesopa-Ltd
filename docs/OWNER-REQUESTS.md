@@ -877,7 +877,8 @@ this order: staging, the live back office, the website, auth, then the app and
 its pages (`go-site.yml`). The server goes before the app: the app's payment
 safety needs `src/card_asks.js`, and giving a payment back needs `src/tap.js`
 and `src/teya.js`. All server, website and auth files are in one commit made on
-the version that was live (3be3250), so `backoffice-patch.yml` knows every file;
+the version that was live (3be3250, with the Reader's card check another session
+put up by hand), so `backoffice-patch.yml` knows every file;
 staging has older copies of `src/play_alexa.js` and `src/vesopa_reader.js`
 (name them under overwrite, for staging only). One run at a time.
 
