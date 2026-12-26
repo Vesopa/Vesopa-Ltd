@@ -3,8 +3,12 @@
 // customer display are put away, and its tables are not on the new floor.
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
+// ignore: depend_on_referenced_packages
+import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -33,6 +37,9 @@ Map<String, dynamic> _signedIn(String office) => {
 /// The back office: every sale is filed under whoever is signed in.
 class _Server {
   bool down = false;
+
+  /// It cannot store a sale, whatever it is.
+  bool stuck = false;
   final filed = <String>[];
   final asked = <String>[];
   late final api = TapApi(base: 'https://x', client: MockClient(_answer));
@@ -43,6 +50,7 @@ class _Server {
     http.Response json(Object j) => http.Response(jsonEncode(j), 200, headers: {'content-type': 'application/json'});
     asked.add('${req.method} ${req.url} $office');
     if (req.url.path == '/till/orders') {
+      if (stuck) return http.Response('{}', 500);
       filed.add('${(jsonDecode(req.body) as Map)['id']} at ${_names[office]}');
       return json({});
     }
@@ -50,6 +58,22 @@ class _Server {
     if (req.url.path == '/till/open-bills' && req.method == 'GET') return json({'rev': office == _arms ? 90 : 5, 'bills': <Object>[], 'removed': <Object>[]});
     return json({});
   }
+}
+
+/// A Keychain that will not open ([locked], an iPhone nobody has unlocked), or
+/// not take what is written under [full].
+class _Keychain extends TestFlutterSecureStoragePlatform {
+  _Keychain(super.data);
+  bool locked = false;
+  String? full;
+
+  @override
+  Future<String?> read({required String key, required Map<String, String> options}) async =>
+      locked ? throw Exception('not while it is locked') : super.read(key: key, options: options);
+
+  @override
+  Future<void> write({required String key, required String value, required Map<String, String> options}) async =>
+      locked || key == full ? throw Exception('not now') : super.write(key: key, value: value, options: options);
 }
 
 Future<void> _rest() async {
@@ -272,5 +296,72 @@ void main() {
     server.asked.clear();
     await session().pullBills();
     expect(server.asked.last, contains('since=0'));
+  });
+
+  test('woken by a notification while the iPhone is locked: not signed out, and its choices stay', () async {
+    await signIn(_arms);
+    SharedPreferences.setMockInitialValues({'go_receipt_printer': '10.0.0.9'}); // as the version before kept it
+    final keychain = _Keychain({
+      for (final k in ['vesopa_go_token', 'vesopa_go_venue', 'vesopa_go_device']) k: (await const FlutterSecureStorage().read(key: k))!,
+    })..locked = true;
+    FlutterSecureStoragePlatform.instance = keychain;
+    final app = TestWidgetsFlutterBinding.instance;
+    for (final x in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+      app.handleAppLifecycleStateChanged(x);
+    }
+    box = open();
+    await _rest();
+    expect(s().phase, Phase.booting);
+
+    keychain.locked = false;
+    for (final x in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      app.handleAppLifecycleStateChanged(x);
+    }
+    await _rest();
+    expect((s().phase, s().venue?.office), (Phase.locked, _arms));
+    expect((await SharedPreferences.getInstance()).getString('go_receipt_printer'), '10.0.0.9');
+  });
+
+  test('a store that will not open with Go in front: to the first screen, as before', () async {
+    FlutterSecureStoragePlatform.instance = _Keychain({})..locked = true;
+    box = open();
+    await _rest();
+    expect(s().phase, Phase.welcome);
+  });
+
+  test('a move cut short never leaves one venue\'s sign-in under the other\'s name', () async {
+    await signIn(_arms);
+    server.down = true;
+    final sale = sell();
+    await _rest();
+    server.down = false;
+    final keychain = _Keychain({
+      for (final k in ['vesopa_go_token', 'vesopa_go_venue', 'vesopa_go_device']) k: (await const FlutterSecureStorage().read(key: k))!,
+    })..full = 'vesopa_go_venue';
+    FlutterSecureStoragePlatform.instance = keychain;
+    server.stuck = true; // the sale is still waiting as the device goes
+    await session().moved(_signedIn(_inn));
+    server.stuck = false;
+    box = open(); // started again
+    await _rest();
+    expect(server.filed, isNot(contains('$sale at The Inn')));
+    expect(s().phase, Phase.welcome);
+  });
+
+  test('a sale the back office cannot store keeps no device in a test venue', () async {
+    const practice = 'demo.1@vesopa.invalid';
+    await signIn(_arms);
+    server.stuck = true;
+    sell();
+    await _rest();
+    expect(await session().cannotMove(), contains('waiting to send'));
+    await session().forgetPhone();
+    await session().commissioned(_signedIn(practice));
+    await session().chooseMode(VenueMode.connected);
+    session().signOn(s().staff.single);
+    sell();
+    await _rest();
+    expect(s().pendingSync, 1);
+    expect(await session().cannotMove(), isNull);
   });
 }

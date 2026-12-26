@@ -3065,5 +3065,7 @@
  "Checking asks for the same refund: the customer gets the money back once only.": "Mae gwirio'n gofyn am yr un ad-daliad: dim ond unwaith y mae'r cwsmer yn cael yr arian yn ôl.",
  "Check the refund": "Gwirio'r ad-daliad",
  "Some of this bill was paid on another till. {0} is left to pay.": "Cafodd rhan o'r bil hwn ei thalu ar dil arall. Mae {0} ar ôl i'w dalu.",
- "The card terminal had no connection, so no card was asked for. Nothing was taken.": "Doedd gan y derfynell gardiau ddim cysylltiad, felly ni ofynnwyd am gerdyn. Ni chymerwyd dim."
+ "The card terminal had no connection, so no card was asked for. Nothing was taken.": "Doedd gan y derfynell gardiau ddim cysylltiad, felly ni ofynnwyd am gerdyn. Ni chymerwyd dim.",
+ "{0} is on {1} now. {2} paid on it here is not on its bill there.": "Mae {0} ar {1} nawr. Nid yw {2} a dalwyd arno yma ar ei fil yno.",
+ "Unpaid bills on this device: {0}. They stay on it, and are back when it signs in to {1} again.": "Biliau heb eu talu ar y ddyfais hon: {0}. Maen nhw'n aros arni, a byddant yn ôl pan fydd yn mewngofnodi i {1} eto."
 }

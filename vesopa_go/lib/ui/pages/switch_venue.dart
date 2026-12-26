@@ -17,7 +17,7 @@ import 'package:vesopa_go/l10n/tr.dart';
 
 import '../../counter/ui/receipt_view.dart' show askManager;
 import '../../data/api.dart';
-import '../../data/models.dart' show TillPermission;
+import '../../data/models.dart' show TillPermission, VenueMode;
 import '../../data/recent_venues.dart';
 import '../../data/session.dart';
 import '../theme.dart';
@@ -35,15 +35,17 @@ Future<void> openSwitchVenue(BuildContext context, WidgetRef ref) async {
 
 /// Before this device is signed out of its venue: a manager's PIN, then the
 /// question, which says what becomes of the sales it could not send. The demo
-/// is left with no question, and where no manager is known (a venue still being
-/// set up) there is no PIN to ask for: nobody is locked in.
+/// is left with no question, and where no manager with a PIN is known (a venue
+/// still being set up) there is none to ask for: nobody is locked in.
 Future<bool> askToSignOut(BuildContext context, WidgetRef ref, {required String title, required String body, required String yes, bool managerAsked = false}) async {
   final s = ref.read(tapProvider);
   if (s.demo) return true;
-  if (!managerAsked && s.staff.any((c) => c.canApprove(TillPermission.isManager))) {
+  if (!managerAsked && s.staff.any((c) => c.pin.isNotEmpty && c.canApprove(TillPermission.isManager))) {
     if (await askManager(context, ref, why: title) == null || !context.mounted) return false;
   }
   final waiting = ref.read(tapProvider.notifier).sendWaiting();
+  // Beside tills an open bill is on the venue's plan too. Elsewhere it is only here.
+  final bills = s.venue?.mode == VenueMode.connected ? 0 : s.bills.values.where((b) => b.heldBy == null && b.lines.isNotEmpty).length;
   final ok = await showDialog<bool>(
     context: context,
     builder: (c) => FutureBuilder<int>(
@@ -52,6 +54,10 @@ Future<bool> askToSignOut(BuildContext context, WidgetRef ref, {required String 
         title: Text(title),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(body),
+          if (bills > 0) ...[
+            const SizedBox(height: 12),
+            Text(tr('Unpaid bills on this device: {0}. They stay on it, and are back when it signs in to {1} again.', [bills, s.venue?.name ?? tr('this venue')])),
+          ],
           if (left.connectionState != ConnectionState.done) const Padding(padding: EdgeInsets.only(top: 16), child: LinearProgressIndicator()),
           if ((left.data ?? 0) > 0) ...[
             const SizedBox(height: 12),

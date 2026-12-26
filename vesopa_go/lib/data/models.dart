@@ -139,6 +139,13 @@ class Product {
 
   /// A choice the clerk must make (cooking, side), as the till's modifiers.
   final List<OptionGroup> options;
+
+  /// The same at another price: a line keeps the one it was sold at.
+  Product at(int minor) => minor == priceMinor
+      ? this
+      : Product(
+          id: id, name: name, priceMinor: minor, category: category, allergens: allergens, course: course, outOfStock: outOfStock,
+          options: options, plu: plu, taxPercent: taxPercent, stations: stations, imageUrl: imageUrl);
 }
 
 @immutable

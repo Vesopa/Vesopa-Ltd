@@ -86,7 +86,26 @@ Map<String, Object?> openBillPayload(Bill bill, {required String terminal}) => {
         'total_minor': bill.totalMinor,
         'service_percent': bill.serviceChargePercent,
         'lines': _lines(bill),
+        // Whoever takes the table over asks only for what is still owed
+        // (vesopa_epos bill_sync.dart reads the same).
+        if (bill.tenders.isNotEmpty)
+          'payments': [
+            for (final t in bill.tenders) {'id': t.id, 'kind': t.kind, 'taken_at': t.at.toUtc().toIso8601String(), ..._payment(t)},
+          ],
       },
+    };
+
+/// A payment as the till sends one.
+Map<String, Object?> _payment(Tender t) => {
+      // The till's tender methods: cash, card, giftcard, deposit, points.
+      'method': switch (t.kind) {
+        'cash' || 'giftcard' || 'deposit' || 'points' || 'voucher' => t.kind,
+        _ => 'card',
+      },
+      'amount_minor': t.amountMinor,
+      'gratuity_minor': t.tipMinor,
+      'reference': t.reference,
+      'entry_mode': switch (t.kind) { 'tap' => 'contactless', 'machine' => 'terminal', 'qr' => 'online', _ => null },
     };
 
 /// The kitchen ticket for [lines] (the ones being sent now), or null when
@@ -192,20 +211,7 @@ Map<String, Object?> salePayload(Bill bill, {required String office, required St
     'notes': notes.isEmpty ? null : _clip(notes, 500),
     'closed_at': DateTime.now().toUtc().toIso8601String(),
     'lines': _lines(bill),
-    'payments': [
-      for (final t in tenders)
-        {
-          // The till's tender methods: cash, card, giftcard, deposit, points.
-          'method': switch (t.kind) {
-            'cash' || 'giftcard' || 'deposit' || 'points' || 'voucher' => t.kind,
-            _ => 'card',
-          },
-          'amount_minor': t.amountMinor,
-          'gratuity_minor': t.tipMinor,
-          'reference': t.reference,
-          'entry_mode': switch (t.kind) { 'tap' => 'contactless', 'machine' => 'terminal', 'qr' => 'online', _ => null },
-        },
-    ],
+    'payments': [for (final t in tenders) _payment(t)],
   };
 }
 

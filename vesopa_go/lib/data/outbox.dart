@@ -25,21 +25,25 @@ class Outbox {
   static const _key = 'vesopa_go_outbox';
   Future<void>? _sending;
 
+  /// As last written: what there is to send when the store will not open.
+  List<Map<String, dynamic>> _last = const [];
+
   Future<List<Map<String, dynamic>>> _read() async {
     try {
       final raw = (await SharedPreferences.getInstance()).getString(_key);
       if (raw == null) return [];
       return [for (final e in jsonDecode(raw) as List) Map<String, dynamic>.from(e as Map)];
     } catch (_) {
-      return [];
+      return [..._last];
     }
   }
 
   Future<void> _write(List<Map<String, dynamic>> items) async {
+    _last = items;
     try {
       await (await SharedPreferences.getInstance()).setString(_key, jsonEncode(items));
     } catch (_) {
-      // no storage (tests, a full phone): the item is still sent once now
+      // no storage (tests, a full phone): it still goes while Go runs
     }
   }
 
