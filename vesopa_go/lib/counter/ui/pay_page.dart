@@ -159,11 +159,11 @@ class _PayPageState extends ConsumerState<PayPage> {
       card.show({
         'phase': 'result',
         'title': switch (r) {
-          PayResult.paid => 'Payment approved',
-          PayResult.declined => 'Payment declined',
-          PayResult.cancelled => 'Payment cancelled',
-          PayResult.uncertain => 'Checking the payment',
-          PayResult.unavailable => 'Card payment unavailable',
+          PayResult.paid => tr('Payment approved'),
+          PayResult.declined => tr('Payment declined'),
+          PayResult.cancelled => tr('Payment cancelled'),
+          PayResult.uncertain => tr('Checking the payment'),
+          PayResult.unavailable => tr('Card payment unavailable'),
         },
         'outcome': switch (r) {
           PayResult.paid => 'approved',
@@ -172,7 +172,7 @@ class _PayPageState extends ConsumerState<PayPage> {
           PayResult.uncertain => 'unknown',
           PayResult.unavailable => 'declined',
         },
-        if (r != PayResult.paid) 'detail': r == PayResult.uncertain ? 'One moment, please.' : 'No money has been taken.',
+        if (r != PayResult.paid) 'detail': r == PayResult.uncertain ? tr('One moment, please.') : tr('No money has been taken.'),
         'amount_minor': amount,
       }, clearAfter: const Duration(seconds: 5));
       return;
@@ -442,7 +442,7 @@ class _PayPageState extends ConsumerState<PayPage> {
     final api = ref.read(apiProvider);
     final clerk = ref.read(tapProvider).clerk?.name ?? '';
     final cancel = Completer<void>();
-    final prompt = ValueNotifier<String>('Starting the Vesopa Reader…');
+    final prompt = ValueNotifier<String>(tr('Starting the Vesopa Reader…'));
     void stop() {
       if (!cancel.isCompleted) cancel.complete();
     }
@@ -464,17 +464,17 @@ class _PayPageState extends ConsumerState<PayPage> {
     var st = const ReaderStripeTest('none');
     final res = await VesopaReaders.run(api, r, kind: 'pay', amountMinor: amount, cancel: cancel.future, onPrompt: (p, _) => prompt.value = p);
     if (res.approved) {
-      prompt.value = 'Approved on the reader. Stripe test mode…';
+      prompt.value = tr('Approved on the reader. Stripe test mode…');
       st = await VesopaReaders.stripeTest(api, r, res, amount);
     }
     if (mounted) Navigator.of(context, rootNavigator: true).pop();
     prompt.dispose();
     if (!res.approved) {
-      if (mounted) setState(() => _problem = res.status == 'cancelled' ? null : (res.message ?? 'The Vesopa Reader did not approve it. Try again.'));
+      if (mounted) setState(() => _problem = res.status == 'cancelled' ? null : (res.message ?? tr('The Vesopa Reader did not approve it. Try again.')));
       return;
     }
     if (st.state != 'succeeded' || st.id == null) {
-      if (mounted) setState(() => _problem = 'The reader approved it, but Stripe test mode said: ${st.message ?? st.state}. The bill is still open: try again.');
+      if (mounted) setState(() => _problem = tr('The reader approved it, but Stripe test mode said: {0}. The bill is still open: try again.', [st.message ?? st.state]));
       return;
     }
     final id = 'vr-${DateTime.now().microsecondsSinceEpoch}';
@@ -869,7 +869,7 @@ class _PayPageState extends ConsumerState<PayPage> {
       heading: _facing ? (ref.read(tapProvider).venue?.name ?? tr('Pay by card')) : (machine ? tr('Card machine') : tapName()),
       step: step,
       detail: _facing && step == CardStep.present ? tr('Hold your card or phone flat against the top of this device') : words,
-      device: _facing ? null : (machine ? "The venue's card machine" : ref.read(tapProvider.notifier).terminalLabel),
+      device: _facing ? null : (machine ? tr("The venue's card machine") : ref.read(tapProvider.notifier).terminalLabel),
       partner: _facing || config.softwareHouseId.isEmpty || ref.read(cardGatewayProvider) == CardGateway.stripe ? null : tr('Software house {0}{1}', [config.softwareHouseId, config.resellerId.isEmpty ? '' : ' · Reseller ${config.resellerId}']),
       result: _result,
       resultNote: _facing ? null : _resultNote,
@@ -958,7 +958,7 @@ class _PayPageState extends ConsumerState<PayPage> {
     if (bill == null || !mounted) return;
     final config = ref.read(tapProvider).config;
     if (config.qrPay.known && !config.qrPay.available) {
-      setState(() => _problem = 'QR Pay needs an online card key. Set one in the back office under Card Payments, Online checkout, and switch QR Pay on there.');
+      setState(() => _problem = tr('QR Pay needs an online card key. Set one in the back office under Card Payments, Online checkout, and switch QR Pay on there.'));
       return;
     }
     _sendFirst(bill);
