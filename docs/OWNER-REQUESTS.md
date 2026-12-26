@@ -738,6 +738,7 @@ Deploy note 2026-12-16: the live back office's src/server.js, public/app.js and 
 | "From GitHub CLI publish the OTA updates with release versions 0.11, 0.12, from 11 to the upcoming builds, I just need to choose the working hours", "like we do in the EPOS and other apps" (owner, 2026-12-25) | The workflow "Vesopa Reader - release" signs every new version merged to main, keeps it as the GitHub release `reader-v<version>` and puts it on the server; also run from the GitHub CLI. Which version readers run, and the working hours outside which they take it: admin.vesopa.com > Readers |
 | "Writing capabilities for the membership card like Google Wallet and Apple Wallet ... a NFC card there we can write but not permanently" (owner, 2026-12-25) | **Live 2026-12-25**, not yet tried with a real card. Written from admin.vesopa.com, never locked, a copy on another card refused (`tag.h`, `src/reader_tags.js`). A plain card cannot run Google's or Apple's own protocol; it carries a random code that the reader reads in the same tap |
 | "Put a card above the reader ... write it ... then use the membership card once after writing. Show the logs in the admin" (owner, 2026-12-25, "use github flow") | **Done 2026-12-25** on VR-68B340 with a MIFARE Classic card: the test reviewer's Pontardawe RFC membership written in a second and read back ("read correctly"). Again any time: Actions > Vesopa Reader - card test (#416) |
+| Phones not seen by the bench reader ("Yes, it was" touching it; an iPhone with "A bank card" up; owner, 2026-12-25 and 26) | The NFC board had frozen (SCL held down) and only unplugging helped; firmware 0.12.4 says so instead of "No card was tapped", listens harder, and tells iPhones that it takes a payment. After that a phone was seen 15 times on VR-68B340 (`{"op":"hunt"}` over USB shows it on the blue light). **Not yet tried**: a whole test payment or a Pontardawe pass with a real phone |
 | "While the reader is in read mode and using my iPad, sometimes the cancel button is not working" (owner, 2026-12-25) | Fixed in Vesopa Go (needs its next app release), the server, admin.vesopa.com, the back office and reader firmware 0.12.1; see the reader's README, "Cancel" |
 | "Write the NFC card in a way encrypted, similar like Google Smart Tap, so that you can test yourself. It should be encrypted, but it should be read by us in a way that it just decrypts and it reads the data" (owner, 2026-12-25) | **Live 2026-12-25** (#420, run 51784909033, healthy; reader 0.12.3 released). The bench card was written encrypted and read back, each time decrypted to the test member's number (runs 51785022531, 51785086087, 51785136299); the owner confirmed it. The card holds the member's number encrypted (AES-256, a key for each venue, on the server only: `seal()` in `src/reader_tags.js`); a read decrypts it and says so. Firmware 0.12.3 tries a weakly held card again instead of taking it for a plain one (seen on VR-68B340: 3 misreads in 7). Test: Actions > Vesopa Reader - card test, `write,read`. A plain card cannot answer a phone's protocol, so a real phone is still needed for that part |
 | "Something failed"; "Check proper codes of Apple and Google Wallet passes to work properly. Put everything necessary to the reader" (owner, 2026-12-25) | **Google**: the commands match Google's sample terminal field by field. **iPad**: a plain read from Vesopa Go goes straight to the reader over the Wi-Fi, and there the reader never asked phones for a card; fixed in firmware 0.12.2 and the back office (`whose`), no app release needed; **live 2026-12-25** (#419, run 51782883694, healthy), not yet tried with a phone. Google's live set-up is right from the key to every card (run 51782700732). **Apple**: the commands match the public protocol notes, but no iPhone can answer yet: Apple has issued only ordinary pass certificates, and refused an NFC one (403, 2026-12-22), so members get the card without Hold Near Reader. Needs the Account Holder: case 24212344. Live set-up: Actions > Vesopa Reader - card test, steps `check` |
@@ -861,3 +862,71 @@ iPad, receipt printer or till yet.
 | "In the receipt open section, the option I'm not liking ... just redesign it properly" | **Go 1.3.19**: Open and Receipts under one small switch; Open is a list (search, Tables, Tabs, Mine, sort) with the bill beside it, and bills left from earlier days stand apart in amber with a way to close them without payment (`open_bills.dart`, `bill.dart`) |
 | "wherever we want to add the functions or do the screen programming properly, so I need proper options" | **Go 1.3.19, back office live 2026-12-25**: products, functions, pages and questions beside the grid; drag or tap to place, pull a corner to resize, name, colour, letters, undo and redo. Save asks: these iPads (or phones) only, or every till, which asks twice. Pay, Void, Refund and the like can go among the products on Go only: the Windows till keeps them on its bars, so a page with one cannot be saved to every till (`lib/ui/layout/`). A key cannot hide its product's photo yet: that needs a field in the till too |
 | "find the rest of the problems"; all four ticked | **Go 1.3.19**: "Today" listing five days (receipts now under a heading a day, and it says since when End of day has not been run); keys named "product"; Connect and Control a screen twice in Settings, and Sales being the same page as Paid today (now Bills, Receipts); "1 items"; Save touching the top edge. **Found by checking, mended:** a table part paid on a till and taken over on Go was charged in full again (now refused with the reason); a PIN check somebody with no PIN could pass; By seat and By item asking for more than was left; Clock out clocking somebody in; departments and the Financial Summary's promotions listed once per product; today's discounts leaving out the clerk's own. **Still open:** Go sends the time of a sale in UTC and the Windows till sends the clock on the wall, so Go's sales may be filed an hour out in the hourly reports, two in summer: not looked into yet |
+
+## Vesopa Go: notifications by mode, Settings, Tap to Pay, iPad names, and the faults found, 2026-12-25
+
+The owner sent 8 screenshots and ticked what to change (PRs #422, #423 and #427; Vesopa Go 1.3.20). Going live,
+chosen by the owner: "Servers, websites and app": server and website changes
+once everything is built and every test passes, then new versions of Vesopa Go
+to TestFlight and Google Play (closed testing, as the standing rule says).
+
+**Status 2026-12-26: all built and joined, every test passes, NOT live yet.**
+GitHub runs nothing since 00:13 UTC: "your account is locked due to a billing
+issue" (owner: github.com, Vesopa, Settings, Billing). Once it runs again, in
+this order: staging, the live back office, the website, auth, then the app and
+its pages (`go-site.yml`). The server goes before the app: the app's payment
+safety needs `src/card_asks.js`, and giving a payment back needs `src/tap.js`
+and `src/teya.js`. All server, website and auth files are in one commit made on
+the version that was live (3be3250), so `backoffice-patch.yml` knows every file;
+staging has older copies of `src/play_alexa.js` and `src/vesopa_reader.js`
+(name them under overwrite, for staging only). One run at a time.
+
+| Ask | Status |
+| --- | --- |
+| "I want to get the notification of kitchen, then I should enable that notification option from the setting" and the device "should be on the kitchen mode, not on the EPOS mode"; "EPOS notification should come only to the EPOS" | built, app and server: Settings, Notifications; kitchen orders start switched off, and come only while the device is a Kitchen. One Lock Screen box per order, not three |
+| Customer display notifications: "Only if it stops working" | built: the venue's EPOS devices are told when a customer display loses its connection for 2 minutes while the venue is selling; not when somebody puts it away. For a display run by Vesopa Go; the Windows display app does not say so yet |
+| "the Vesopa Reader is connected, but in the settings it's showing connect to reader" | built: Settings shows which reader and whether it is connected now |
+| "I am connected with iPhone, but whereas I am connected with iPad" | built: an iPad is called an iPad everywhere it is read; the stored name stays so its sales are not split in two |
+| "the card section totally be sent to the settings" | built: the Cards page is gone, all of it is under Settings, Cards and payments |
+| Settings layout: **B, two sides** (a list on the left, the section on the right; a page each on a phone) | built |
+| "Choosing the EPOS, customer display, kitchen display and standalone reader should be improved": **C, four pictures** and one button | built; also opened from Settings, This device |
+| Names: **"Vesopa Reader and Card machine"**: Vesopa Reader is only the small one, the one that takes payments is the Card machine | built |
+| "the tap to pay in the iOS iPhone is not working anyhow" | **owner:** Apple has granted only the development permission, so a TestFlight copy cannot take a tap yet, and an iPad never can. The app now says so and offers what works. Steps and the reply to send Apple: `docs/tap-to-pay-iphone-go-live.md` |
+| "every time I come back there's showing WiFi connection button ... everything should be animated bottom slow connection, disconnected and revive internet" | built: a bar at the bottom says slow, disconnected and back, by itself; the box with Try again is gone |
+| Payments (ticked): Back loses a card payment; weak Wi-Fi can charge twice; test payments count as takings; voids missing from reports | built: each card payment is written down before it is asked for, made once on the server under its own id, and found again after a lost signal or a closed app; test payments are left out of the takings and say so; every void is in the void log with who and who approved. Also: a payment on a bill that is still open can be given back (a manager's PIN); QR Pay is seen through like a card, and its code is never said to be cancelled while the customer may be paying; Split bill asks each person for the right share after the first has paid |
+| Venue and staff (ticked): sales go to the wrong venue; the old venue stays on the device; own tables lost on restart; anyone can sign a device out (a manager's PIN now) | built. What a venue still has to send stays with that venue. A table part paid on Go says so to the till that takes it over, which used to ask for all of it again |
+| Alerts (ticked): "Till offline" is wrong; no sound on iPhone and iPad; off for good after an outage; old sales arriving in a burst; Welsh venues told in English; the delivery app told of till sales | built. A till or reader switched off for the night is not told of: only one that goes quiet while the venue goes on selling. The Windows till's Exit button now says it is closing (needs the next till version) |
+
+- **Found on the way, serious:** in Go a sale with a member earning points, or
+  with a voucher, could be overwritten on the device and never reach the back
+  office. Fixed. Past ones may be missing: count, read only, the
+  `epos_loyalty_txns` earn rows whose `order_id` has no `epos_orders` row.
+- **Not tried on a real device yet:** the notices, the Lock Screen boxes, the
+  customer display notice, a card payment that loses its signal (Dojo, Teya,
+  Vesopa Pay). The Welsh notices (`SAY.cy` in `bo_push.js`) want a speaker's eye.
+- **Kitchen screens:** once a kitchen device has the new Go, its order notices
+  are off until somebody switches them on in Settings, as the owner asked. One
+  still on the older Go keeps them.
+- **Open, same kind of fault as the QR code:** an online table order that is
+  cancelled or runs out while the customer is paying at Dojo is said to be "not
+  charged" even when Dojo refused to close it (`src/dinein.js`, the three
+  `cancelIntent` calls). Rare; not changed.
+- **Owner to choose:** a part-paid table held by a Go phone that has died can be
+  taken over by a till, not by another Go, until that phone is back.
+- **Bangladesh** (owner, 2026-12-25): "we don't want to focus for now." The
+  notices that say pounds for a Bangladesh venue are left as they are.
+- **Owner, Google Search Console:** vesopa.com is flagged for phishing. The
+  wording that led to it is changed; once that is live, ask for a review there.
+
+## Open Banking Directory (sandbox) certificates, 2026-12-25
+
+Vesopa Software Ltd is on the Open Banking Directory Sandbox
+(manager.openbankingtest.org.uk, PSD2). No keys or IDs in git.
+
+| Request | Status |
+| --- | --- |
+| "how can I generate one ... generate and save to the One Drive Document folder and give me back the pem or csr" (Add Certificate, OB Seal) | **done 2026-12-25**: Signing (OB Seal) and Transport (OB WAC) both accepted by the sandbox Directory, issuer Keyfactor, valid to 2027-12-25, roles PISP, AISP and CBPII. Keys, PEMs and README.txt are in OneDrive, Documents, Vesopa-Keys, OpenBanking-Sandbox; each PEM checked against its key |
+| "I want to test direct payment with the Vesopa Reader" | **£1.00 test payment live 2026-12-25** on openbankingdemo.vesopa.com, in Node.js as the owner asked ("run with node js not php"): the button opens the test bank, and cancelling there comes back correctly. Waiting for the owner to approve one with a test login. Then: the Reader shows the link by tap or QR code. Real payments need FCA permission for payment initiation, or a provider that has it |
+| "We'll use Vesopa as the main software but for now Vesopa Demo as the client and use the domain openbankingdemo.vesopa.com for testing and openbanking.vesopa.com for live" (2026-12-25) | **Demo site live 2026-12-25** (`openbanking_demo/`: home, logo, `/callback`; the default page is kept in the site's `private/default-page`). openbanking.vesopa.com untouched until live. Software Statement "Vesopa Demo" (PISP) **created 2026-12-25** with both certificates associated; an access token and the signed statement were fetched by command. **Registered with Open Banking's Model Bank 2026-12-25** (Ozone; test accounts only) and a payments token received. The server part is live (`openbanking_demo/README.md`) |
+| "I don't want to take the real payments ... test with the ESP32 that the tap just reads the card ... check if the card is valid or how much balance is available or maybe a test card generated from the open banking" (by voice, 2026-12-25; this is what "add to the vesopa reader" meant, not a bank link) | **live 2026-12-26** (the owner has still to link a card and tap): back office, Devices > Vesopa Readers > **Check a card (test)**, at The Vesopa Kitchen only, any reader firmware. A tap of a card, Apple Pay or Google Pay says the scheme, last four digits and whether it is in date; once the card is linked to a test account it also says the test balance and "is there enough?", asked live from Open Banking's Model Bank. No payment. Second Software Statement "Vesopa Demo Cards" (AISP, CBPII) made and registered. `openbanking_demo/cards.js`, `vesopa_server/src/reader_card_check.js` |
+| A Vesopa Reader that really takes Apple Pay, Google Pay and cards, "whatever it takes" (2026-12-25) | later. The ESP32 + PN532 cannot be certified for it; needs certified hardware (EMV, PCI) and a payment company |

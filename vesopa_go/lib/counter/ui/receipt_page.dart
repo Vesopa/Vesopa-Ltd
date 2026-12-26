@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vesopa_go/data/connection.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -56,7 +57,8 @@ IconData paidIcon(SaleRecord s) => paidOnline(s)
   if (ref.watch(tapProvider.select((s) => s.config.bangladesh)) && paidOnline(sale)) {
     return (open: false, shut: tr('Paid online: only Vesopa can refund this'), note: tr('Ask for a refund in the back office, under Features & payouts.'));
   }
-  final where = refundElsewhere(sale, thisDevice: ref.read(tapProvider.notifier).terminalName);
+  final practice = ref.watch(tapProvider.select((s) => s.demo || (s.venue?.test ?? false)));
+  final where = refundElsewhere(sale, thisDevice: ref.read(tapProvider.notifier).terminalName, practice: practice);
   return (open: where == null, shut: null, note: where);
 }
 
@@ -143,6 +145,9 @@ class ReceiptMissing extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    whenBack(ref, () {
+      if (failed) ref.invalidate(serverReceiptProvider(id));
+    });
     if (loading) return const Center(child: CircularProgressIndicator());
     return Center(
       child: Padding(
@@ -263,7 +268,7 @@ class _Sold extends StatelessWidget {
 }
 
 /// What has happened to it: paid, and every refund since.
-class _Happened extends StatelessWidget {
+class _Happened extends ConsumerWidget {
   const _Happened({required this.sale, this.paid = true});
   final SaleRecord sale;
 
@@ -271,8 +276,8 @@ class _Happened extends StatelessWidget {
   final bool paid;
 
   @override
-  Widget build(BuildContext context) {
-    final where = sale.fromServer ? sale.terminal : tr('This device');
+  Widget build(BuildContext context, WidgetRef ref) {
+    final where = sale.fromServer ? ref.read(tapProvider.notifier).labelOf(sale.terminal) : tr('This device');
     String line(List<String> parts) => parts.where((p) => p.isNotEmpty).join(' · ');
     final rows = [
       if (paid)
@@ -283,6 +288,7 @@ class _Happened extends StatelessWidget {
               'cash' => tr('Paid {0} in cash', [money(p.amountMinor + p.tipMinor)]),
               'qr' || 'online' => tr('Paid {0} by QR', [money(p.amountMinor + p.tipMinor)]),
               _ when p.isCredit => '${payKind(p.kind)}: ${money(p.amountMinor)}',
+              _ when p.test => '${tr('Test card')}: ${money(p.amountMinor + p.tipMinor)}',
               _ => tr('Paid {0} by card', [money(p.amountMinor + p.tipMinor)]),
             },
             detail: line([hhmm(sale.at), where, sale.clerk]),

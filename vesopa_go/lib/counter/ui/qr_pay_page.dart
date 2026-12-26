@@ -22,39 +22,89 @@ import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../data/api.dart';
-import '../../display/data/display_feed.dart' show displayCardProvider;
+import '../../data/connection.dart';
+import '../../display/data/display_feed.dart' show DisplayCard, displayCardProvider;
 import '../../data/models.dart';
 import '../../data/session.dart';
+import '../../payments/payment_check.dart' show qrAskPrefix;
+import '../../payments/payment_service.dart' show PayControl, PaymentOutcome, PayResult;
 import '../../ui/pay_motion.dart';
 import '../../ui/theme.dart';
+import '../data/open_cards.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 /// What came of a QR payment: the Dojo intent when it was paid, else null.
 typedef QrPaid = ({String intentId, int amountMinor});
 
-/// The QR Pay screen for [amountMinor] of [bill]. Answers when paid.
+/// QR Pay towards [bill], seen through as a card payment is (open_cards.dart):
+/// written down before the customer has a code to scan, so one they paid while
+/// this app was closed, or out of signal, is found when the bill is next opened
+/// (2026-12-26: it was on no bill). Null when nothing was taken.
+Future<CardEnd?> takeQrPay(
+  BuildContext context,
+  OpenCards cards, {
+  required Bill bill,
+  required int amountMinor,
+  int tipMinor = 0,
+  Map<String, int> items = const {},
+  String? customerName,
+  String? customerEmail,
+}) {
+  final control = PayControl();
+  return cards.follow(
+    billId: bill.id,
+    amountMinor: amountMinor,
+    tipMinor: tipMinor,
+    via: 'qr',
+    items: items,
+    control: control,
+    take: () async {
+      String? ref;
+      var status = '';
+      final paid = await showQrPay(
+        context,
+        bill: bill,
+        amountMinor: amountMinor + tipMinor,
+        customerName: customerName,
+        customerEmail: customerEmail,
+        onStatus: (id, now) async {
+          if (status.isEmpty || status == 'waiting') status = now;
+          if (now == 'waiting' && ref == null) await control.onRef?.call(ref = '$qrAskPrefix$id', known: true);
+        },
+      );
+      if (paid != null) return PaymentOutcome(PayResult.paid, paymentId: 'qr-${paid.intentId}');
+      // Left while the customer could still pay: nobody knows yet.
+      return ref != null && (status == 'waiting' || status == 'paid') ? PaymentOutcome(PayResult.uncertain, paymentId: ref) : null;
+    },
+  );
+}
+
+/// The QR Pay screen for [amountMinor] of [bill]. Answers when paid. [onStatus]
+/// hears where the payment has got to, before the page shows it.
 Future<QrPaid?> showQrPay(
   BuildContext context, {
   required Bill bill,
   required int amountMinor,
   String? customerName,
   String? customerEmail,
+  Future<void> Function(String id, String status)? onStatus,
 }) =>
     Navigator.of(context).push<QrPaid>(MaterialPageRoute(
       fullscreenDialog: true,
       // Dark for the customer, in the venue's own lettering.
       builder: (_) => Theme(
         data: Tp.theme(Brightness.dark, font: Theme.of(context).textTheme.bodyMedium?.fontFamily),
-        child: QrPayPage(bill: bill, amountMinor: amountMinor, customerName: customerName, customerEmail: customerEmail),
+        child: QrPayPage(bill: bill, amountMinor: amountMinor, customerName: customerName, customerEmail: customerEmail, onStatus: onStatus),
       ),
     ));
 
 class QrPayPage extends ConsumerStatefulWidget {
-  const QrPayPage({super.key, required this.bill, required this.amountMinor, this.customerName, this.customerEmail});
+  const QrPayPage({super.key, required this.bill, required this.amountMinor, this.customerName, this.customerEmail, this.onStatus});
   final Bill bill;
   final int amountMinor;
   final String? customerName;
   final String? customerEmail;
+  final Future<void> Function(String id, String status)? onStatus;
 
   @override
   ConsumerState<QrPayPage> createState() => _QrPayPageState();
@@ -72,9 +122,14 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
   String get _status => '${_payment?['status'] ?? 'starting'}';
   String? get _url => _payment?['url'] as String?;
 
+  /// Held on to for [dispose], where `ref` can no longer be used: asked for
+  /// there it threw, and the poll and the socket ran on (2026-12-25).
+  late final DisplayCard _card;
+
   @override
   void initState() {
     super.initState();
+    _card = ref.read(displayCardProvider.notifier);
     _start();
   }
 
@@ -86,8 +141,7 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
     final key = '$url|$_status';
     if (key == _shown) return;
     _shown = key;
-    final card = ref.read(displayCardProvider.notifier);
-    Future.microtask(() => card.show(url == null
+    Future.microtask(() => _card.show(url == null
         ? (_status == 'paid'
             ? {'phase': 'result', 'title': tr('Payment approved'), 'outcome': 'approved', 'amount_minor': widget.amountMinor}
             : null)
@@ -97,8 +151,7 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
 
   @override
   void dispose() {
-    final card = ref.read(displayCardProvider.notifier);
-    Future.microtask(() => card.show(null));
+    Future.microtask(() => _card.show(null));
     _poll?.cancel();
     _socketSub?.cancel();
     _socket?.sink.close();
@@ -116,9 +169,10 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
             customerName: widget.customerName,
             bill: widget.bill,
           );
+      await _now(p);
       if (!mounted) return;
-      setState(() => _payment = p);
       _listen();
+      _poll?.cancel();
       _poll = Timer.periodic(const Duration(seconds: 3), (_) => _check());
     } on TapApiError catch (e) {
       // 404: the back office has no QR Pay yet (an older server).
@@ -126,8 +180,16 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
     }
   }
 
+  /// Where the payment has got to: told, then shown.
+  Future<void> _now(Map<String, dynamic> p) async {
+    await widget.onStatus?.call(_id, '${p['status']}');
+    if (mounted) setState(() => _payment = p);
+  }
+
   /// The venue's websocket: Dojo's answer arrives here first.
   void _listen() {
+    _socketSub?.cancel();
+    _socket?.sink.close();
     final api = ref.read(apiProvider);
     final office = api.office;
     if (office == null || office.isEmpty) return;
@@ -151,8 +213,8 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
     if (_closing || _payment == null) return;
     try {
       final p = await ref.read(apiProvider).qrStatus(_id);
+      await _now(p);
       if (!mounted) return;
-      setState(() => _payment = p);
       if (p['status'] == 'paid') _paid();
       if (p['status'] != 'waiting' && p['status'] != 'paid') _poll?.cancel();
     } on TapApiError {
@@ -167,24 +229,41 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
     HapticFeedback.heavyImpact();
     final intent = '${_payment?['intent_id'] ?? _id}';
     Future<void>.delayed(const Duration(milliseconds: 1400), () {
-      if (mounted) Navigator.of(context).pop<QrPaid>((intentId: intent, amountMinor: widget.amountMinor));
+      if (!mounted) return;
+      // The email box may be open on top: closed as it was, this page never
+      // answered, and the payment was on no bill.
+      final page = ModalRoute.of(context);
+      if (page?.isActive != true) return;
+      Navigator.of(context)
+        ..popUntil((r) => r == page)
+        ..pop<QrPaid>((intentId: intent, amountMinor: widget.amountMinor));
     });
   }
 
+  /// The code could not be called off: somebody may be paying it now.
+  bool _refused = false;
+
   Future<void> _cancel() async {
+    // Paid: this page closes by itself and takes the payment to the bill.
+    if (_closing) return;
     if (_payment == null || _status != 'waiting') {
       Navigator.of(context).pop();
       return;
     }
     try {
       final p = await ref.read(apiProvider).qrCancel(_id);
+      await _now(p);
       if (!mounted) return;
-      setState(() => _payment = p);
       // Paid as the clerk pressed Cancel: that customer has paid.
       if (p['status'] == 'paid') return _paid();
       Navigator.of(context).pop();
     } on TapApiError catch (e) {
-      if (mounted) setState(() => _problem = e.message);
+      if (!mounted) return;
+      // No signal, or refused twice as the customer may be paying: the clerk is
+      // not kept here for it. The bill asks what became of it (takeQrPay).
+      if ((unreached(e.status) || _refused) && widget.onStatus != null) return Navigator.of(context).pop();
+      _refused = e.status == 409;
+      setState(() => _problem = e.message);
     }
   }
 
@@ -230,6 +309,9 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_problem != null && _payment == null) _start();
+    });
     _mirror();
     final t = Theme.of(context).textTheme;
     final config = ref.watch(tapProvider.select((s) => s.config));
@@ -332,7 +414,9 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
     );
 
     return PopScope(
-      canPop: _status != 'waiting',
+      // Not while it may be paid, nor in the moment between paid and the bill:
+      // a payment left there was on no bill (2026-12-25).
+      canPop: _status != 'waiting' && _status != 'paid',
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _cancel();
       },

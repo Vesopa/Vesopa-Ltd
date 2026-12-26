@@ -31,11 +31,13 @@ import '../counter/ui/card_pay_screen.dart';
 import '../counter/ui/quick_sale_page.dart';
 import '../counter/ui/sales_page.dart';
 import '../data/api.dart';
+import '../data/connection.dart';
 import '../data/lan/lan_service.dart';
 import '../data/session.dart';
 import '../payments/payment_service.dart';
 import '../payments/stripe_tap.dart';
 import '../ui/apple_tap_guide.dart';
+import '../ui/connection_bar.dart';
 import '../ui/tap_to_pay_intro.dart';
 import '../ui/theme.dart';
 import 'mode_settings.dart';
@@ -167,7 +169,10 @@ class TerminalModePage extends ConsumerStatefulWidget {
 class _TerminalModePageState extends ConsumerState<TerminalModePage> {
   Timer? _beat;
   bool _calling = false;
-  bool _online = true;
+
+  /// The back office has answered this page once; and why it turns it away now.
+  bool _heard = false;
+  String? _refused;
 
   /// Why the terminal's own keypad cannot take a card (the venue's setting).
   String? _why;
@@ -184,6 +189,10 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
 
   late final PaymentService _tillPay = tillPayments(ref.read(apiProvider));
   late final TapSession _session;
+
+  /// Held on to like [_session]: a payment that ends when this page is gone
+  /// still has a till waiting for its answer.
+  late final TapApi _api;
 
   TerminalAsk? _ask;
   PayStep? _step;
@@ -206,6 +215,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     // The venue's live connection: a till asking to pair, or a new amount,
     // heard at once instead of at the next hello.
     _session = ref.read(tapProvider.notifier)..terminalNudge = _nudged;
+    _api = ref.read(apiProvider);
     WakelockPlus.enable().catchError((Object _) {});
     unawaited(_ready());
     _listenLocally();
@@ -272,7 +282,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     if (_done.containsKey(ask.id) || _ask?.id == ask.id) return _stateOf(ask.id);
     final no = _refusal;
     if (no != null) return {'error': no, 'busy': _ownSale};
-    if (_ask != null) return {'error': tr('{0} is taking another payment.', [ref.read(tapProvider.notifier).terminalName]), 'busy': true};
+    if (_ask != null) return {'error': tr('{0} is taking another payment.', [ref.read(tapProvider.notifier).terminalLabel]), 'busy': true};
     unawaited(_take(ask));
     return {'id': ask.id, 'status': 'started', 'step': PayStep.preparing.name};
   }
@@ -384,7 +394,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
       final refuse = _refusal;
       final r = await ref.read(apiProvider).terminalHello(
             deviceId: session.deviceId,
-            name: session.terminalName,
+            name: session.terminalLabel,
             // Tills' amounts go through Vesopa Tap to Pay; a standalone
             // terminal's own keypad through the venue's card setting.
             gateway: _config.takesTills ? 'stripe' : ref.read(tapProvider).config.tapProvider,
@@ -392,7 +402,12 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
             why: refuse,
           );
       if (!mounted) return;
-      if (!_online) setState(() => _online = true);
+      if (!_heard || _refused != null) {
+        setState(() {
+          _heard = true;
+          _refused = null;
+        });
+      }
       final config = TerminalConfig.fromJson(r['config']);
       if (config.mode != _config.mode || config.tips != _config.tips) setState(() => _config = config);
       _showPairing(TerminalPairing.fromJson(r['pairing']));
@@ -417,22 +432,22 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
         _control?.cancel();
         setState(() => _cancelling = true);
       }
-    } on TapApiError {
-      if (mounted && _online) setState(() => _online = false);
+    } on TapApiError catch (e) {
+      // A lost connection says itself, in the bar at the bottom.
+      if (mounted && _refused != e.message && !unreached(e.status)) setState(() => _refused = e.message);
     } finally {
       _calling = false;
     }
   }
 
   Future<void> _tell(TerminalAsk ask, String status, {PayStep? step, PaymentOutcome? outcome, bool uncertain = false}) async {
-    final session = ref.read(tapProvider.notifier);
     // The verdict matters more than anything else this page sends: tried
     // until it lands, for as long as the page is open.
     for (var attempt = 0; attempt < (outcome == null ? 1 : 30); attempt++) {
       try {
-        await ref.read(apiProvider).terminalUpdate(
+        await _api.terminalUpdate(
               ask.id,
-              deviceId: session.deviceId,
+              deviceId: _session.deviceId,
               status: status,
               step: step?.name,
               paymentId: outcome?.paymentId,
@@ -459,8 +474,33 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
         uncertain: done['uncertain'] == true,
       );
 
+  /// The server told that this device has the till's payment, before any card
+  /// is asked for: what it says of it now, or null when it cannot be told.
+  /// "started" is the only yes. The till may have cancelled it a moment ago, or
+  /// been told that nobody picked it up, and heard "nothing was taken"
+  /// (2026-12-26: the card was asked for all the same).
+  Future<String?> _pickUp(TerminalAsk ask) async {
+    for (var tries = 0; tries < 3 && mounted; tries++) {
+      try {
+        final r = await _api.terminalUpdate(ask.id, deviceId: _session.deviceId, status: 'started', step: PayStep.preparing.name, gateway: 'stripe');
+        return '${r['status']}';
+      } on TapApiError catch (e) {
+        if (!unreached(e.status)) return 'gone';
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    }
+    return null;
+  }
+
   Future<void> _take(TerminalAsk ask) async {
     final control = PayControl();
+    // The till can look the payment up from here on, should this device go.
+    control.onRef = (id, {required known}) async {
+      if (!id.startsWith('pi_')) return;
+      unawaited(_api
+          .terminalUpdate(ask.id, deviceId: _session.deviceId, status: 'started', paymentId: id, gateway: 'stripe')
+          .then((_) {}, onError: (Object _) {}));
+    };
     setState(() {
       _ask = ask;
       _step = PayStep.preparing;
@@ -471,15 +511,22 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     unawaited(HapticFeedback.mediumImpact());
     // Over the local link the till is already following here: the server is
     // told without holding up the card.
+    PaymentOutcome? not;
     if (ask.lan) {
       unawaited(_tell(ask, 'started', step: PayStep.preparing));
     } else {
-      await _tell(ask, 'started', step: PayStep.preparing);
+      final status = await _pickUp(ask);
+      if (status == null) {
+        not = PaymentOutcome(PayResult.unavailable, message: tr('The card terminal had no connection, so no card was asked for. Nothing was taken.'));
+      } else if (status != 'started') {
+        if (mounted) _clear();
+        return;
+      }
     }
     PaymentOutcome outcome;
     try {
       // Vesopa Tap to Pay only, whatever card machine the venue uses.
-      outcome = await _tillPay.take(
+      outcome = not ?? await _tillPay.take(
             amountMinor: ask.amountMinor,
             billRef: ask.reference,
             clerk: ask.clerk ?? ask.from,
@@ -575,17 +622,20 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
         ),
       );
     }
+    final down = ref.watch(connectionProvider.select((c) => c.down));
+    whenBack(ref, () => unawaited(_ready()));
+    final online = !down && _refused == null;
     final t = Theme.of(context).textTheme;
     // Tills' amounts need Vesopa Tap to Pay here; the keypad the venue's setting.
     final tillsOk = _config.takesTills && _tillWhy == null;
     final keypadOk = _config.keypad && _why == null;
-    final ready = _online && (tillsOk || keypadOk);
+    final ready = online && (tillsOk || keypadOk);
     final notReady = switch (_config.mode) {
       'standalone' => _why,
       'both' => _tillWhy ?? _why,
       _ => _tillWhy,
     };
-    final name = ref.read(tapProvider.notifier).terminalName;
+    final name = ref.read(tapProvider.notifier).terminalLabel;
     final pairing = _pairing;
     return Scaffold(
       body: SafeArea(
@@ -598,11 +648,13 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                       pairing: pairing,
                       secondsLeft: _pairingUntil?.difference(DateTime.now()).inSeconds.clamp(0, 9999),
                     )
-                  : Column(mainAxisSize: MainAxisSize.min, children: [
+                  : down && !_heard
+                      ? const ConnectionWait()
+                      : Column(mainAxisSize: MainAxisSize.min, children: [
                 _ReadyMark(live: ready),
                 const SizedBox(height: 28),
                 Text(
-                  ready ? tr('Ready for a payment') : (!_online ? tr('No connection') : tr('Not ready')),
+                  ready ? tr('Ready for a payment') : (down ? tr('Waiting for the connection') : tr('Not ready')),
                   textAlign: TextAlign.center,
                   style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.6),
                 ),
@@ -618,22 +670,26 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                             'both' => tr('Send the amount from a till, or tap New payment here.'),
                             _ => tr('Send the amount from a till. On the till, choose {0} as the Vesopa Reader.', [name]),
                           }
-                        : (!_online ? tr('Reaching the back office. Check the Wi-Fi or mobile data.') : (notReady ?? tr('Checking this device.'))),
+                        : (down ? tr('Card payments carry on when it is back.') : (_refused ?? notReady ?? tr('Checking this device.'))),
                     textAlign: TextAlign.center,
                     style: t.titleMedium?.copyWith(color: context.goMuted, height: 1.35),
                   ),
                 ),
-                if (_online && (!ready || (_config.takesTills && !tillsOk))) ...[
+                if (online && (!ready || (_config.takesTills && !tillsOk))) ...[
                   const SizedBox(height: 18),
                   OutlinedButton.icon(onPressed: _ready, icon: const Icon(Icons.refresh_rounded), label: Text(tr('Check again'))),
                 ],
                 // Owner, 2026-12-17: a way to start Tap to Pay again from nothing.
-                if (_online && _config.takesTills && _tillPay is StripeTapToPay && tapToPayHere(context)) ...[
+                if (online && _config.takesTills && _tillPay is StripeTapToPay && tapToPayHere(context)) ...[
                   const SizedBox(height: 10),
                   TextButton.icon(
                     onPressed: _resetting ? null : _resetTap,
                     icon: const Icon(Icons.restart_alt_rounded),
-                    label: Text(_resetting ? tr('Resetting Tap to Pay…') : tr('Reset Tap to Pay')),
+                    label: Text(_resetting
+                        ? tr('Resetting Tap to Pay…')
+                        : _tillWhy == tapNeedsManager
+                            ? tr('Set up Tap to Pay on iPhone')
+                            : tr('Reset Tap to Pay')),
                   ),
                 ],
                 if (ready && keypadOk) ...[

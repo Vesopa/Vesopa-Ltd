@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/api.dart';
+import '../data/connection.dart';
 import '../data/models.dart';
 import '../data/session.dart';
 import '../ui/theme.dart';
@@ -116,6 +117,9 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
   final _scroll = ScrollController();
   // Sections, by "tab|question|site".
   final Map<String, Future<Json>> _sectionCache = {};
+
+  /// Those that failed, asked again when the connection is back.
+  final Set<String> _failed = {};
 
   AdvisorApi get _api => ref.read(advisorApiProvider);
 
@@ -293,6 +297,14 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_error != null) _load();
+      if (_failed.isEmpty) return;
+      setState(() {
+        _sectionCache.removeWhere((key, _) => _failed.contains(key));
+        _failed.clear();
+      });
+    });
     final can = (_me?['can'] as Map?) ?? const {};
     final sites = maps(_me?['sites']);
     return Scaffold(
@@ -547,13 +559,21 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
 
   // ---- sections ----
 
+  Future<Json> _answer(String key, String q) => _sectionCache.putIfAbsent(
+        key,
+        () => _api.ask(q, site: _site, save: false)
+          ..then((_) {}, onError: (Object _) {
+            _failed.add(key);
+          }),
+      );
+
   Widget _section(String name, Map can) {
     final qs = _sections[name]!.where((q) => !(RegExp('team|staff', caseSensitive: false).hasMatch(q) && can['staff'] != true)).toList();
     return _Width(
       child: ListView(padding: const EdgeInsets.all(16), children: [
         for (final q in qs) ...[
           FutureBuilder<Json>(
-            future: _sectionCache.putIfAbsent('$name|$q|$_site', () => _api.ask(q, site: _site, save: false)),
+            future: _answer('$name|$q|$_site', q),
             builder: (c, snap) {
               if (snap.hasError) return Card(child: Padding(padding: const EdgeInsets.all(16), child: Text('${snap.error}')));
               if (!snap.hasData) return _Thinking(text: q, small: true);

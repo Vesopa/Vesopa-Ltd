@@ -12,12 +12,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
+import '../../payments/payment_service.dart' show tapName;
 import '../../config/constants.dart' show apiBase;
+import '../../counter/data/lite_state.dart' show cardVia, liteSettingsProvider;
 import '../../counter/ui/receipt_print.dart' show receiptPrinter;
 import '../../data/lan/lan_service.dart';
 import '../../data/session.dart';
+import '../../payments/go_terminal.dart' show GoTerminalChoice;
+import '../../reader/vesopa_reader.dart';
 import '../device_prefs.dart';
+import '../gateway_mark.dart' show cardGatewayProvider;
 import '../theme.dart';
+import '../vesopa_reader_tile.dart';
+import 'vesopa_reader_page.dart' show VesopaReaderPage;
 import 'package:vesopa_go/l10n/tr.dart';
 
 /// One line on the page: what it is, how it is, and whether that is good.
@@ -49,9 +56,12 @@ class ConnSection {
 enum ConnectionMode { epos, kitchen, display }
 
 class ConnectionPage extends ConsumerStatefulWidget {
-  const ConnectionPage({super.key, this.mode = ConnectionMode.epos, this.sections});
+  const ConnectionPage({super.key, this.mode = ConnectionMode.epos, this.sections, this.bar = true});
 
   final ConnectionMode mode;
+
+  /// Its own bar with its name: not beside the list in Settings, which has it.
+  final bool bar;
 
   /// The kitchen's or display's own sections (2026-11-04), read again on
   /// every refresh so they stay live.
@@ -76,8 +86,12 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
   List<_Net> _nets = const [];
   final List<int> _pings = [];
   bool? _reachable;
-  String? _reader;
   String _printer = '';
+
+  /// How this device takes a card, by the name of what takes it; null while
+  /// it is asked, and for QR Pay, which needs no hardware.
+  ({String title, String text, bool ok, Widget? page})? _takes;
+  AppLifecycleListener? _life;
 
   @override
   void initState() {
@@ -88,18 +102,49 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
       if (mounted) setState(() {});
     });
     if (widget.mode != ConnectionMode.epos) return;
-    ref.read(paymentsProvider).whyUnavailable().then((why) {
-      if (mounted) setState(() => _reader = why ?? 'Ready');
-    });
-    receiptPrinter().then((p) {
-      if (mounted) setState(() => _printer = p);
-    });
+    _life = AppLifecycleListener(onResume: _hardware);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _hardware());
   }
+
+  /// The hardware, asked as the page opens, when the app comes back, on a pull,
+  /// and on the way back from a page that may have changed it.
+  Future<void> _hardware() async {
+    if (!mounted) return;
+    final s = ref.read(tapProvider);
+    final gateway = ref.read(cardGatewayProvider);
+    final via = cardVia(ref.read(liteSettingsProvider), s.config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600);
+    final other = GoTerminalChoice.current;
+    final payments = ref.read(paymentsProvider);
+    final now = gateway != null && via == 'machine' && other == null ? cardMachineNow(ref, gateway) : null;
+    final printer = await receiptPrinter();
+    ({String title, String text, bool ok, Widget? page})? card;
+    if (via == 'qr' || s.config.bangladesh) {
+      card = null;
+    } else if (other != null) {
+      card = (title: tr('Card machine'), text: tr('Card payments go to {0}.', [other.name]), ok: true, page: null);
+    } else if (now != null) {
+      final m = await now;
+      card = (title: cardMachineTitle(gateway!), text: m.text, ok: m.ok ?? true, page: cardMachinePage(gateway));
+    } else {
+      final why = await payments.whyUnavailable();
+      card = (title: via == 'tap' ? tapName() : tr('Card machine'), text: why ?? tr('Ready'), ok: why == null, page: null);
+    }
+    if (mounted) {
+      setState(() {
+        _printer = printer;
+        _takes = card;
+      });
+    }
+  }
+
+  /// One of the pages Settings opens for the same thing.
+  void _open(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page)).then((_) => _hardware());
 
   @override
   void dispose() {
     _timer?.cancel();
     _lan?.cancel();
+    _life?.dispose();
     super.dispose();
   }
 
@@ -164,9 +209,12 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
     ];
 
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Network and hardware'))),
+      appBar: widget.bar ? AppBar(title: Text(tr('Network and hardware'))) : null,
       body: RefreshIndicator(
-        onRefresh: _check,
+        onRefresh: () => Future.wait([
+          _check(),
+          if (epos) ...[_hardware(), if (!s.demo) VesopaReaders.check(ref.read(apiProvider))],
+        ]),
         child: ListView(padding: const EdgeInsets.all(16), children: [
           if (warnings.isEmpty)
             _banner(Icons.check_circle_rounded, Tp.lime, tr('All connected'), switch (widget.mode) {
@@ -176,22 +224,24 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
             })
           else
             for (final w in warnings) _banner(Icons.warning_amber_rounded, const Color(0xFFF0A23B), null, w),
-          _title('This device'),
+          _title(tr('This device')),
           _card([
-            _row(Icons.wifi_rounded, tr('Wi-Fi'), wifi.isEmpty ? 'Not connected' : wifi.map((n) => n.addresses.join(', ')).join(' · '), wifi.isNotEmpty),
-            _row(Icons.signal_cellular_alt_rounded, tr('Mobile data'), cell.isEmpty ? 'Not in use' : cell.map((n) => n.addresses.join(', ')).join(' · '), cell.isNotEmpty, neutral: true),
+            _row(Icons.wifi_rounded, tr('Wi-Fi'), wifi.isEmpty ? tr('Not connected') : wifi.map((n) => n.addresses.join(', ')).join(' · '), wifi.isNotEmpty),
+            _row(Icons.signal_cellular_alt_rounded, tr('Mobile data'), cell.isEmpty ? tr('Not in use') : cell.map((n) => n.addresses.join(', ')).join(' · '), cell.isNotEmpty, neutral: true),
             if (vpn.isNotEmpty) _row(Icons.vpn_lock_rounded, tr('VPN'), vpn.map((n) => n.name).join(', '), false),
-            _row(Icons.smartphone_rounded, tr('Name'), notifier.terminalName, true, neutral: true),
+            _row(Icons.smartphone_rounded, tr('Name'), notifier.terminalLabel, true, neutral: true),
           ]),
-          _title('Back office'),
+          _title(tr('Back office')),
           _card([
-            _row(Icons.cloud_done_rounded, tr('Back office'), _reachable == null ? 'Checking…' : _reachable! ? 'Reachable' : 'Cannot be reached', _reachable ?? false),
+            _row(Icons.cloud_done_rounded, tr('Back office'), _reachable == null ? tr('Checking…') : _reachable! ? tr('Reachable') : tr('Cannot be reached'), _reachable ?? false),
             _pingRow(ping, avg),
             if (epos) ...[
               _row(Icons.bolt_rounded, tr('Live updates'), notifier.live
-                  ? 'Connected · ${notifier.liveHeard} heard${notifier.liveHeardAt == null ? '' : ', last ${_ago(notifier.liveHeardAt!)}'}'
-                  : 'Reconnecting', notifier.live),
-              _row(Icons.outbox_rounded, tr('Waiting to send'), s.pendingSync == 0 ? 'Nothing' : '${s.pendingSync}', s.pendingSync == 0),
+                  ? notifier.liveHeardAt == null
+                      ? tr('Connected · {0} heard', [notifier.liveHeard])
+                      : tr('Connected · {0} heard, last {1}', [notifier.liveHeard, _ago(notifier.liveHeardAt!)])
+                  : tr('Reconnecting'), notifier.live),
+              _row(Icons.outbox_rounded, tr('Waiting to send'), s.pendingSync == 0 ? tr('Nothing') : '${s.pendingSync}', s.pendingSync == 0),
             ],
           ]),
           for (final x in own) ...[
@@ -201,27 +251,37 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
                 _row(r.icon, r.label, r.value, r.ok, neutral: r.neutral, onTap: r.onTap, trailing: r.trailing),
             ]),
           ],
-          _title('Venue network'),
+          _title(tr('Venue network')),
           _card([
             _row(Icons.lan_rounded, tr('Local link'), node == null
-                ? 'Not started'
+                ? tr('Not started')
                 : lan.isHub
-                    ? 'Leading the tills · ${node.clientCount} connected'
+                    ? tr('Leading the tills · {0} connected', [node.clientCount])
                     : lan.linked
-                        ? 'Linked to the main till'
-                        : 'Looking for the main till', lan.linked),
+                        ? tr('Linked to the main till')
+                        : tr('Looking for the main till'), lan.linked),
             for (final p in peers)
               _row(p.claimsHub ? Icons.star_rounded : Icons.point_of_sale_rounded, p.name, '${p.role} · ${p.address.address}', true, neutral: true),
             _row(Icons.settings_ethernet_rounded, tr('How it connects'),
-                'Found on the Wi-Fi by UDP 47820, then a direct TCP link on 47821 to the main till. '
-                'The back office carries everything when the venue network cannot.', true, neutral: true),
+                tr('Found on the Wi-Fi by UDP 47820, then a direct TCP link on 47821 to the main till. The back office carries everything when the venue network cannot.'), true, neutral: true),
           ]),
           if (epos) ...[
-            _title('Hardware'),
-            _card([
-              _row(Icons.contactless_rounded, tr('Card reader'), _reader ?? 'Checking…', _reader == 'Ready'),
-              _row(Icons.print_rounded, tr('Receipt printer'), _printer.isEmpty ? 'None set' : _printer, _printer.isNotEmpty, neutral: _printer.isEmpty),
-            ]),
+            _title(tr('Hardware')),
+            ReaderWatch(child: _card([
+              if (_takes case final c?)
+                _row(Icons.point_of_sale_rounded, c.title, c.text, c.ok, onTap: c.page == null ? null : () => _open(c.page!)),
+              // This device's own Vesopa Reader, as its page and Settings have it.
+              if (VesopaReaders.current != null && !s.demo)
+                ListenableBuilder(
+                  listenable: VesopaReaders.link,
+                  builder: (context, _) {
+                    final link = VesopaReaders.link.value;
+                    return _row(Icons.contactless_rounded, tr('Vesopa Reader'), [link.text, ?VesopaReaders.current?.name].join(' · '), link.ready,
+                        neutral: link.ok == null, onTap: () => _open(const VesopaReaderPage()));
+                  },
+                ),
+              _row(Icons.print_rounded, tr('Receipt printer'), _printer.isEmpty ? tr('None set') : _printer, _printer.isNotEmpty, neutral: _printer.isEmpty),
+            ])),
           ],
           const SizedBox(height: 16),
           // The same words and buttons on Android, iPhone and iPad (owner,
@@ -250,7 +310,7 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
 
   String _ago(DateTime at) {
     final s = DateTime.now().difference(at).inSeconds;
-    return s < 60 ? '${s}s ago' : '${s ~/ 60} min ago';
+    return s < 60 ? tr('{0}s ago', [s]) : tr('{0} min ago', [s ~/ 60]);
   }
 
   Widget _banner(IconData icon, Color colour, String? title, String body) => Container(

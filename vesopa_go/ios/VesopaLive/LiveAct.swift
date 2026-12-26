@@ -1,3 +1,4 @@
+import ActivityKit
 import AppIntents
 import Foundation
 import Security
@@ -7,8 +8,8 @@ import Security
 /// runs it in Vesopa Go's own process, in the background, without opening it.
 
 /// A press of Start, Ready, Served, Customer, Music, Stop... The server made and
-/// signed the action (`t`), so the press carries no sign-in of its own; the box
-/// changes when the server's next push says so.
+/// signed the action (`t`), so the press carries no sign-in of its own. The box
+/// of an order changes at once here; the server's next push has the last word.
 ///
 /// Public: a release build does not find it otherwise.
 @available(iOS 17.0, *)
@@ -27,14 +28,40 @@ public struct LiveActIntent: LiveActivityIntent {
 
   public func perform() async throws -> some IntentResult {
     let api = LiveStore.shared.kept.api
-    let status = await LiveWire.post(api: api, "/live/act", ["t": act])
+    let pressed = Date()
+    var status = await LiveWire.post(api: api, "/live/act", ["t": act])
     // Once more when the Wi-Fi dropped it, or the TV did not answer (503): the
     // action is safe to send twice.
     if status == 0 || status >= 500 {
       try? await Task.sleep(nanoseconds: 1_000_000_000)
-      await LiveWire.post(api: api, "/live/act", ["t": act])
+      status = await LiveWire.post(api: api, "/live/act", ["t": act])
     }
+    if #available(iOS 17.2, *) { await show(status, pressed) }
     return .result()
+  }
+
+  /// The order's box says what the press did, also when no push can reach it.
+  /// With no answer it stays as it is, to be pressed again.
+  @available(iOS 17.2, *)
+  private func show(_ status: Int, _ pressed: Date) async {
+    guard let box = Activity<OrdersAttributes>.activities.first(where: { $0.content.state.act == act }) else { return }
+    // A little before the press, so that the server's own push is always the later.
+    let at = pressed.addingTimeInterval(-5)
+    var next = box.content.state
+    next.act = ""
+    if (200..<300).contains(status) {
+      // Served, and nothing else is live: the box has done its work. Its last
+      // words say so, or its end would be taken for a swipe (LiveBridge).
+      if next.stage >= 2, next.live <= 1 {
+        next.live = 0
+        return await box.end(ActivityContent(state: next, staleDate: nil), dismissalPolicy: .immediate)
+      }
+      if next.stage < 2 { next.stage += 1 }
+      await box.update(ActivityContent(state: next, staleDate: box.content.staleDate), alertConfiguration: nil, timestamp: at)
+    } else if status == 401 {
+      // The button has run out: the box is out of date, and says so.
+      await box.update(ActivityContent(state: next, staleDate: pressed), alertConfiguration: nil, timestamp: at)
+    }
   }
 }
 
@@ -86,13 +113,23 @@ final class LiveStore {
   var kept: Kept {
     lock.lock()
     defer { lock.unlock() }
-    return load()
+    return load() ?? Kept()
   }
 
+  /// False between a restart and the first unlock: who is signed in here is not
+  /// known then, which is not the same as nobody.
+  var readable: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return load() != nil
+  }
+
+  /// Nothing while it cannot be read, or an empty sign-in would be written over
+  /// the good one. LiveBridge says everything again after the unlock.
   func change(_ edit: (inout Kept) -> Void) {
     lock.lock()
     defer { lock.unlock() }
-    let before = load()
+    guard let before = load() else { return }
     var next = before
     edit(&next)
     guard next != before else { return }
@@ -107,14 +144,15 @@ final class LiveStore {
     }
   }
 
-  private func load() -> Kept {
+  private func load() -> Kept? {
     if let memory { return memory }
     var query = item
     query[kSecReturnData as String] = true
     var found: CFTypeRef?
     let status = SecItemCopyMatching(query as CFDictionary, &found)
-    let kept = (found as? Data).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) } ?? Kept()
     // Not before the first unlock after a restart: ask again next time.
+    if status == errSecInteractionNotAllowed { return nil }
+    let kept = (found as? Data).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) } ?? Kept()
     if status == errSecSuccess || status == errSecItemNotFound { memory = kept }
     return kept
   }

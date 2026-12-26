@@ -77,6 +77,18 @@ class GoDisplayHub {
     _close();
   }
 
+  /// This device leaves its venue: off its displays, and the last bill they
+  /// were given is not the next venue's to show.
+  void leaveVenue() {
+    stop();
+    _token = null;
+    requests = const [];
+    paired = const [];
+    _lastBasket = _lastControl = null;
+    _lastBasketText = null;
+    _changed();
+  }
+
   void _schedule(Duration after) {
     _retry?.cancel();
     if (_stopped) return;
@@ -91,6 +103,8 @@ class GoDisplayHub {
       final b = Uri.parse(base);
       final ws = await WebSocket.connect(b.replace(scheme: b.scheme == 'http' ? 'ws' : 'wss', path: '/ws').toString())
           .timeout(const Duration(seconds: 10));
+      // This device left its venue, or was given another name, meanwhile.
+      if (_stopped || _ws != null || token != _token) return unawaited(ws.close());
       ws.pingInterval = const Duration(seconds: 25);
       _ws = ws;
       _backoff = const Duration(seconds: 2);

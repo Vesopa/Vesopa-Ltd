@@ -46,6 +46,30 @@ void main() {
     ]);
   });
 
+  test('a phone signs up with its mode and its switches; a mode not known yet is left out', () async {
+    final seen = <(String, Object?)>[];
+    final api = TapApi(
+      base: 'https://office.test',
+      client: MockClient((req) async {
+        seen.add((req.url.path, jsonDecode(req.body)));
+        return http.Response('{"ok": true}', 201);
+      }),
+    )..token = 't';
+    await api.pushDevice('fcm-1', 'ios', version: '1.2.3', device: 'device-1', mode: 'kitchen', prefs: {'kitchen': true, 'tv': false});
+    await api.pushDevice('fcm-1', 'ios', prefs: {'kitchen': false});
+    expect([for (final s in seen) s.$1], everyElement('/api/push/device'));
+    expect(seen.first.$2, {
+      'token': 'fcm-1',
+      'platform': 'ios',
+      'app': 'go',
+      'app_version': '1.2.3',
+      'device_id': 'device-1',
+      'mode': 'kitchen',
+      'prefs': {'kitchen': true, 'tv': false},
+    });
+    expect(seen.last.$2, {'token': 'fcm-1', 'platform': 'ios', 'app': 'go', 'prefs': {'kitchen': false}});
+  });
+
   test('every Stripe call goes to the routes the server mounts under /api', () async {
     final seen = <String>[];
     final api = TapApi(

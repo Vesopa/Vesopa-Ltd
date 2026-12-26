@@ -19,9 +19,9 @@ const _channel = MethodChannel('com.vesopa.go/taptopayintro');
 
 /// Whether this very device can take Tap to Pay. Apple's is on an iPhone only,
 /// so nothing of it, its reset included, is offered on an iPad (owner,
-/// 2026-12-24: "in the iPad, why it's showing tap to pay reset option").
-bool tapToPayHere(BuildContext context, {bool? inThisBuild}) =>
-    (inThisBuild ?? tapToPayOnThisPlatform) && !GoDevice.isTv && !(_ios && MediaQuery.sizeOf(context).shortestSide >= 600);
+/// 2026-12-24: "in the iPad, why it's showing tap to pay reset option"), nor on
+/// an iPhone that cannot do it. Everything that offers it asks here.
+bool tapToPayHere(BuildContext context) => tapToPayOnThisPlatform && !GoDevice.isTv;
 
 bool get _ios => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -58,6 +58,8 @@ class TapToPayGuide extends StatelessWidget {
       tr('The customer holds their card flat on the top of the iPhone, over the contactless symbol. For a phone or a watch, near the top is enough.'),
       tr('Keep it there until the tick and Done.'),
       tr('If the card asks for a PIN, hand the customer the iPhone: only they should see it.'),
+      // The UK needs this one, in Apple's own words (Stripe's guide, 5.4.8).
+      tr('Some cards are not able to complete contactless transactions using a PIN. If this occurs, simply ask the customer if they have an alternative contactless card or digital wallet and continue the transaction using Tap to Pay on iPhone.'),
     ];
     return SafeArea(
       child: SingleChildScrollView(

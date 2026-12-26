@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../counter/data/lite_state.dart' show currentSaleProvider;
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
 import '../../nfc/card_read_sheet.dart';
@@ -202,6 +203,9 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_at == _At.notAsked) unawaited(_look(_code));
+    });
     final ways = CardWays(again: _readAgain, byName: widget.gift ? null : () => unawaited(_byName()), byNumber: () => _readAgain(typing: true));
     final m = _member;
     return switch (_at) {

@@ -4,9 +4,11 @@
 /// because they are looked at while Vesopa Go is closed.
 ///
 /// Here only the tokens it needs for that: iOS gives this phone one to start
-/// each kind of box, and one more for each box that runs. The phone's side of
-/// it is ios/Runner/LiveBridge.swift, which also sends them by itself when iOS
-/// wakes the app with no Flutter in it, from what `listen` leaves there.
+/// each kind of box, and one more for each box that runs. With them goes what
+/// stands on the Lock Screen now, each time Go is opened: a server that lost
+/// sight of a box starts no second one beside it. The phone's side of it is
+/// ios/Runner/LiveBridge.swift, which also sends them by itself when iOS wakes
+/// the app with no Flutter in it, from what `listen` leaves there.
 ///
 /// Quiet from end to end: a phone before iOS 17.2, a build without the bridge
 /// and an older server (404) simply have no boxes.
@@ -25,7 +27,7 @@ class GoLive {
       : _channel = channel ?? const MethodChannel('com.vesopa.go/live'),
         _ios = ios ?? (!kIsWeb && Platform.isIOS);
 
-  static final GoLive instance = GoLive();
+  static GoLive instance = GoLive();
 
   final MethodChannel _channel;
   final bool _ios;
@@ -36,6 +38,9 @@ class GoLive {
 
   TapApi? _api;
   String? _fcm;
+
+  /// This iPhone or iPad is known to have no boxes: it is before iOS 17.2.
+  bool none = false;
 
   /// What the server has, by kind of token, under this venue and phone: the
   /// same thing is not sent twice.
@@ -51,11 +56,9 @@ class GoLive {
     try {
       _channel.setMethodCallHandler(_fromPhone);
       final now = await _channel.invokeMapMethod<String, Object?>('listen', {'api': api.base, 'venue': api.token, 'fcm': fcm});
-      if (now == null) return; // before iOS 17.2
-      await _start(now['start']);
-      for (final box in (now['running'] as List?) ?? const []) {
-        if (box is Map) await _activity('${box['kind']}', box['update'] as String?);
-      }
+      none = now == null;
+      if (now == null) return;
+      await _all(now);
     } on MissingPluginException {
       return;
     } on PlatformException {
@@ -80,22 +83,43 @@ class GoLive {
     final args = call.arguments;
     if (args is! Map) return;
     if (call.method == 'start') await _start(args);
-    if (call.method == 'activity') await _activity('${args['kind']}', args['update'] as String?);
+    if (call.method == 'activity') await _activity('${args['kind']}', args['update'] as String?, was: args['was'] as String?);
+    if (call.method == 'boxes') await _all(args);
   }
 
-  Future<void> _start(Object? tokens) async {
-    if (tokens is! Map || tokens.isEmpty) return;
-    final start = {
-      for (final kind in const ['orders', 'cast'])
-        if (tokens[kind] case final String token) kind: token,
+  static const _kinds = ['orders', 'cast'];
+
+  /// The start tokens and what stands on the Lock Screen: a box's token, null
+  /// for none of that kind, and left out when its token has not come yet.
+  Future<void> _all(Map<Object?, Object?> now) async {
+    final boxes = <String, String?>{
+      if (now['boxes'] case final Map<Object?, Object?> said)
+        for (final kind in _kinds)
+          if (said.containsKey(kind)) kind: said[kind] as String?,
     };
-    if (start.isEmpty) return;
-    await _send('start', '$start', (api, fcm) => api.pushLive(fcm, 'ios', start: start));
+    await _start(now['start'], boxes: boxes);
+    // An older server knows a box only by its own message.
+    for (final box in boxes.entries) {
+      if (box.value != null) await _activity(box.key, box.value);
+    }
   }
 
-  /// The running box's own token, or null: the person swiped it away.
-  Future<void> _activity(String kind, String? update) =>
-      _send(kind, '$update', (api, fcm) => api.pushLiveActivity(fcm, kind, update));
+  Future<void> _start(Object? tokens, {Map<String, String?> boxes = const {}}) async {
+    final start = {
+      if (tokens is Map)
+        for (final kind in _kinds)
+          if (tokens[kind] case final String token) kind: token,
+    };
+    if (start.isEmpty && boxes.isEmpty) return;
+    // What stands is said every time: the server may have lost it since.
+    if (boxes.isNotEmpty) _sent.remove('start');
+    await _send('start', '$start', (api, fcm) => api.pushLive(fcm, 'ios', start: start.isEmpty ? null : start, boxes: boxes.isEmpty ? null : boxes));
+  }
+
+  /// The running box's own token, or null: the person swiped away the box that
+  /// had the token [was].
+  Future<void> _activity(String kind, String? update, {String? was}) =>
+      _send(kind, '$update$was', (api, fcm) => api.pushLiveActivity(fcm, kind, update, was: was));
 
   Future<void> _send(String what, String value, Future<void> Function(TapApi api, String fcm) send) async {
     final api = _api;

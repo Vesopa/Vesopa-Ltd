@@ -9,6 +9,7 @@
 /// Every figure arrives worked out by the server. This file only carries it.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -54,7 +55,10 @@ class AdvisorApi {
     final http.Response res;
     try {
       res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 45)));
-    } catch (_) {
+    } catch (e) {
+      // To the connection bar, as Go's own calls. An answer that is only long is
+      // not lost: asking it again by itself would be as long.
+      if (e is! TimeoutException) tap.onEnd?.call(path, 0, Duration.zero, e);
       throw TapApiError(0, tr('No connection to Vesopa. Check the wifi or mobile data.'));
     }
     dynamic j;

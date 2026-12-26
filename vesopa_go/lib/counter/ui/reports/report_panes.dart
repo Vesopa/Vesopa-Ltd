@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vesopa_go/data/connection.dart' show whenBack;
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -405,6 +406,12 @@ class ReportPane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (id == 'device-x') return DeviceDayPane(heading: heading);
     if (id == 'device-z') return EndOfDayPane(heading: heading);
+    whenBack(ref, () {
+      if (desk.demo) return;
+      if (desk.catalogue.value == null) unawaited(desk.loadCatalogue());
+      if (desk.overview.error != null) unawaited(desk.loadOverview());
+      if (desk.report(id).error != null) unawaited(desk.loadReport(id));
+    });
     final live = LiveReport.values.where((r) => r.id == id).firstOrNull;
     if (live != null) return _LivePane(desk: desk, report: live, onOpen: onOpen, heading: heading);
     return _EnginePane(desk: desk, report: id, onOpen: onOpen, heading: heading);

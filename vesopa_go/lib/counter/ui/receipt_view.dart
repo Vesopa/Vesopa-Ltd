@@ -29,7 +29,7 @@ String payKind(String kind) => switch (kind) {
     };
 
 /// A payment as the till's receipt names it (receipt_pdf.js, `tenderLabel`).
-String tenderName(Paid p) => p.isCard && !p.isCredit ? tr('Card') : payKind(p.kind);
+String tenderName(Paid p) => p.test ? tr('Test card') : p.isCard && !p.isCredit ? tr('Card') : payKind(p.kind);
 
 /// "Thu 10 Dec 2026", as the till's receipt dates a sale.
 String receiptDate(DateTime d) {
@@ -212,6 +212,7 @@ class ReceiptView extends ConsumerWidget {
         if (d.text('vat_number').isNotEmpty) ...[gap(1), centre(tr('VAT No {0}', [d.text('vat_number')]), small)],
         if (d.text('header_note').isNotEmpty) ...[gap(3), centre(d.text('header_note'), small)],
         if (test) ...[gap(4), boxed(tr('TEST VENUE: NOT A RECEIPT'))],
+        if (sale.isTest) ...[gap(4), boxed(tr('TEST PAYMENT: NO MONEY WAS TAKEN'))],
         rule(),
         // When, where and who.
         row(tr('Date'), receiptDate(sale.at), style: facts),
@@ -388,8 +389,9 @@ Future<void> emailReceipt(BuildContext context, WidgetRef ref, String saleId) as
 
 /// May the signed-on clerk do [permission]? If they hold the key, yes, with
 /// their name; if not, the till's rule: a manager approves with their PIN.
-/// Returns who allowed it, or null.
-Future<String?> askManager(BuildContext context, WidgetRef ref, {required String why, TillPermission permission = TillPermission.isManager}) async {
+/// Returns who allowed it, or null. [say] gets the words for a PIN that may
+/// not, where a bar at the foot of the page would be out of sight.
+Future<String?> askManager(BuildContext context, WidgetRef ref, {required String why, TillPermission permission = TillPermission.isManager, void Function(String words)? say}) async {
   final s = ref.read(tapProvider);
   if (s.clerk != null && s.clerk!.can(permission)) return s.clerk!.name;
   final pin = await showDialog<String>(
@@ -416,7 +418,8 @@ Future<String?> askManager(BuildContext context, WidgetRef ref, {required String
   if (pin == null) return null;
   final manager = ref.read(tapProvider.notifier).managerByPin(pin, permission);
   if (manager == null && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('That PIN cannot {0}', [permission.verb]))));
+    final words = tr('That PIN cannot {0}', [permission.verb]);
+    say != null ? say(words) : ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(words)));
   }
   return manager?.name;
 }

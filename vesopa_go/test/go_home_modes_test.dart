@@ -31,7 +31,7 @@ import 'package:vesopa_go/nfc/nfc_state.dart';
 import 'package:vesopa_go/ui/device_prefs.dart';
 import 'package:vesopa_go/ui/go_frame.dart';
 import 'package:vesopa_go/ui/idle_sketch.dart';
-import 'package:vesopa_go/ui/pages/setup.dart' show AnimatedModeChooser;
+import 'package:vesopa_go/ui/pages/device_use.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
 class _FakeApi extends TapApi {
@@ -163,6 +163,14 @@ void main() {
       expect(h.totalMinor, 28000);
       expect(h.recent!.length, 5);
       expect(h.recent!.first.amountMinor, 7000);
+
+      // A test card brought nothing in: not in the figure, nor in the list.
+      final t = SaleRecord.fromJson({
+        ...sale(1, DateTime(2026, 12, 12, 9), 'cash', 1000).toJson(),
+        'pay': const [{'k': 'cash', 'a': 600}, {'k': 'machine', 'a': 400, 'r': 'test:pi_1', 'x': true}],
+      });
+      final part = takingsFromJournal([t], now);
+      expect([part.totalMinor, part.count, part.recent!.single.method], [600, 1, 'cash']);
     });
 
     test('payment methods in words', () {
@@ -312,12 +320,15 @@ void main() {
           key: key,
           child: MaterialApp(
             theme: _theme(Brightness.dark, dir != null),
-            home: AnimatedModeChooser(
+            home: DeviceUsePicker(
               venue: 'Jony Rony Store',
               locked: const {DeviceMode.kitchen, DeviceMode.display},
               nfc: nfc,
               onOpenNfc: () {},
-              onChoose: chosen.add,
+              onUse: (u) async {
+                chosen.add(u.mode!);
+                return null;
+              },
             ),
           ),
         ));
@@ -332,8 +343,11 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(find.byKey(const ValueKey('mode-terminal')), warnIfMissed: false);
         await tester.pump(const Duration(milliseconds: 300));
+        expect(chosen, isEmpty, reason: 'touching one only marks it');
+        await tester.tap(find.byKey(const ValueKey('use-this')));
+        await tester.pump(const Duration(milliseconds: 300));
         // No NFC: not chosen. NFC off: chosen, with the warning (owner, 2026-12-12).
-        expect(chosen, nfc == NfcState.none ? isEmpty : [DeviceMode.terminal]);
+        expect(chosen, [nfc == NfcState.none ? DeviceMode.epos : DeviceMode.terminal]);
         chosen.clear();
         expect(find.text(nfc.problem!), findsOneWidget);
         // NFC there but off: Android's settings are offered (Android only).
@@ -350,6 +364,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(find.byKey(const ValueKey('mode-epos')));
         await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.text('Use as EPOS'));
+        await tester.pump(const Duration(milliseconds: 300));
         expect(chosen, [DeviceMode.epos]);
       });
     }
@@ -359,13 +375,22 @@ void main() {
       tester.view.physicalSize = const Size(390 * 2, 1100 * 2);
       final chosen = <DeviceMode>[];
       await tester.pumpWidget(MaterialApp(
-        home: AnimatedModeChooser(venue: 'The Bridge', nfc: NfcState.on, onChoose: chosen.add),
+        home: DeviceUsePicker(
+          venue: 'The Bridge',
+          nfc: NfcState.on,
+          onUse: (u) async {
+            chosen.add(u.mode!);
+            return null;
+          },
+        ),
       ));
       await tester.pump(const Duration(seconds: 2));
       expect(find.text('Needs a till plan'), findsNothing);
       for (final m in DeviceMode.values) {
         await tester.ensureVisible(find.byKey(ValueKey('mode-${m.name}')));
         await tester.tap(find.byKey(ValueKey('mode-${m.name}')));
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.tap(find.byKey(const ValueKey('use-this')));
         await tester.pump(const Duration(milliseconds: 200));
       }
       expect(chosen, DeviceMode.values);

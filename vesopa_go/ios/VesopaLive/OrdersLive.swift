@@ -11,7 +11,7 @@ struct OrdersLive: Widget {
       ByFamily {
         OrdersBox(state: context.state, stale: context.isStale)
       } small: {
-        OrdersSmall(state: context.state)
+        OrdersSmall(state: context.state, stale: context.isStale)
       }
     } dynamicIsland: { context in
       let s = context.state
@@ -36,7 +36,7 @@ struct OrdersLive: Widget {
           }
         }
         DynamicIslandExpandedRegion(.bottom) {
-          OrdersIsland(state: s)
+          OrdersIsland(state: s, stale: context.isStale)
         }
       } compactLeading: {
         GoMark(size: 24)
@@ -82,12 +82,13 @@ extension OrdersAttributes.ContentState {
   }
 
   /// "4 items, now" as it comes in, "4 items, waiting 6 minutes" after that,
-  /// and once paid "4 items, taken at 18:35". With [brief] only how long,
-  /// which is what a cook looks for.
-  func waiting(brief: Bool = false) -> Text {
+  /// and once paid "4 items, taken at 18:35". So too when the box is [stale]: the
+  /// order may be long gone, and is not said to be waiting. With [brief] only how
+  /// long, which is what a cook looks for.
+  func waiting(brief: Bool = false, stale: Bool = false) -> Text {
     if since <= 0 { return items > 0 ? Text("items \(items)") : Text(title) }
     let how: Text
-    if stage >= 3 {
+    if stage >= 3 || stale {
       how = Text("taken.at \(Text(taken, style: .time))")
     } else if stage == 0, let said = ago(taken) {
       how = said
@@ -127,7 +128,7 @@ struct OrdersBox: View {
         OrdersHead(state: state, stale: stale)
         Spacer(minLength: 6)
       }
-      OrdersRow(state: state)
+      OrdersRow(state: state, stale: stale)
       Spacer(minLength: 6)
       Steps(stage: state.stage, words: words)
     }
@@ -163,6 +164,7 @@ private struct OrdersHead: View {
 
 private struct OrdersRow: View {
   var state: OrdersAttributes.ContentState
+  var stale: Bool
   @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.dynamicTypeSize) private var letters
 
@@ -190,8 +192,8 @@ private struct OrdersRow: View {
               .lineLimit(1)
               .minimumScaleFactor(0.65)
           }
-          state.waiting(brief: letters >= .xxxLarge)
-            .shortensTime(state.stage < 3)
+          state.waiting(brief: letters >= .xxxLarge, stale: stale)
+            .shortensTime(state.stage < 3 && !stale)
             .live(14, most: 1.35)
             .foregroundStyle(LiveLook.muted)
             .lineLimit(1)
@@ -209,6 +211,8 @@ private struct OrdersRow: View {
             .minimumScaleFactor(0.6)
             .layoutPriority(1)
         }
+      } else if stale {
+        OpenGo().layoutPriority(1)
       } else {
         OrderButton(state: state)
       }
@@ -235,6 +239,7 @@ private struct OrderButton: View {
 /// The Dynamic Island held open, under the camera.
 struct OrdersIsland: View {
   var state: OrdersAttributes.ContentState
+  var stale = false
   @Environment(\.accessibilityReduceMotion) private var reduced
 
   var body: some View {
@@ -245,8 +250,8 @@ struct OrdersIsland: View {
           state.named
             .live(18, .semibold, most: 1.15)
             .foregroundStyle(.white)
-          state.waiting()
-            .shortensTime(state.stage < 3)
+          state.waiting(stale: stale)
+            .shortensTime(state.stage < 3 && !stale)
             .live(14, most: 1.15)
             .foregroundStyle(LiveLook.muted)
             .rolls(reduced)
@@ -259,6 +264,8 @@ struct OrdersIsland: View {
           if !state.amount.isEmpty {
             Text(verbatim: state.amount).live(20, .bold, most: 1.15).foregroundStyle(.white).lineLimit(1)
           }
+        } else if stale {
+          OpenGo()
         } else {
           OrderButton(state: state)
         }
@@ -319,6 +326,7 @@ struct OrdersMinimal: View {
 /// An Apple Watch's or a car's box: the number, where, and how far.
 struct OrdersSmall: View {
   var state: OrdersAttributes.ContentState
+  var stale = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
@@ -332,7 +340,7 @@ struct OrdersSmall: View {
           if !state.place.isEmpty {
             Text(verbatim: state.place).font(.system(size: 15, weight: .semibold))
           }
-          Text(state.title).font(.system(size: 13)).foregroundStyle(LiveLook.muted)
+          Text(stale ? "stale" : state.title).font(.system(size: 13)).foregroundStyle(LiveLook.muted)
         }
         Spacer(minLength: 0)
       }

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Vesopa Demo: Open Banking test site</title>
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+<img src="/logo.png" alt="Vesopa">
+<span class="tag">Test site</span>
+<h1>Vesopa Demo</h1>
+<p>Vesopa Software Ltd uses this site to test pay by bank with Open Banking's sandbox.</p>
+<p>It works with test banks only. No real payments are taken here, so please don't enter real bank details.</p>
+<p id="problem" class="problem" hidden>The test payment could not be started. Please try again in a minute.</p>
+<form method="post" action="/pay"><button>Pay £1.00 with a test bank</button></form>
+<footer>
+<a href="https://vesopasoftware.com/privacy">Privacy</a>
+<a href="https://vesopasoftware.com/terms">Terms</a>
+<a href="https://vesopasoftware.com">Vesopa Software Ltd</a>
+</footer>
+</main>
+<script src="/home.js"></script>
+</body>
+</html>

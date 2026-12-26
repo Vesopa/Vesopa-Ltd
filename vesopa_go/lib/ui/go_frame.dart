@@ -4,7 +4,9 @@
 ///     venue's Dojo machine), the receipt printer, and the back office link;
 ///   * the licence: a venue without Vesopa Go on its licence sees why;
 ///   * offline: the owner's rule is no orders while the back office cannot be
-///     reached (2026-10-27), so the screen is held behind a banner until it is;
+///     reached (2026-10-27), so what would change something waits until it can
+///     be, while the page stays to be read ([SellingWaits], and the bar at the
+///     bottom in connection_bar.dart);
 ///   * idle: after the venue's timeout the till's own idle screen and
 ///     wallpaper, and a PIN to come back when the venue asks for one.
 library;
@@ -14,7 +16,10 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsBinding;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:screen_brightness/screen_brightness.dart';
@@ -22,17 +27,24 @@ import 'package:screen_brightness/screen_brightness.dart';
 import '../config/constants.dart' show apiBase;
 import '../counter/data/lite_state.dart';
 import '../counter/ui/brand.dart';
+import '../counter/ui/card_pay_screen.dart' show CardPayScreen;
+import '../counter/ui/qr_pay_page.dart' show QrPayPage;
 import '../counter/ui/receipt_print.dart' show receiptPrinter;
+import '../counter/ui/settings_page.dart' show SettingsPage;
+import '../data/connection.dart';
 import '../data/lan/lan_service.dart';
 import '../data/session.dart';
+import '../payments/payment_service.dart' show tapName;
 import '../payments/teya_machine.dart';
 import 'device_prefs.dart';
 import 'fit_text.dart';
 import 'idle_sketch.dart';
 import 'pages/card_machine_page.dart' show deviceMachine;
 import 'pages/connection_page.dart';
+import 'pay_motion.dart' show ApprovedBurst;
 import 'pages/play_bubble.dart' show PlayTopBarButton;
 import 'pages/play_page.dart' show PlayPage;
+import 'pages/switch_venue.dart' show askToSignOut;
 import 'sounds.dart';
 import 'theme.dart';
 import 'gateway_mark.dart';
@@ -62,7 +74,7 @@ class StatusChips extends ConsumerWidget {
     final sandbox = stripe ? stripeStatus?.live != true : (teya ? s.config.teya.environment : s.config.environment) != 'live';
     final cardName = teya
         ? tr('Teya card machine')
-        : (via == 'tap' ? tr('Tap to Pay on this device') : (stripe ? tr('Vesopa card reader') : tr('Dojo card machine')));
+        : (via == 'tap' ? (defaultTargetPlatform == TargetPlatform.iOS ? tapName() : tr('Tap to Pay on this device')) : (stripe ? tr('Vesopa card machine') : tr('Dojo card machine')));
     final lan = LanService.instance;
     // A phone's bar has room for one light: the link to the back office.
     final phone = MediaQuery.sizeOf(context).width < 600;
@@ -85,9 +97,9 @@ class StatusChips extends ConsumerWidget {
           _info(context, tr('Card payments'), Icons.credit_card_rounded, [
             (tr('Takes cards'), cardName),
             (tr('Provider'), stripe ? tr('Stripe') : (teya ? tr('Teya') : tr('Dojo'))),
-            (tr('Mode'), stripe && sandbox ? tr('Sandbox (simulated reader)') : (sandbox ? tr('Sandbox (test cards)') : tr('Live'))),
+            (tr('Mode'), stripe && sandbox ? tr('Sandbox (simulated card machine)') : (sandbox ? tr('Sandbox (test cards)') : tr('Live'))),
             if (stripe && stripeStatus != null) (tr('Account'), stripeStatus.ready ? tr('Ready to take cards') : tr('Not ready to take cards')),
-            if (via == 'machine') (stripe ? tr('Reader') : tr('Machine'), machine ?? tr('The venue\'s default')),
+            if (via == 'machine') (tr('Machine'), machine ?? tr('The venue\'s default')),
             if (!teya && !stripe && s.config.softwareHouseId.isNotEmpty) (tr('Software house ID'), s.config.softwareHouseId),
             if (nfc != null) ('NFC', nfc),
           ]);
@@ -117,7 +129,7 @@ class StatusChips extends ConsumerWidget {
           (tr('Back office'), s.online ? tr('Connected') : tr('Offline')),
           (tr('Waiting to send'), s.pendingSync == 0 ? tr('Nothing') : '${s.pendingSync}'),
           (tr('Venue network'), lan.linked ? (lan.isHub ? tr('Linked, leading the tills') : tr('Linked to the tills')) : tr('Not linked')),
-          (tr('This device'), ref.read(tapProvider.notifier).terminalName),
+          (tr('This device'), ref.read(tapProvider.notifier).terminalLabel),
         ], more: () => goNavigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const ConnectionPage()))),
       ),
     ]);
@@ -126,7 +138,8 @@ class StatusChips extends ConsumerWidget {
 
 void _info(BuildContext context, String title, IconData icon, List<(String, String)> facts, {VoidCallback? more}) => showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
+      // Read, and a way to Network and hardware, whatever the connection does.
+      builder: (c) => WorksOffline(child: AlertDialog(
         icon: Icon(icon),
         title: Text(title),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -147,7 +160,7 @@ void _info(BuildContext context, String title, IconData icon, List<(String, Stri
             }, child: Text(tr('Network and hardware'))),
           TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Done'))),
         ],
-      ),
+      )),
     );
 
 class _StatusIcon extends StatelessWidget {
@@ -284,14 +297,24 @@ class _GoFrameState extends ConsumerState<GoFrame> {
     ref.listen(tapProvider.select((s) => s.alerts), (before, now) {
       if (now.length > (before?.length ?? 0)) GoSounds.play(ref.read(tapProvider).config.go, GoSound.kitchenReady);
     });
-    if (!s.config.licensed && !s.demo) return const Material(child: _NotLicensed());
+    // The app's pages are not there then, nor their Navigator: this one has its
+    // own for the questions it asks.
+    if (!s.config.licensed && !s.demo) {
+      return HeroControllerScope.none(child: Navigator(onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => const Scaffold(body: _NotLicensed()))));
+    }
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _touch(),
       child: Stack(children: [
         // The owner's rule: no orders while the back office cannot be reached.
-        AbsorbPointer(absorbing: !s.online && !s.demo, child: widget.child),
-        if (!s.online && !s.demo) const Positioned.fill(child: Material(type: MaterialType.transparency, child: _Offline())),
+        SellingWaits(
+          waits: !s.online && !s.demo,
+          onTurnedAway: () {
+            HapticFeedback.selectionClick();
+            ref.read(connectionProvider.notifier).nudge();
+          },
+          child: widget.child,
+        ),
         Positioned(
           left: 16,
           right: 16,
@@ -332,32 +355,219 @@ class _GoFrameState extends ConsumerState<GoFrame> {
   }
 }
 
-class _Offline extends ConsumerWidget {
-  const _Offline();
+/// While the back office cannot be reached: the page can be read and scrolled,
+/// and a touch that would change something is turned away.
+class SellingWaits extends StatefulWidget {
+  const SellingWaits({super.key, required this.waits, required this.onTurnedAway, required this.child});
+  final bool waits;
+  final VoidCallback onTurnedAway;
+  final Widget child;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ColoredBox(
-        color: Colors.black.withValues(alpha: 0.55),
-        child: Center(
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(28),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.wifi_off_rounded, size: 48, color: Tp.amber),
-                const SizedBox(height: 12),
-                Text(tr('Waiting for the back office'), style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 6),
-                Text(tr('Orders are held until this device is back online, so nothing clashes with the till.'), textAlign: TextAlign.center),
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                  onPressed: () => ref.read(tapProvider.notifier).refresh(),
-                  icon: const Icon(Icons.refresh_rounded),
-                  label: Text(tr('Try again')),
-                ),
-              ]),
-            ),
+  State<SellingWaits> createState() => _SellingWaitsState();
+}
+
+class _SellingWaitsState extends State<SellingWaits> {
+  Timer? _look;
+  bool _free = false;
+  _TurnAway? _touch;
+
+  /// Everything works while one of these is open: Settings and what it opens,
+  /// the menu that leads there, and a payment already running, which keeps its
+  /// Cancel and its result, and the receipt after it. So does a box with no way
+  /// past it but its own keys: a card reader being waited for has only Cancel.
+  static bool _opens(Element e) {
+    final w = e.widget;
+    if (w is SettingsPage || w is ConnectionPage || w is NavigationDrawer || w is CardPayScreen || w is QrPayPage || w is ApprovedBurst || w is WorksOffline) return true;
+    if (w is! AlertDialog && w is! BottomSheet) return false;
+    final route = ModalRoute.of(e);
+    return route is PopupRoute && !route.barrierDismissible;
+  }
+
+  /// On any other page only the ways out of it do: the menu, Back, the lights
+  /// in the bar, and a tap outside an open sheet.
+  static bool _leaves(Element e) => switch (e.widget) {
+        DrawerButton() || BackButton() || CloseButton() || StatusChips() || ModalBarrier() || IconButton(icon: Icon(icon: Icons.arrow_back_rounded)) => true,
+        _ => false,
+      };
+
+  /// What is on screen that is [which].
+  List<Element> _found(bool Function(Element) which) {
+    final found = <Element>[];
+    void look(Element e) {
+      if (which(e)) found.add(e);
+      e.visitChildren(look);
+    }
+
+    look(context as Element);
+    return found;
+  }
+
+  static bool _hits(HitTestResult hit, List<Element> among) {
+    final drawn = {for (final e in among) e.renderObject};
+    return hit.path.any((h) => drawn.contains(h.target));
+  }
+
+  /// Whether this touch is turned away, and if a sideways drag is as well: a
+  /// line of the sale swiped off is a change, where a page turned is not.
+  (bool, bool) _turns(PointerDownEvent event) {
+    if (!widget.waits || _found(_opens).isNotEmpty) return (false, false);
+    final hit = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(hit, event.position, event.viewId);
+    return (!_hits(hit, _found(_leaves)), _hits(hit, _found((e) => e.widget is Dismissible)));
+  }
+
+  static final _presses = {LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter, LogicalKeyboardKey.space, LogicalKeyboardKey.select, LogicalKeyboardKey.gameButtonA};
+
+  /// OK on a remote, or Enter on a keyboard, is a touch where the focus is.
+  KeyEventResult _key(KeyEvent event) {
+    if (!mounted || !widget.waits || event is KeyUpEvent || !_presses.contains(event.logicalKey)) return KeyEventResult.ignored;
+    final at = FocusManager.instance.primaryFocus?.context;
+    if (at == null || _found(_opens).isNotEmpty) return KeyEventResult.ignored;
+    // Typing carries on; Enter in a one-line field sends what was typed.
+    final field = at.findAncestorWidgetOfExactType<EditableText>();
+    if (field != null && (event.logicalKey == LogicalKeyboardKey.space || field.maxLines != 1)) return KeyEventResult.ignored;
+    var leaves = false;
+    at.visitAncestorElements((e) => !(leaves = _leaves(e)));
+    if (leaves) return KeyEventResult.ignored;
+    if (event is KeyDownEvent) widget.onTurnedAway();
+    return KeyEventResult.handled;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addEarlyKeyEventHandler(_key);
+    _watch();
+  }
+
+  @override
+  void didUpdateWidget(SellingWaits old) {
+    super.didUpdateWidget(old);
+    if (old.waits != widget.waits) _watch();
+  }
+
+  /// VoiceOver and TalkBack press a key without touching it, so for them the
+  /// page is held as one, and let go as soon as another is open.
+  void _watch() {
+    _look?.cancel();
+    _free = widget.waits && _found(_opens).isNotEmpty;
+    if (!widget.waits) return;
+    _look = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!SemanticsBinding.instance.semanticsEnabled) return;
+      final free = _found(_opens).isNotEmpty;
+      if (free != _free) setState(() => _free = free);
+    });
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_key);
+    _look?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        blockUserActions: widget.waits && !_free,
+        // A listener hears a move before the page's own gestures do, so even the
+        // quickest swipe is turned away.
+        child: Listener(
+          onPointerMove: (e) => _touch?.moved(e),
+          child: RawGestureDetector(
+            behavior: HitTestBehavior.translucent,
+            excludeFromSemantics: true,
+            gestures: {
+              _TurnAway: GestureRecognizerFactoryWithHandlers<_TurnAway>(() => _touch = _TurnAway(_turns), (r) => r.onTurnedAway = () => widget.onTurnedAway()),
+            },
+            child: widget.child,
           ),
         ),
       );
+}
+
+/// Something that still works while selling waits, over any page.
+class WorksOffline extends StatelessWidget {
+  const WorksOffline({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+/// Takes a tap or a long press before the key under it does, and leaves a drag
+/// to the page, so it still scrolls. Every finger is judged by itself: with a
+/// thumb resting on the screen, the next finger's tap is turned away too.
+class _TurnAway extends GestureRecognizer {
+  _TurnAway(this.turns);
+  final (bool, bool) Function(PointerDownEvent) turns;
+  VoidCallback? onTurnedAway;
+  final _down = <int, ({Offset from, bool swipes, GestureArenaEntry entry, Timer held})>{};
+  bool _swipes = false;
+
+  @override
+  bool isPointerAllowed(PointerDownEvent event) {
+    if (!super.isPointerAllowed(event)) return false;
+    final (turned, swipes) = turns(event);
+    _swipes = swipes;
+    return turned;
+  }
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    final finger = event.pointer;
+    _down[finger] = (
+      from: event.position,
+      swipes: _swipes,
+      entry: GestureBinding.instance.gestureArena.add(finger, this),
+      // Sooner than any long press.
+      held: Timer(const Duration(milliseconds: 400), () => _end(finger, turned: true)),
+    );
+    GestureBinding.instance.pointerRouter.addRoute(finger, _heard);
+  }
+
+  void _heard(PointerEvent event) {
+    final touch = _down[event.pointer];
+    if (touch == null) return;
+    if (event is PointerUpEvent) {
+      _end(event.pointer, turned: true);
+    } else if (event is PointerCancelEvent || (event.position - touch.from).distance > kTouchSlop) {
+      _end(event.pointer, turned: false);
+    }
+  }
+
+  void moved(PointerMoveEvent event) {
+    final touch = _down[event.pointer];
+    if (touch == null || !touch.swipes) return;
+    final by = event.position - touch.from;
+    if (by.dx.abs() > 8 && by.dx.abs() > by.dy.abs()) _end(event.pointer, turned: true);
+  }
+
+  void _end(int finger, {required bool turned}) {
+    final touch = _down.remove(finger);
+    if (touch == null) return;
+    touch.held.cancel();
+    GestureBinding.instance.pointerRouter.removeRoute(finger, _heard);
+    touch.entry.resolve(turned ? GestureDisposition.accepted : GestureDisposition.rejected);
+    if (turned) onTurnedAway?.call();
+  }
+
+  @override
+  void acceptGesture(int pointer) {} // nobody else wants it: turned away once it lifts
+
+  @override
+  void rejectGesture(int pointer) => _end(pointer, turned: false); // the page scrolls
+
+  @override
+  void dispose() {
+    for (final finger in [..._down.keys]) {
+      _end(finger, turned: false);
+    }
+    super.dispose();
+  }
+
+  @override
+  String get debugDescription => 'turned away';
 }
 
 class _NotLicensed extends ConsumerWidget {
@@ -386,23 +596,16 @@ class _NotLicensed extends ConsumerWidget {
             OutlinedButton.icon(onPressed: () => ref.read(tapProvider.notifier).refresh(), icon: const Icon(Icons.refresh_rounded), label: Text(tr('Check again'))),
             OutlinedButton.icon(
               onPressed: () async {
-                // This screen sits above the app's Navigator (MaterialApp.builder),
-                // so the question is asked of the navigator itself: with this
-                // screen's own context it had nowhere to open (owner, 2026-10-31).
-                final at = goNavigator.currentContext;
-                final sure = at == null ||
-                    true == await showDialog<bool>(
-                  context: at,
-                  builder: (c) => AlertDialog(
-                    title: Text(tr('Sign out of this venue?')),
-                    content: Text(tr('This device goes back to the first screen, to sign in to another venue.')),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
-                      FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Sign out'))),
-                    ],
-                  ),
-                );
-                if (sure == true) await ref.read(tapProvider.notifier).forgetPhone();
+                final session = ref.read(tapProvider.notifier);
+                if (await askToSignOut(
+                  context,
+                  ref,
+                  title: tr('Sign out of this venue?'),
+                  body: tr('This device goes back to the first screen, to sign in to another venue.'),
+                  yes: tr('Sign out'),
+                )) {
+                  await session.forgetPhone();
+                }
               },
               icon: const Icon(Icons.logout_rounded),
               label: Text(tr('Sign out of this venue')),

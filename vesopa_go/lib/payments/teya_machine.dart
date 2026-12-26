@@ -12,8 +12,10 @@
 library;
 
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 import '../data/api.dart';
+import 'payment_check.dart';
 import 'payment_service.dart';
 import 'teya_sdk_mobile.dart' show TeyaSdkConfig, TeyaMobileSdk;
 import 'package:vesopa_go/l10n/tr.dart';
@@ -106,7 +108,7 @@ class TeyaCardMachine implements PaymentService {
 
   @override
   Future<String?> whyUnavailable() async =>
-      await _machine() == null ? tr('No Teya card machine is chosen. Pick one on the Card machine page or in the back office.') : null;
+      await _machine() == null ? tr('No Teya card machine is chosen. Pick one in Settings, Teya card machine, or in the back office.') : null;
 
   @override
   Future<PaymentOutcome> take({
@@ -121,23 +123,27 @@ class TeyaCardMachine implements PaymentService {
     onStep?.call(PayStep.preparing);
     final machine = await _machine();
     if (machine == null) {
-      return PaymentOutcome(PayResult.unavailable, message: tr('No Teya card machine is chosen. Pick one on the Card machine page.'));
+      return PaymentOutcome(PayResult.unavailable, message: tr('No Teya card machine is chosen. Pick one in Settings, Teya card machine.'));
     }
-    final reference = 'vesopa-${billRef ?? 'go'}-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'
-        .replaceAll(RegExp(r'[^A-Za-z0-9_.:-]'), '');
+    // Teya's key for this payment: sent twice, it is one payment.
+    final reference = 'vesopa-${control?.askId ?? const Uuid().v4()}';
+    await control?.onRef?.call('$teyaAskPrefix$reference', known: false);
     String id;
     try {
-      id = await api.teyaPay(
-        terminalId: machine,
-        amountMinor: amountMinor + tipMinor,
-        reference: reference.length > 64 ? reference.substring(0, 64) : reference,
-        orderId: billRef,
-        tillName: tillName,
-      );
+      id = await sendUntilAnswered(() => api.teyaPay(
+            terminalId: machine,
+            amountMinor: amountMinor + tipMinor,
+            reference: reference,
+            orderId: billRef,
+            tillName: tillName,
+          ));
     } on TapApiError catch (e) {
-      // Nothing reached the machine: safe to try again.
-      return PaymentOutcome(PayResult.unavailable, message: e.message);
+      // Refused, so nothing reached the machine: safe to try again.
+      if (!answerLost(e)) return PaymentOutcome(PayResult.unavailable, message: e.message);
+      final found = await lookUpPayment(api, '$teyaAskPrefix$reference', known: false);
+      return found == null || found.result == PayResult.uncertain ? notKnown('$teyaAskPrefix$reference') : found;
     }
+    await control?.onRef?.call('$teyaRefPrefix$id', known: true);
     onStep?.call(PayStep.onMachine);
 
     // A failed read is not a failed payment: keep asking for six minutes,
@@ -153,8 +159,10 @@ class TeyaCardMachine implements PaymentService {
         onStep?.call(PayStep.cancelling);
         try {
           await cancel(id);
-        } on TapApiError {
-          control.onCancelRefused?.call();
+        } on TapApiError catch (e) {
+          // One that never got there is sent again.
+          cancelSent = !answerLost(e);
+          if (cancelSent) control.onCancelRefused?.call();
         }
       }
       try {

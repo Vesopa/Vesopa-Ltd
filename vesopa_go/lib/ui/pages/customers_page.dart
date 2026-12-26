@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../counter/data/lite_state.dart';
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/customer.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
@@ -22,6 +23,7 @@ import '../../nfc/card_read_sheet.dart';
 import '../theme.dart';
 import 'customer_form.dart';
 import 'customer_view.dart';
+import 'member_sheet.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 export '../../data/customer.dart' show GoCustomer;
@@ -135,6 +137,13 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
     await _search();
   }
 
+  /// Whose card is it, or what is left on a gift card: nobody goes on the sale
+  /// unless the clerk puts them there.
+  Future<void> _checkCard() async {
+    final added = await MemberSheet.open(context, billId: widget.billId);
+    if (added == true && mounted) Navigator.of(context).maybePop();
+  }
+
   /// Onto the sale, with their loyalty account (points, discount) as the till
   /// does. [person] is their own page on a phone, closed with this one.
   Future<void> _attach(GoCustomer c, {Route<void>? person}) async {
@@ -227,6 +236,9 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_error != null) _search();
+    });
     return LayoutBuilder(builder: (context, box) {
       final letters = MediaQuery.textScalerOf(context).scale(1);
       final wide = box.maxWidth >= 720 && box.maxWidth / letters >= 560;
@@ -308,6 +320,18 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                 label: Text(tr('New')),
               ),
             ]),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(side, 8, side, 0),
+            child: OutlinedButton.icon(
+              key: const ValueKey('customers-check'),
+              style: softButton(context, height: 48),
+              onPressed: _checkCard,
+              icon: const Icon(Icons.card_membership_rounded),
+              label: Text(tr('Check a card')),
+            ),
           ),
         ),
         // The search stays where it is while the list goes under it.

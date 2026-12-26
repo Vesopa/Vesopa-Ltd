@@ -23,12 +23,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../counter/ui/receipt_view.dart' show askManager;
 import '../data/session.dart';
 import '../data/till_permissions.dart';
 import '../payments/stripe_tap.dart';
 import 'apple_tap_guide.dart';
 import 'tap_to_pay_mark.dart';
 import 'theme.dart';
+import 'tv.dart' show GoDevice;
 import 'package:vesopa_go/l10n/tr.dart';
 
 /// Apple's approved copy (Tap to Pay on iPhone Marketing Guide).
@@ -37,17 +39,22 @@ const ttpBody = 'Accept physical debit and credit cards as well as Apple Pay and
 const ttpLegal = 'Some contactless cards may not be accepted. Transaction limits may apply. '
     'The Contactless Symbol is a trademark owned by and used with permission of EMVCo, LLC.';
 
-/// Shows the introduction once on this iPhone for this venue.
+/// Shows the introduction once on this iPhone for this venue, and once more
+/// to the first manager when somebody else saw it first: only they can set it
+/// up. Asked at every opening whether this iPhone can do it at all, so one
+/// that cannot is never offered it ([tapSupported]).
 Future<void> maybeShowTapToPayIntro(BuildContext context, WidgetRef ref) async {
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
-  if (MediaQuery.sizeOf(context).shortestSide >= 600) return; // iPhone only
+  if (GoDevice.isIpad) return; // iPhone only
   final pay = ref.read(paymentsProvider);
   if (pay is! StripeTapToPay) return;
-  final office = ref.read(tapProvider).venue?.office ?? '';
-  final key = 'go_ttp_intro_$office';
+  if (await pay.whyUnavailable(manager: true) != null || !context.mounted) return;
+  final s = ref.read(tapProvider);
+  final manager = s.clerk?.can(TillPermission.isManager) ?? false;
+  final office = s.venue?.office ?? '';
+  final key = manager ? 'go_ttp_intro_$office' : 'go_ttp_intro_staff_$office';
   final prefs = await SharedPreferences.getInstance();
-  if (prefs.getBool(key) == true || !context.mounted) return;
-  if (await pay.whyUnavailable() != null || !context.mounted) return;
+  if (prefs.getBool('go_ttp_intro_$office') == true || prefs.getBool(key) == true || !context.mounted) return;
   await prefs.setBool(key, true);
   if (!context.mounted) return;
   await showTapToPayIntro(context);
@@ -77,8 +84,15 @@ class TapToPayIntroPage extends ConsumerStatefulWidget {
 
 class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
   _Stage _stage = _Stage.intro;
-  bool? _linked;
   String? _problem;
+
+  /// Set up on this iPhone already: then it is ready for everyone (null: not
+  /// read yet).
+  bool? _setUpHere;
+
+  /// A manager's PIN was typed on this page.
+  bool _allowed = false;
+
   bool _taught = false; // Apple's own screens have been shown
 
   /// How long set-up has run: Stripe provisions a new iPhone (pending,
@@ -93,17 +107,37 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
     super.dispose();
   }
 
-  bool get _manager => ref.read(tapProvider).clerk?.can(TillPermission.isManager) ?? false;
+  bool get _manager => _allowed || (ref.read(tapProvider).clerk?.can(TillPermission.isManager) ?? false);
 
   @override
   void initState() {
     super.initState();
-    if (widget.setUp) WidgetsBinding.instance.addPostFrameCallback((_) => _setUp());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _look());
+  }
+
+  /// Vesopa Tap to Pay, also where the venue's own cards go to Dojo or Teya and
+  /// this iPhone is a Card terminal for its tills.
+  StripeTapToPay get _pay => switch (ref.read(paymentsProvider)) {
+        final StripeTapToPay p => p,
+        _ => StripeTapToPay(ref.read(apiProvider)),
+      };
+
+  Future<void> _look() async {
+    final done = await _pay.isSetUp();
+    if (!mounted) return;
+    setState(() => _setUpHere = done);
+    if (widget.setUp && (done || _manager)) await _setUp();
+  }
+
+  /// Somebody else is signed on: a manager can set it up here with their PIN.
+  Future<void> _askManager() async {
+    if (await askManager(context, ref, why: tr('Set up Tap to Pay on iPhone')) == null || !mounted) return;
+    setState(() => _allowed = true);
+    await _setUp();
   }
 
   Future<void> _setUp() async {
-    final pay = ref.read(paymentsProvider);
-    if (pay is! StripeTapToPay) return;
+    final pay = _pay;
     if (widget.reset && !_taught) {
       await showAppleTapGuide(context);
       if (!mounted) return;
@@ -117,7 +151,7 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
-    final why = widget.reset ? await pay.reset() : await pay.prepare();
+    final why = widget.reset ? await pay.reset(manager: _manager) : await pay.prepare(manager: _manager);
     _tick?.cancel();
     _clock.stop();
     if (!mounted) return;
@@ -128,7 +162,6 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
       });
       return;
     }
-    _linked = true;
     if (!_taught) {
       _taught = true;
       await showAppleTapGuide(context);
@@ -147,9 +180,20 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
     List<Widget> buttons;
     switch (_stage) {
       case _Stage.preparing:
-        // Apple 3.9.1: the user sees that Tap to Pay is not ready yet.
+        // Apple 3.9.1: the user sees that Tap to Pay is not ready yet, and how
+        // far it has got once the reader reports it.
         body = Column(mainAxisSize: MainAxisSize.min, children: [
-          const SizedBox(width: 56, height: 56, child: CircularProgressIndicator(strokeWidth: 5)),
+          ValueListenableBuilder<double?>(
+            valueListenable: StripeTapToPay.setUpProgress,
+            builder: (context, done, _) => done == null
+                ? const SizedBox(width: 56, height: 56, child: CircularProgressIndicator(strokeWidth: 5))
+                : Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text('${(done * 100).round()}%', key: const ValueKey('ttp-progress'),
+                        style: t.displaySmall?.copyWith(fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()])),
+                    const SizedBox(height: 12),
+                    ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: done, minHeight: 10)),
+                  ]),
+          ),
           const SizedBox(height: 24),
           Text(tr('Getting Tap to Pay on iPhone ready'), textAlign: TextAlign.center, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
@@ -189,7 +233,7 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
           TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Not now'))),
         ];
       case _Stage.intro:
-        final notAdmin = _linked == false && !_manager;
+        final notAdmin = _setUpHere == false && !_manager;
         body = Column(mainAxisSize: MainAxisSize.min, children: [
           TapToPayMark(size: 72, color: ink),
           const SizedBox(height: 24),
@@ -198,7 +242,7 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
           Text(ttpBody, textAlign: TextAlign.center, style: t.titleMedium),
           if (notAdmin) ...[
             const SizedBox(height: 16),
-            Text(_notAdmin, textAlign: TextAlign.center, style: t.bodyMedium?.copyWith(color: context.goMuted)),
+            Text(tapNeedsManager, textAlign: TextAlign.center, style: t.bodyMedium?.copyWith(color: context.goMuted)),
           ],
         ]);
         buttons = [
@@ -213,30 +257,38 @@ class _TapToPayIntroPageState extends ConsumerState<TapToPayIntroPage> {
               label: Text(tr('Set up Tap to Pay on iPhone')),
             )
           else
-            FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('OK'))),
+            FilledButton.icon(
+              key: const ValueKey('ttp-manager'),
+              onPressed: _askManager,
+              icon: const Icon(Icons.key_rounded),
+              label: Text(tr('Manager PIN')),
+            ),
           TextButton(key: const ValueKey('ttp-later'), onPressed: () => Navigator.pop(context), child: Text(tr('Not now'))),
         ];
     }
+    // At the foot of the page; with large letters it goes up and down with the
+    // rest, or it leaves the words above no room.
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final legal = [
+      if (_stage == _Stage.intro) ...[
+        const SizedBox(height: 14),
+        Text(ttpLegal, textAlign: TextAlign.center, style: t.bodySmall?.copyWith(color: context.goMuted)),
+      ],
+    ];
     return Scaffold(
       backgroundColor: context.goDeep,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(28, 12, 28, 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Expanded(child: Center(child: SingleChildScrollView(child: body))),
-            for (final b in buttons) Padding(padding: const EdgeInsets.only(top: 10), child: SizedBox(height: 52, child: b)),
-            if (_stage == _Stage.intro) ...[
-              const SizedBox(height: 14),
-              Text(ttpLegal, textAlign: TextAlign.center, style: t.bodySmall?.copyWith(color: context.goMuted)),
-            ],
+            Expanded(child: Center(child: SingleChildScrollView(child: Column(children: [body, if (large) ...legal])))),
+            for (final b in buttons) Padding(padding: const EdgeInsets.only(top: 10), child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 52), child: b)),
+            if (!large) ...legal,
           ]),
         ),
       ),
     );
   }
 }
-
-/// Apple 3.8.1: only an administrator accepts the terms for the venue.
-const _notAdmin = "Tap to Pay on iPhone isn't set up for this venue yet. Ask a manager to set it up in Settings, or to sign on and take this payment.";
 
 String _elapsed(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';

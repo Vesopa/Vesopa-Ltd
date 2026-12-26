@@ -138,13 +138,16 @@ void main() {
 
   group('The figures', () {
     test('from this device: a float replaces the last, and End of day starts again', () {
-      final now = DateTime.now();
-      DrawerEvent move(DrawerKind k, int minor, int minutesAgo) => DrawerEvent(id: '$k$minutesAgo', kind: k, at: now.subtract(Duration(minutes: minutesAgo)), amountMinor: minor);
+      // A share of today rather than minutes ago, which just after midnight is
+      // yesterday and rightly not counted.
+      final now = DateTime.now(), today = now.difference(DateTime(now.year, now.month, now.day));
+      DateTime ago(int minutes) => now.subtract(today * (minutes / 1440));
+      DrawerEvent move(DrawerKind k, int minor, int minutesAgo) => DrawerEvent(id: '$k$minutesAgo', kind: k, at: ago(minutesAgo), amountMinor: minor);
       final moves = [move(DrawerKind.float, 10000, 5), move(DrawerKind.paidOut, 450, 10), move(DrawerKind.paidIn, 2000, 20), move(DrawerKind.float, 5000, 300)];
       final day = DrawerDay.here(JournalState(sales: [_cashSale(3000)]), moves);
       expect((day.floatMinor, day.paidInMinor, day.paidOutMinor, day.expectedMinor), (10000, 2000, 450, 14550));
       expect([for (final e in day.events) e.kind], [DrawerKind.float, DrawerKind.paidOut, DrawerKind.paidIn, DrawerKind.float]);
-      final z = ZSummary(number: 1, from: now, to: now.subtract(const Duration(minutes: 7)), sales: 1, netMinor: 0, cashMinor: 0, cardMinor: 0, refundsMinor: 0, by: '');
+      final z = ZSummary(number: 1, from: now, to: ago(7), sales: 1, netMinor: 0, cashMinor: 0, cardMinor: 0, refundsMinor: 0, by: '');
       expect(DrawerDay.here(JournalState(zs: [z]), moves).expectedMinor, 10000);
     });
 
@@ -152,6 +155,17 @@ void main() {
       expect(shiftOf(const {}, 1), isNull);
       expect(shiftOf(const {'open': []}, 1)!.on, isFalse);
       expect(shiftOf(const {'open': [{'staff_id': 1, 'clocked_in_at': '2026-12-25T09:00:00Z'}]}, 1)!.on, isTrue);
+    });
+
+    testWidgets('an iPad set up as an iPhone is an iPad in the log of every till', (tester) async {
+      final (api, _) = await open(tester);
+      api.moved = [
+        {'id': 'b', 'kind': 'no_sale', 'staff_name': 'Sian', 'terminal': 'iPhone (Vesopa Go) 51B0', 'terminal_label': 'iPad (Vesopa Go) 51B0', 'at': '2026-12-25T12:00:00Z'},
+      ];
+      await press(tester, 'drawer-which');
+      await press(tester, 'drawer-all');
+      expect(find.text('Sian · iPad (Vesopa Go) 51B0'), findsOneWidget);
+      expect(find.textContaining('iPhone'), findsNothing);
     });
 
     testWidgets('the back office says what is there, by device or every till', (tester) async {

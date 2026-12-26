@@ -1,11 +1,6 @@
-/// After sign-in, on a device the back office leaves to choose: EPOS, Vesopa
-/// Kitchen or Customer display (owner, 2026-11-03).
-///
-/// Laid out the way Apple's setup screens are: a large title that says what
-/// is being decided, one sentence under it, and the choices as big, plainly
-/// labelled cards (three across where there is room, a list on a phone),
-/// each a single tap with a light haptic. Nothing is hidden behind a menu,
-/// and the words say it can be changed later, so the choice is not a worry.
+/// What this device is used for, on a device the back office leaves to choose
+/// (owner, 2026-11-03), and the same page again from Settings, to change it.
+/// The page itself is ui/pages/device_use.dart.
 library;
 
 import 'package:flutter/material.dart';
@@ -14,11 +9,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/session.dart';
 import '../nfc/nfc_state.dart';
 import '../ui/device_prefs.dart';
-import '../ui/pages/setup.dart' show AnimatedModeChooser;
+import '../ui/pages/device_use.dart';
 import 'device_mode.dart';
 
+/// Settings: change what the device is used for. The one in use stays until
+/// the button is pressed, so there is always a way back (before, the use was
+/// forgotten first, and the device was stuck on the question).
+Future<void> openModeChooser(BuildContext context) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => const ModeChooserPage(change: true)));
+
 class ModeChooserPage extends ConsumerStatefulWidget {
-  const ModeChooserPage({super.key});
+  const ModeChooserPage({super.key, this.change = false});
+  final bool change;
 
   @override
   ConsumerState<ModeChooserPage> createState() => _ModeChooserPageState();
@@ -41,21 +43,26 @@ class _ModeChooserPageState extends ConsumerState<ModeChooserPage> {
     super.dispose();
   }
 
-  // Drawn as the setup page is (ui/pages/setup.dart): each mode's motion
-  // picture, drifting glows, the cards rising in turn (owner, 2026-11-17).
   // Kitchen and Customer display locked for a venue registered through
   // Vesopa Go, and the Card terminal disabled on a device without NFC
   // (owner, 2026-12-12).
   @override
-  Widget build(BuildContext context) {
-    final venue = ref.watch(tapProvider.select((s) => s.venue?.name)) ?? 'your venue';
-    final offersTerminal = DeviceMode.available.any((m) => m.needsNfc);
-    return AnimatedModeChooser(
-      venue: venue,
-      locked: ref.watch(lockedModesProvider),
-      nfc: offersTerminal ? ref.watch(nfcStateProvider).value : null,
-      onOpenNfc: DevicePrefs.openNfcSettings,
-      onChoose: (m) => ref.read(deviceModeProvider.notifier).choose(m),
-    );
-  }
+  Widget build(BuildContext context) => DeviceUsePicker(
+        venue: ref.watch(tapProvider.select((s) => s.venue?.name)) ?? '',
+        current: widget.change ? ref.watch(deviceModeProvider.select((s) => s.mode)) : null,
+        locked: ref.watch(lockedModesProvider),
+        nfc: DeviceMode.available.any((m) => m.needsNfc) ? ref.watch(nfcStateProvider).value : null,
+        onOpenNfc: DevicePrefs.openNfcSettings,
+        onUse: (u) async {
+          final modes = ref.read(deviceModeProvider.notifier);
+          if (!widget.change) {
+            await modes.choose(u.mode!);
+            return null;
+          }
+          // Told to the back office first; the new screen then opens by itself
+          // with nothing of the old one on top (device_mode.dart).
+          return modes.switchTo(u.mode!);
+        },
+        onBack: widget.change ? () => Navigator.of(context).maybePop() : null,
+      );
 }

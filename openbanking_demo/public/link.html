@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{title}}: Vesopa Demo</title>
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+<img src="/logo.png" alt="Vesopa">
+<span class="tag">Test only</span>
+<h1>{{title}}</h1>
+<p {{gone}}>Tap the card on the Vesopa Reader again and press Link for a new one.</p>
+<div {{open}}>
+<p>This ties the card to a pretend account at Open Banking's test bank, so a tap on the Vesopa Reader can show a balance. It never sees your real account, and takes no payment.</p>
+<p>The test bank asks you twice: once for the balance, once for "is there enough?". Log in with <b>mits</b> as both username and password. Never use your own bank login here.</p>
+<p id="problem" class="problem" hidden>The test bank could not be opened. Please try again.</p>
+<form method="post" action="/link"><input type="hidden" name="code" value="{{code}}"><button>Link to a test account</button></form>
+</div>
+</main>
+<script src="/home.js"></script>
+</body>
+</html>

@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../config/constants.dart' show goAppVersion;
+import '../payments/payment_service.dart' show tapCopyNote;
 import 'package:vesopa_go/l10n/tr.dart';
 
 class AppVersionLine extends StatelessWidget {
@@ -14,7 +15,8 @@ class AppVersionLine extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 8),
     child: Text(
-      tr('Vesopa Go {0}', [goAppVersion]),
+      // On an iPhone, whether this copy can take Tap to Pay.
+      [tr('Vesopa Go {0}', [goAppVersion]), ?tapCopyNote].join('\n'),
       key: const ValueKey('app-version'),
       textAlign: TextAlign.center,
       style: Theme.of(context).textTheme.bodySmall,

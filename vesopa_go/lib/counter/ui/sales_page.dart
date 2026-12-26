@@ -14,6 +14,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vesopa_go/data/connection.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 import 'package:vesopa_go/ui/theme.dart';
@@ -92,6 +93,7 @@ class _SalesPageState extends ConsumerState<SalesPage> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, _fresh);
     final journal = ref.watch(journalProvider);
     final (sales, given) = (journal.sales, journal.given);
     final server = ref.watch(serverDayProvider(_shown));

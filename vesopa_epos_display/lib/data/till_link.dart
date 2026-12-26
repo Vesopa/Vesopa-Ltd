@@ -62,6 +62,10 @@ class TillLink {
   Duration _cloudBackoff = const Duration(seconds: 2);
   bool _stopped = false;
 
+  /// Whether a person put this app away; null says nothing of it to the server
+  /// (display_link.js: only an app that says so is ever told of as lost).
+  bool? away;
+
   /// The basket file this screen follows, when paired on this PC.
   String _basketPath = '';
 
@@ -291,6 +295,7 @@ class TillLink {
         'name': deviceName,
         'code': _code,
         'version': appVersion,
+        if (away != null) 'away': away,
       }));
       onChange?.call();
       ws.listen(
@@ -367,6 +372,11 @@ class TillLink {
           _token = null;
         }
     }
+  }
+
+  void setAway(bool v) {
+    away = v;
+    _send(_cloud, jsonEncode({'type': 'display.away', 'away': v}));
   }
 
   void stop() {

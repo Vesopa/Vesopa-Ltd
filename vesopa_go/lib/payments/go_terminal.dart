@@ -12,10 +12,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 import '../data/api.dart';
 import '../data/session.dart';
 import '../ui/theme.dart';
+import 'payment_check.dart';
 import 'payment_service.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
@@ -92,18 +94,28 @@ Future<PaymentOutcome> takeOnGoTerminal(
   void Function(PayStep step)? onStep,
   PayControl? control,
   Duration every = const Duration(seconds: 1),
+  Duration quiet = const Duration(seconds: 90),
 }) async {
   onStep?.call(PayStep.preparing);
+  // Named here, so sent twice it is one payment.
+  final ask = control?.askId ?? const Uuid().v4();
+  await control?.onRef?.call('$goTerminalPrefix$ask', known: false);
   final String id;
   try {
-    final r = await api.terminalPay(deviceId: terminal.deviceId, amountMinor: amountMinor, reference: billRef, from: from, clerk: clerk);
+    final r = await sendUntilAnswered(
+        () => api.terminalPay(deviceId: terminal.deviceId, amountMinor: amountMinor, reference: billRef, from: from, clerk: clerk, id: ask));
     id = '${r['id']}';
   } on TapApiError catch (e) {
     // Refused before anything was sent to the terminal: nothing was taken.
-    return PaymentOutcome(PayResult.unavailable, message: e.message);
+    if (!answerLost(e)) return PaymentOutcome(PayResult.unavailable, message: e.message);
+    final found = await lookUpPayment(api, '$goTerminalPrefix$ask', known: false);
+    return found == null || found.result == PayResult.uncertain ? notKnown('$goTerminalPrefix$ask') : found;
   }
+  final asked = '$goTerminalPrefix$id';
+  await control?.onRef?.call(asked, known: true);
   onStep?.call(PayStep.onMachine);
   var cancelSent = false;
+  final heard = Stopwatch()..start();
   var silent = 0;
   PayStep? last;
   while (true) {
@@ -121,13 +133,16 @@ Future<PaymentOutcome> takeOnGoTerminal(
     try {
       r = await api.terminalRequest(id);
       silent = 0;
+      heard.reset();
     } on TapApiError catch (e) {
       if (e.status == 404) {
-        return PaymentOutcome(PayResult.uncertain, message: tr('The card terminal lost this payment. Check it before taking it again.'));
+        return PaymentOutcome(PayResult.uncertain, paymentId: asked, message: tr('The card terminal lost this payment. Check it before taking it again.'));
       }
       // No signal on this device. The terminal may still be taking the card.
-      if (++silent > 90) {
-        return PaymentOutcome(PayResult.uncertain, message: tr('No answer from the card terminal. Check it before taking the payment again.'));
+      // By the clock too: a network that never answers takes 20 seconds a time,
+      // which would keep the clerk on this page for half an hour.
+      if (++silent > 90 || heard.elapsed > quiet) {
+        return PaymentOutcome(PayResult.uncertain, paymentId: asked, message: tr('No answer from the card terminal. Check it before taking the payment again.'));
       }
       continue;
     }
@@ -258,7 +273,7 @@ class _GoTerminalPickPageState extends ConsumerState<GoTerminalPickPage> {
     final name = '${f['name'] ?? 'Vesopa Go'}';
     setState(() => _pairing = true);
     try {
-      await api.tillReaderPair(tillId: session.deviceId, tillName: session.terminalName, deviceId: device);
+      await api.tillReaderPair(tillId: session.deviceId, tillName: session.terminalLabel, deviceId: device);
     } on TapApiError catch (e) {
       if (mounted) {
         setState(() => _pairing = false);
@@ -275,7 +290,7 @@ class _GoTerminalPickPageState extends ConsumerState<GoTerminalPickPage> {
         name: name,
         confirm: (code) async {
           try {
-            final r = await api.tillReaderConfirm(tillId: session.deviceId, tillName: session.terminalName, deviceId: device, code: code);
+            final r = await api.tillReaderConfirm(tillId: session.deviceId, tillName: session.terminalLabel, deviceId: device, code: code);
             return (choice: pairedChoiceOf(r['paired']) ?? GoTerminalChoice(device, name), error: null, ended: false);
           } on TapApiError catch (e) {
             return (choice: null, error: e.message, ended: e.status == 410);

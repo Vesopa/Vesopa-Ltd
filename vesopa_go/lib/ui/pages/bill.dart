@@ -16,8 +16,10 @@ import '../../counter/ui/sales_page.dart' show SalesPage;
 import '../../data/api.dart' show TapApiError;
 import '../../data/bill_math.dart';
 import '../../data/models.dart';
+import '../../data/payloads.dart' show voidPayload;
 import '../../data/session.dart';
 import '../theme.dart';
+import 'give_back_sheet.dart';
 import 'member_sheet.dart';
 import 'open_bills.dart';
 import 'pay_sheet.dart';
@@ -188,15 +190,22 @@ Future<void> _pay(BuildContext context, WidgetRef ref, Bill bill, int amount, {M
     _say(ScaffoldMessenger.of(context), now?.heldBy == null ? tr('This bill is no longer open') : tr('{0} is open on {1}', [billTitle(now!), shortTerminal(now.heldBy!)]));
     return;
   }
+  if (now.tenders.any((t) => t.back != null) && (!await paymentsSettled(context, ref, bill.id) || !context.mounted)) return;
   // The key goes with the bill once it is paid, so its page is held on to here.
   final (route, back, box) = (ModalRoute.of(context), Navigator.of(context), ProviderScope.containerOf(context, listen: false));
   await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
+    // Not dragged away: that asks nobody first, and a card may be being taken
+    // on it (its handle alone would still drag it).
+    showDragHandle: false,
+    enableDrag: false,
     // Wide enough on an iPad to read across the counter.
     constraints: const BoxConstraints(maxWidth: 760),
-    builder: (_) => PaySheet(bill: now, amountMinor: min(amount, now.dueMinor), items: items),
+    builder: (_) => Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: PaySheet(bill: now, amountMinor: min(amount, now.dueMinor), items: items),
+    ),
   );
   // Its own page goes back once it is paid, however the sheet was put away.
   if (page && (route?.isCurrent ?? false) && !box.read(tapProvider).bills.containsKey(bill.id)) back.pop();
@@ -334,17 +343,9 @@ Future<void> _close(BuildContext context, WidgetRef ref, Bill bill, {bool page =
   }
   final s = ref.read(tapProvider);
   final api = ref.read(apiProvider);
-  void log() => unawaited(session.queue('/till/voids', {
-        'id': 'go-${DateTime.now().microsecondsSinceEpoch}',
-        'office': s.venue?.office,
-        'order_id': now.id,
-        'reason': why,
-        'items': [for (final l in now.lines) '${l.quantity}x ${l.product.name}'].join(', '),
-        'scope': 'sale',
-        'amount_minor': now.totalMinor,
-        'voided_at': DateTime.now().toUtc().toIso8601String(),
-        'terminal': session.terminalName,
-      }));
+  void log() => unawaited(session.queue('/till/voids', voidPayload(now.id,
+      id: 'go-${DateTime.now().microsecondsSinceEpoch}', office: s.venue?.office, terminal: session.terminalName, by: s.clerk, approvedBy: by,
+      reason: why, items: [for (final l in now.lines) '${l.quantity}x ${l.product.name}'].join(', '), scope: 'sale', amountMinor: now.totalMinor)));
 
   if (now.heldBy != null && !s.demo) {
     _say(messenger, tr('Closing {0}', [name]));
@@ -370,7 +371,7 @@ Future<void> _close(BuildContext context, WidgetRef ref, Bill bill, {bool page =
   // What went to the kitchen comes off as any void does, so it is told.
   if (manager != null) {
     for (final l in sent) {
-      session.voidLine(now.id, l.id, quantity: l.quantity, reason: why, approvedBy: manager);
+      session.voidLine(now.id, l.id, quantity: l.quantity, reason: why, approvedBy: manager, logged: false);
     }
   }
   // Those voids go to the shared list first; the bill's end must not overtake them.
@@ -380,6 +381,9 @@ Future<void> _close(BuildContext context, WidgetRef ref, Bill bill, {bool page =
   _say(messenger, tr('{0} is closed', [name]));
   leave();
 }
+
+/// The same, for the sale screen's Cancel key.
+Future<void> closeBill(BuildContext context, WidgetRef ref, Bill bill) => _close(context, ref, bill);
 
 /// What is seldom wanted: nothing at all when there is nothing to offer.
 class _MoreKey extends ConsumerWidget {
@@ -649,6 +653,9 @@ class _Sums extends ConsumerWidget {
             ]),
           ),
         if (paid > 0) row(tr('Paid so far'), -paid, detail: how),
+        // Each to press, to give it back. Vesopa's to change once paid online
+        // at a Bangladesh venue.
+        if (mine && !session.lockedOnline(bill)) for (final t in bill.tenders) PaymentRow(key: ValueKey('paid-${t.id}'), billId: bill.id, payment: t),
         Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1, thickness: 1, color: Theme.of(context).colorScheme.outlineVariant)),
         Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, children: [
           Text(tr('To pay'), style: t.titleLarge),

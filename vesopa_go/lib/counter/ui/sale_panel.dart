@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
+import 'package:vesopa_go/ui/pages/give_back_sheet.dart' show openPaid;
 import 'package:vesopa_go/ui/pages/note_sheet.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
@@ -284,7 +285,10 @@ class _SalePanelState extends ConsumerState<SalePanel> {
                   _Row(bill.discountReason.isEmpty ? tr('Discount') : tr('Discount ({0})', [bill.discountReason]), -(bill.discountMinor - bill.dealMinor)),
               ],
               if (bill.serviceMinor > 0) _Row(tr('Service ({0}%)', [bill.serviceChargePercent.toStringAsFixed(bill.serviceChargePercent % 1 == 0 ? 0 : 1)]), bill.serviceMinor),
-              if (bill.paidMinor > 0) _Row(tr('Paid so far'), -bill.paidMinor),
+              // Pressed, a payment on it can be given back.
+              if (bill.paidMinor > 0)
+                _Row(tr('Paid so far'), -bill.paidMinor,
+                    onTap: bill.tenders.isEmpty || bill.heldBy != null || ref.read(tapProvider.notifier).lockedOnline(bill) ? null : () => openPaid(context, bill)),
               _Row(bill.paidMinor > 0 ? tr('Left to pay') : tr('Total'), bill.dueMinor, bold: true),
             ],
           ),
@@ -341,25 +345,37 @@ Future<void> discountBill(BuildContext context, WidgetRef ref, Bill bill) async 
 }
 
 class _Row extends StatelessWidget {
-  const _Row(this.label, this.minor, {this.bold = false, this.count = false});
+  const _Row(this.label, this.minor, {this.bold = false, this.count = false, this.onTap});
   final String label;
   final int minor;
   final bool bold;
 
   /// A number of things, not money.
   final bool count;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final style = bold ? t.titleLarge?.copyWith(fontWeight: FontWeight.w900) : t.bodyMedium;
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         children: [
           Expanded(child: Text(label, style: style)),
           if (count) Text('$minor', style: style?.copyWith(fontFeatures: Tp.tabular)) else Money(minor, style: style),
+          if (onTap != null) Icon(Icons.chevron_right_rounded, color: context.goMuted),
         ],
+      ),
+    );
+    if (onTap == null) return row;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        key: const ValueKey('panel-paid'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 44), child: Align(alignment: Alignment.center, heightFactor: 1, child: row)),
       ),
     );
   }

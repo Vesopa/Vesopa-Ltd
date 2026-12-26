@@ -22,6 +22,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'payment_check.dart' show teyaSdkPrefix;
 import 'payment_service.dart';
 import 'teya_machine.dart' show teyaRefPrefix;
 import 'package:vesopa_go/l10n/tr.dart';
@@ -214,11 +215,13 @@ class TeyaMobileSdk {
 
   /// Refund a Teya payment on its card (Teya's refundPayment). [paymentId] is
   /// the gateway payment id (the bill's reference after `teya:`).
-  Future<({bool ok, String? refundId, String message})> refund(String paymentId, int amountMinor, {String currency = 'GBP'}) async {
+  /// Not [sure]: it may have gone back all the same.
+  Future<({bool ok, bool sure, String? refundId, String message})> refund(String paymentId, int amountMinor, {String currency = 'GBP'}) async {
     final r = await _call('refund', {'paymentId': paymentId, 'amount': amountMinor, 'currency': currency});
     final result = '${r['result'] ?? ''}';
     return (
       ok: result == 'Success',
+      sure: const {'Success', 'InvalidAmountOrPaymentId', 'AmountExceedsAllowed', 'Declined', 'Cancelled'}.contains(result),
       refundId: r['refundId'] as String?,
       message: switch (result) {
         'Success' => tr('Refunded to the card.'),
@@ -239,6 +242,14 @@ class TeyaMobileSdk {
     final bill = (billRef ?? 'go').replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
     final id = 'vgo-${bill.length > 12 ? bill.substring(0, 12) : bill}-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}$tail';
     return id;
+  }
+
+  /// What became of a payment this device sent as [id] (payment_check.dart):
+  /// uncertain while it goes on, null when Teya does not say.
+  Future<PaymentOutcome?> whatBecameOf(String id) async {
+    final s = await _call('resubscribe', {'transactionId': id});
+    if (s['state'] == null) return null;
+    return s['final'] == true ? teyaMobileOutcome(s) : const PaymentOutcome(PayResult.uncertain);
   }
 
   /// Take [amountMinor] (tip included, as the Windows till sends it) on the
@@ -262,6 +273,7 @@ class TeyaMobileSdk {
       }
     });
     Timer? watch;
+    await control?.onRef?.call('$teyaSdkPrefix$id', known: true);
     try {
       final first = await _call('pay', {'transactionId': id, 'amount': amountMinor, 'tip': 0, 'currency': currency});
       if (first['final'] == true && !done.isCompleted) done.complete(first);
@@ -315,7 +327,7 @@ class TeyaMobilePayments implements PaymentService {
     try {
       final p = await _ready();
       if (p == null || !p.paired) {
-        return tr('This device is not paired with a Teya card machine yet. Go to Settings, Card machine, Teya, and tap Pair.');
+        return tr('This device is not paired with a Teya card machine yet. Go to Settings, Teya card machine, and tap Pair.');
       }
       return null;
     } on PlatformException catch (e) {

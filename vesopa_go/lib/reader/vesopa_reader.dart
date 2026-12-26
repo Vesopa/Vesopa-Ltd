@@ -29,6 +29,7 @@ import 'package:uuid/uuid.dart';
 
 import '../data/api.dart';
 import '../remote/nsd.dart';
+import '../ui/tv.dart' show GoDevice;
 import 'reader_lan_crypto.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
@@ -39,11 +40,15 @@ class PairedReader {
 
   factory PairedReader.fromJson(Map<String, dynamic> j) => PairedReader(
         id: '${j['id']}',
-        name: '${j['name'] ?? 'Vesopa Reader'}',
+        name: _named('${j['name'] ?? 'Vesopa Reader'}'),
         key: '${j['key']}',
         host: j['host'] as String?,
         port: j['port'] is num ? (j['port'] as num).toInt() : 8787,
       );
+
+  /// An iPad set up before Go knew it from an iPhone named its reader
+  /// "iPhone ... reader".
+  static String _named(String name) => GoDevice.isIpad && name.startsWith('iPhone (') ? 'iPad${name.substring('iPhone'.length)}' : name;
 
   final String id;
   final String name;
@@ -203,6 +208,44 @@ class ReaderUpdate {
   }
 }
 
+/// How this device's reader can be reached, as the last check found it.
+enum ReaderReach { none, checking, wifi, vesopa, otherDevice, offline }
+
+/// The paired reader's live state: one for its own page, Settings and Network
+/// and hardware, so they always say the same ([VesopaReaders.link]).
+class ReaderLink {
+  const ReaderLink(this.reach, {this.id, this.fw, this.nfcBoard = true, this.cloud});
+
+  final ReaderReach reach;
+
+  /// The reader this is about; null when none is paired.
+  final String? id;
+  final String? fw;
+
+  /// False when the reader says its NFC board does not answer.
+  final bool nfcBoard;
+
+  /// What the Vesopa server last said of it (`GET /api/go/readers`); null when
+  /// it has not heard of it, or could not be asked.
+  final Map<String, dynamic>? cloud;
+
+  bool get ready => reach == ReaderReach.wifi || reach == ReaderReach.vesopa;
+
+  /// Green when it works, amber when it does not, null while nobody knows.
+  bool? get ok => reach == ReaderReach.none || reach == ReaderReach.checking ? null : ready;
+
+  String get text => switch (reach) {
+        ReaderReach.none => tr('Set one up over Bluetooth'),
+        ReaderReach.checking => tr('Checking…'),
+        ReaderReach.wifi => tr('Connected on this Wi-Fi'),
+        ReaderReach.vesopa => tr('Connected through Vesopa'),
+        ReaderReach.otherDevice => tr('Paired to another device. Add it again'),
+        ReaderReach.offline => tr('Not reachable. Is it plugged in and on the Wi-Fi?'),
+      };
+
+  ReaderLink withUpdate(Object? update) => ReaderLink(reach, id: id, fw: fw, nfcBoard: nfcBoard, cloud: {...?cloud, 'update': update});
+}
+
 /// This device's readers, and the way to them.
 class VesopaReaders {
   VesopaReaders._();
@@ -241,23 +284,110 @@ class VesopaReaders {
   /// Reader id -> found on this Wi-Fi just now (Bonjour), by address.
   static final onWifi = ValueNotifier<Map<String, String>>(const {});
 
-  static bool _loaded = false;
+  /// How the paired reader is doing ([check]).
+  static final link = ValueNotifier<ReaderLink>(const ReaderLink(ReaderReach.none));
+
+  static Future<void>? _restored;
+  static bool _searched = false;
   static const _store = FlutterSecureStorage();
 
+  /// The paired reader, read from this device's storage and nothing more: as
+  /// Go opens, so a card can be tapped on it from the first page. It does not
+  /// look on the Wi-Fi, which is what makes an iPhone ask about the local
+  /// network.
+  static Future<void> restore() => _restored ??= _restore();
+
+  /// The paired reader, and (once) a look for it on the Wi-Fi.
   static Future<void> load() async {
-    if (_loaded) return;
-    _loaded = true;
+    await restore();
+    if (_searched) return;
+    _searched = true;
+    unawaited(GoNsd.discover(_found));
+  }
+
+  static Future<void> _restore() async {
     try {
       final raw = await _store.read(key: _storeKey);
       if (raw != null && raw.isNotEmpty) {
         paired.value = [
           for (final r in (jsonDecode(raw) as List)) if (r is Map) PairedReader.fromJson(Map<String, dynamic>.from(r)),
         ];
+        _linkFollows();
       }
     } catch (e) {
       debugPrint(tr('go.reader: could not read the paired readers: {0}', [e]));
     }
-    unawaited(GoNsd.discover(_found));
+  }
+
+  static Future<void>? _checkingNow;
+
+  /// As Go opens, for the next test.
+  @visibleForTesting
+  static void debugReset() {
+    _restored = _checkingNow = null;
+    _searched = false;
+    paired.value = const [];
+    link.value = const ReaderLink(ReaderReach.none);
+  }
+
+  /// Asks the paired reader on the Wi-Fi, and Vesopa, whether it is there, and
+  /// keeps the answer in [link]. One check at a time: whoever asks during one
+  /// waits for that one.
+  static Future<void> check(TapApi api) => _checkingNow ??= _check(api).whenComplete(() => _checkingNow = null);
+
+  static Future<void> _check(TapApi api) async {
+    final r = current;
+    _linkFollows();
+    if (r == null) return;
+    final asked = _fromVesopa(api, r.id);
+    final heard = await ping(r);
+    final cloud = await asked;
+    // Another reader, or none, since the question was asked.
+    final now = current;
+    if (now?.id != r.id) return _check(api);
+    link.value = ReaderLink(
+      heard?['keyed'] == true
+          ? ReaderReach.wifi
+          : cloud?['online'] == true
+              ? ReaderReach.vesopa
+              : heard != null
+                  ? ReaderReach.otherDevice
+                  : ReaderReach.offline,
+      id: r.id,
+      fw: (heard?['fw'] ?? cloud?['fw']) as String?,
+      nfcBoard: heard?['pn532'] != false,
+      cloud: cloud,
+    );
+    // Renamed in the back office, or moved on the Wi-Fi: this device follows.
+    final name = PairedReader._named('${cloud?['name'] ?? ''}'.trim());
+    final renamed = name.isNotEmpty && name != now!.name;
+    final local = cloud?['local'];
+    final moved = heard == null && local is Map && local['ip'] is String && local['ip'] != now!.host;
+    if (!renamed && !moved) return;
+    try {
+      await save(now.copyWith(
+        name: renamed ? name : null,
+        host: moved ? local['ip'] as String : null,
+        port: moved ? (local['port'] as num?)?.toInt() : null,
+      ));
+    } catch (e) {
+      debugPrint('go.reader: could not keep the reader: $e');
+    }
+  }
+
+  static Future<Map<String, dynamic>?> _fromVesopa(TapApi api, String id) async {
+    try {
+      return (await api.readers()).where((x) => x['reader_id'] == id).firstOrNull;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// A reader just paired, changed or forgotten: nothing said of the last one
+  /// stays.
+  static void _linkFollows() {
+    if (link.value.id == current?.id) return;
+    link.value = current == null ? const ReaderLink(ReaderReach.none) : ReaderLink(ReaderReach.checking, id: current!.id);
   }
 
   static void _found(NsdScreen f) {
@@ -274,6 +404,7 @@ class VesopaReaders {
 
   static Future<void> _write(List<PairedReader> list) async {
     paired.value = list;
+    _linkFollows();
     await _store.write(key: _storeKey, value: jsonEncode([for (final r in list) r.toJson()]));
   }
 
@@ -437,7 +568,7 @@ class VesopaReaders {
       return ReaderResult('timeout', message: tr('No card was tapped.'), via: 'wifi');
     }
     if (started != null && started['_status'] == 401) {
-      return ReaderResult('error', message: tr('This reader is paired to another device. Add it again from Vesopa Reader Connect.'));
+      return ReaderResult('error', message: tr('This reader is paired to another device. Add it again in Settings, Vesopa Reader.'));
     }
     if (started != null && (started['_status'] == 409 || started['_status'] == 503)) {
       return ReaderResult('error', message: '${started['error'] ?? 'The reader is busy.'}', via: 'wifi');

@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../counter/data/lite_state.dart';
 import '../../counter/ui/receipt_view.dart' show askManager;
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
 import '../theme.dart';
@@ -247,6 +248,9 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_error != null) _load();
+    });
     final t = Theme.of(context).textTheme;
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(onPressed: _join, icon: const Icon(Icons.card_membership_rounded), label: Text(tr('New member'))),

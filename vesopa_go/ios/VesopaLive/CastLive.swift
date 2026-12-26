@@ -32,7 +32,7 @@ struct CastLive: Widget {
         DynamicIslandExpandedRegion(.bottom) {
           VStack(alignment: .leading, spacing: 10) {
             CastWords(state: s)
-            CastButtons(state: s)
+            if context.isStale { OpenGo() } else { CastButtons(state: s) }
           }
           .fixedSize(horizontal: false, vertical: true)
           .padding(.horizontal, 6)
@@ -104,7 +104,7 @@ struct CastBox: View {
         }
         if buttons {
           Spacer(minLength: 4)
-          CastButtons(state: state)
+          if stale { OpenGo().frame(minHeight: 44) } else { CastButtons(state: state) }
         }
       }
     }

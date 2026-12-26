@@ -1,0 +1,9 @@
+{
+  "name": "openbanking-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Vesopa Demo: pay by bank in the Open Banking sandbox",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node --test" },
+  "engines": { "node": ">=22" }
+}

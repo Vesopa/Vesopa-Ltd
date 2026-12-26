@@ -1,53 +1,82 @@
-# Tap to Pay on iPhone: go-live checklist (Vesopa Go, Dojo)
+# Tap to Pay on iPhone: what Apple still has to allow (Vesopa Go)
 
-Owner request 2026-11-04. PSP for the Apple entitlement is **Dojo** only. Stripe is built on the
-server for later and is not mentioned to Apple.
+Written 25 December 2026. The payment provider is Stripe (Vesopa Pay). We know of nothing in the app
+that stops Tap to Pay; what is missing is Apple's second permission.
 
-## Timeline (estimates)
+## What Apple has granted
 
-| When | What | Who |
+| Permission | State | What it gives |
 |---|---|---|
-| 4 Nov 2026 | Entitlement request submitted to Apple | Meirion |
-| 4 Nov 2026 | Email Alex Radzio (alex.radzio@dojo.tech): confirm Vesopa to Apple as a Dojo Tap to Pay partner; enable Tap to Pay on iPhone for the account; development entitlement guidance | Muzahid, cc Meirion |
-| ~1–3 weeks | Apple grants the **development** entitlement | Apple |
-| on grant | Tick Tap to Pay on iPhone on App ID `com.vesopa.go`; next iOS build picks it up (go-ios.yml "Tap to Pay from the App Store profile") | Meirion / Claude |
-| +1 week | Build and test against Dojo sandbox on a real iPhone: education, T&C acceptance, payment, refund, failure cases | Claude + tester |
-| +1 week | Submit Apple's Tap to Pay **checklist review** (screenshots/video of the flows below) and request the **publishing** entitlement | Meirion |
-| Dec 2026 | App Store release (UK), first venue: The Vesopa Kitchen, then Pontardawe RFC on request | Owner |
+| Development | Granted, November 2026 | Only the test copy on go.vesopa.com/install, only on iPhones registered with Apple by name |
+| Publishing (Apple also says "distribution") | **Not granted.** On 26 November our notes say it was never asked for, and nothing since says it was | TestFlight and the App Store |
 
-## Apple requirements to build into Vesopa Go
+**Not known:** whether anybody has written to Apple since 26 November; Apple's case ID; whether the
+checklist in Apple's email differs from the one we built to (Stripe's guide to Apple's rules).
+An iPad can never take Tap to Pay, whatever Apple allows.
 
-From Apple's Tap to Pay on iPhone HIG and marketing guidelines:
+## Steps, in order
 
-1. **Merchant T&C acceptance**: the first time at a venue, an admin or owner accepts Apple's Tap to Pay terms
-   (ProximityReader `PaymentCardReader` prepare flow shows Apple's sheet). Staff without admin rights
-   see "Ask your manager to accept the Tap to Pay terms".
-2. **Merchant education**: show Apple's education screens (`ProximityReaderDiscovery`, iOS 18+) after
-   T&C acceptance, and keep them reachable from Settings ("How to use Tap to Pay on iPhone").
-3. **Naming**: the checkout button says **"Tap to Pay on iPhone"**; use Apple's contactless symbol only as provided.
-4. **Readiness**: call `prepare` when the app comes to the foreground and before checkout, so the
-   reader is warm; show progress if configuring (first run can take up to a minute).
-5. **Checkout**: the amount is shown before the sheet; the sheet is Apple's (no overlays); result
-   screen shows approved / declined clearly, with a receipt option (print or email).
-6. **Errors**: plain messages for unsupported device (iPhone XS or later), outdated iOS, passcode not
-   set, not signed in to iCloud, no network, and terms not accepted.
-7. **Refunds** go through the same flow (card present) where Dojo supports it, otherwise to the card
-   by reference.
-8. **Privacy**: Info.plist location string if the SDK needs it; App Privacy answers unchanged
-   (payment data handled by Dojo).
-9. **Marketing**: go.vesopa.com and the App Store page use "Tap to Pay on iPhone" exactly, with no
-   claims Apple processes payments.
+1. **New test copy.** Ask for "iOS - Vesopa Go" to be run with `adhoc`. The copy on the install page
+   (1.3.17) is older than the work of 25 December that Apple will want to see.
+2. **Find Apple's email** of November 2026 from ttpoientitlements@apple.com, in the mailbox of the
+   Apple developer account's Account Holder. It has the case ID. If a request was already sent, stop
+   here and answer that thread instead.
+3. **Film the three videos** below.
+4. **Reply to that same email** with the text below, the videos and Apple's checklist, filled in.
+5. **Wait.** Stripe's guide says one to two weeks, usually with one or two rounds of questions. After
+   two weeks without an answer, write to support@stripe.com with the case ID.
 
-## Dojo requirements
+## The reply to Apple (fill in the brackets)
 
-- Dojo Tap to Pay SDK (iOS) integrated against Dojo sandbox; the server already issues the Tap secret
-  (`/api/tap/...`, `sdk_env` from the secret prefix).
-- Dojo enables Tap to Pay on iPhone for each venue's Dojo account (Pontardawe RFC is live on Dojo).
-- Dojo's accreditation checklist in Go (Settings > Dojo checklist) re-run for Tap to Pay: sale,
-  decline, cancel, refund, signature-not-applicable, offline/timeout.
+> Subject: Re: [subject of Apple's email], case [case ID]
+>
+> Hello,
+>
+> We have finished our Tap to Pay on iPhone work with the development entitlement and ask for the
+> publishing entitlement, for TestFlight and the App Store.
+>
+> App: Vesopa Go. Bundle ID: com.vesopa.go. Apple ID: 6827395109. Team ID: [Team ID].
+> Region: United Kingdom.
+> Payment provider: Stripe (Stripe Terminal SDK). Our first request named Dojo. The app now takes
+> Tap to Pay on iPhone through Stripe only.
+>
+> New venues sign up in the app, and Stripe checks the business there. Only a manager can accept the
+> Tap to Pay on iPhone terms. Anyone else is told to contact a manager.
+> One point to check with you: Stripe's SDK does not let an app ask whether the terms were accepted,
+> so the app remembers that this iPhone was once made ready, and Apple's own terms screen decides.
+>
+> Attached: 1. New user flow. 2. Existing user flow. 3. Checkout flow. 4. The completed checklist.
+> Test account for your review: [sign-in and PIN, or "on request"].
+>
+> Kind regards,
+> [name], [role], [company]
 
-## Merchant onboarding (what Apple was told)
+## The videos (filmed with a second phone, on a registered iPhone with the new test copy)
 
-Published at https://go.vesopa.com/get-started/: apply by email, Dojo KYC (1–3 working days for a
-new account; none for existing Dojo merchants), Vesopa sets up the venue the same day, install and
-sign in, admin accepts the Tap to Pay terms in the app, take payments. Minimum: about 1 working day.
+Apple's terms appear only on an iPhone and Apple Account that have not accepted them. Stripe's guide says an
+account can be unlinked to film them again. Payments at The Vesopa Kitchen are real: refund them after.
+
+1. **New user.** Open Vesopa Go, Register a new venue, the business and identity steps. Then sign on as a
+   manager: the "Tap to Pay on iPhone" introduction opens by itself. Tap Set up, let the
+   progress run to the end, accept Apple's terms when they appear, go through Apple's teaching screens. Last, Settings, Cards and payments, "How to
+   use Tap to Pay on iPhone".
+2. **Existing user.** An iPhone where it is not set up yet. Sign on, show the introduction, tap Not now. Ring
+   up an item, Pay: "Tap to Pay on iPhone" is the first key. Then Settings, Set up Tap to Pay on iPhone, terms,
+   progress, teaching screens. Also sign on as staff who are not managers: the app asks for a manager.
+3. **Checkout.** Ring up two items, Pay, show every way to pay. Tap to Pay on iPhone, a card on the top of the
+   iPhone, processing, approved, send the receipt. Then a card that asks for its PIN (usually a larger amount;
+   the bank decides). Then a card that cannot finish by tap: ask for another card or a phone wallet, and
+   take it with Tap to Pay on iPhone.
+
+## When Apple says yes
+
+1. Check the App ID: developer.apple.com, Identifiers, com.vesopa.go, Additional Capabilities, Tap to Pay on
+   iPhone is ticked, for distribution too.
+2. Run "iOS - Vesopa Go" as usual. No code changes. The log must say "in the App Store profile, signed in".
+   The line "not granted to this App ID yet" can be ignored.
+3. Everyone needs that new build. A copy already installed never gains Tap to Pay.
+4. Try one payment from TestFlight, then send it to App Review. App Review also needs App Privacy
+   published in App Store Connect; on 26 November it was not.
+5. On launch day Apple requires a launch email, a full screen in the app (built) and a push notification to
+   everyone who can use it, with Apple's own words and pictures. The email and the push are **not made yet**. Blog
+   posts and press about it go to Apple for approval first.

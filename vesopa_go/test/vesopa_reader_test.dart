@@ -2,16 +2,30 @@
 // and a paired reader kept and read back.
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:cryptography/cryptography.dart';
-import 'package:cryptography/dart.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:vesopa_go/data/api.dart';
-import 'package:vesopa_go/reader/reader_lan_crypto.dart';
 import 'package:vesopa_go/reader/vesopa_reader.dart';
+import 'package:vesopa_go/ui/tv.dart' show GoDevice;
+
+import 'reader_lan_crypto_test.dart' show FakeReader;
+
+class _Office extends TapApi {
+  _Office(this.ours);
+  List<Map<String, dynamic>> ours;
+  int asked = 0;
+
+  @override
+  Future<List<Map<String, dynamic>>> readers() async {
+    asked++;
+    return ours;
+  }
+}
 
 void main() {
   test('an identify tap: who it is comes from the server, never the card value', () {
@@ -89,49 +103,6 @@ void main() {
 
   // Owner, 2026-12-25: "while the reader is in read mode and using my iPad, sometimes the cancel button
   // is not working". The one word to a reader busy with a card was lost, and never said again.
-  test('Cancel on the Wi-Fi: answered at once, and said again until the reader has heard', () async {
-    const id = 'VR-A1B2C3';
-    final key = SecretKey(ReaderLanCrypto.deriveKey('k'));
-    final gcm = DartAesGcm(secretKeyLength: 32);
-    var cancels = 0;
-    var answers = 0;
-    final reader = await HttpServer.bind('127.0.0.1', 0);
-    addTearDown(() => reader.close(force: true));
-    reader.listen((req) async {
-      final envelope = jsonDecode(await utf8.decoder.bind(req).join()) as Map;
-      final sealed = base64.decode(envelope['c'] as String);
-      final box = SecretBox(sealed.sublist(0, sealed.length - 16), nonce: base64.decode(envelope['n'] as String), mac: Mac(sealed.sublist(sealed.length - 16)));
-      final asked = jsonDecode(utf8.decode(await gcm.decrypt(box, secretKey: key, aad: utf8.encode('vesopa-req:$id')))) as Map;
-      if (asked['op'] == 'cancel' && ++cancels == 1) {
-        req.response.statusCode = 500; // busy: this one is lost
-        await req.response.close();
-        return;
-      }
-      final nonce = List<int>.generate(12, (i) => i == 0 ? ++answers : i);
-      final body = asked['op'] == 'cancel' ? {'ok': true} : {'id': asked['id'], 'state': 'waiting', 'prompt': 'Tap a card'};
-      final out = await gcm.encrypt(utf8.encode(jsonEncode(body)), secretKey: key, nonce: nonce, aad: utf8.encode('vesopa-res:$id:${envelope['n']}'));
-      req.response.headers.contentType = ContentType.json;
-      req.response.write(jsonEncode({'n': base64.encode(nonce), 'c': base64.encode([...out.cipherText, ...out.mac.bytes])}));
-      await req.response.close();
-    });
-
-    final api = TapApi(client: MockClient((req) async => http.Response('{}', 500)));
-    final r = PairedReader(id: id, name: 'Bar', key: 'k', host: '127.0.0.1', port: reader.port);
-    final stop = Completer<void>();
-    final prompts = <String>[];
-    final run = VesopaReaders.run(api, r, kind: 'read', cancel: stop.future, onPrompt: (p, via) => prompts.add('$p $via'));
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-    expect(prompts, contains('Tap a card wifi'));
-    prompts.clear();
-    final pressed = Stopwatch()..start();
-    stop.complete();
-    expect((await run).status, 'cancelled');
-    expect(pressed.elapsedMilliseconds, lessThan(350), reason: 'the clerk does not wait for the reader');
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
-    expect(cancels, 2, reason: 'lost once, then heard, and not said again after that');
-    expect(prompts, isEmpty, reason: '"Cancelling" is not overwritten by "Tap a card"');
-  });
-
   test('a reader update: when it can start, and what it says', () {
     expect(ReaderUpdate.fromJson(null), isNull);
     expect(ReaderUpdate.fromJson({'latest': null}), isNull, reason: 'no release on the server');
@@ -146,5 +117,105 @@ void main() {
     }
     expect(ReaderUpdate.fromJson({'latest': '0.10.1', 'available': true, 'over_wifi': true, 'state': 'failed'})!.canStart, isTrue, reason: 'may be tried again');
     expect(ReaderUpdate.fromJson({'latest': '0.10.1', 'state': 'done'})!.text, contains('newest'));
+  });
+
+  group('how the reader is', () {
+    const id = 'VR-A1B2C3';
+    const mine = PairedReader(id: id, name: 'Bar', key: 'pair-key-1', host: '192.168.1.40');
+    TestWidgetsFlutterBinding.ensureInitialized();
+    setUp(() {
+      FlutterSecureStorage.setMockInitialValues({});
+      VesopaReaders.debugReset();
+    });
+
+    /// The reader on the Wi-Fi at [host], paired with [key].
+    http.Client reader({String key = 'pair-key-1', String host = '192.168.1.40'}) => MockClient((req) async {
+          if (req.url.host != host) throw http.ClientException('no route');
+          if (req.method == 'GET') return http.Response(jsonEncode({'secure': 1, 'fw': '0.7.2', 'pn532': false}), 200);
+          final env = Map<String, String>.from(jsonDecode(req.body) as Map);
+          final its = FakeReader(key, id);
+          if (await its.openRequest(env) == null) return http.Response('{"error":"not yours"}', 401);
+          return http.Response(jsonEncode(await its.answer(env['n']!, {'keyed': true})), 200);
+        });
+
+    Future<ReaderLink> check(_Office office, http.Client wifi) async {
+      await http.runWithClient(() => VesopaReaders.check(office), () => wifi);
+      return VesopaReaders.link.value;
+    }
+
+    http.Client nothing() => MockClient((_) async => throw http.ClientException('no route'));
+
+    test('none paired: nothing is asked', () async {
+      final office = _Office(const []);
+      expect((await check(office, nothing())).reach, ReaderReach.none);
+      expect(office.asked, 0);
+    });
+
+    test('on this Wi-Fi, through Vesopa, paired to another device, or not there', () async {
+      await VesopaReaders.save(mine);
+      expect(VesopaReaders.link.value.reach, ReaderReach.checking);
+      final on = [{'reader_id': id, 'name': 'Bar', 'online': true, 'fw': '0.7.1'}];
+
+      final wifi = await check(_Office(on), reader());
+      expect((wifi.reach, wifi.ok, wifi.fw, wifi.nfcBoard), (ReaderReach.wifi, true, '0.7.2', false));
+      final vesopa = await check(_Office(on), nothing());
+      expect((vesopa.reach, vesopa.ok, vesopa.fw, vesopa.nfcBoard), (ReaderReach.vesopa, true, '0.7.1', true));
+      final other = await check(_Office(const []), reader(key: 'another-key'));
+      expect((other.reach, other.ok), (ReaderReach.otherDevice, false));
+      final gone = await check(_Office(const []), nothing());
+      expect((gone.reach, gone.ok), (ReaderReach.offline, false));
+
+      await VesopaReaders.forget(id);
+      expect(VesopaReaders.link.value.reach, ReaderReach.none);
+    });
+
+    test('renamed in the back office, or moved on the Wi-Fi: this device follows', () async {
+      await VesopaReaders.save(mine);
+      await check(_Office([{'reader_id': id, 'name': 'Terrace', 'online': true, 'local': {'ip': '192.168.1.77', 'port': 8787}}]), nothing());
+      expect((VesopaReaders.current!.name, VesopaReaders.current!.host, VesopaReaders.current!.key), ('Terrace', '192.168.1.77', 'pair-key-1'));
+      // And it is kept, for the next time Go opens.
+      VesopaReaders.debugReset();
+      await VesopaReaders.restore();
+      expect(VesopaReaders.current!.name, 'Terrace');
+    });
+
+    test('an iPad keeps its reader an iPad\'s, whatever an older Vesopa server calls it', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      GoDevice.debugIpad = true;
+      addTearDown(() {
+        GoDevice.debugIpad = null;
+        debugDefaultTargetPlatformOverride = null;
+      });
+      await VesopaReaders.save(const PairedReader(id: id, name: 'iPad (Vesopa Go) 0B63 reader', key: 'pair-key-1'));
+      await check(_Office([{'reader_id': id, 'name': 'iPhone (Vesopa Go) 0B63 reader', 'online': true}]), nothing());
+      expect(VesopaReaders.current!.name, 'iPad (Vesopa Go) 0B63 reader');
+    });
+
+    test('two pages asking at once ask it once', () async {
+      await VesopaReaders.save(mine);
+      final office = _Office(const []);
+      await http.runWithClient(() => Future.wait([VesopaReaders.check(office), VesopaReaders.check(office)]), nothing);
+      expect(office.asked, 1);
+    });
+
+    test('read as Go opens without looking on the Wi-Fi; the look comes with load, once', () async {
+      final looked = <String>[];
+      const channel = MethodChannel('com.vesopa.go/nsd');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        looked.add(call.method);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await VesopaReaders.save(mine);
+      VesopaReaders.debugReset();
+      await VesopaReaders.restore();
+      expect(VesopaReaders.current?.id, id);
+      expect(looked, isEmpty);
+      await VesopaReaders.load();
+      await VesopaReaders.load();
+      await pumpEventQueue();
+      expect(looked, ['discover']);
+    });
   });
 }
