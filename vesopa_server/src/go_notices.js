@@ -14,7 +14,9 @@
  * One the venue's plan locks (go_plan.js) does not count.
  *
  * THE SWITCHES come with the token (POST /api/push/device). One the server never
- * received counts as on: a Go from before them has none to turn.
+ * received counts as on: a Go from before them has none to turn. As a kitchen screen
+ * such a Go keeps the new online, table and kiosk orders until it is updated: it says
+ * no mode, and with no box they are the only order notice it has.
  *
  * bo_push.js sends the ordinary notifications and go_live.js the boxes. Nothing
  * here may stop either: what cannot be read is as if it was never there.
@@ -66,7 +68,9 @@ function wants(d, kind, modes) {
   // The delivery app's phones: new orders, to those who asked for them (delivery.js), and never the till's money.
   if (d.app === 'scrumvx') return kind === 'orders' && read(d.prefs).orders !== false;
   if (d.app && d.app !== 'go') return BY_MODE.epos.includes(kind) && read(d.prefs)[kind] !== false;
-  return (ANY.includes(kind) || BY_MODE[modeOf(d, modes)].includes(kind)) && switches(d.prefs)[kind] === true;
+  const mode = modeOf(d, modes);
+  const older = kind === 'orders' && mode === 'kitchen' && !d.mode;
+  return (ANY.includes(kind) || older || BY_MODE[mode].includes(kind)) && switches(d.prefs)[kind] === true;
 }
 
 /** The licence seat behind a till token, and the device that holds it. */
