@@ -181,6 +181,9 @@ test('cancelled at the till: the customer cannot pay it, even from the bank', as
 test('only the back office may ask, and only for a real amount', async (t) => {
   const { go, api } = await site(t);
   assert.equal((await go('/api/requests', { method: 'POST', body: new URLSearchParams({ amount_minor: 1, shop: 'x' }) })).status, 401);
+  for (const authorization of ['Bearer ' + 'x'.repeat(32), `Bearer ${KEY}k`, `Bearer ${KEY.slice(1)}`, KEY]) {
+    assert.equal((await go('/api/requests', { method: 'POST', headers: { authorization }, body: new URLSearchParams({ amount_minor: 1, shop: 'x' }) })).status, 401, authorization);
+  }
   for (const amount_minor of ['0', '-5', '1.5', 'x', '1000001']) assert.ok((await api('/api/requests', { amount_minor, shop: 'x' })).error, amount_minor);
   assert.equal((await go('/p/' + 'a'.repeat(22))).status, 404);
   const none = createServer({ bank: setup().bank, origin: 'https://demo.test' });

@@ -37,8 +37,10 @@ function createServer({ bank, origin, apiKey = '', log = () => {} }) {
   const payPage = fs.readFileSync(path.join(__dirname, 'public', 'pay.html'), 'utf8');
   /** The Vesopa back office, with the key both hold (config.json's api_key). */
   const backOffice = (req) => {
-    const given = crypto.createHash('sha256').update(String(req.headers.authorization || '')).digest();
-    return apiKey.length >= 32 && crypto.timingSafeEqual(given, crypto.createHash('sha256').update(`Bearer ${apiKey}`).digest());
+    // The key is long and random, so it is compared as it is, taking as long for a wrong one as for the right one.
+    const given = Buffer.from(String(req.headers.authorization || ''));
+    const wanted = Buffer.from(`Bearer ${apiKey}`);
+    return apiKey.length >= 32 && given.length === wanted.length && crypto.timingSafeEqual(given, wanted);
   };
   const files = {};
   for (const [url, [f, type]] of Object.entries(FILES)) files[url] = { type, body: fs.readFileSync(path.join(__dirname, 'public', f)) };
