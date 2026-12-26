@@ -3052,5 +3052,6 @@
  "Take it off the bill": "Ei dynnu oddi ar y bil",
  "We do not know yet if {0} went back, so it is still on the bill. Check it before you try anything else.": "Nid ydym yn gwybod eto a aeth {0} yn ôl, felly mae'n dal ar y bil. Gwiriwch ef cyn i chi roi cynnig ar ddim arall.",
  "Checking asks for the same refund: the customer gets the money back once only.": "Mae gwirio'n gofyn am yr un ad-daliad: dim ond unwaith y mae'r cwsmer yn cael yr arian yn ôl.",
- "Check the refund": "Gwirio'r ad-daliad"
+ "Check the refund": "Gwirio'r ad-daliad",
+ "{0} is on {1} now. {2} was given back here: check that it is not still paid there.": "Mae {0} ar {1} bellach. Rhoddwyd {2} yn ôl yma: gwiriwch nad yw'n dal wedi'i dalu yno."
 }

@@ -94,9 +94,21 @@ Future<void> openPayment(BuildContext context, String billId, Tender payment) =>
 /// again, the bill having changed.
 Future<bool> paymentsSettled(BuildContext context, WidgetRef ref, String billId) async {
   Bill? bill() => ref.read(tapProvider).bills[billId];
+  final giving = ref.read(giveBackProvider);
   final due = bill()?.dueMinor;
+  void say(String words) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(words)));
   for (final t in [...?bill()?.tenders.where((t) => t.back != null)]) {
-    if ((await ref.read(giveBackProvider).check(billId, t, ask: false)).given == null && context.mounted) await openPayment(context, billId, t);
+    // Pressed again while it is looked up: the first press has the answer.
+    if (giving.isRunning(t)) {
+      say(tr('We do not know yet if it went back'));
+      return false;
+    }
+    final end = await giving.check(billId, t, ask: false);
+    if (!context.mounted) return false;
+    if (end.given == true) say([tr('{0} given back', [money(t.totalMinor)]), if (bill() case final b?) tr('{0} left to pay', [money(b.dueMinor)])].join(' · '));
+    if (end.given == null) await openPayment(context, billId, t);
     if (!context.mounted) return false;
   }
   return bill()?.dueMinor == due && !(bill()?.tenders.any((t) => t.back != null) ?? false);
@@ -193,8 +205,8 @@ class _GiveBackSheetState extends ConsumerState<GiveBackSheet> {
   }
 
   Future<void> _found(bool went) => _approved(went ? tr('It went back') : tr('It did not go back'), (by) async {
-        await ref.read(giveBackProvider).settle(widget.billId, _paid, went: went, by: by);
-        return BackEnd(went, went ? null : tr('The payment stays on the bill.'));
+        final end = await ref.read(giveBackProvider).settle(widget.billId, _paid, went: went, by: by);
+        return BackEnd(end.given, end.given! ? null : tr('The payment stays on the bill.'));
       });
 
   @override
