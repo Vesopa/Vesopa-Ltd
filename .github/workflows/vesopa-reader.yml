@@ -47,7 +47,7 @@ jobs:
 
       - name: Google Wallet cards and written cards, on the runner
         run: |
-          for t in smart_tap tag; do
+          for t in smart_tap tag link_tag; do
             g++ -std=c++17 -Wall -Werror -fsanitize=address,undefined -I firmware/vesopa_reader test/${t}_test.cpp -o /tmp/${t}_test
             /tmp/${t}_test
           done

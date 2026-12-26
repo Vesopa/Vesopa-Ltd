@@ -64,6 +64,8 @@ keeps the `.bin` files as a download.
 - `ota_sign.h`: is an update genuine and newer? Tested by `test/ota_test.cpp`.
 - `smart_tap.h`: reads a membership card from Google Wallet. Tested by
   `test/smart_tap_test.cpp`.
+- `link_tag.h`: the reader as a tag that a phone opens a link from. Tested by
+  `test/link_tag_test.cpp`.
 - `tag.h`: writes a membership onto an NFC card and reads it. Tested by
   `test/tag_test.cpp`.
 
@@ -213,6 +215,30 @@ Classic with its factory keys (`tag.h`).
   kept offline like any other.
 - A chip whose id can be changed can still be copied. For anything worth money use
   NTAG 424 DNA (below).
+
+## Pay by bank (firmware 0.13.0)
+
+Owner, 2026-12-25: "it worked now add to the vesopa reader". **Open Banking's sandbox:
+test money only, at a test venue only** (`READER_TEST_OFFICES`). Back office, Devices >
+Vesopa Readers > **Pay by bank (test)**: the customer holds an unlocked phone on the
+reader, or scans the QR code on that page, and approves at a test bank.
+
+- The page and the payment are openbankingdemo.vesopa.com (`openbanking_demo/`). The Vesopa
+  server asks it for a link and asks how it stands (`vesopa_server/src/reader_bank.js`,
+  `OPENBANKING_DEMO_KEY` in its `.env`); the reader only gets the link:
+  `{"t":"job","kind":"link","url"}`.
+- The reader becomes a tag with that link on it (NFC Forum Type 4, read-only;
+  `link_tag.h`, and TgInitAsTarget in `pn532.h`), so the phone opens the page by itself.
+  It reads no cards meanwhile. It beeps when a phone has read the link.
+- The link is taken back as soon as a phone has the page open, on Cancel, and after ten
+  minutes. `{"t":"beep","outcome"}` tells the reader the end: one short beep for paid,
+  three for not.
+- What the reader says of the link is not how the payment went: that comes from the bank
+  site only. A reader before 0.13.0, or one that cannot offer the link, leaves the QR code.
+- A Cancel that comes after the customer has paid says paid.
+
+**Not yet tried with a real phone.** A phone reads a tag only while it is unlocked, and an
+iPhone shows a notice to tap (iPhone XS and newer).
 
 ## When a phone is not seen (firmware 0.12.4)
 

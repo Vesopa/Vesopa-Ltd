@@ -63,7 +63,9 @@
  *                                                  (15 minutes, once): typed
  *                                                  into the reader over USB
  *     POST /api/backoffice/readers/:id/jobs        a test read or payment
- *     GET  /api/backoffice/readers/:id/jobs/:job
+ *                                                  or `bank`: pay by bank, sandbox
+ *                                                  only (reader_bank.js)
+ *     GET  /api/backoffice/readers/:id/jobs/:job   and .../qr, its link as a QR code
  *     POST /api/backoffice/readers/:id/update      update its firmware over the
  *                                                  Wi-Fi (Go: /api/go/readers/:id/update);
  *                                                  "Update automatically" is
@@ -98,7 +100,7 @@ const creds = require('./reader_credentials');
 const staffCards = require('./reader_staff');
 const roles = require('./reader_roles');
 const { sunStore } = require('./reader_sun');
-const { readerUpdates } = require('./reader_firmware');
+const { readerUpdates, newer } = require('./reader_firmware');
 const { readerPolicy } = require('./reader_policy');
 const { applePasses, PASS_TEXT } = require('./reader_apple_pass');
 const { smartTaps, SMART_TAP_TEXT } = require('./reader_smart_tap');
@@ -107,9 +109,12 @@ const { newToken, urlOf, memberCardPage } = require('./reader_tags');
 const { readerAdminRoutes } = require('./reader_admin');
 const testCardList = require('./reader_test_cards');
 const { goDeviceNames } = require('./go_device_names');
+const qr = require('./qr');
 
 const ALIVE_MS = 30 * 1000;
 const JOB_MS = 5 * 60 * 1000;
+/** A pay by bank job waits for the customer and their bank; the link itself runs out after ten minutes. */
+const BANK_JOB_MS = 15 * 60 * 1000;
 const LOG_LINES = 300;
 const CODE_MS = 15 * 60 * 1000;
 const WAIT_MS = 20 * 1000;
@@ -332,7 +337,7 @@ async function venueNameOf(pool, office) {
   return (o && o.name) || office;
 }
 
-function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }), testCards = pool ? testCardList.testCardsFrom(pool) : async () => ({ prefixes: {}, cards: [] }), isTestOffice = testCardList.isTestOffice, firmware, passes = applePasses({ pool, now }), taps = smartTaps({ pool, now }), devices = deviceStore(pool, { now }), venueOfCard = (identity) => venueOfCardNumber(pool, identity), venueName = (office) => venueNameOf(pool, office), numberOf = (office, id) => cardNumberOf(pool, office, id), findMembers, policy = readerPolicy({ pool, now }) }) {
+function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), bank = require('./reader_bank'), bankPollMs = 1500, credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }), testCards = pool ? testCardList.testCardsFrom(pool) : async () => ({ prefixes: {}, cards: [] }), isTestOffice = testCardList.isTestOffice, firmware, passes = applePasses({ pool, now }), taps = smartTaps({ pool, now }), devices = deviceStore(pool, { now }), venueOfCard = (identity) => venueOfCardNumber(pool, identity), venueName = (office) => venueNameOf(pool, office), numberOf = (office, id) => cardNumberOf(pool, office, id), findMembers, policy = readerPolicy({ pool, now }) }) {
   const updates = readerUpdates({ store, firmware, now, policy, registered: (id) => !!(devices.get(id) || {}).registeredAt });
   const router = express.Router();
   router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers', '/api/go/credentials', '/api/backoffice/credentials', '/api/go/audit', '/api/backoffice/reader-audit', '/api/backoffice/reader-checkins', '/api/backoffice/reader-sun-keys'], readerRateLimit(limit));
@@ -369,11 +374,13 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   };
   const prune = (reader) => {
     const t = now();
-    for (const [jid, job] of reader.jobs) if (t - job.at > JOB_MS) reader.jobs.delete(jid);
+    for (const [jid, job] of reader.jobs) if (t - job.at > (job.kind === 'bank' ? BANK_JOB_MS : JOB_MS)) reader.jobs.delete(jid);
   };
   const nextJob = (reader) => [...reader.jobs.values()].find((j) => j.state === 'pending');
   const socketOpen = (reader) => !!(reader.socket && reader.socket.readyState === reader.socket.OPEN);
   const jobBody = (job) => {
+    // A phone that taps the reader opens the link (firmware 0.13.0): the reader needs to know no more.
+    if (job.kind === 'bank') return { id: job.id, kind: 'link', url: job.link, amount_minor: job.amount_minor, currency: job.currency, test: true };
     const m = { id: job.id, kind: job.kind, amount_minor: job.amount_minor, currency: job.currency, test: true };
     if (job.kind === 'identify') { m.purpose = job.purpose; if (job.prompt) m.prompt = job.prompt; }
     if (job.kind === 'write') Object.assign(m, { url: job.write.erase ? '' : urlOf(job.write.token), replace: job.write.replace });
@@ -483,7 +490,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     const cred = job.credential || {};
     const card = c.last4 ? `${c.scheme || 'card'} •••• ${c.last4}${c.wallet ? ' (phone)' : ''}` : cred.uid || (['uid', 'phone'].includes(cred.type) ? cred.value : null) || c.uid || null;
     logRead(reader, job.kind, {
-      kind: job.kind === 'pay' ? 'bank' : job.kind === 'write' ? 'write' : READ_KINDS[cred.type] || READ_KINDS[(r.credential || {}).type] || (c.phone ? 'phone' : c.uid ? 'card' : 'none'),
+      kind: job.kind === 'pay' || job.kind === 'bank' ? 'bank' : job.kind === 'write' ? 'write' : READ_KINDS[cred.type] || READ_KINDS[(r.credential || {}).type] || (c.phone ? 'phone' : c.uid ? 'card' : 'none'),
       outcome: r.outcome || r.status, reason: r.reason, message: r.message, number: job.identity, card,
     });
   }
@@ -537,6 +544,104 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     }
   }
 
+  // ---- Pay by bank, sandbox only (reader_bank.js) ---------------------------
+
+  const bankOpen = (job) => job.state !== 'done';
+  /** The reader stops offering the link; the payment itself goes on. */
+  function takeLinkBack(reader, job) {
+    if (job.tap !== 'on') return;
+    job.tap = 'off';
+    if (job.state === 'pending') { job.state = 'sent'; return; }
+    reader.cancelling.set(job.id, { at: now(), since: Date.now() });
+    sendTo(reader, { t: 'cancel', id: job.id });
+  }
+  /** What the reader says of a link it offered. It is not how the payment went: the QR code still works. */
+  function linkResult(reader, job, b) {
+    reader.seen = now();
+    job.tap = 'off';
+    if (b && b.status === 'error') job.tapNote = clamp(b.message, 140) || 'The reader could not offer the link';
+    return null;
+  }
+  function endBank(reader, job, result) {
+    takeLinkBack(reader, job);
+    job.state = 'done';
+    job.result = { test: true, ...result };
+    remember(reader, job);
+    // Heard and seen at the reader too: one short beep for paid, three for not.
+    if (['approved', 'declined'].includes(result.status) && job.newReader) sendTo(reader, { t: 'beep', outcome: result.status === 'approved' ? 'ok' : 'refused' });
+  }
+  const BANK_ENDS = {
+    paid: (s) => ({ status: 'approved', bank: { reference: clamp(s.reference, 60), status: clamp(s.bank_status, 12) } }),
+    refused: () => ({ status: 'declined', message: 'Not approved at the bank' }),
+    unsure: () => ({ status: 'error', message: 'The bank did not say whether it was paid' }),
+    expired: () => ({ status: 'timeout', message: 'Nobody paid in ten minutes' }),
+    cancelled: () => ({ status: 'cancelled' }),
+  };
+  function watchBank(reader, job) {
+    const look = async () => {
+      if (!bankOpen(job)) return;
+      let s;
+      try { s = await bank.status(job.bankId); } catch (e) {
+        // 404: that site restarted and forgot it, so it can no longer be paid. Anything else: ask again.
+        if (e.status === 404) s = { status: 'expired' };
+      }
+      if (!bankOpen(job)) return;
+      if (s) {
+        if (BANK_ENDS[s.status]) return endBank(reader, job, BANK_ENDS[s.status](s));
+        job.step = s.status;
+        if (s.status !== 'waiting') takeLinkBack(reader, job);
+      }
+      if (Date.now() - job.since > BANK_JOB_MS) return endBank(reader, job, BANK_ENDS.unsure());
+      setTimeout(look, bankPollMs).unref?.();
+    };
+    setTimeout(look, bankPollMs).unref?.();
+  }
+  /** Over at once for whoever pressed Cancel, unless the customer had already paid: then it says so. */
+  function cancelBank(reader, job) {
+    takeLinkBack(reader, job);
+    job.state = 'done';
+    job.result = { status: 'cancelled', test: true };
+    const settle = (tries) => bank.cancel(job.bankId).then((s) => {
+      if (s.status === 'paying' && tries) { setTimeout(() => settle(tries - 1), bankPollMs).unref?.(); return; }
+      if (s.status !== 'cancelled' && BANK_ENDS[s.status]) endBank(reader, job, BANK_ENDS[s.status](s));
+      else remember(reader, job);
+    }).catch((e) => {
+      if (e.status !== 404 && tries) { setTimeout(() => settle(tries - 1), bankPollMs).unref?.(); return; }
+      remember(reader, job);
+    });
+    settle(10);
+  }
+  async function addBankJob(office, id, jid, amount, res) {
+    if (!isTestOffice(office)) return res.status(403).json({ error: 'Pay by bank is only at a test venue for now (The Vesopa Kitchen).' });
+    if (!bank.enabled()) return res.status(503).json({ error: 'Pay by bank is not set up on this server.' });
+    const reader = readersOf(office).get(id);
+    reader.asking = reader.asking || new Set();
+    if (reader.asking.has(jid)) return res.status(409).json({ error: 'That payment is being started.' });
+    reader.asking.add(jid);
+    let made;
+    try {
+      made = await bank.create({ amountMinor: amount, shop: clamp(await venueName(office), 60) || 'Vesopa Demo' });
+    } catch (e) {
+      console.warn('[vesopa_reader] pay by bank:', e.message);
+      return res.status(502).json({ error: 'The pay by bank site did not answer. Try again.' });
+    } finally {
+      reader.asking.delete(jid);
+    }
+    // The reader offers the link from 0.13.0 on; with an older one, or one that is busy, there is the QR code.
+    const newReader = !newer('0.13.0', reader.fw || '0.0.0');
+    const free = ![...reader.jobs.values()].some((j) => j.state !== 'done');
+    const tap = newReader && free ? 'on' : 'off';
+    const job = {
+      id: jid, kind: 'bank', amount_minor: amount, currency: 'GBP', state: tap === 'on' ? 'pending' : 'sent', at: now(), since: Date.now(),
+      bankId: made.id, link: made.link, step: 'waiting', tap, newReader,
+      ...(tap === 'on' ? {} : { tapNote: newReader ? 'The reader is busy' : 'Tapping needs reader firmware 0.13.0' }),
+    };
+    reader.jobs.set(jid, job);
+    watchBank(reader, job);
+    wake(reader);
+    return res.json({ ok: true, job: publicJob(job) });
+  }
+
   /** A job's result from a reader: null when kept, else [http status, error]. */
   function takeResult(reader, jid, b) {
     const job = reader.jobs.get(clamp(jid, 40));
@@ -552,6 +657,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     // A tag's id or a SUN record is hex and may be all digits: it is checked on its own (cardOf, credentialOf).
     const scan = { ...(b || {}), credential: undefined, card: b && b.card && typeof b.card === 'object' ? { ...b.card, uid: undefined } : b && b.card };
     if (PANISH.test(JSON.stringify(scan))) return [400, 'A whole card number never leaves the reader.'];
+    if (job.kind === 'bank') return linkResult(reader, job, b);
     const status = clamp(b.status, 12);
     if (!STATES.has(status) || (status === 'written' && job.kind !== 'write')) return [400, 'How did it go?'];
     job.result = { status, card: cardOf(b.card), message: clamp(b.message, 140) || null, test: true };
@@ -858,6 +964,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
    */
   function cancelJob(reader, job) {
     if (job.state !== 'pending' && job.state !== 'sent') return;
+    if (job.kind === 'bank') { cancelBank(reader, job); return; }
     const held = job.state === 'sent';
     job.state = 'done';
     job.result = { status: 'cancelled', test: true };
@@ -870,6 +977,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   const publicJob = (job) => ({
     id: job.id, kind: job.kind, amount_minor: job.amount_minor, currency: job.currency, test: true,
     ...(job.kind === 'identify' ? { purpose: job.purpose } : {}),
+    ...(job.kind === 'bank' ? { link: job.link, step: job.step, tap: job.tap, tap_note: job.tapNote || null } : {}),
     state: job.state, result: job.result || null,
   });
 
@@ -911,14 +1019,14 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   });
 
   /** A job for a reader of this venue; answers like the route. go: from Vesopa Go itself. */
-  function addJob(office, id, b, res, { go = false } = {}) {
+  function addJob(office, id, b, res, { go = false, bankToo = false } = {}) {
     const kind = clamp(b.kind, 8);
     const jid = clamp(b.id, 40);
-    if (!ID.test(id) || !ID.test(jid) || !KINDS.has(kind)) return res.status(400).json({ error: 'Which job?' });
+    if (!ID.test(id) || !ID.test(jid) || !(KINDS.has(kind) || (bankToo && kind === 'bank'))) return res.status(400).json({ error: 'Which job?' });
     const amount = Number(b.amount_minor);
     const purpose = clamp(b.purpose, 8) || 'any';
     if (kind === 'identify' && !creds.PURPOSES.has(purpose)) return res.status(400).json({ error: 'What is the tap for?' });
-    if (kind === 'pay' && !(Number.isInteger(amount) && amount > 0 && amount <= 1000000)) {
+    if (['pay', 'bank'].includes(kind) && !(Number.isInteger(amount) && amount > 0 && amount <= 1000000)) {
       return res.status(400).json({ error: 'How much?' });
     }
     const reader = readersOf(office).get(id);
@@ -927,6 +1035,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     }
     if (updates.busy(reader)) return res.status(409).json({ error: 'The reader is updating. Try again in a minute.' });
     prune(reader);
+    if (kind === 'bank' && !reader.jobs.has(jid)) return addBankJob(office, id, jid, amount, res);
     if (!reader.jobs.has(jid)) {
       reader.jobs.set(jid, {
         id: jid, kind, amount_minor: kind === 'pay' ? amount : 0,
@@ -1205,6 +1314,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
             wallet: passes.enabled && !!r.passes,
             google_wallet: taps.enabled && !!r.smartTap,
             writes: !!r.writes,
+            pay_by_bank: isTestOffice(req.office) && bank.enabled(),
             taps: (r.taps || []).slice(0, 10),
             update: updates.view(row, r),
           };
@@ -1307,7 +1417,15 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     res.json({ code, expires_at: new Date(until).toISOString() });
   });
 
-  router.post('/api/backoffice/readers/:id/jobs', signedIn, backOffice, json, (req, res) => addJob(req.office, clamp(req.params.id, 40), req.body || {}, res));
+  router.post('/api/backoffice/readers/:id/jobs', signedIn, backOffice, json, (req, res, next) => Promise.resolve(addJob(req.office, clamp(req.params.id, 40), req.body || {}, res, { bankToo: true })).catch(next));
+
+  // The link as a QR code, for the customer to scan at the counter.
+  router.get('/api/backoffice/readers/:id/jobs/:job/qr', signedIn, backOffice, (req, res) => {
+    const reader = readersOf(req.office).get(clamp(req.params.id, 40));
+    const job = reader && reader.jobs.get(clamp(req.params.job, 40));
+    if (!job || job.kind !== 'bank') return res.status(404).json({ error: 'No such job.' });
+    res.set('Cache-Control', 'no-store').json({ svg: qr.svg(job.link, { size: 220 }) });
+  });
 
   router.get('/api/backoffice/readers/:id/jobs/:job', signedIn, backOffice, (req, res) => {
     const reader = readersOf(req.office).get(clamp(req.params.id, 40));

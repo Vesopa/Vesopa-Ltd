@@ -274,4 +274,52 @@ inline void release() {
   call(cmd, sizeof(cmd), r, sizeof(r), 200);
 }
 
+// ---- The chip as a tag (0.13.0, link_tag.h): a phone reads the reader ----------------------------
+
+// Starts waiting for a phone and comes straight back; tagHeld() says when one is there. Its own field is
+// off meanwhile, so nothing else can be read.
+inline bool tagWait() {
+  uint8_t r[4];
+  const uint8_t off[] = {0x32, 0x01, 0x00};
+  const uint8_t as[] = {0x12, 0x34};  // SetParameters: as after power-up (0x14), and an ISO 14443-4 card
+  if (call(off, sizeof(off), r, sizeof(r), 100) < 0 || call(as, sizeof(as), r, sizeof(r), 100) < 0) return false;
+  // TgInitAsTarget: passive, ISO 14443-4 only; ATQA 0004, id 08 + three bytes, SAK 20. No FeliCa, no
+  // general or historical bytes.
+  uint8_t cmd[38] = {0x8C, 0x05, 0x04, 0x00, 0x56, 0x53, 0x50, 0x20};
+  if (sendCommand(cmd, sizeof(cmd))) { deaf = 0; return true; }
+  if (deaf < 1000) deaf++;
+  return false;
+}
+inline bool tagHeld(uint32_t ms) {
+  if (!waitReady(ms)) return false;
+  static uint8_t r[MAXFRAME];
+  return readReply(0x8C, r, sizeof(r), 20) >= 1;
+}
+// One command from the phone; -1 when it has gone or says nothing for `ms`.
+inline int tagGet(uint8_t *out, size_t cap, uint32_t ms) {
+  const uint8_t cmd[] = {0x86};
+  static uint8_t r[MAXFRAME];
+  const int n = call(cmd, sizeof(cmd), r, sizeof(r), ms);
+  if (n < 1 || (r[0] & 0x3F) != 0 || (size_t)(n - 1) > cap) return -1;
+  memcpy(out, r + 1, n - 1);
+  return n - 1;
+}
+inline bool tagPut(const uint8_t *data, size_t len) {
+  if (len > 200) return false;
+  uint8_t cmd[201] = {0x8E}, r[2];
+  memcpy(cmd + 1, data, len);
+  return call(cmd, len + 1, r, sizeof(r), 500) >= 1 && (r[0] & 0x3F) == 0;
+}
+// Stops waiting (an ACK from this side ends whatever the chip is doing) and makes it a reader again.
+inline void tagEnd() {
+  static const uint8_t ack[] = {0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00};
+  Wire.beginTransmission(ADDR);
+  Wire.write(ack, sizeof(ack));
+  Wire.endTransmission();
+  delay(5);
+  const uint8_t as[] = {0x12, 0x14};
+  uint8_t r[4];
+  if (call(as, sizeof(as), r, sizeof(r), 100) < 0) call(as, sizeof(as), r, sizeof(r), 100);
+}
+
 }  // namespace pn532

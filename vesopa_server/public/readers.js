@@ -23,6 +23,7 @@ const READER_OWN = { vas: 'in Apple Wallet', gst: 'in Google Wallet', tag: 'on a
 function readerResultText(job) {
   const res = (job && job.result) || {};
   const c = res.card || {};
+  if (job && job.kind === 'bank') return readerBankText(job);
   const amount = job && job.kind === 'pay' && job.amount_minor ? ' £' + (job.amount_minor / 100).toFixed(2) : '';
   switch (res.status) {
     case 'approved':
@@ -40,6 +41,18 @@ function readerResultText(job) {
     case 'timeout': return 'No card was tapped in time';
     default: return (res.message || 'Something went wrong') + '';
   }
+}
+
+/** Pay by bank in Open Banking's sandbox (src/reader_bank.js): how it stands or ended. */
+function readerBankText(job) {
+  const res = job.result || {};
+  const sum = '£' + ((job.amount_minor || 0) / 100).toFixed(2);
+  if (res.status === 'approved') return 'Pay by bank ' + sum + ' paid (test money)' + (res.bank && res.bank.reference ? ', bank reference ' + res.bank.reference : '');
+  if (res.status === 'cancelled') return 'Pay by bank ' + sum + ' cancelled';
+  if (res.status) return 'Pay by bank ' + sum + ' not paid' + (res.message ? ': ' + res.message : '');
+  if (job.step === 'at_bank' || job.step === 'paying') return sum + ': the customer is at their bank…';
+  if (job.step === 'opened') return sum + ': the customer has the payment open…';
+  return sum + (job.tap === 'on' ? ': the customer taps their phone on the reader, or scans the code' : ': the customer scans the code') + (job.tap_note ? ' (' + job.tap_note + ')' : '');
 }
 
 /** The Stripe sandbox run of an approved test payment (src/reader_stripe_test.js), as HTML. */
@@ -142,7 +155,8 @@ function renderReaders() {
     + '</div>').join('');
   const r = readerPage.rows.find((x) => x.reader_id === readerPage.open);
   $('readers-actions').hidden = !r;
-  $('readers-cancel').hidden = !(r && (r.waiting || []).length);
+  $('readers-bank').hidden = !(r && r.pay_by_bank);
+  $('readers-cancel').hidden = !(r && (r.waiting || []).length) && !readerPage.job;
   $('readers-log-title').textContent = r ? 'Live log: ' + r.name + (r.online ? '' : ' (offline: the last lines it sent)') : '';
   // Role and buzzer (phase 4): an always-on reader listens for taps on its own.
   $('readers-setup').hidden = !r;
@@ -165,7 +179,7 @@ function renderReaders() {
   const recent = (r && r.recent) || [];
   $('readers-recent').innerHTML = recent.length
     ? '<h4 style="margin:12px 0 6px">Recent results</h4><table class="table small"><tbody>' + recent.map((h) => '<tr><td class="muted">'
-      + esc(new Date(h.at).toLocaleTimeString('en-GB')) + '</td><td>' + esc(h.kind === 'pay' ? 'Training payment' : h.kind === 'identify' ? 'Identify' : h.kind === 'write' ? 'Write' : 'Read') + '</td><td>'
+      + esc(new Date(h.at).toLocaleTimeString('en-GB')) + '</td><td>' + esc(h.kind === 'pay' ? 'Training payment' : h.kind === 'bank' ? 'Pay by bank' : h.kind === 'identify' ? 'Identify' : h.kind === 'write' ? 'Write' : 'Read') + '</td><td>'
       + esc(readerResultText(h)) + readerStripeHtml(r.reader_id, h) + '</td></tr>').join('') + '</tbody></table>' + tapsHtml
     : tapsHtml;
   // A pairing code that has been used (a new reader appeared) or has run out is taken off the page.
@@ -269,6 +283,46 @@ async function readerRun(kind) {
   }
 }
 
+/** Pay by bank (test): the reader hands the link to a phone that taps it; the QR code here is for any other. */
+async function readerBank() {
+  const id = readerPage.open;
+  if (!id || readerPage.job) return;
+  const v = Number(String(window.prompt('Pay by bank, test money only. Amount in £', '1.00') || '').replace(/[£\s]/g, ''));
+  if (!(v > 0 && v <= 10000)) return;
+  const amount = Math.round(v * 100);
+  const job = 'bo-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const at = '/backoffice/readers/' + encodeURIComponent(id) + '/jobs';
+  const out = $('readers-result');
+  const mine = readerPage.job = { reader: id, id: job, cancelled: false };
+  $('readers-cancel').hidden = false;
+  out.textContent = 'Asking the bank site…';
+  try {
+    let j = (await api(at, { method: 'POST', body: JSON.stringify({ id: job, kind: 'bank', amount_minor: amount }) })).job;
+    if (mine.cancelled) { readerLetGo(id, job); return; }
+    let code = '';
+    try { code = (await api(at + '/' + job + '/qr')).svg; } catch { /* the tap and the link still work */ }
+    const until = Date.now() + 16 * 60 * 1000;
+    while (!mine.cancelled && Date.now() < until) {
+      if (j.state === 'done') { out.textContent = readerBankText(j); return; }
+      const open = ['opened', 'at_bank', 'paying'].includes(j.step);
+      out.innerHTML = '<div>' + esc(readerBankText(j)) + '</div>'
+        + (open ? '' : '<div style="width:220px;margin:8px 0;background:#fff">' + code + '</div>');
+      await new Promise((r) => setTimeout(r, 1500));
+      try {
+        j = (await api(at + '/' + job)).job;
+      } catch (e) {
+        if (/no such job/i.test(e.message)) { out.textContent = e.message; return; }
+        // a moment without the network: the payment goes on, so ask again
+      }
+    }
+  } catch (e) {
+    if (!mine.cancelled) out.textContent = e.message;
+  } finally {
+    if (readerPage.job === mine) readerPage.job = null;
+    loadReaders().catch(() => {});
+  }
+}
+
 /** Tells the server a job is off, again if the network drops it. */
 async function readerLetGo(reader, job) {
   for (let i = 0; i < 6; i++) {
@@ -362,6 +416,7 @@ function bindReaders() {
     readerRefund(b.dataset.readerRefund, b.dataset.job);
   });
   $('readers-pay').addEventListener('click', () => readerRun('pay'));
+  $('readers-bank').addEventListener('click', () => readerBank());
   $('readers-refresh').addEventListener('click', () => loadReaders());
   $('readers-cancel').addEventListener('click', () => readerCancel());
   $('readers-rename').addEventListener('click', () => readerRename());

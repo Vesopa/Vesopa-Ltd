@@ -127,3 +127,71 @@ test('the site: pages, the cookie, and no other site may start or finish', async
   });
   assert.equal((await end.json()).ok, true);
 });
+
+const KEY = 'k'.repeat(32);
+async function site(t, status) {
+  const made = setup(status);
+  const server = createServer({ bank: made.bank, origin: 'https://demo.test', apiKey: KEY });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const at = `http://127.0.0.1:${server.address().port}`;
+  const go = (p, o) => fetch(at + p, { redirect: 'manual', ...o });
+  const api = async (p, form) => (await go(p, { method: form ? 'POST' : 'GET', headers: { authorization: `Bearer ${KEY}` }, body: form && new URLSearchParams(form) })).json();
+  const pay = (code) => go('/pay', { method: 'POST', headers: { origin: 'https://demo.test' }, body: new URLSearchParams({ p: code }) });
+  const back = async (start) => (await go('/finish', {
+    method: 'POST', headers: { origin: 'https://demo.test', cookie: start.headers.get('set-cookie').split(';')[0] }, body: new URLSearchParams(answer(start.headers.get('location'))),
+  })).json();
+  return { ...made, go, api, pay, back };
+}
+
+test('a till asks for £12.34 and hears that it is paid, once', async (t) => {
+  const { go, api, pay, back, calls, paid } = await site(t);
+  const r = await api('/api/requests', { amount_minor: 1234, shop: 'Bar <b>&' });
+  assert.match(r.link, /^https:\/\/demo\.test\/p\/[\w-]{22}$/);
+  assert.equal((await api(`/api/requests/${r.id}`)).status, 'waiting');
+  await go(`/p/${r.id}`, { method: 'HEAD' });
+  assert.equal((await api(`/api/requests/${r.id}`)).status, 'waiting');
+  const page = await (await go(`/p/${r.id}`)).text();
+  assert.match(page, /Pay £12\.34/);
+  assert.ok(page.includes('Bar &#60;b&#62;&#38;') && !page.includes('<b>'));
+  assert.equal((await api(`/api/requests/${r.id}`)).status, 'opened');
+  // Two phones open it: one pays, the other cannot.
+  const one = await pay(r.id), two = await pay(r.id);
+  assert.equal((await api(`/api/requests/${r.id}`)).status, 'at_bank');
+  assert.equal((await back(one)).title, '£12.34 test payment made');
+  assert.equal((await back(two)).ok, false);
+  assert.equal(paid(), 1);
+  assert.equal(JSON.parse(calls.find((c) => c.url.endsWith('/domestic-payments')).body).Data.Initiation.InstructedAmount.Amount, '12.34');
+  assert.deepEqual(await api(`/api/requests/${r.id}`), { id: r.id, status: 'paid', reference: 'pay-1', bank_status: 'ACSP' });
+  assert.equal((await api(`/api/requests/${r.id}/cancel`, {})).status, 'paid');
+  assert.match(await (await go(`/p/${r.id}`)).text(), /Already paid/);
+});
+
+test('cancelled at the till: the customer cannot pay it, even from the bank', async (t) => {
+  const { go, api, pay, back, paid } = await site(t);
+  const r = await api('/api/requests', { amount_minor: 100, shop: 'Bar' });
+  const start = await pay(r.id);
+  assert.equal((await api(`/api/requests/${r.id}/cancel`, {})).status, 'cancelled');
+  assert.match((await back(start)).text, /shop cancelled/);
+  assert.equal((await pay(r.id)).headers.get('location'), `/p/${r.id}?problem`);
+  assert.match(await (await go(`/p/${r.id}`)).text(), /Cancelled/);
+  assert.equal(paid(), 0);
+});
+
+test('only the back office may ask, and only for a real amount', async (t) => {
+  const { go, api } = await site(t);
+  assert.equal((await go('/api/requests', { method: 'POST', body: new URLSearchParams({ amount_minor: 1, shop: 'x' }) })).status, 401);
+  for (const amount_minor of ['0', '-5', '1.5', 'x', '1000001']) assert.ok((await api('/api/requests', { amount_minor, shop: 'x' })).error, amount_minor);
+  assert.equal((await go('/p/' + 'a'.repeat(22))).status, 404);
+  const none = createServer({ bank: setup().bank, origin: 'https://demo.test' });
+  await new Promise((r) => none.listen(0, '127.0.0.1', r));
+  t.after(() => { none.closeAllConnections(); none.close(); });
+  assert.equal((await fetch(`http://127.0.0.1:${none.address().port}/api/requests`, { method: 'POST', headers: { authorization: 'Bearer ' } })).status, 401);
+});
+
+test('a rejected payment is told to the till', async (t) => {
+  const { api, pay, back } = await site(t, 'RJCT');
+  const r = await api('/api/requests', { amount_minor: 100, shop: 'Bar' });
+  await back(await pay(r.id));
+  assert.equal((await api(`/api/requests/${r.id}`)).status, 'refused');
+});
