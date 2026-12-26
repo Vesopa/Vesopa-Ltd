@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../counter/ui/receipt_view.dart' show askManager;
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/session.dart';
 import '../../payments/stripe_machines.dart';
 import '../theme.dart';
@@ -151,6 +152,9 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_error != null) _load();
+    });
     final t = Theme.of(context).textTheme;
     final sandbox = _environment.isNotEmpty && _environment != 'live';
     final hasSimulated = _readers.any((r) => r['simulated'] == true);

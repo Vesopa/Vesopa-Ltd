@@ -13,8 +13,11 @@
 /// device_report).
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vesopa_go/data/connection.dart' show whenBack;
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -178,22 +181,28 @@ class _ReportsState extends ConsumerState<_Reports> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        // An iPad, either way up; a phone lying down is wide but has no height.
-        final beside = box.maxWidth >= 700 && box.maxHeight >= 440;
-        final list = ListenableBuilder(listenable: _desk, builder: (context, _) => _list(context, beside: beside));
-        if (!beside) return DeskLoader(desk: _desk, asksPin: false, builder: (_) => list);
-        return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(width: (box.maxWidth * 0.29).clamp(264.0, 320.0), child: list),
-          VerticalDivider(width: 1, thickness: 1, color: Theme.of(context).colorScheme.outlineVariant),
-          Expanded(
-            child: ColoredBox(
-              color: context.goDeep,
-              child: ReportPane(key: ValueKey('pane-$_open'), desk: _desk, id: _open, onOpen: (id) => setState(() => _open = id)),
-            ),
+  Widget build(BuildContext context) {
+    // The list's own "Try again", with no report open beside it or on top.
+    whenBack(ref, () {
+      if (!_desk.demo && _desk.catalogue.value == null) unawaited(_desk.loadCatalogue());
+    });
+    return LayoutBuilder(builder: (context, box) {
+      // An iPad, either way up; a phone lying down is wide but has no height.
+      final beside = box.maxWidth >= 700 && box.maxHeight >= 440;
+      final list = ListenableBuilder(listenable: _desk, builder: (context, _) => _list(context, beside: beside));
+      if (!beside) return DeskLoader(desk: _desk, asksPin: false, builder: (_) => list);
+      return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(width: (box.maxWidth * 0.29).clamp(264.0, 320.0), child: list),
+        VerticalDivider(width: 1, thickness: 1, color: Theme.of(context).colorScheme.outlineVariant),
+        Expanded(
+          child: ColoredBox(
+            color: context.goDeep,
+            child: ReportPane(key: ValueKey('pane-$_open'), desk: _desk, id: _open, onOpen: (id) => setState(() => _open = id)),
           ),
-        ]);
-      });
+        ),
+      ]);
+    });
+  }
 
   Widget _list(BuildContext context, {required bool beside}) {
     final all = _groups();

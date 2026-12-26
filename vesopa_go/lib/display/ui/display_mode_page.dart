@@ -904,7 +904,11 @@ class _DisplayModePageState extends ConsumerState<DisplayModePage> {
     Widget screen;
     // The adverts are read again; the till's own link comes back by itself.
     whenBack(ref, () {
-      if (_link != null) unawaited(_loadAdverts(once: true));
+      if (_problem != null) {
+        if (!_starting) unawaited(_start());
+      } else if (_link != null) {
+        unawaited(_loadAdverts(once: true));
+      }
     });
     if (_problem != null && _waits) {
       screen = ConnectionWait(again: _tryAgain);

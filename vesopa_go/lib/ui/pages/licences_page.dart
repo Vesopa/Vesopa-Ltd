@@ -19,6 +19,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/constants.dart' show goAppVersion;
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/session.dart';
 import '../theme.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -215,6 +216,9 @@ class _ThisDeviceState extends ConsumerState<_ThisDevice> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_error != null) _load();
+    });
     final t = Theme.of(context).textTheme;
     final s = ref.watch(tapProvider);
     final lic = _lic;

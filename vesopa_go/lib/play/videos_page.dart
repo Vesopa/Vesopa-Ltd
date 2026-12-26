@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/constants.dart' show apiBase;
 import '../data/api.dart';
+import '../data/connection.dart';
 import '../data/session.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
@@ -45,6 +46,9 @@ class _VenueVideosState extends ConsumerState<VenueVideos> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_error != null) _load();
+    });
     final v = _videos;
     if (_error != null) return ListTile(leading: const Icon(Icons.error_outline_rounded), title: Text(_error!));
     if (v == null) return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));

@@ -16,6 +16,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_go/counter/ui/card_pay_screen.dart';
 import 'package:vesopa_go/counter/ui/settings_page.dart';
+import 'package:vesopa_go/counter/ui/start_pages.dart';
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/connection.dart';
 import 'package:vesopa_go/data/models.dart';
@@ -418,6 +419,26 @@ void main() {
     await down(tester);
     expect(find.text('Card payments wait until it is back'), findsOneWidget);
     await close(tester);
+  });
+
+  testWidgets('on the PIN page it stands under the keys, which still sign a clerk on', (tester) async {
+    for (final size in const [phone, Size(375, 667), Size(844, 390)]) {
+      await open(tester, size: size, page: const LiteLockPage());
+      box.read(tapProvider.notifier).lock();
+      await tester.pump(const Duration(milliseconds: 300));
+      await down(tester);
+      final r = tester.getRect(bar);
+      // On its side the pad scrolls; the last row is read at the end of it.
+      if (size.height < 400) {
+        await tester.drag(find.text('5'), const Offset(0, -300));
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      for (final key in [find.text('8'), find.text('0'), find.byIcon(Icons.backspace_outlined)]) {
+        expect(tester.getRect(key).overlaps(r), isFalse, reason: '$key at $size: ${tester.getRect(key)}, the bar $r');
+      }
+      await back(tester);
+      await close(tester);
+    }
   });
 
   testWidgets('a screen with nothing to show waits, asks by itself, and has the bar to itself', (tester) async {
