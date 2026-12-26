@@ -3067,5 +3067,6 @@
  "Some of this bill was paid on another till. {0} is left to pay.": "Cafodd rhan o'r bil hwn ei thalu ar dil arall. Mae {0} ar ôl i'w dalu.",
  "The card terminal had no connection, so no card was asked for. Nothing was taken.": "Doedd gan y derfynell gardiau ddim cysylltiad, felly ni ofynnwyd am gerdyn. Ni chymerwyd dim.",
  "{0} is on {1} now. {2} paid on it here is not on its bill there.": "Mae {0} ar {1} nawr. Nid yw {2} a dalwyd arno yma ar ei fil yno.",
- "Unpaid bills on this device: {0}. They stay on it, and are back when it signs in to {1} again.": "Biliau heb eu talu ar y ddyfais hon: {0}. Maen nhw'n aros arni, a byddant yn ôl pan fydd yn mewngofnodi i {1} eto."
+ "Unpaid bills on this device: {0}. They stay on it, and are back when it signs in to {1} again.": "Biliau heb eu talu ar y ddyfais hon: {0}. Maen nhw'n aros arni, a byddant yn ôl pan fydd yn mewngofnodi i {1} eto.",
+ "{0} is on {1} now. {2} was given back here: check that it is not still paid there.": "Mae {0} ar {1} bellach. Rhoddwyd {2} yn ôl yma: gwiriwch nad yw'n dal wedi'i dalu yno."
 }

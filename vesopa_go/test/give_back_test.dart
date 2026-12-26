@@ -12,6 +12,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_go/counter/data/drawer.dart';
 import 'package:vesopa_go/counter/data/give_back.dart';
 import 'package:vesopa_go/counter/data/journal.dart';
+import 'package:vesopa_go/counter/data/lite_state.dart';
+import 'package:vesopa_go/counter/ui/pay_page.dart';
+import 'package:vesopa_go/counter/ui/quick_sale_page.dart';
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/demo_venue.dart';
 import 'package:vesopa_go/data/models.dart';
@@ -20,6 +23,7 @@ import 'package:vesopa_go/data/payloads.dart';
 import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/payments/payment_service.dart';
 import 'package:vesopa_go/ui/pages/bill.dart';
+import 'package:vesopa_go/ui/pages/give_back_sheet.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
 const _venue = Venue(name: 'The Vesopa Kitchen', office: 'kitchen@venue.test', mode: VenueMode.connected);
@@ -37,6 +41,9 @@ class _Api extends TapApi {
   /// What the back office has of the card payment.
   Map<String, dynamic> payment_ = {'state': 'paid', 'refunded_minor': 0, 'intent_id': 'pi_dojo'};
 
+  /// Waited for before a payment is looked up.
+  Completer<void>? look;
+
   /// Thrown for a refund, or waited for before it is answered.
   TapApiError? no;
   Completer<void>? wait;
@@ -46,7 +53,11 @@ class _Api extends TapApi {
   String? machine = 'waiting';
 
   @override
-  Future<Map<String, dynamic>> payment(String id) async => payment_;
+  Future<Map<String, dynamic>> payment(String id) async {
+    await look?.future;
+    return payment_;
+  }
+
   @override
   Future<Map<String, dynamic>> giveBack(String id, {required int amountMinor, required String approvedBy, required String reason}) async {
     asked.add('$id $amountMinor $approvedBy $reason');
@@ -354,6 +365,51 @@ void main() {
       expect(log(api)['items'], 'Card £20.00 (approved by Sam)');
     });
 
+    test('a manager says how it ended while it is looked up: that counts, whatever the look-up says', () async {
+      final back = GivingBack(id: 'r', reason: 'x', by: 'Alex', at: DateTime.now());
+      final t = _paid('machine', ref: _card, back: back);
+      for (final went in [true, false]) {
+        final api = load(_bill([t]))..look = Completer();
+        final looked = giving().check('b1', t, ask: false);
+        expect((await giving().settle('b1', t, went: went, by: 'Sam')).given, went);
+        expect([for (final x in bill()!.tenders) x.back], went ? isEmpty : [null]);
+        api.look!.complete();
+        await looked;
+        expect(bill()!.paidMinor, went ? 0 : 2000);
+      }
+      // It turned out not to have gone back before "It went back" was pressed.
+      load(_bill([_paid('machine', ref: _card)]));
+      expect((await giving().settle('b1', t, went: true, by: 'Sam')).given, isFalse);
+    });
+
+    test('a till took the table over: not given back from here, or said when it was', () async {
+      final t = _paid('machine', ref: _card);
+      void takenOver() {
+        final session = box.read(tapProvider.notifier);
+        // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+        session.state = box.read(tapProvider).copyWith(bills: {'b1': _bill(const [], held: 'Main till')});
+      }
+
+      // While the payment was looked up, before anything was asked for.
+      var api = load(_bill([t]))..look = Completer();
+      var end = give(t, BackWay.card);
+      await pumpEventQueue();
+      takenOver();
+      api.look!.complete();
+      expect(await end, isNull);
+      expect(api.asked, isEmpty, reason: 'the payment is on the till now');
+      // While the money was going back.
+      api = load(_bill([t]))..wait = Completer();
+      end = give(t, BackWay.card);
+      await pumpEventQueue();
+      takenOver();
+      api.wait!.complete();
+      expect((await end)!.given, isTrue);
+      expect(box.read(tapProvider).alerts, ['Table 4 is on Main till now. £20.00 was given back here: check that it is not still paid there.']);
+      await pumpEventQueue();
+      expect(log(api)['items'], 'Card £20.00 (approved by Sam)');
+    });
+
     test('one taken on a machine that must see the card again goes back there', () async {
       final t = _paid('machine', ref: _card);
       final api = load(_bill([t]))..payment_ = {'state': 'paid', 'refunded_minor': 0, 'intent_id': 'connect:tm:1'};
@@ -450,6 +506,52 @@ void main() {
       expect(find.text('Cash'), findsNothing, reason: 'the amount is another now');
       await press(tester, 'bill-pay');
       expect(find.text('Cash'), findsOneWidget);
+    });
+
+    testWidgets('Pay, pressed again while it is looked up, opens one sheet; found to have gone back, it is said', (tester) async {
+      final back = GivingBack(id: 'r', reason: 'x', by: 'Sam', at: DateTime.now());
+      final api = await open(tester, _bill([_paid('machine', ref: _card, back: back)]));
+      api.look = Completer();
+      final pay = find.byKey(const ValueKey('bill-pay'));
+      await tester.ensureVisible(pay);
+      await tester.tap(pay);
+      await tester.pump();
+      await tester.tap(pay);
+      await tester.pumpAndSettle();
+      expect(find.byType(GiveBackSheet), findsNothing);
+      expect(find.descendant(of: find.byType(SnackBar), matching: find.text('We do not know yet if it went back')), findsOneWidget);
+      api.look!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(GiveBackSheet), findsOneWidget);
+      await press(tester, 'give-back-close');
+      expect(find.byType(GiveBackSheet), findsNothing);
+      await tester.pump(const Duration(seconds: 5)); // the bar at the foot goes
+      await tester.pumpAndSettle();
+      api.payment_ = {'state': 'refunded', 'refunded_minor': 2000};
+      await tester.tap(pay);
+      await tester.pumpAndSettle();
+      expect(find.text('£20.00 given back · £60.00 left to pay'), findsOneWidget);
+      expect(find.text('Take payment £60.00'), findsOneWidget);
+    });
+
+    testWidgets('a quick sale on it asks about it before it takes the rest', (tester) async {
+      final back = GivingBack(id: 'r', reason: 'x', by: 'Sam', at: DateTime.now());
+      await open(tester, _bill([_paid('tap', ref: _stripe, back: back)]));
+      box.read(currentSaleProvider.notifier).show('b1');
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: box,
+        child: MaterialApp(theme: Tp.theme(Brightness.light), home: const Scaffold(body: QuickSalePage())),
+      ));
+      await press(tester, 'qs-5');
+      await press(tester, 'qs-00');
+      await press(tester, 'qs-charge');
+      expect(find.byType(PayPage), findsNothing);
+      expect(find.textContaining('We do not know yet if £20.00 went back'), findsOneWidget);
+      expect(bill()!.lines, hasLength(1), reason: 'nothing is added until it is settled');
+      await press(tester, 'give-back-stayed');
+      await press(tester, 'give-back-close');
+      expect(find.byType(PayPage), findsOneWidget);
+      expect(bill()!.dueMinor, 4500);
     });
 
     testWidgets('a manager who found that it did not go back keeps the payment', (tester) async {

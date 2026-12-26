@@ -81,6 +81,8 @@ class GiveBack {
       var machine = way == BackWay.machine;
       if (way == BackWay.card && !demo) {
         final seen = await _standing(t);
+        // Another device took the bill over meanwhile, and the payment with it.
+        if (_find(billId, t) == null) return null;
         if (seen.end != null) return await _settle(billId, t, _new(by, reason), seen.end!);
         machine = seen.machine;
       }
@@ -135,15 +137,13 @@ class GiveBack {
     }
   }
 
-  /// A manager has looked for it, in the card account or on the slip.
-  Future<void> settle(String billId, Tender t, {required bool went, required String by}) async {
+  /// A manager has looked for it, in the card account or on the slip: that
+  /// counts, also while it is being looked up here. Given only when it came off
+  /// for that.
+  Future<BackEnd> settle(String billId, Tender t, {required bool went, required String by}) async {
     final back = _find(billId, t)?.back;
-    if (back == null || !_running.add(t.id)) return;
-    try {
-      await _settle(billId, t, GivingBack(id: back.id, reason: back.reason, by: by, at: back.at), BackEnd(went));
-    } finally {
-      _running.remove(t.id);
-    }
+    if (back != null) await _settle(billId, t, GivingBack(id: back.id, reason: back.reason, by: by, at: back.at), BackEnd(went));
+    return BackEnd(back != null && went);
   }
 
   Future<BackEnd> _settle(String billId, Tender t, GivingBack back, BackEnd end) async {

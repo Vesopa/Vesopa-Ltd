@@ -2071,6 +2071,12 @@ class TapSession extends Notifier<TapState> {
       unawaited(_flushOutbox());
     }
     final bill = state.bills[billId];
+    if (bill != null && bill.heldBy != null) {
+      // Taken over while the money went back: only the bill there can say so.
+      final said = tr('{0} is on {1} now. {2} was given back here: check that it is not still paid there.', [bill.name, bill.heldBy, money(tender.totalMinor)]);
+      state = state.copyWith(alerts: [said, ...state.alerts]); // stays up until somebody presses OK
+      return;
+    }
     if (bill == null || !bill.tenders.any((t) => t.id == tender.id)) return;
     final rest = [for (final t in bill.tenders) if (t.id != tender.id) t];
     _put(bill.copyWith(
