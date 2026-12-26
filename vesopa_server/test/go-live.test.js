@@ -631,6 +631,20 @@ async function ordinaryKitchen() {
   ok('Android, and an iPhone with no boxes: one ordinary notification for each new order and each Ready');
   w.close();
 
+  // Firebase cannot be reached for a moment: the order is told of when it can be, once.
+  const f = await world();
+  f.phone(PHONE, 'android');
+  let down = 2;
+  f.answers.next = () => (down-- > 0 ? 'later' : 'ok');
+  f.db.tickets.push(ticket('a'));
+  f.live.touched(OFFICE);
+  await until('told', () => f.sent.some((s) => s.r === 'ok'));
+  f.live.touched(OFFICE);
+  await sleep(200);
+  assert.deepStrictEqual(f.sent.map((s) => s.r), ['later', 'later', 'ok']);
+  ok('a new order that Firebase could not take is tried again');
+  f.close();
+
   // Nobody was a kitchen screen for an hour: the next one is not told of all that came meanwhile.
   const l = await world();
   const d = l.phone(PHONE, 'android');
@@ -730,6 +744,10 @@ async function stuck() {
   assert.deepStrictEqual(m.sent[3].message.notification, { title: 'Ready to go out', body: 'Order 14 · Counter' });
   await m.minutes(1);
   assert.strictEqual(m.events().length, 4);
+  // Ready pressed on that box, which cannot say so: the phone that pressed it is not rung for it.
+  await m.live.act({ o: OFFICE, k: 'order', i: 'b', a: 'ready', d: bo.hash(IPHONE).slice(0, 10) });
+  await m.minutes(2);
+  assert.strictEqual(m.events().filter((e) => e === 'told').length, 2, 'its own press');
   // Switched off, or an EPOS: not a word.
   d.prefs = JSON.stringify({ kitchen: false });
   notices.changed(OFFICE);

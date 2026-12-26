@@ -425,19 +425,26 @@ function createGoLive({
       // Only what rings: in this look, or since the box that cannot say it was started.
       const stuck = box === 'stuck' && await rowOf(p.hash, 'orders');
       const since = stuck ? stuck.started_ms : box === 'none' && p.said ? at - 1 : Infinity;
-      await tellPlain(p, office, live.filter((o) => v.rang.get(o.id) > since && by.get(o.id) !== p.id), wordsOf);
+      if (since < Infinity) await tellPlain(p, office, live, { rang: v.rang, since, by, wordsOf });
     }));
   }
 
   const heard = new Set(); // `${hash}|${order}|${stage}`: said there in the ordinary way
-  async function tellPlain(phone, office, orders, wordsOf) {
+  const owed = new Set(); // the same: Firebase could not be reached with it
+  async function tellPlain(phone, office, orders, { rang, since, by, wordsOf }) {
     for (const o of orders) {
       const key = `${phone.hash}|${o.id}|${o.stage}`;
-      if (heard.has(key)) continue;
+      if (heard.has(key) || !(rang.get(o.id) > since || owed.has(key))) continue;
       heard.add(key);
       if (heard.size > 5000) heard.delete(heard.values().next().value);
+      if (by.get(o.id) === phone.id) continue; // its own press
       const result = await send(kitchenMessage(phone.token, { id: o.id, ...wordsOf(o) }), { which: 'go' });
+      owed.delete(key);
       if (['failed', 'later'].includes(result)) heard.delete(key);
+      if (result === 'later') {
+        owed.add(key);
+        if (now() - rang.get(o.id) < 5 * MIN) later(office, everyMs);
+      }
       if (result === 'gone') { // Vesopa Go is not on that phone any more
         await quiet('UPDATE bo_push_devices SET disabled_at = NOW() WHERE token_hash = ?', [phone.hash]);
         phones.delete(office);
