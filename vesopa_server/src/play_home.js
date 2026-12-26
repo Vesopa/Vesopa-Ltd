@@ -111,7 +111,7 @@ function homePage(base, { canSignIn = false } = {}) {
 <div><h2>Have a code?</h2><p>In Vesopa Play, on the till or in Vesopa Go, choose to use a phone instead. Type the code it shows.</p>
 <form action="${base}/connect" method="get"><input name="code" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD2345" aria-label="Code from the till" required><button class="btn ink" type="submit">Continue</button></form></div>
 ${canSignIn ? `<div><h2>No code?</h2><p>Sign in with your Vesopa account and choose your venue.</p><a class="btn ink big" href="${vesopa}">Connect with Vesopa</a></div>` : ''}
-</div><p class="need">Spotify Premium or an Apple Music subscription is needed. Music is played under your own account.</p></section>
+</div><p class="need">Vesopa Play is made by Vesopa for venues that use our tills. You sign in to Spotify, Apple or Amazon on their own pages. We never ask for those passwords. Spotify Premium or an Apple Music subscription is needed. Music is played under your own account.</p></section>
 <section class="paper music-band" id="music">${pic('bar', 1400, 1005, 'A speaker on a shelf in a pub, with the bar and a fire behind it.')}
 <div><h2>Your own music, from the till</h2><p>Connect the venue's account once. Then the team can choose the music, skip a song or turn it down, from the till or Vesopa Go.</p>
 <ul class="svc"><li><div class="mark"><img src="/play-assets/spotify-logo-black.svg" alt="Spotify" width="117" height="32"></div><p>Plays on any speaker that has Spotify: the bar, the garden or the till itself.</p></li>

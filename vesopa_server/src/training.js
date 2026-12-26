@@ -91,6 +91,39 @@ async function isTrainingPin(db, office, pin) {
 }
 
 /**
+ * Whether a payment was made with a test card, so no money came in: Vesopa Go's
+ * sandbox card reader and its pretend Tap to Pay say so in the reference
+ * (pay_page.dart). Only a card that says so: anything less certain is money,
+ * a deposit or a voucher somebody named "test:" among them.
+ */
+function isTestPayment(payment) {
+  return Boolean(payment) && payment.method === 'card' && String(payment.reference || '').startsWith('test:');
+}
+
+/**
+ * A finished sale that test cards paid the whole of. A bill still open is never
+ * one (it has no `closed_at`): it has to stay on the shared plan.
+ */
+function isTestCardSale(body) {
+  const paid = body && body.closed_at && Array.isArray(body.payments) ? body.payments : [];
+  return paid.length > 0 && paid.every(isTestPayment);
+}
+
+// The test card sales just thrown away. The member's points are asked for in a
+// request of their own straight after the sale, and that says nothing about how
+// it was paid. The last few are enough.
+const testSales = new Set();
+
+function rememberTestSale(id) {
+  if (!id) return;
+  testSales.add(String(id));
+  if (testSales.size > 500) testSales.delete(testSales.values().next().value);
+}
+
+/** Whether points are asked for a sale that a test card paid. */
+const wasTestSale = (orderId) => testSales.has(String(orderId || ''));
+
+/**
  * Whether a sale, a void or a bill is a training one.
  *
  * Either the till said so, or it was rung up by a training account -- the
@@ -103,10 +136,19 @@ async function isTrainingPin(db, office, pin) {
  * the practice venue's reports, tables and kitchen screens stayed empty. The
  * filter is for keeping practice out of a LIVE venue; a practice venue is
  * where it is meant to be written down.
+ *
+ * A sale paid with test cards alone is one too (2026-12-25): it was filed as an
+ * ordinary card sale, in the takings and the Z, though no money arrived.
  */
 async function isTrainingSale(db, office, body) {
   if (!body) return false;
   if (isPracticeOffice(office)) return false;
+  // First, as a newer Go marks its own as training: points may be asked for
+  // those too, by a loyalty card tapped after the sale.
+  if (isTestCardSale(body)) {
+    rememberTestSale(body.id);
+    return true;
+  }
   if (body.training === true || body.training === 1) return true;
   if (await isTrainingStaff(db, office, body.staff_id)) return true;
   if (await isTrainingPin(db, office, body.clerk_pin)) return true;
@@ -117,6 +159,8 @@ module.exports = {
   IGNORED,
   REFUSED,
   isPracticeOffice,
+  isTestPayment,
+  wasTestSale,
   tillUnderstandsTraining,
   isTrainingStaff,
   isTrainingPin,

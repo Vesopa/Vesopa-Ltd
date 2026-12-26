@@ -32,6 +32,8 @@ const licences = require('./licences');
 const { checkApproval, ApprovalError } = require('./go_approval');
 const { attachAccess, requirePermission } = require('./permissions');
 const goPlan = require('./go_plan');
+const { goDeviceNames } = require('./go_device_names');
+const notices = require('./go_notices');
 
 // 'terminal' since 2026-11-16: a card terminal for the venue's tills (src/go_terminal.js).
 const MODES = ['ask', 'epos', 'kitchen', 'display', 'terminal'];
@@ -191,6 +193,7 @@ function goModeRoutes({ pool, secret, auth }) {
          VALUES (?, ?, 'ask', ?, UTC_TIMESTAMP())
          ON DUPLICATE KEY UPDATE running = VALUES(running), running_at = VALUES(running_at)`,
         [req.office, device.id, running]);
+      notices.changed(req.office); // what it is told follows its mode (go_notices.js)
       res.json({ ok: true });
     } catch (e) { next(e); }
   });
@@ -279,11 +282,13 @@ function goModeRoutes({ pool, secret, auth }) {
       const [modes] = await pool.query(
         'SELECT device_id, mode, running, running_at, updated_by, updated_at FROM bo_go_device_modes WHERE office = ?', [office]);
       const byId = new Map(modes.map((m) => [String(m.device_id), m]));
+      // An iPad stored as an iPhone reads as an iPad (go_device_names.js).
+      const names = await goDeviceNames(pool, office);
       const devices = seats.filter((s) => s.device_id).map((s) => {
         const m = byId.get(String(s.device_id)) || {};
         return {
           device_id: String(s.device_id),
-          name: s.device_name || 'Vesopa Go',
+          name: names.of(s.device_name) || 'Vesopa Go',
           mode: MODES.includes(m.mode) ? m.mode : 'ask',
           running: m.running || null,
           running_at: m.running_at || null,
@@ -310,6 +315,7 @@ function goModeRoutes({ pool, secret, auth }) {
        VALUES (?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE mode = VALUES(mode), updated_by = VALUES(updated_by)`,
       [office, deviceId, mode, clamp(by, 191)]);
+    notices.changed(office);
   }
 
   router.get('/api/go/device-modes', auth, async (req, res, next) => {

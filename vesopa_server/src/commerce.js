@@ -116,6 +116,10 @@ function commerceRoutes({ pool, broadcast, secret }) {
       if (b.training === true || b.training === 1) {
         return res.status(409).json({ error: training.REFUSED, training: true });
       }
+      // Points for a sale a test card paid: no money came in, so none are given.
+      if (req.path === '/loyalty/points' && training.wasTestSale(b.order_id)) {
+        return res.status(409).json({ error: training.REFUSED, training: true });
+      }
       next();
     }
   );

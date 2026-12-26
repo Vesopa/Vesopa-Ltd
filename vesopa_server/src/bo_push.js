@@ -4,7 +4,8 @@
  *
  *   sales    every sale taken on a till: money in         (key reports.sales)
  *   refunds  a refund or a void rung on a till            (key reports.voids)
- *   offline  a till or a Vesopa Reader gone quiet          (key programming.devices)
+ *   offline  a till or a Vesopa Reader gone quiet, a customer
+ *            display that stopped working                  (key programming.devices)
  *   orders   a new dine-in, QR, online or kiosk order      (key dashboard.view)
  *   daily    the day's takings, once, late evening (UK)    (key reports.sales)
  *
@@ -14,11 +15,16 @@
  * "get the FCM configuration running"), and gets the same messages through
  * Firebase Cloud Messaging (loyalty_push.js sendFcm).
  *
- *   POST   /api/push/device        <- { token, platform, app }   (Vesopa Go)
+ *   POST   /api/push/device        <- { token, platform, app, app_version, device_id, mode, prefs }
+ *                                  -> { ok, ready, prefs, mode, sends }   (Vesopa Go)
  *   POST   /api/push/device/remove <- { token }
+ * What a Go device is told follows what it runs as and its own switches
+ * (go_notices.js); an older Go sends only the first three.
+ *
  * Web Push itself is loyalty_push.js's: the same VAPID keys, the same sender.
  * A person gets a kind only while their role has its key, checked when it is
- * sent, so a role changed today stops tonight's message.
+ * sent, so a role changed today stops tonight's message. The words are in the
+ * venue's language (venue_language.js), as those of the live boxes are.
  *
  *   GET    /api/push/config      -> { ready, publicKey }
  *   POST   /api/push/subscribe   <- { subscription, prefs }
@@ -29,16 +35,51 @@
 const crypto = require('crypto');
 const express = require('express');
 const { requireAuth, requireTerminal } = require('./auth');
+const tillSeats = require('./till_seats');
 const { parsePermissions } = require('./permissions');
 const push = require('./loyalty_push');
+const notices = require('./go_notices');
+const { goDeviceNames } = require('./go_device_names');
+const { languageOf } = require('./venue_language');
 
 const KINDS = { sales: 'reports.sales', refunds: 'reports.voids', offline: 'programming.devices', orders: 'dashboard.view', daily: 'reports.sales' };
 const ALL_ON = Object.fromEntries(Object.keys(KINDS).map((k) => [k, true]));
 const isMissing = (e) => e && (e.code === 'ER_NO_SUCH_TABLE' || e.errno === 1146);
 
+/**
+ * What go_notices.js needs to know of a device, added in place (2026-12-25). A
+ * database that refuses has them all as tills, as they were, and is asked again
+ * in ten minutes and not at every sale.
+ */
+let widened = null;
+const widen = (pool) => (widened ||= (async () => {
+  try {
+    for (const column of ['device_id VARCHAR(64)', 'seat_id CHAR(36)', 'mode VARCHAR(12)', 'app_version VARCHAR(20)']) {
+      await pool.query(`ALTER TABLE bo_push_devices ADD COLUMN ${column} NULL`)
+        .catch((e) => { if (e.code !== 'ER_DUP_FIELDNAME') throw e; });
+    }
+  } catch (e) {
+    console.warn('[bo_push] columns:', e.message);
+    setTimeout(() => { widened = null; }, 10 * 60 * 1000).unref?.();
+  }
+})());
+
+/**
+ * Browsers that an outage switched off (nine failures in a row did it, until
+ * 2026-12-25) are put back, once: a back office does not sign up again by itself,
+ * as Vesopa Go does each time it opens. The daily marks remember that it was done.
+ */
+async function putBack(pool) {
+  try {
+    const [mark] = await pool.query('INSERT IGNORE INTO bo_push_daily (office, day) VALUES (?, ?)', ['(put back after an outage)', '2026-12-25']);
+    if (!mark || mark.affectedRows !== 1) return;
+    await pool.query('UPDATE bo_push_subscriptions SET disabled_at = NULL, fail_count = 0 WHERE disabled_at IS NOT NULL AND fail_count >= 9');
+  } catch (e) { console.warn('[bo_push] put back:', e.message); }
+}
+
 let ensured = false;
 async function ensureTables(pool) {
-  if (ensured) return;
+  if (ensured) return widen(pool);
   await pool.query(`CREATE TABLE IF NOT EXISTS bo_push_subscriptions (
     id            INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     office        VARCHAR(190) NOT NULL,
@@ -79,8 +120,11 @@ async function ensureTables(pool) {
     PRIMARY KEY (office, day)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   ensured = true;
+  await putBack(pool);
+  return widen(pool);
 }
 
+const clamp = (s, n) => String(s ?? '').trim().slice(0, n);
 const hash = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const cleanPrefs = (p) => {
   const out = {};
@@ -99,12 +143,37 @@ const shortName = (name) => {
   if (parts.length < 2) return parts[0] || '';
   return `${parts[0][0].toUpperCase()}. ${parts[parts.length - 1]}`;
 };
-const tillName = (t) => {
-  const s = String(t || '').trim();
+const tillName = (t, say = SAY.en) => {
+  const s = String((say.names ? say.names.of(t) : t) || '').trim();
   if (!s) return '';
-  return /^\d+$/.test(s) ? `Till ${s}` : s;
+  return /^\d+$/.test(s) ? `${say.till} ${s}` : s;
 };
 const join = (...bits) => bits.filter(Boolean).join(' · ');
+
+/** The words this server writes. Welsh counts in the singular: "3 dilead". */
+const SAY = {
+  en: {
+    till: 'Till', table: 'Table', t: 'T', aTill: 'A till', minutes: 'min',
+    methods: { cash: 'Cash', card: 'Card', voucher: 'Voucher', gift_card: 'Gift card', account: 'Account', qr: 'QR' },
+    in: 'in', refund: 'Refund', void: 'Void', voids: 'voids', small: 'small voids',
+    earlier: { sales: 'earlier sales', refunds: 'earlier refunds' },
+    online: 'Online order', kiosk: 'Kiosk order', items: (n) => (n === 1 ? 'item' : 'items'),
+    offline: 'offline', reader: 'Vesopa Reader offline', since: 'Not heard from since it was last in use.',
+    display: 'Customer display not connected',
+    today: 'Today', sales: 'sales', last: 'vs last', days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  },
+  cy: {
+    till: 'Til', table: 'Bwrdd', t: 'B', aTill: 'Til', minutes: 'mun',
+    methods: { cash: 'Arian parod', card: 'Cerdyn', voucher: 'Taleb', gift_card: 'Cerdyn rhodd', account: 'Cyfrif', qr: 'QR' },
+    in: 'i mewn', refund: 'Ad-daliad', void: 'Dilead', voids: 'dilead', small: 'dileadau bach',
+    earlier: { sales: 'gwerthiant cynharach', refunds: 'ad-daliad cynharach' },
+    online: 'Archeb ar-lein', kiosk: 'Archeb ciosg', items: () => 'eitem',
+    offline: 'all-lein', reader: 'Vesopa Reader all-lein', since: 'Heb glywed ganddo ers iddo gael ei ddefnyddio ddiwethaf.',
+    display: 'Dangosydd cwsmer heb ei gysylltu',
+    today: 'Heddiw', sales: 'gwerthiant', last: 'o gymharu â dydd', days: ['Sul diwethaf', 'Llun diwethaf', 'Mawrth diwethaf', 'Mercher diwethaf', 'Iau diwethaf', 'Gwener diwethaf', 'Sadwrn diwethaf'],
+  },
+};
+const wordsFor = async (pool, office) => SAY[await languageOf(pool, office)] || SAY.en;
 
 /** May the person behind this subscription have this kind? Admins and people with no role: yes. */
 async function allowed(pool, sub, kind, cache) {
@@ -129,28 +198,47 @@ async function allowed(pool, sub, kind, cache) {
 
 /**
  * Tell the venue's people who asked for this kind. Never throws and never holds
- * up the request that caused it: call it without await.
+ * up the request that caused it: call it without await. `msg` may be a function
+ * of the venue's words (SAY).
  */
 async function notifyVenue(pool, office, kind, msg, { send = push.sendWebPush, sendFcm = push.sendFcm } = {}) {
   if (!pool || !office || !KINDS[kind]) return 0;
+  // With what its Go devices are called now: an old iPad's sales say "iPhone".
+  const said = typeof msg === 'function'
+    ? msg({ ...(await wordsFor(pool, office)), names: await goDeviceNames(pool, office) })
+    : msg;
   const [web, apps] = await Promise.all([
-    notifyBrowsers(pool, office, kind, msg, send),
-    notifyDevices(pool, office, kind, msg, sendFcm),
+    notifyBrowsers(pool, office, kind, said, send),
+    notifyDevices(pool, office, kind, said, sendFcm),
   ]);
   return web + apps;
 }
+
+/**
+ * One that did not take the message. Only a refusal about the device counts, never
+ * a fault of ours or of the push service's ('later', 'unsure'), and it is switched
+ * off only when nothing has reached it for a week: nine sales go by in ten minutes.
+ */
+const refused = (pool, table, id) => pool.query(
+  `UPDATE ${table} SET fail_count = fail_count + 1,
+          disabled_at = IF(fail_count >= 9 AND COALESCE(last_ok_at, created_at) < NOW() - INTERVAL 7 DAY, NOW(), disabled_at)
+    WHERE id = ?`, [id]);
 
 /** Vesopa Go phones and tablets, through FCM. */
 async function notifyDevices(pool, office, kind, msg, sendFcm) {
   try {
     if (!push.fcmReady('go')) return 0;
     await ensureTables(pool);
-    const [devs] = await pool.query(
+    const [found] = await pool.query(
       'SELECT * FROM bo_push_devices WHERE office = ? AND disabled_at IS NULL', [office]);
+    if (!found.length) return 0;
+    const devs = await notices.signedIn(pool, office, found);
+    if (devs.length < found.length) notices.changed(office);
+    const modes = await notices.modesOf(pool, office);
     const roles = new Map();
     let sent = 0;
     for (const d of devs) {
-      if (!readPrefs(d.prefs)[kind]) continue;
+      if (!notices.wants(d, kind, modes)) continue;
       if (!(await allowed(pool, d, kind, roles))) continue;
       const result = await sendFcm({ endpoint: d.token }, { title: msg.title, body: msg.body || '', url: msg.url || '/v2/', id: msg.tag || kind, kind }, { which: 'go' });
       if (result === 'ok') {
@@ -158,11 +246,7 @@ async function notifyDevices(pool, office, kind, msg, sendFcm) {
         await pool.query('UPDATE bo_push_devices SET last_ok_at = NOW(), fail_count = 0 WHERE id = ?', [d.id]);
       } else if (result === 'gone') {
         await pool.query('UPDATE bo_push_devices SET disabled_at = NOW() WHERE id = ?', [d.id]);
-      } else {
-        await pool.query(
-          'UPDATE bo_push_devices SET fail_count = fail_count + 1, disabled_at = IF(fail_count + 1 >= 9, NOW(), disabled_at) WHERE id = ?',
-          [d.id]);
-      }
+      } else if (result === 'failed') await refused(pool, 'bo_push_devices', d.id);
     }
     return sent;
   } catch (e) {
@@ -190,11 +274,7 @@ async function notifyBrowsers(pool, office, kind, msg, send) {
         await pool.query('UPDATE bo_push_subscriptions SET last_ok_at = NOW(), fail_count = 0 WHERE id = ?', [sub.id]);
       } else if (result === 'gone') {
         await pool.query('UPDATE bo_push_subscriptions SET disabled_at = NOW() WHERE id = ?', [sub.id]);
-      } else {
-        await pool.query(
-          'UPDATE bo_push_subscriptions SET fail_count = fail_count + 1, disabled_at = IF(fail_count + 1 >= 9, NOW(), disabled_at) WHERE id = ?',
-          [sub.id]);
-      }
+      } else if (result === 'failed') await refused(pool, 'bo_push_subscriptions', sub.id);
     }
     return sent;
   } catch (e) {
@@ -205,7 +285,46 @@ async function notifyBrowsers(pool, office, kind, msg, send) {
 
 // ---- The triggers ----------------------------------------------------------------
 
-const METHOD = { cash: 'Cash', card: 'Card', voucher: 'Voucher', gift_card: 'Gift card', account: 'Account', qr: 'QR' };
+/** How long ago a till says it was. Its own clock, UK time when it names no zone; not known is now. */
+function ageOf(at) {
+  if (!at) return 0;
+  const text = at instanceof Date ? at.toISOString() : String(at).trim().replace(' ', 'T');
+  if (/(Z|[+-]\d\d:?\d\d)$/i.test(text)) return Date.now() - Date.parse(text) || 0;
+  const uk = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/London' }).replace(' ', 'T');
+  return Date.parse(`${uk}Z`) - Date.parse(`${text}Z`) || 0;
+}
+
+// Sales and refunds that waited on a till or a phone with no internet all come at
+// once when it is back. From ten minutes old they are one message for each venue,
+// a minute later ("60 earlier sales · £512.40"), not one buzz each.
+const EARLIER = 10 * 60 * 1000;
+const EARLIER_WINDOW_MS = 60 * 1000;
+const earlier = new Map();
+function tellOrGather(pool, office, kind, { at, amount, terminal }, msg, opts = {}) {
+  if (!(ageOf(at) > EARLIER)) return notifyVenue(pool, office, kind, msg, opts);
+  const key = `${office}|${kind}`;
+  let b = earlier.get(key);
+  if (!b) {
+    b = { count: 0, sum: 0, tills: new Set(), first: msg };
+    earlier.set(key, b);
+    const flush = () => {
+      earlier.delete(key);
+      notifyVenue(pool, office, kind, b.count === 1 ? b.first : (say) => ({
+        title: join(`${b.count} ${say.earlier[kind]}`, money(b.sum)),
+        body: join(...[...b.tills].slice(0, 3).map((t) => tillName(t, say))),
+        url: '/v2/bill-report',
+        tag: `earlier-${kind}-${Date.now()}`,
+      }), opts);
+    };
+    b.timer = setTimeout(flush, opts.earlierMs ?? EARLIER_WINDOW_MS);
+    b.timer.unref?.();
+  }
+  b.count++;
+  b.sum += amount;
+  if (terminal) b.tills.add(String(terminal));
+  return Promise.resolve(0);
+}
+
 /**
  * A sale taken on a till: money in (owner, 2026-12-11: "after every
  * successful order ... money in and out show notifications"), as a bank app
@@ -214,24 +333,25 @@ const METHOD = { cash: 'Cash', card: 'Card', voucher: 'Voucher', gift_card: 'Gif
 function saleTaken(pool, order, opts) {
   const total = Number(order.total_minor) || 0;
   if (!order || !order.id || total <= 0) return Promise.resolve(0);
-  const methods = [...new Set((order.payments || []).map((p) => METHOD[p.method] || (p.method ? String(p.method) : '')).filter(Boolean))];
-  const table = order.table_number != null && String(order.table_number).trim() !== '' ? `T${order.table_number}` : '';
-  return notifyVenue(pool, order.email, 'sales', {
-    title: `${money(total)} in`,
-    body: join(methods.join(' + '), tillName(order.terminal), table, shortName(order.clerk_name)),
+  const methods = [...new Set((order.payments || []).map((p) => (p.method ? String(p.method) : '')).filter(Boolean))];
+  const table = order.table_number != null && String(order.table_number).trim() !== '' ? String(order.table_number) : '';
+  return tellOrGather(pool, order.email, 'sales', { at: order.closed_at, amount: total, terminal: order.terminal }, (say) => ({
+    title: `${money(total)} ${say.in}`,
+    body: join(methods.map((m) => say.methods[m] || m).join(' + '), tillName(order.terminal, say), table && `${say.t}${table}`, shortName(order.clerk_name)),
     url: '/v2/bill-report',
     tag: `sale-${order.id}`,
-  }, opts);
+  }), opts);
 }
 
 /** A refund newly recorded from a till. */
 function refundTaken(pool, ev, opts) {
-  return notifyVenue(pool, ev.office, 'refunds', {
-    title: `Refund ${money(Math.abs(Number(ev.amount_minor) || 0))}`,
-    body: join(tillName(ev.terminal), shortName(ev.staff_name), ev.reason),
+  const amount = Math.abs(Number(ev.amount_minor) || 0);
+  return tellOrGather(pool, ev.office, 'refunds', { at: ev.at, amount, terminal: ev.terminal }, (say) => ({
+    title: `${say.refund} ${money(amount)}`,
+    body: join(tillName(ev.terminal, say), shortName(ev.staff_name), ev.reason),
     url: '/v2/bill-report',
     tag: `refund-${ev.id}`,
-  }, opts);
+  }), opts);
 }
 
 // Small voids are a normal part of service: under £1 within ten minutes at
@@ -240,15 +360,17 @@ const SMALL_VOID = 100;
 const VOID_WINDOW_MS = 10 * 60 * 1000;
 const voidBuckets = new Map();
 function voidTaken(pool, v, opts = {}) {
-  const amount = Math.abs(Number(v.amount_minor) || 0);
-  const till = tillName(v.terminal);
-  if (amount >= SMALL_VOID) {
-    return notifyVenue(pool, v.office, 'refunds', {
-      title: `Void ${money(amount)}`,
-      body: join(till, v.reason),
+  // A payment given back on an open bill (Vesopa Go) is in the void log with
+  // nothing taken off: to the owner it is a refund, of that much.
+  const back = Math.abs(Number(v.given_back_minor) || 0);
+  const amount = back || Math.abs(Number(v.amount_minor) || 0);
+  if (back || amount >= SMALL_VOID) {
+    return notifyVenue(pool, v.office, 'refunds', (say) => ({
+      title: `${back ? say.refund : say.void} ${money(amount)}`,
+      body: join(tillName(v.terminal, say), v.reason),
       url: '/v2/bill-report',
       tag: `void-${v.id}`,
-    }, opts);
+    }), opts);
   }
   const key = `${v.office}|${v.terminal || ''}`;
   let b = voidBuckets.get(key);
@@ -257,12 +379,12 @@ function voidTaken(pool, v, opts = {}) {
     voidBuckets.set(key, b);
     const flush = () => {
       voidBuckets.delete(key);
-      notifyVenue(pool, v.office, 'refunds', {
-        title: b.count === 1 ? `Void ${money(b.sum)}` : `${b.count} voids ${money(b.sum)}`,
-        body: join(till, b.count === 1 ? b.reason : 'small voids'),
+      notifyVenue(pool, v.office, 'refunds', (say) => ({
+        title: b.count === 1 ? `${say.void} ${money(b.sum)}` : `${b.count} ${say.voids} ${money(b.sum)}`,
+        body: join(tillName(v.terminal, say), b.count === 1 ? b.reason : say.small),
         url: '/v2/bill-report',
         tag: `voids-${key}`,
-      }, opts);
+      }), opts);
     };
     b.timer = setTimeout(flush, opts.windowMs ?? VOID_WINDOW_MS);
     b.timer.unref?.();
@@ -280,47 +402,99 @@ function orderPlaced(pool, office, { id, table, total, lines, kind = 'order' }, 
   if (toldOrders.has(key)) return Promise.resolve(0);
   toldOrders.add(key);
   if (toldOrders.size > 5000) toldOrders.delete(toldOrders.values().next().value);
-  const where = table ? (/^\d+$/.test(String(table)) ? `Table ${table}` : String(table)) : (kind === 'kiosk' ? 'Kiosk order' : 'Online order');
-  return notifyVenue(pool, office, 'orders', {
-    title: join(where, money(total)),
-    body: lines ? `${lines} item${lines === 1 ? '' : 's'}` : '',
+  return notifyVenue(pool, office, 'orders', (say) => ({
+    title: join(table ? (/^\d+$/.test(String(table)) ? `${say.table} ${table}` : String(table)) : (kind === 'kiosk' ? say.kiosk : say.online), money(total)),
+    body: lines ? `${lines} ${say.items(lines)}` : '',
     url: kind === 'kiosk' ? '/v2/vesopa-express' : '/v2/dine-in/orders',
     tag: `order-${id}`,
-  }, opts);
+  }), opts);
 }
 
-function readerOffline(pool, reader, minutes, opts) {
-  return notifyVenue(pool, reader.office, 'offline', {
-    title: `Card reader offline · ${minutes} min`,
+async function readerOffline(pool, reader, minutes, opts) {
+  if (!(await missed(pool, reader.office, minutes * 60))) return 0;
+  return notifyVenue(pool, reader.office, 'offline', (say) => ({
+    title: `${say.reader} · ${minutes} ${say.minutes}`,
     body: reader.name && reader.name !== 'Vesopa Reader' ? `${reader.name} (${reader.id})` : String(reader.id),
     url: '/v2/devices',
     tag: `reader-${reader.id}`,
-  }, opts);
+  }), opts);
+}
+
+/** Whether there is any such row. What cannot be read is none. */
+async function any(pool, sql, args) {
+  try { return (await pool.query(sql, args))[0].length > 0; } catch (e) {
+    if (!isMissing(e)) console.warn('[bo_push] at work:', e.message);
+    return false;
+  }
 }
 
 /**
- * Tills in use that have gone quiet: last seen 3 to 30 minutes ago, told once
- * per quiet spell, and again only after the till has been back.
+ * Something was sold, or an open bill changed, in the last `seconds` (half an hour):
+ * the venue is at work. By this server's clock (created_at): a till's own may name
+ * no time zone.
  */
-function startOfflineSweep({ pool, every = 60 * 1000, opts } = {}) {
+const trading = async (pool, office, seconds = 30 * 60) =>
+  await any(pool, 'SELECT 1 FROM epos_orders WHERE email = ? AND closed_at > NOW() - INTERVAL 1 DAY AND created_at > NOW() - INTERVAL ? SECOND LIMIT 1', [office, seconds])
+    || any(pool, 'SELECT 1 FROM epos_open_bills WHERE office = ? AND updated_at > NOW() - INTERVAL ? SECOND LIMIT 1', [office, seconds]);
+
+/**
+ * Is a till or a reader that went quiet `seconds` ago missed? At closing time
+ * everything is switched off, and a till says nothing of it: from here it looks like
+ * one that lost its power. The others have gone on since (not in its own last
+ * minute), or the venue was still selling a week ago in the hour that comes.
+ */
+const missed = async (pool, office, seconds) =>
+  await trading(pool, office, Math.max(60, seconds - 60))
+    || any(pool, `SELECT 1 FROM epos_orders WHERE email = ? AND closed_at BETWEEN NOW() - INTERVAL 8 DAY AND NOW() - INTERVAL 6 DAY
+        AND created_at BETWEEN NOW() - INTERVAL 7 DAY AND NOW() - INTERVAL 7 DAY + INTERVAL 1 HOUR LIMIT 1`, [office]);
+
+/**
+ * A customer display stopped working beside its till (display_link.js; the owner,
+ * 2026-12-25: "Only if it stops working"). For the venue's Vesopa Go EPOS devices,
+ * and only while it is trading: at closing time everything is switched off.
+ */
+async function displayLost(pool, office, { device, name }, { sendFcm = push.sendFcm } = {}) {
+  if (!pool || !office || !(await trading(pool, office))) return 0;
+  const say = await wordsFor(pool, office);
+  return notifyDevices(pool, office, 'offline', { title: say.display, body: clamp(name, 80), url: '/v2/devices', tag: `display-${clamp(device, 64)}` }, sendFcm);
+}
+
+/**
+ * Tills in use that have gone quiet: not heard from for 5 to 30 minutes, told once
+ * per quiet spell, and again only after the till has been back. A running till
+ * checks its licence seat every two minutes (GET /till/seat); its row in bo_devices
+ * is written only when it starts. Vesopa Go is not one: a phone sleeps. Nor is one
+ * told of that was switched off at closing time (missed).
+ *
+ * `settleMs`: after a restart of this server the tills have not all called yet, and
+ * one that was told of before it is not told of again.
+ */
+const QUIET_AFTER = 5 * 60;
+function startOfflineSweep({ pool, every = 60 * 1000, settleMs = 3 * 60 * 1000, opts } = {}) {
   const told = new Set();
+  const settled = Date.now() + settleMs;
+  // The till said that it was closing: its row says so.
+  const closed = async (r) => {
+    try {
+      const [rows] = await pool.query('SELECT 1 FROM bo_devices WHERE office = ? AND device_id = ? AND online = 0', [r.office, r.device_id]);
+      return rows.length > 0;
+    } catch { return false; }
+  };
   const sweep = async () => {
     try {
-      const [rows] = await pool.query(
-        `SELECT office, device_id, name, TIMESTAMPDIFF(SECOND, last_seen_at, NOW()) AS quiet
-           FROM bo_devices
-          WHERE kind = 'till' AND last_seen_at > NOW() - INTERVAL 30 MINUTE`);
-      for (const r of rows) {
-        const key = `${r.office}|${r.device_id}`;
-        if (Number(r.quiet) <= 180) { told.delete(key); continue; }
+      for (const r of await tillSeats.tillsHeard(pool, 30)) {
+        const key = `${r.office}|${r.id}`;
+        const quiet = Number(r.quiet);
+        if (quiet <= QUIET_AFTER) { told.delete(key); continue; }
         if (told.has(key)) continue;
         told.add(key);
-        notifyVenue(pool, r.office, 'offline', {
-          title: `${r.name || 'A till'} offline · ${Math.round(Number(r.quiet) / 60)} min`,
-          body: 'Not heard from since it was last in use.',
+        if (Date.now() < settled || await closed(r) || !(await missed(pool, r.office, quiet))) continue;
+        notifyVenue(pool, r.office, 'offline', (say) => ({
+          title: `${r.device_name || say.aTill} ${say.offline} · ${Math.round(quiet / 60)} ${say.minutes}`,
+          body: say.since,
           url: '/v2/devices',
-          tag: `till-${r.device_id}`,
-        }, opts);
+          tag: `till-${r.device_id || r.id}`,
+        }), opts);
       }
     } catch (e) {
       if (!isMissing(e)) console.warn('[bo_push] offline sweep:', e.message);
@@ -340,7 +514,6 @@ function ukNow(at = new Date()) {
 }
 
 const DAILY_AT = 23 * 60 + 20; // 23:20 UK
-const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** The day's takings, once per venue per day, for venues that sold something. */
 async function dailySummary({ pool, at = new Date(), opts } = {}) {
@@ -348,10 +521,13 @@ async function dailySummary({ pool, at = new Date(), opts } = {}) {
   if (minutes < DAILY_AT) return 0;
   try {
     await ensureTables(pool);
-    const [venues] = await pool.query(
+    // Two reads: a venue may have only browsers, or only Vesopa Go.
+    const [browsers] = await pool.query(
       'SELECT DISTINCT office FROM bo_push_subscriptions WHERE disabled_at IS NULL');
+    const [devices] = await pool.query(
+      "SELECT DISTINCT office FROM bo_push_devices WHERE disabled_at IS NULL AND app = 'go'");
     let told = 0;
-    for (const { office } of venues) {
+    for (const office of new Set([...browsers, ...devices].map((r) => r.office))) {
       const [[today]] = await pool.query(
         `SELECT COUNT(*) AS sales, COALESCE(SUM(total_minor), 0) AS gross FROM epos_orders
           WHERE email = ? AND closed_at IS NOT NULL AND closed_at >= CURDATE()`, [office]);
@@ -364,13 +540,13 @@ async function dailySummary({ pool, at = new Date(), opts } = {}) {
             AND closed_at >= CURDATE() - INTERVAL 7 DAY AND closed_at < CURDATE() - INTERVAL 6 DAY`, [office]);
       const was = Number(before.gross);
       const change = was ? ((Number(today.gross) - was) / was) * 100 : null;
-      const weekday = DAY_NAMES[new Date(`${day}T12:00:00Z`).getUTCDay()];
-      await notifyVenue(pool, office, 'daily', {
-        title: `Today ${money(today.gross)}`,
-        body: join(`${Number(today.sales)} sales`, change === null ? '' : `${change >= 0 ? '▲' : '▼'}${Math.abs(change).toFixed(0)}% vs last ${weekday}`),
+      const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
+      await notifyVenue(pool, office, 'daily', (say) => ({
+        title: `${say.today} ${money(today.gross)}`,
+        body: join(`${Number(today.sales)} ${say.sales}`, change === null ? '' : `${change >= 0 ? '▲' : '▼'}${Math.abs(change).toFixed(0)}% ${say.last} ${say.days[weekday]}`),
         url: '/v2/',
         tag: `daily-${day}`,
-      }, opts);
+      }), opts);
       told++;
     }
     return told;
@@ -474,20 +650,49 @@ function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
     } catch (e) { next(e); }
   });
 
-  // Vesopa Go: its FCM token, under the signed-in person or the device's venue.
+  /**
+   * What this device is, on its row: never a reason to refuse its token. Any other
+   * token of the same device is one Firebase has replaced. Answers what was kept.
+   */
+  async function remember(office, tokenHash, d) {
+    try {
+      await pool.query('UPDATE bo_push_devices SET device_id = ?, seat_id = ?, mode = ?, app_version = ? WHERE token_hash = ?',
+        [d.device_id, d.seat_id, d.mode, d.app_version, tokenHash]);
+      if (d.device_id) {
+        const [others] = await pool.query(
+          "SELECT id, token_hash FROM bo_push_devices WHERE office = ? AND device_id = ? AND token_hash <> ? AND app = 'go' AND disabled_at IS NULL",
+          [office, d.device_id, tokenHash]);
+        for (const o of others) {
+          await pool.query('UPDATE bo_push_devices SET disabled_at = NOW() WHERE id = ?', [o.id]);
+          await notices.changed(office, { moved: [o.token_hash, tokenHash] });
+        }
+      }
+      return d;
+    } catch (e) {
+      console.warn('[bo_push] device:', e.message);
+      return {};
+    }
+  }
+
+  // Vesopa Go: its FCM token, under the signed-in person or the device's venue,
+  // with what it runs as and its switches.
   router.post('/push/device', sessionOrTill, express.json(), async (req, res, next) => {
     try {
-      const token = String((req.body && req.body.token) || '').trim();
-      const platform = String((req.body && req.body.platform) || '').toLowerCase();
-      const app = String((req.body && req.body.app) || 'go').toLowerCase().slice(0, 16);
+      const b = req.body || {};
+      const token = String(b.token || '').trim();
+      const platform = String(b.platform || '').toLowerCase();
+      const app = String(b.app || 'go').toLowerCase().slice(0, 16);
       if (!FCM_TOKEN.test(token)) return res.status(400).json({ error: 'That is not a notification token.' });
       if (!['android', 'ios'].includes(platform)) return res.status(400).json({ error: 'Platform must be android or ios.' });
       await ensureTables(pool);
       const office = await deviceOffice(req);
       if (!office) return res.status(401).json({ error: 'Not signed in' });
       const person = req.user && !req.user.scope ? req.user : null;
-      const [[had]] = await pool.query('SELECT prefs FROM bo_push_devices WHERE token_hash = ? AND office = ?', [hash(token), office]);
-      const prefs = req.body.prefs ? cleanPrefs(req.body.prefs) : (had ? readPrefs(had.prefs) : { ...ALL_ON });
+      const [[was]] = await pool.query('SELECT * FROM bo_push_devices WHERE token_hash = ?', [hash(token)]);
+      // What it chose in another venue is not this one's.
+      const had = was && notices.sameVenue(was.office, office) ? was : null;
+      const clean = app === 'go' ? notices.switches : (p) => (typeof p === 'string' ? readPrefs(p) : cleanPrefs(p));
+      const prefs = clean(b.prefs || (had && had.prefs) || {});
       await pool.execute(
         `INSERT INTO bo_push_devices (office, user_id, role, app, platform, token, token_hash, prefs)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -495,15 +700,33 @@ function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
            app = VALUES(app), platform = VALUES(platform), prefs = VALUES(prefs), disabled_at = NULL, fail_count = 0`,
         [office, person ? String(person.sub ?? '').slice(0, 64) || null : null, person ? String(person.role || '').slice(0, 32) || null : null,
           app, platform, token, hash(token), JSON.stringify(prefs)]);
-      res.status(201).json({ ok: true, prefs, ready: push.fcmReady('go') });
+      if (was && !had) await notices.changed(was.office, { left: hash(token) });
+      const seat = await notices.seatOf(pool, req);
+      const kept = await remember(office, hash(token), {
+        device_id: seat.device || clamp(b.device_id, 64) || (had && had.device_id) || null,
+        seat_id: seat.seat,
+        // Not known yet, or an older Go: what it said last stands.
+        mode: notices.MODES.includes(b.mode) ? b.mode : (had && had.mode) || null,
+        app_version: clamp(b.app_version, 20) || (had && had.app_version) || null,
+      });
+      notices.changed(office);
+      const device = { app, prefs, ...kept };
+      const modes = await notices.modesOf(pool, office);
+      res.status(201).json({
+        ok: true, ready: push.fcmReady('go'), prefs,
+        mode: notices.modeOf(device, modes), sends: notices.KINDS.filter((k) => notices.wants(device, k, modes)),
+      });
     } catch (e) { next(e); }
   });
 
   router.post('/push/device/remove', sessionOrTill, express.json(), async (req, res, next) => {
     try {
       await ensureTables(pool);
-      await pool.execute('UPDATE bo_push_devices SET disabled_at = NOW() WHERE token_hash = ? AND office = ?',
-        [hash(String((req.body && req.body.token) || '')), await deviceOffice(req)]);
+      const tokenHash = hash(String((req.body && req.body.token) || ''));
+      const office = await deviceOffice(req);
+      await pool.execute('UPDATE bo_push_devices SET disabled_at = NOW() WHERE token_hash = ? AND office = ?', [tokenHash, office]);
+      // Its boxes went with the sign-out, so what is kept of them goes too.
+      await notices.changed(office, { left: tokenHash });
       res.json({ ok: true });
     } catch (e) { next(e); }
   });
@@ -535,7 +758,7 @@ function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
 
 module.exports = {
   boPushRoutes, notifyVenue, refundTaken, voidTaken, orderPlaced, readerOffline,
-  saleTaken, startOfflineSweep, dailySummary, startDailySummary, shortName, KINDS, ukNow,
-  // For the live boxes (go_live.js): the same phones, the same people, the same choices.
-  deviceAuth, ensureTables, readPrefs, allowed, hash, FCM_TOKEN,
+  saleTaken, displayLost, startOfflineSweep, dailySummary, startDailySummary, shortName, KINDS, ukNow,
+  // For the live boxes (go_live.js): the same phones and the same people.
+  deviceAuth, ensureTables, allowed, hash, FCM_TOKEN,
 };

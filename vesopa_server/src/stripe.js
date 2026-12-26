@@ -22,12 +22,14 @@ const stripe = require('./stripe_client');
 const { goOptionsFor } = require('./go_options');
 const { requireAuth, requireTerminal } = require('./auth');
 const { attachAccess, requirePermission } = require('./permissions');
+const { cardAsks, TOO_LATE } = require('./card_asks');
 
 const USES = ['tap', 'online', 'memberships'];
 
 function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, capCheck = null, onEvent = null }) {
   // Helpers a stand-in client (tests) leaves out come from the real one.
   client = { ...stripe, ...client };
+  const asks = cardAsks(pool);
   const router = express.Router();
   const auth = requireAuth(secret);
   const attach = attachAccess({ pool });
@@ -113,6 +115,35 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
   const fail = (res, e, next) => (e instanceof stripe.StripeError
     ? res.status(e.status >= 500 ? 502 : e.status).json({ error: e.message, code: e.code })
     : next(e));
+
+  /**
+   * Whether Stripe answered and said no, so nothing of it can happen later.
+   * Two of its refusals are not that: the same payment is still being made,
+   * and a reader that may have heard it and did not say.
+   */
+  const NOT_SURE = new Set(['idempotency_key_in_use', 'terminal_reader_timeout']);
+  const saidNo = (e) => e instanceof stripe.StripeError && e.status >= 400 && e.status < 500 && !NOT_SURE.has(e.code);
+
+  /**
+   * Run [start] for the id the device gave this payment (none from an older
+   * Go: started as it always was). One already started is answered, never
+   * started twice; one the device was told never arrived is refused.
+   */
+  async function onceFor(req, res, start) {
+    const id = String((req.body && req.body.id) || '');
+    if (!asks.valid(id)) return start('');
+    const done = await asks.begin(req.office, id);
+    if (!done) return res.status(503).json({ error: 'That payment is still being started.' });
+    try {
+      if (asks.isClosed(req.office, id)) return res.status(409).json({ error: TOO_LATE, started: false });
+      const had = await asks.find(req.office, id);
+      // Google Pay asked again is Stripe's to answer: one token, one charge.
+      if (had && had.reader) {
+        return had.refused ? res.status(409).json({ error: TOO_LATE, started: false }) : res.json({ id: had.payment_id, reader: had.reader });
+      }
+      return await start(id);
+    } finally { done(); }
+  }
 
   // ---- Back office ------------------------------------------------------------
 
@@ -318,16 +349,27 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       const token = String((req.body && req.body.token) || '');
       if (!Number.isInteger(amount) || amount < 30) return res.status(400).json({ error: 'At least 30p.' });
       if (!/^tok_\w{4,}$/.test(token)) return res.status(400).json({ error: 'Google Pay gave no card.' });
-      if (!(await withinCap(req, res, row, amount))) return;
-      const pi = await client.createWalletPayment(row.account_id, {
-        amountMinor: amount,
-        token,
-        reference: req.body.reference ? String(req.body.reference).slice(0, 80) : undefined,
-        description: 'Vesopa Go, Google Pay',
-      }, client.optsFor(row));
-      if (pi.status === 'succeeded') return res.status(201).json({ id: pi.id, status: pi.status });
-      await client.cancelPayment(row.account_id, pi.id, client.optsFor(row)).catch(() => {});
-      res.status(402).json({ error: 'The bank wants a check Go cannot show. Nothing was taken. Use another way to pay.' });
+      await onceFor(req, res, async (id) => {
+        if (!(await withinCap(req, res, row, amount))) return;
+        // Written down first: this one charges the card as it is made.
+        if (id) await asks.save(req.office, id);
+        let pi;
+        try {
+          pi = await client.createWalletPayment(row.account_id, {
+            amountMinor: amount,
+            token,
+            reference: req.body.reference ? String(req.body.reference).slice(0, 80) : undefined,
+            description: 'Vesopa Go, Google Pay',
+          }, client.optsFor(row));
+        } catch (e) {
+          if (id && saidNo(e)) await asks.refuse(req.office, id);
+          throw e;
+        }
+        if (id) await asks.save(req.office, id, { paymentId: pi.id });
+        if (pi.status === 'succeeded') return res.status(201).json({ id: pi.id, status: pi.status });
+        await client.cancelPayment(row.account_id, pi.id, client.optsFor(row)).catch(() => {});
+        res.status(402).json({ error: 'The bank wants a check Go cannot show. Nothing was taken. Use another way to pay.' });
+      });
     } catch (e) { fail(res, e, next); }
   });
 
@@ -418,13 +460,13 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       const b = req.body || {};
       const simulated = b.simulated === true;
       if (simulated && client.environmentOf(row.environment) === 'live') {
-        return res.status(400).json({ error: 'A simulated reader is for the sandbox only.' });
+        return res.status(400).json({ error: 'A simulated card machine is for the sandbox only.' });
       }
       const code = simulated ? 'simulated-wpe' : String(b.registration_code || '').trim();
-      if (!code) return res.status(400).json({ error: 'Type the code the reader shows.' });
+      if (!code) return res.status(400).json({ error: 'Type the code the card machine shows.' });
       const r = await client.registerReader(row.account_id, {
         code,
-        label: String(b.label || (simulated ? 'Test reader' : '')).slice(0, 60),
+        label: String(b.label || (simulated ? 'Test card machine' : '')).slice(0, 60),
         location: row.location_id,
       }, client.optsFor(row));
       res.status(201).json(readerView(r));
@@ -437,7 +479,7 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       const row = await tapReady(req, res);
       if (!row) return;
       const label = String((req.body || {}).label || '').trim().slice(0, 60);
-      if (!label) return res.status(400).json({ error: 'Type a name for the reader.' });
+      if (!label) return res.status(400).json({ error: 'Type a name for the card machine.' });
       const r = await client.renameReader(row.account_id, req.params.id, label, client.optsFor(row));
       res.json(readerView(r));
     } catch (e) { fail(res, e, next); }
@@ -449,7 +491,7 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       if (!row) return;
       const b = req.body || {};
       const reader = String(b.reader || '');
-      if (!reader.startsWith('tmr_')) return res.status(400).json({ error: 'Which reader?' });
+      if (!reader.startsWith('tmr_')) return res.status(400).json({ error: 'Which card machine?' });
       const amount = Math.round(Number(b.amount_minor));
       if (!Number.isInteger(amount) || amount < 30) return res.status(400).json({ error: 'At least 30p.' });
       if (!(await withinCap(req, res, row, amount))) return;
@@ -457,22 +499,45 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       const target = await client.retrieveReader(row.account_id, reader, client.optsFor(row)).catch(() => null);
       if (target && target.device_type && !SERVER_DRIVEN.has(String(target.device_type))) {
         return res.status(409).json({
-          error: "This Stripe reader can't take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can). Use Tap to Pay, QR Pay or cash.",
+          error: "This Stripe card machine can't take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can). Use Tap to Pay, QR Pay or cash.",
           code: 'not_server_driven',
         });
       }
-      const pi = await client.createTerminalPayment(row.account_id, {
-        amountMinor: amount,
-        reference: b.reference ? String(b.reference).slice(0, 80) : undefined,
-        description: b.description ? String(b.description).slice(0, 200) : 'Vesopa Go, card reader',
-      }, client.optsFor(row));
-      try {
-        await client.processOnReader(row.account_id, reader, pi.id, client.optsFor(row));
-      } catch (e) {
-        await client.cancelPayment(row.account_id, pi.id, client.optsFor(row)).catch(() => {});
-        throw e;
-      }
-      res.status(201).json({ id: pi.id, reader });
+      await onceFor(req, res, async (id) => {
+        const pi = await client.createTerminalPayment(row.account_id, {
+          amountMinor: amount,
+          reference: b.reference ? String(b.reference).slice(0, 80) : undefined,
+          description: b.description ? String(b.description).slice(0, 200) : 'Vesopa Go, card machine',
+        }, client.optsFor(row));
+        // Before the reader is told, so the device can always find it.
+        if (id) await asks.save(req.office, id, { paymentId: pi.id, reader });
+        try {
+          await client.processOnReader(row.account_id, reader, pi.id, client.optsFor(row));
+        } catch (e) {
+          // No answer from Stripe: the reader may be asking for the card.
+          if (!saidNo(e)) await client.cancelReaderAction(row.account_id, reader, client.optsFor(row)).catch(() => {});
+          const off = await client.cancelPayment(row.account_id, pi.id, client.optsFor(row)).then(() => true, () => false);
+          if (!off && !saidNo(e)) throw e;
+          if (id) await asks.refuse(req.office, id);
+          return res.status(saidNo(e) ? e.status : 502).json({ error: e.message, code: e.code, started: false });
+        }
+        res.status(201).json({ id: pi.id, reader });
+      });
+    } catch (e) { fail(res, e, next); }
+  });
+
+  /**
+   * What became of a payment the device only has its own id for (it lost the
+   * answer): Stripe's id and the reader it went to. `known: false` is final,
+   * and an id with no payment is one Stripe never answered for.
+   */
+  router.get('/till/stripe/asked/:id', terminal, async (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      const had = asks.valid(id) ? await asks.lookUp(req.office, id, () => asks.find(req.office, id)) : null;
+      if (had === undefined) return res.status(503).json({ error: 'That payment is still being started.' });
+      if (!had || had.refused) return res.status(404).json({ error: 'No such payment.', known: false });
+      res.json({ id: had.payment_id || null, reader: had.reader || null });
     } catch (e) { fail(res, e, next); }
   });
 
@@ -482,7 +547,9 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       if (!row || !row.account_id) return res.status(404).json({ error: 'No Stripe account.' });
       const pi = await client.retrievePayment(row.account_id, req.params.id, client.optsFor(row));
       const reader = req.query.reader ? await client.retrieveReader(row.account_id, String(req.query.reader), client.optsFor(row)).catch(() => null) : null;
-      res.json({ id: pi.id, ...client.readerState(pi, reader) });
+      const on = reader && reader.action && reader.action.status === 'in_progress' && reader.action.process_payment_intent;
+      // idle: the reader is no longer asking for this payment's card.
+      res.json({ id: pi.id, ...client.readerState(pi, reader), idle: Boolean(reader) && !(on && on.payment_intent === pi.id) });
     } catch (e) { fail(res, e, next); }
   });
 

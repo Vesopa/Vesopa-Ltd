@@ -2,6 +2,7 @@ const express = require('express');
 const { requireAuth, requireTerminal } = require('./auth');
 const tillSeats = require('./till_seats');
 const licences = require('./licences');
+const { goDeviceNames } = require('./go_device_names');
 
 /**
  * The machines in a venue, and what has happened to them.
@@ -318,9 +319,9 @@ function deviceRoutes({ pool, broadcast, secret }) {
    * `stale` rather than a second online flag: a till that loses power stops
    * saying it is here but has no chance to say it has gone, so a row can claim
    * to be online long after the machine was switched off. Rather than run a
-   * sweep, the answer is computed at read time from how long ago it last
-   * checked in — which is the honest version, and needs nothing running in the
-   * background to stay true.
+   * sweep, the answer is computed at read time from how long ago it was last
+   * heard from in any way (lastHeard) — which is the honest version, and needs
+   * nothing running in the background to stay true.
    */
   router.get('/api/devices', auth, async (req, res, next) => {
     try {
@@ -335,13 +336,18 @@ function deviceRoutes({ pool, broadcast, secret }) {
         [office]
       );
 
+      const heard = rows.length ? await lastHeard(pool, office) : null;
       res.json(
-        rows.map((d) => ({
-          ...d,
-          // Three minutes. A till registers on every start and on a slow
-          // heartbeat; anything quieter than this is a machine that is off.
-          stale: Number(d.seconds_ago) > 180,
-        }))
+        rows.map((d) => {
+          const own = Number(d.seconds_ago);
+          const ago = Math.min(own, heard.get(d.device_id) ?? Infinity);
+          return {
+            ...d,
+            seconds_ago: ago,
+            last_seen_at: ago < own ? new Date(Date.now() - ago * 1000) : d.last_seen_at,
+            stale: ago > quietAfter(d.kind),
+          };
+        })
       );
     } catch (e) {
       next(e);
@@ -360,11 +366,12 @@ function deviceRoutes({ pool, broadcast, secret }) {
   router.get('/api/devices/seats', auth, async (req, res, next) => {
     try {
       const office = await tenantEmail(req);
-      const [limit, seats] = await Promise.all([
+      const [limit, seats, names] = await Promise.all([
         tillSeats.limitFor(pool, office),
         tillSeats.activeSeats(pool, office),
+        goDeviceNames(pool, office),
       ]);
-      res.json({ limit, in_use: seats.length, seats });
+      res.json({ limit, in_use: seats.length, seats: seats.map((s) => ({ ...s, device_name: names.of(s.device_name) })) });
     } catch (e) {
       if (e.code === 'ER_NO_SUCH_TABLE') return res.json({ limit: null, in_use: 0, seats: [] });
       next(e);
@@ -474,4 +481,49 @@ function deviceRoutes({ pool, broadcast, secret }) {
   return router;
 }
 
-module.exports = { deviceRoutes };
+/**
+ * A machine is quiet after this many seconds. A running till checks its licence
+ * seat every two minutes; what the others send by themselves is their hardware
+ * report and their update check-in, every ten (as admin_overview.js counts them).
+ */
+const quietAfter = (kind) => (kind === 'till' ? 5 : 15) * 60;
+
+/**
+ * How many seconds ago each of a venue's machines was last heard from, by device id,
+ * over what a running one sends. `bo_devices` itself is written only when a till
+ * starts, so by that alone every till looked switched off three minutes later
+ * (2026-12-25). Read one by one and put together here: the tables' collations have
+ * differed. One that cannot be read says nothing.
+ */
+async function lastHeard(pool, office) {
+  const heard = new Map();
+  const ago = (col) => `TIMESTAMPDIFF(SECOND, MAX(${col}), NOW()) AS ago`;
+  for (const sql of [
+    `SELECT device_id, ${ago('last_seen_at')} FROM bo_till_seats WHERE office = ? AND released_at IS NULL GROUP BY device_id`,
+    `SELECT device_id, ${ago('last_seen_at')} FROM bo_app_installs WHERE office = ? GROUP BY device_id`,
+    `SELECT device_id, ${ago('updated_at')} FROM bo_device_health WHERE office = ? GROUP BY device_id`,
+  ]) {
+    try {
+      const [rows] = await pool.query(sql, [office]);
+      for (const r of rows) if (r.device_id && r.ago != null) heard.set(r.device_id, Math.min(Number(r.ago), heard.get(r.device_id) ?? Infinity));
+    } catch (e) {
+      if (e.code !== 'ER_NO_SUCH_TABLE' && e.code !== 'ER_BAD_FIELD_ERROR') console.warn('[devices] last heard:', e.message);
+    }
+  }
+  return heard;
+}
+
+/** Tills used in the last three days that are quiet now: ones somebody will miss. */
+async function tillsQuiet(pool, office) {
+  const [rows] = await pool.query(
+    `SELECT device_id, online, TIMESTAMPDIFF(SECOND, last_seen_at, NOW()) AS seconds_ago
+       FROM bo_devices WHERE office = ? AND kind = 'till'`, [office]);
+  if (!rows.length) return 0;
+  const heard = await lastHeard(pool, office);
+  return rows.filter((d) => {
+    const ago = Math.min(Number(d.seconds_ago), heard.get(d.device_id) ?? Infinity);
+    return ago < 3 * 86400 && (!Number(d.online) || ago > quietAfter('till'));
+  }).length;
+}
+
+module.exports = { deviceRoutes, lastHeard, tillsQuiet };

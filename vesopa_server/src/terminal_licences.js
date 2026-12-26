@@ -46,6 +46,7 @@ const jwt = require('jsonwebtoken');
 
 const licences = require('./licences');
 const tillSeats = require('./till_seats');
+const { goDeviceNames } = require('./go_device_names');
 const { attachAccess, requirePermission } = require('./permissions');
 
 /** Devices licensed here. The kiosk has its own commission and 10-year token. */
@@ -263,6 +264,15 @@ function terminalStore(pool) {
       );
       const by = new Map(chosen.map((c) => [c.terminal_id, parse(c.value)]));
       for (const r of rows) r.card_provider = by.get(r.id) || '';
+    }
+    if (rows.some((r) => r.kind === 'go')) {
+      // Go tells Terminals its id and not its name, so the name comes from its
+      // report; an iPad's reads as an iPad's (go_device_names.js).
+      const names = await goDeviceNames(pool, office);
+      for (const r of rows.filter((x) => x.kind === 'go')) {
+        r.name = names.of(r.name);
+        r.device_name = names.of(r.device_name || names.stored(r.device_id));
+      }
     }
     return rows;
   }

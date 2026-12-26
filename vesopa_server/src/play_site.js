@@ -110,7 +110,7 @@ body{margin:0;font-family:Archivo,system-ui,sans-serif;background:var(--ink);col
 @media(max-width:400px){.site{gap:8px 14px}.site nav{gap:6px 14px}.site nav a{font-size:15px}}
 @media(max-width:480px){.site .lang-switch .ls-full{display:none}.site .lang-switch .ls-short{display:inline}}
 main{max-width:600px;margin:0 auto;padding:12px 20px 60px}main.wide{max-width:none;padding:0}
-footer{max-width:600px;margin:0 auto;padding:0 20px 40px;color:#a5a298;font-size:14px;line-height:1.6}footer.wide{max-width:none;padding:36px var(--side) 44px}footer a{color:#d9d6cc}
+footer .who{margin:0 0 10px;color:#d9d6cc}footer{max-width:600px;margin:0 auto;padding:0 20px 40px;color:#a5a298;font-size:14px;line-height:1.6}footer.wide{max-width:none;padding:36px var(--side) 44px}footer a{color:#d9d6cc}
 h1{font-size:32px;line-height:1.08;font-weight:800;font-stretch:110%;letter-spacing:-.015em;text-wrap:balance;margin:0 0 10px}p{line-height:1.5;color:#d9d6cc}
 .card{background:#151a13;border:1px solid #273021;border-radius:16px;padding:18px;margin:14px 0}
 .card h2{margin:0 0 6px;font-size:19px;display:flex;align-items:center;gap:10px}
@@ -136,7 +136,7 @@ input{font:600 22px Archivo,system-ui,sans-serif;letter-spacing:.2em;text-transf
 <main${wide ? ' class="wide"' : ''}>
 ${body}
 </main>
-<footer${wide ? ' class="wide"' : ''}>Vesopa Play is made by <a href="https://vesopasoftware.com/">Vesopa Software</a>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. Google TV and Chromecast are trademarks of Google LLC. The contactless symbol is a trademark of EMVCo, LLC. None of them endorses Vesopa.<br><a href="https://go.vesopa.com/">Vesopa Go</a> · <a href="https://vesopaepos.com/">Vesopa EPOS</a> · <a href="/guide">How to use Vesopa Play</a> · <a href="/alexa">Alexa</a> · <a href="https://vesopasoftware.com/privacy">Privacy</a> · <a href="https://vesopasoftware.com/terms">Terms</a></footer>
+<footer${wide ? ' class="wide"' : ''}><p class="who">Vesopa Software Ltd, company number 17362206. Baglan Innovation Centre, Central Avenue, Baglan, Port Talbot, SA12 7AX. <a href="mailto:info@vesopa.com">info@vesopa.com</a></p>Vesopa Play is made by <a href="https://vesopasoftware.com/">Vesopa Software</a>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. Google TV and Chromecast are trademarks of Google LLC. The contactless symbol is a trademark of EMVCo, LLC. None of them endorses Vesopa.<br><a href="https://go.vesopa.com/">Vesopa Go</a> · <a href="https://vesopaepos.com/">Vesopa EPOS</a> · <a href="/guide">How to use Vesopa Play</a> · <a href="/alexa">Alexa</a> · <a href="https://vesopasoftware.com/privacy">Privacy</a> · <a href="https://vesopasoftware.com/terms">Terms</a></footer>
 ${script}</body></html>`;
 }
 
@@ -198,7 +198,8 @@ document.getElementById('am-go').onclick=async()=>{
 // The Apple Music player: MusicKit JS plays here, in this browser (Apple Music
 // has no Spotify Connect). Open it on the till, or on any device by the speakers.
 function playerPage(base, code) {
-  return shell('Player · Vesopa Play', `<h1 style="display:flex;align-items:center;gap:12px"><img src="/play-assets/apple-music-icon.svg" alt="" style="height:40px;border-radius:9px">Apple Music</h1>
+  return shell('Player · Vesopa Play', `<h1>Vesopa Play player</h1>
+<p class="muted" style="display:flex;align-items:center;gap:9px"><img src="/play-assets/apple-music-icon.svg" alt="" style="height:22px;border-radius:5px">Plays from the venue's own Apple Music. You sign in on Apple's page.</p>
 <div class="card"><div class="row"><img id="np-art" class="art" style="width:72px;height:72px;border-radius:8px;display:none" alt="">
 <div class="t" style="flex:1"><b id="np-title">Nothing playing</b><span id="np-artist" class="muted"></span></div></div>
 <div class="row" style="margin-top:12px"><button class="btn ghost" id="prev">Back</button><button class="btn main" id="toggle">Play</button><button class="btn ghost" id="next">Next</button>
@@ -279,9 +280,20 @@ function siteRoutes({ svc, canSignIn = false }) {
       }
     });
     r.get('/favicon.ico', (req, res) => res.set('Cache-Control', 'public, max-age=86400').sendFile(path.join(BRAND, 'favicon.ico')));
-    r.get('/robots.txt', (req, res) => res.type('text/plain').send(`User-agent: *\nAllow: /$\nDisallow: /connect\nDisallow: /cy/connect\nDisallow: /alexa/\nDisallow: /cy/player\nDisallow: /player\nSitemap: https://${PLAY_HOST}/sitemap.xml\n`));
+    r.get('/robots.txt', (req, res) => res.type('text/plain').send(`User-agent: *\nAllow: /$\nDisallow: /alexa/\nSitemap: https://${PLAY_HOST}/sitemap.xml\n`));
     r.get('/sitemap.xml', (req, res) => res.type('application/xml').send(sitemap()));
-    r.get('/player', (req, res) => res.type('html').set('Cache-Control', 'no-store').send(playerPage(base, cleanCode(req.query.code))));
+    // Only with a venue's code: an open page with Apple's name on it, on an address that
+    // is not Apple's, is what a safe-browsing check looks for (2026-12-25).
+    r.get('/player', async (req, res) => {
+      const code = cleanCode(req.query.code);
+      if (!code) return res.redirect(base || '/');
+      try {
+        await svc.officeForLink(code);
+        res.type('html').set('Cache-Control', 'no-store').send(playerPage(base, code));
+      } catch (e) {
+        res.status(400).type('html').send(resultPage({ ok: false, title: 'That code did not work', text: e.message, back: base || '/' }));
+      }
+    });
     r.get('/connect/status', async (req, res) => {
       try { res.json(await svc.status(await svc.officeForLink(req.query.code))); } catch (e) { fail(res, e); }
     });

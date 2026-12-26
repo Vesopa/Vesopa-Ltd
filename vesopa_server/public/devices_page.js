@@ -207,7 +207,7 @@ function dvRender() {
   $('dv-kpis').innerHTML = [
     dvKpi('monitor', 'Machines', machines.length, on + ' on now', on ? 'ok' : '', 'devices'),
     dvKpi('terminal', 'Terminals', terminals.length, 'licensed', '', 'devices'),
-    dvKpi('nfc', 'Card readers', readers.length, readers.length ? readersOn + ' connected' : 'none yet', readers.length && readersOn === readers.length ? 'ok' : readers.length ? 'bad' : '', 'readers'),
+    dvKpi('nfc', 'Vesopa Readers', readers.length, readers.length ? readersOn + ' connected' : 'none yet', readers.length && readersOn === readers.length ? 'ok' : readers.length ? 'bad' : '', 'readers'),
     dvKpi('package', 'Apps', apps.length, updating ? updating + ' updating' : 'all up to date', updating ? 'amber' : apps.length ? 'ok' : '', 'apps'),
     dvKpi('alert', 'Needs a look', attention.length, attention.length ? 'see Overview' : 'all fine', attention.length ? 'amber' : 'ok', 'overview'),
   ].join('');

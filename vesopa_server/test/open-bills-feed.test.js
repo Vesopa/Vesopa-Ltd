@@ -27,9 +27,14 @@ function fakePool() {
         { id: 'b2', terminal: 'Lounge', table_number: 5, room_id: null, covers: 1, staff_id: null,
           clerk_name: null, status: 'open', payload: '{}', total_minor: 500,
           line_count: 1, rev: 13, claimed_at: null, updated_at: null, client_changed_at: null },
+        // An iPad from before Go knew it from an iPhone.
+        { id: 'b3', terminal: 'iPhone (Vesopa Go) 0B63', table_number: 7, room_id: null, covers: 1, staff_id: null,
+          clerk_name: null, status: 'open', payload: '{}', total_minor: 500,
+          line_count: 1, rev: 13, claimed_at: null, updated_at: null, client_changed_at: null },
       ]];
     }
     if (/FROM epos_open_bill_revs/.test(sql)) return [[{ rev: 13 }]];
+    if (/FROM epos_go_devices/.test(sql)) return [[{ device_id: 'go-0b63', name: 'iPhone (Vesopa Go) 0B63', platform: 'ios', form: 'tablet' }]];
     return [[]];
   };
   return { query: run, execute: run, getConnection: async () => ({ query: run, execute: run, release() {} }) };
@@ -54,7 +59,11 @@ function fakePool() {
     assert.ok(!('client_changed_at' in body.bills[0]), 'served as changed_at only');
     assert.deepStrictEqual(body.bills[0].payload, { lines: [] });
     console.log('  ok  the feed carries each bill\'s changed_at');
-    console.log('1 passed');
+    assert.strictEqual(body.bills[2].terminal, 'iPhone (Vesopa Go) 0B63', 'the name tills compare is as stored');
+    assert.strictEqual(body.bills[2].terminal_label, 'iPad (Vesopa Go) 0B63');
+    assert.ok(!('terminal_label' in body.bills[0]), 'only where it differs');
+    console.log('  ok  an iPad\'s table says whose it is as people read it');
+    console.log('2 passed');
   } finally {
     server.close();
   }

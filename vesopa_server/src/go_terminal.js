@@ -56,6 +56,8 @@
 const crypto = require('crypto');
 const express = require('express');
 const { requireTerminal } = require('./auth');
+const { goDeviceNames } = require('./go_device_names');
+const { cardAsks, TOO_LATE } = require('./card_asks');
 
 const ALIVE_MS = 20 * 1000;
 const UNANSWERED_MS = 45 * 1000;
@@ -69,6 +71,7 @@ const RECEIPTS = ['ask', 'none', 'email', 'print'];
 
 function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadcast = () => {}, auth = null, manager = [] }) {
   const router = express.Router();
+  const asks = cardAsks(pool);
   const terminal = requireTerminal(secret);
   const json = express.json();
 
@@ -326,9 +329,11 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
     }
     if (!r) return res.status(404).json({ error: 'No such payment' });
     if (clamp(body.device_id, 64) !== r.device) return res.status(403).json({ error: 'Not this terminal\'s payment' });
-    // A verdict is never rewritten: the first one stands.
-    if (FINAL.has(r.status)) return res.json(view(r));
+    // A verdict is never rewritten: the first one stands. Except the server's
+    // own "we do not know", which the terminal's answer settles.
     const status = clamp(body.status, 16);
+    const settles = r.status === 'failed' && r.uncertain && body.uncertain !== true && FINAL.has(status);
+    if (FINAL.has(r.status) && !settles) return res.json(view(r));
     if (!['started', 'paid', 'declined', 'cancelled', 'failed'].includes(status)) {
       return res.status(400).json({ error: 'Not a status' });
     }
@@ -336,14 +341,17 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
     r.step = clamp(body.step, 24) || r.step;
     r.message = clamp(body.message, 300) || null;
     r.uncertain = body.uncertain === true;
-    if (body.payment_id) r.paymentId = clamp(body.payment_id, 120);
+    const named = clamp(body.payment_id, 120);
+    const newPayment = !!named && named !== r.paymentId;
+    if (named) r.paymentId = named;
     if (body.gateway) r.gateway = clamp(body.gateway, 24);
     if (body.card_brand) r.cardBrand = clamp(body.card_brand, 24);
     if (body.card_last4) r.last4 = clamp(body.card_last4, 4).replace(/\D/g, '') || null;
     if (body.auth_code) r.authCode = clamp(body.auth_code, 24);
     r.updated = now();
-    // Steps are many and cheap; the verdict is what must survive a restart.
-    if (FINAL.has(r.status) || status === 'started' && !r.savedStart) {
+    // Steps are many and cheap; the verdict is what must survive a restart, and
+    // the payment a till looks up when there is none.
+    if (FINAL.has(r.status) || newPayment || !r.savedStart) {
       r.savedStart = true;
       await saved(r);
     } else {
@@ -381,6 +389,8 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
     if (asked) {
       const known = await find(asked, req.office);
       if (known) return res.status(200).json(view(known));
+      // The till was told it never arrived: too late to start it now.
+      if (asks.isClosed(req.office, asked)) return res.status(409).json({ error: TOO_LATE, started: false });
     }
     const device = clamp(body.device_id, 64);
     const amount = Math.round(Number(body.amount_minor));
@@ -418,8 +428,11 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
 
   router.get('/api/go/terminal/requests/:id', terminal, async (req, res) => {
     sweep();
-    const r = await find(req.params.id, req.office);
-    if (!r) return res.status(404).json({ error: 'No such payment' });
+    const read = () => find(req.params.id, req.office);
+    // `?lost=1` (Go, 2026-12-25): a till that never heard back and gives up on
+    // a payment that is not here, so the same id coming in late is refused.
+    const r = await (req.query.lost === '1' ? asks.lookUp(req.office, req.params.id, read) : read());
+    if (!r) return res.status(404).json({ error: 'No such payment', ...(req.query.lost === '1' ? { known: false } : {}) });
     res.json(view(r));
   });
 
@@ -504,7 +517,8 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
         try {
           const [rows] = await pool.query(
             'SELECT device_id, device_name FROM bo_till_seats WHERE office = ? AND device_id IS NOT NULL', [req.office]);
-          for (const r of rows) if (!names.has(String(r.device_id)) && r.device_name) names.set(String(r.device_id), r.device_name);
+          const go = await goDeviceNames(pool, req.office);
+          for (const r of rows) if (!names.has(String(r.device_id)) && r.device_name) names.set(String(r.device_id), go.of(r.device_name));
         } catch (e) {
           if (e.code !== 'ER_NO_SUCH_TABLE' && e.code !== 'ER_BAD_FIELD_ERROR') throw e;
         }
@@ -554,7 +568,8 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
             const [rows] = await pool.query(
               `SELECT device_id, device_name, kind FROM bo_till_seats
                 WHERE office = ? AND released_at IS NULL AND device_id IS NOT NULL ORDER BY device_name`, [office]);
-            tills = rows.map((r) => ({ device_id: String(r.device_id), name: r.device_name || 'Till', kind: r.kind || null }));
+            const go = await goDeviceNames(pool, office);
+            tills = rows.map((r) => ({ device_id: String(r.device_id), name: go.of(r.device_name) || 'Till', kind: r.kind || null }));
           } catch (e) {
             if (e.code !== 'ER_NO_SUCH_TABLE' && e.code !== 'ER_BAD_FIELD_ERROR') throw e;
           }

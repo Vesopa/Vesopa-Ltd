@@ -32,6 +32,8 @@ const tapSettings = new Map();
 const payments = new Map();
 const cardLog = new Map();
 const offices = new Map(); // email -> {id, name, plan}
+const stripeRows = new Map(); // email -> its epos_stripe_settings row
+const practice = new Set(); // practice copies of a venue
 const users = new Map();
 const machineRefunds = new Map();
 const pool = {
@@ -82,7 +84,18 @@ const pool = {
       return [row ? [row] : []];
     }
     if (s.startsWith('SELECT dojo_key_enc FROM epos_express_settings')) return [[]];
-    if (s.startsWith('SELECT demo_of FROM offices')) return [[{ demo_of: null }]];
+    if (s.startsWith('SELECT * FROM epos_go_devices WHERE office = ?')) {
+      return [[
+        { device_id: 'go-0b63', name: 'iPhone (Vesopa Go) 0B63', platform: 'ios', form: 'tablet' },
+        { device_id: 'go-51b0', name: 'iPhone (Vesopa Go) 51B0', platform: 'ios', form: 'phone' },
+      ]];
+    }
+    if (/^SELECT r.permissions FROM backoffice_users/.test(s)) return [[]];
+    if (s.startsWith('SELECT demo_of FROM offices')) return [[{ demo_of: practice.has(args[0]) ? 7 : null }]];
+    if (s.startsWith('SELECT enabled, use_tap, environment FROM epos_stripe_settings')) {
+      if (stripeRows.get(args[0]) === 'no table') throw Object.assign(new Error('no such table'), { code: 'ER_NO_SUCH_TABLE' });
+      return [stripeRows.has(args[0]) ? [stripeRows.get(args[0])] : []];
+    }
     if (s.startsWith('SELECT slug, enabled FROM epos_loyalty_app')) return [loyaltyApps[args[0]] ? [loyaltyApps[args[0]]] : []];
     if (s.startsWith('SELECT members_only FROM epos_loyalty_app')) return [loyaltyApps[args[0]] ? [loyaltyApps[args[0]]] : []];
     if (s.startsWith('SELECT environment FROM epos_dojo_settings')) {
@@ -114,6 +127,10 @@ const pool = {
       Object.assign(row, { state, dojo_status: dojoStatus });
       return [{ affectedRows: 1 }];
     }
+    if (s.startsWith('UPDATE epos_tap_payments SET intent_id = ?') || s.startsWith('UPDATE epos_tap_payments SET session_id = ?')) {
+      payments.get(args[1])[s.includes('intent_id = ?') ? 'intent_id' : 'session_id'] = args[0];
+      return [{ affectedRows: 1 }];
+    }
     if (s.startsWith("UPDATE epos_tap_payments SET state = 'cancelled'")) {
       const row = payments.get(args[0]);
       if (!row || row.office !== args[1] || row.state !== 'waiting') return [{ affectedRows: 0 }];
@@ -143,7 +160,8 @@ const pool = {
       return [{ affectedRows: 1 }];
     }
     if (s.startsWith('INSERT IGNORE INTO epos_card_transactions')) {
-      if (!cardLog.has(args[0])) cardLog.set(args[0], { office: args[1], outcome: args[3], amount: args[4] });
+      // The bill it names comes last but one, whatever is written of it.
+      if (!cardLog.has(args[0])) cardLog.set(args[0], { office: args[1], outcome: args[3], amount: args[4], bill: args.at(-2) });
       return [{ affectedRows: 1 }];
     }
     throw new Error('unexpected SQL in test: ' + s.slice(0, 80));
@@ -162,6 +180,10 @@ const calls = [];
 let intentStatus = 'Created';
 let sessionStatus = 'InitiateRequested';
 let sessionCancels = true;
+let startFails = null; // the machine's session: a status it answers, or 0 for no answer
+let startWaits = null;
+let refundFails = null; // the same for a refund
+let intentCancels = true;
 const signatures = [];
 let intentCount = 0;
 async function fakeFetch(url, init) {
@@ -170,17 +192,25 @@ async function fakeFetch(url, init) {
   if (url.endsWith('/tap/apple-terminal/secret')) return reply(200, { secret: 'tap-secret-123' });
   if (url.endsWith('/terminal-sessions') && init.method === 'POST') {
     const d = JSON.parse(init.body).details;
+    if (startWaits) await startWaits;
+    if (startFails === 0) throw new Error('timed out');
+    if (startFails) return reply(startFails, { title: 'Terminal is busy' });
     return reply(200, { id: d.sessionType === 'Sale' ? 'ts_1' : `ts_${d.sessionType}`, status: 'InitiateRequested' });
   }
   if (/\/terminal-sessions\/[^/]+\/signature$/.test(url)) { signatures.push(JSON.parse(init.body).accepted); return reply(200, {}); }
   if (/\/terminal-sessions\/[^/]+\/cancel$/.test(url)) return sessionCancels ? reply(200, {}) : reply(422, { title: 'Card is in' });
   if (/\/terminal-sessions\/[^/]+$/.test(url)) return reply(200, { status: sessionStatus, notificationEvents: [{ notificationType: 'EnterPin' }] });
-  if (url.endsWith('/refunds') && init.method === 'POST') return reply(200, { refundId: 'rf_1' });
+  if (url.endsWith('/refunds') && init.method === 'POST') {
+    if (refundFails === 0) throw new Error('timed out');
+    if (refundFails) return reply(refundFails, { title: 'Not today' });
+    return reply(200, { refundId: 'rf_1' });
+  }
   if (url.endsWith('/payment-intents') && init.method === 'POST') {
     intentCount += 1;
     return reply(200, { id: `pi_test_${intentCount}`, status: 'Created' });
   }
   if (/\/payment-intents\/[^/]+\/cancel$/.test(url)) return reply(200, { status: 'Canceled' });
+  if (init.method === 'DELETE' && !intentCancels) return reply(422, { title: 'Card is in' });
   if (/\/payment-intents\/[^/]+$/.test(url)) return reply(200, { status: intentStatus });
   return reply(404, { title: 'not here' });
 }
@@ -230,6 +260,28 @@ async function main() {
     assert.match(await joinOf('machine@venue.test'), /^https:\/\/[^/]+\/(app\/)?the-kitchen\/$/);
     assert.strictEqual(await joinOf('live@venue.test'), null);
     assert.strictEqual(await joinOf('club@venue.test'), null);
+    // A pretend payment is only ever offered where no real card is taken
+    // (2026-12-25): live Stripe beside an old Dojo sandbox row is not a test venue.
+    const isTest = async (office) => (await go('GET', '/api/tap/config', { auth: token(office) })).body.test_venue;
+    const live = { enabled: 1, use_tap: 1, environment: 'live' };
+    for (const [office, dojo, stripe, expected] of [
+      ['t-dojo@venue.test', 'sandbox', null, true],
+      ['t-both@venue.test', 'sandbox', live, false],
+      ['t-notable@venue.test', 'sandbox', 'no table', true],
+      ['t-stripetest@venue.test', 'sandbox', { ...live, environment: 'sandbox' }, true],
+      ['t-stripeoff@venue.test', 'sandbox', { ...live, enabled: 0 }, true],
+      ['t-notap@venue.test', 'sandbox', { ...live, use_tap: 0 }, true],
+      ['t-real@venue.test', 'live', null, false],
+      ['t-none@venue.test', null, null, false],
+    ]) {
+      if (dojo) settings.set(office, { api_key_enc: null, environment: dojo });
+      if (stripe) stripeRows.set(office, stripe);
+      assert.strictEqual(await isTest(office), expected, office);
+    }
+    // A practice copy is always one, whatever was copied into it.
+    practice.add('t-copy@venue.test');
+    stripeRows.set('t-copy@venue.test', live);
+    assert.strictEqual(await isTest('t-copy@venue.test'), true);
     // Card Machines tabs (2026-12-20): Dojo always, the others where set up; the device follows the venue.
     assert.deepStrictEqual(config.body.card_machines, { own: '', dojo: true, teya: false, stripe: false });
     const notSet = await go('PUT', '/api/tap/card-provider', { body: { provider: 'teya' } });
@@ -379,6 +431,59 @@ async function main() {
     sessionStatus = 'Canceled';
     assert.strictEqual((await go('GET', '/api/tap/payments/pay-0012-abcd', mm)).body.state, 'cancelled');
 
+    // The answer to "take this payment" lost on the way (2026-12-25). Asked
+    // again with the phone's own id it is never a second payment, and the
+    // phone can always find out what became of it.
+    const sale = (id) => go('POST', '/api/tap/payments', { ...mm, body: { ...pay, id, via: 'machine' } });
+    const find = async (id) => { const r = await go('GET', `/api/tap/payments/${id}`, mm); return [r.status, r.body.state ?? r.body.known]; };
+    const starts = () => calls.filter((c) => c.url.endsWith('/terminal-sessions')).length;
+    sessionStatus = 'InitiateRequested';
+    intentStatus = 'Created';
+    // Pressed again while the first is still starting: one payment.
+    let go2;
+    startWaits = new Promise((r) => { go2 = r; });
+    let before = starts();
+    const both = [sale('pay-0020-abcd'), sale('pay-0020-abcd')];
+    setTimeout(go2, 50);
+    assert.deepStrictEqual((await Promise.all(both)).map((r) => r.status).sort(), [200, 201]);
+    assert.strictEqual(starts(), before + 1);
+    // Asked about while it is still starting: waited for, not "never heard of".
+    startWaits = new Promise((r) => { go2 = r; });
+    const third = sale('pay-0021-abcd');
+    await new Promise((r) => setTimeout(r, 20));
+    setTimeout(go2, 50);
+    assert.deepStrictEqual(await find('pay-0021-abcd'), [200, 'waiting']);
+    assert.strictEqual((await third).status, 201);
+    startWaits = null;
+    // The machine said no: certain, and the phone is told so.
+    startFails = 409;
+    const busy = await sale('pay-0022-abcd');
+    assert.deepStrictEqual([busy.status, busy.body.started], [502, false]);
+    assert.deepStrictEqual(await find('pay-0022-abcd'), [200, 'failed']);
+    // The machine never answered and the intent could not be called off: it may have the payment.
+    startFails = 0;
+    intentCancels = false;
+    const lost = await sale('pay-0023-abcd');
+    assert.deepStrictEqual([lost.status, lost.body.started], [502, undefined]);
+    assert.deepStrictEqual(await find('pay-0023-abcd'), [200, 'waiting']);
+    assert.strictEqual((await go('POST', '/api/tap/payments/pay-0023-abcd/cancel', mm)).body.cancel_refused, true);
+    intentStatus = 'Captured';
+    assert.deepStrictEqual(await find('pay-0023-abcd'), [200, 'paid']);
+    // No answer, but the intent was called off: nothing can be taken.
+    intentCancels = true;
+    intentStatus = 'Created';
+    const off = await sale('pay-0024-abcd');
+    assert.deepStrictEqual([off.status, off.body.started], [502, false]);
+    startFails = null;
+    // Never came here: said once, and the same message arriving late is refused.
+    assert.deepStrictEqual(await find('pay-0025-abcd'), [404, false]);
+    before = starts();
+    const late = await sale('pay-0025-abcd');
+    assert.deepStrictEqual([late.status, late.body.started], [409, false]);
+    assert.strictEqual(starts(), before);
+    sessionStatus = 'Captured';
+    intentStatus = 'Captured';
+
     // Refunds on the card machine: linked to the whole of what is left of a
     // machine sale (RF-04), any amount without one (RF-03), declined never booked (RF-06a).
     const noBoss = await go('POST', '/api/tap/machine-refunds', { ...mm, body: { id: 'mref-0001-abcd', amount_minor: 300 } });
@@ -415,6 +520,44 @@ async function main() {
     assert.ok(refundCall.url.startsWith('https://api.dojo.tech/'), 'a phone payment is refunded where it was taken');
     assert.ok(refundCall.init.headers.idempotencyKey);
     assert.strictEqual((await go('POST', '/api/tap/payments/pay-0003-abcd/refund', { body: { approved_by: 'Sam' } })).status, 409, 'only paid payments');
+    const logged = () => [...cardLog.values()].at(-1).bill;
+    assert.strictEqual(logged(), 'table-6', 'a refund of a sale names it');
+
+    // A payment given back off a bill that is still open: the card log names no
+    // bill, or the sale it becomes would read as part refunded. A plain no says
+    // so; anything else may have gone through.
+    const back = (id, extra = {}, auth) => go('POST', `/api/tap/payments/${id}/refund`, { auth, body: { approved_by: 'Sam', off_bill: true, ...extra } });
+    for (const [id, via] of [['pay-0030-abcd', 'tap'], ['pay-0031-abcd', 'machine']]) {
+      const auth = via === 'machine' ? token('machine@venue.test') : undefined;
+      payments.set(id, { ...payments.get(via === 'machine' ? 'pay-0010-abcd' : 'pay-0001-abcd'), id, via, state: 'paid', refunded_minor: 0 });
+      refundFails = 422;
+      assert.deepStrictEqual([(await back(id, {}, auth)).status, (await back(id, {}, auth)).body.started], [502, false], `${via}: Dojo said no`);
+      for (const lost of [0, 500, 409]) {
+        refundFails = lost;
+        const r = await back(id, {}, auth);
+        assert.ok(r.status >= 500 && r.body.started === undefined, `${via}: ${lost} settles nothing`);
+      }
+      refundFails = null;
+      assert.strictEqual((await back(id, {}, auth)).body.state, 'refunded');
+      assert.strictEqual(logged(), null, `${via}: no bill in the card log`);
+    }
+    payments.get('pay-0031-abcd').state = 'paid';
+    payments.get('pay-0031-abcd').refunded_minor = 0;
+    await go('POST', '/api/tap/machine-refunds', { ...mm, body: { id: 'mref-0005-abcd', amount_minor: total10, payment_id: 'pay-0031-abcd', approved_by: 'Sam', off_bill: true } });
+    assert.strictEqual(machineRefunds.get('mref-0005-abcd').bill_ref, null);
+    for (const [fails, started] of [[422, false], [0, undefined], [500, undefined]]) {
+      startFails = fails;
+      const r = await go('POST', '/api/tap/machine-refunds', { ...mm, body: { id: 'mref-0006-abcd', amount_minor: 100, approved_by: 'Sam' } });
+      assert.deepStrictEqual([r.status, r.body.started], [502, started], `the machine answered ${fails}`);
+    }
+    startFails = null;
+
+    // The venue's Go devices: an iPad stored as an iPhone reads iPad.
+    const boss = require('jsonwebtoken').sign({ sub: 1, email: 'sandbox@venue.test' }, SECRET);
+    const devices = await go('GET', '/api/tap/devices', { auth: boss });
+    assert.strictEqual(devices.status, 200);
+    assert.deepStrictEqual(devices.body.devices.map((d) => [d.device_id, d.name]),
+      [['go-0b63', 'iPad (Vesopa Go) 0B63'], ['go-51b0', 'iPhone (Vesopa Go) 51B0']]);
 
     // Settings cleaning.
     assert.deepStrictEqual(tap.cleanPercents('15, 10,abc,99, 12.5,10'), [10, 12.5, 15]);

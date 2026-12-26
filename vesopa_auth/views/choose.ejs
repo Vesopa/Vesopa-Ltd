@@ -35,7 +35,7 @@
     <h1 class="auth-title">Choose an account</h1>
     <p class="auth-sub">
       <% if (forApp) { %>
-        to continue to <strong><%= forApp.name %></strong>
+        <% if (forApp.slug === 'vesopa-alexa') { %>to connect Alexa to your venue<% } else { %>to continue to <strong><%= forApp.name %></strong><% } %>
       <% } else if (returnTo) { %>
         to carry on where you left off
       <% } else if (roster.length) { %>

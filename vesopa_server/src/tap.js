@@ -49,6 +49,7 @@ const { goOptionsFor, saveGoOptions, goLayoutsFor, saveGoLayout, FORMS } = requi
 const goPlan = require('./go_plan');
 const { partnerIds } = dojoClient;
 const connectClient = require('./connect_client');
+const { cardAsks, TOO_LATE } = require('./card_asks');
 const { checkApproval, ApprovalError } = require('./go_approval');
 const { regionStore, checkAddress } = require('./region');
 const { joinUrl } = require('./loyalty_host');
@@ -190,7 +191,7 @@ async function dojo(key, method, path, { body, version = API_VERSION, fetchImpl,
   if (!response.ok) {
     const said = (json && (json.title || json.detail || json.message || json.error)) || text.slice(0, 200) || response.statusText;
     // 502 whatever Dojo answered: to the phone it is the payment service, not this request, that failed.
-    throw new TapError(502, 'Dojo said: ' + String(said).split(key).join('<key>'));
+    throw Object.assign(new TapError(502, 'Dojo said: ' + String(said).split(key).join('<key>')), { dojo: response.status });
   }
   return json;
 }
@@ -226,6 +227,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
   const router = express.Router();
   const terminal = requireTerminal(secret);
   const opts = { fetchImpl };
+  const asks = cardAsks(pool);
   const auth = requireAuth(secret);
   const guard = (key) => [auth, attachAccess({ pool }), requirePermission(key)];
 
@@ -292,11 +294,29 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
     }
   }
 
-  /** A practice venue, or one whose own card machine is on Dojo's sandbox. */
+  /** Whether the venue takes real cards through Stripe, whatever its Dojo row says. */
+  async function onLiveStripe(office) {
+    try {
+      const [[row]] = await pool.query(
+        'SELECT enabled, use_tap, environment FROM epos_stripe_settings WHERE office = ?', [office]);
+      return !!row && !!Number(row.enabled) && !!Number(row.use_tap) && row.environment === 'live';
+    } catch (e) {
+      if (e.code === 'ER_BAD_FIELD_ERROR' || e.code === 'ER_NO_SUCH_TABLE') return false;
+      throw e;
+    }
+  }
+
+  /**
+   * A practice venue, or one whose own card machine is on Dojo's sandbox.
+   * Never one that takes real cards through Stripe (2026-12-25): a venue can
+   * keep an old sandbox Dojo row, and Go's "Test payment" key there could
+   * charge a real card on its Stripe reader.
+   */
   async function isTestVenue(office) {
     try {
       const [[o]] = await pool.query('SELECT demo_of FROM offices WHERE contact_email = ?', [office]);
       if (o && o.demo_of != null) return true;
+      if (await onLiveStripe(office)) return false;
       const [[d]] = await pool.query('SELECT environment FROM epos_dojo_settings WHERE office = ?', [office]);
       return !!d && d.environment !== 'live';
     } catch (e) {
@@ -929,7 +949,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
   router.put('/api/tap/card-provider', terminal, express.json(), async (req, res, next) => {
     try {
       const provider = String((req.body && req.body.provider) || '');
-      if (!['', 'dojo', 'teya', 'stripe'].includes(provider)) return res.status(400).json({ error: 'Choose Teya, Dojo or Vesopa Reader.' });
+      if (!['', 'dojo', 'teya', 'stripe'].includes(provider)) return res.status(400).json({ error: 'Choose Teya, Dojo or Vesopa Pay.' });
       if (provider) {
         const m = await cardMachines(req.office, req.seatId);
         if (!m[provider]) {
@@ -1016,8 +1036,13 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
   /**
    * One tender on a bill. `id` is the phone's own id for this payment, so the
    * same request sent twice is the same payment.
+   *
+   * On a card machine the row is written before the machine is told, so a
+   * phone that lost the answer always finds the payment by its id. An error
+   * that says `started: false` is certain: the machine has nothing of it.
    */
   router.post('/api/tap/payments', terminal, async (req, res, next) => {
+    let done = null;
     try {
       const b = req.body || {};
       const id = String(b.id || '');
@@ -1026,6 +1051,9 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
       const tip = cleanMinor(b.tip_minor || 0, { allowZero: true });
       if (amount === null || tip === null) throw new TapError(400, 'That amount cannot be taken.');
 
+      done = await asks.begin(req.office, id);
+      if (!done) throw new TapError(503, 'That payment is still being started.');
+      if (asks.isClosed(req.office, id)) throw new TapError(409, TOO_LATE, { started: false });
       const [[had]] = await pool.query('SELECT * FROM epos_tap_payments WHERE id = ? AND office = ?', [id, req.office]);
       if (had) return res.json(view(had));
       const settings = await requireOn(req.office);
@@ -1035,36 +1063,64 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
       const reference = String(b.reference || billRef || 'vesopa-tap').slice(0, 40);
       const description = b.description ? String(b.description).slice(0, 80) : 'Vesopa Tap';
       const via = b.via === 'machine' ? 'machine' : 'tap';
-      let intent;
-      let sessionId = null;
-      let environment;
+      const row = {
+        id, office: req.office, terminal: who(req), intent_id: '', amount_minor: amount, tip_minor: tip,
+        bill_ref: billRef, clerk: String(b.clerk || '').slice(0, 120) || null, state: 'waiting', environment: null, via, session_id: null,
+      };
+      const keep = () => pool.query(
+        `INSERT INTO epos_tap_payments
+           (id, office, terminal, intent_id, amount_minor, tip_minor, bill_ref, clerk, state, environment, via, session_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [row.id, row.office, row.terminal, row.intent_id, row.amount_minor, row.tip_minor, row.bill_ref, row.clerk, row.state,
+          row.environment, row.via, row.session_id]
+      );
       if (via === 'machine') {
         // The venue's card machine, the way the tills drive it (dojo_client.js).
         const m = await machineFor(req.office);
         const terminalId = String(b.terminal_id || m.terminalId || '');
-        if (!terminalId) throw new TapError(400, 'No card machine is set for this venue. Choose one under Card payments.');
-        environment = m.environment;
+        if (!terminalId) throw new TapError(400, 'No card machine is set for this venue. Choose one under Card payments.', { started: false });
+        row.environment = m.connect ? 'live' : m.environment;
+        const said = (e, sure) => new TapError(502, 'The card machine did not start: ' + e.message, sure ? { started: false } : {});
+        // Said no: the row says so, and the id is never started again.
+        const refused = (e) => pool.query(
+          "UPDATE epos_tap_payments SET state = ?, dojo_status = ? WHERE id = ? AND office = ? AND state = 'waiting'",
+          ['failed', 'NotStarted', row.id, row.office]).then(() => said(e, true));
         if (m.connect) {
           // Connect: the machine is told the amount directly; the request id
           // is what the payment is followed and refunded by.
+          await keep();
           try {
             const requestId = await connectClient.start(m.connect, terminalId, { type: 'SALE', amountMinor: amount + tip }, opts);
-            intent = { id: connectClient.ref(terminalId, requestId) };
-            environment = 'live';
+            row.intent_id = connectClient.ref(terminalId, requestId);
           } catch (e) {
-            throw new TapError(502, 'The card machine did not start: ' + e.message);
+            // No answer (0) or theirs broke (5xx): the machine may have it.
+            throw e.status >= 400 && e.status < 500 ? await refused(e) : said(e, false);
           }
-        } else try {
-          intent = await dojoClient.createIntent(m.key, { amountMinor: amount + tip, reference, description }, opts);
-          const session = await dojoClient.startSession(m.key, { terminalId, intentId: intent.id }, opts);
-          sessionId = session && session.id ? String(session.id) : null;
-        } catch (e) {
-          throw new TapError(502, 'The card machine did not start: ' + e.message);
+          await pool.query('UPDATE epos_tap_payments SET intent_id = ? WHERE id = ? AND office = ?', [row.intent_id, row.id, row.office]);
+        } else {
+          let intent;
+          try {
+            intent = await dojoClient.createIntent(m.key, { amountMinor: amount + tip, reference, description }, opts);
+          } catch (e) {
+            throw said(e, true); // no machine was told yet
+          }
+          if (!intent || !intent.id) throw new TapError(502, 'Dojo did not create the payment.', { started: false });
+          row.intent_id = intent.id;
+          await keep();
+          try {
+            const session = await dojoClient.startSession(m.key, { terminalId, intentId: intent.id }, opts);
+            row.session_id = session && session.id ? String(session.id) : null;
+          } catch (e) {
+            // Calling the intent off settles it: no card can pay it after that.
+            const off = await dojoClient.cancelIntent(m.key, intent.id, opts);
+            throw off || (e.status >= 400 && e.status < 500) ? await refused(e) : said(e, false);
+          }
+          await pool.query('UPDATE epos_tap_payments SET session_id = ? WHERE id = ? AND office = ?', [row.session_id, row.id, row.office]);
         }
       } else {
         const k = await keyFor(req.office);
-        environment = k.environment;
-        intent = await dojo(k.key, 'POST', '/payment-intents', {
+        row.environment = k.environment;
+        const intent = await dojo(k.key, 'POST', '/payment-intents', {
           ...opts,
           body: {
             // The tip rides in the amount; the split is kept in our own row.
@@ -1074,21 +1130,12 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
             CaptureMode: 'Auto',
           },
         });
+        if (!intent || !intent.id) throw new TapError(502, 'Dojo did not create the payment.');
+        row.intent_id = intent.id;
+        await keep();
       }
-      if (!intent || !intent.id) throw new TapError(502, 'Dojo did not create the payment.');
-      const row = {
-        id, office: req.office, terminal: who(req), intent_id: intent.id, amount_minor: amount, tip_minor: tip,
-        bill_ref: billRef, clerk: String(b.clerk || '').slice(0, 120) || null, state: 'waiting', environment, via, session_id: sessionId,
-      };
-      await pool.query(
-        `INSERT INTO epos_tap_payments
-           (id, office, terminal, intent_id, amount_minor, tip_minor, bill_ref, clerk, state, environment, via, session_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [row.id, row.office, row.terminal, row.intent_id, row.amount_minor, row.tip_minor, row.bill_ref, row.clerk, row.state,
-          row.environment, row.via, row.session_id]
-      );
       res.status(201).json(view(row));
-    } catch (e) { send(res, e, next); }
+    } catch (e) { send(res, e, next); } finally { if (done) done(); }
   });
 
   /**
@@ -1149,12 +1196,19 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
     return dojo(key, 'GET', '/payment-intents/' + encodeURIComponent(row.intent_id), opts);
   }
 
-  /** How a payment is going, from Dojo's intent, never from the phone's word. */
+  /**
+   * How a payment is going, from Dojo's intent, never from the phone's word.
+   * One that never came here is `known: false`, and from then on refused.
+   */
   router.get('/api/tap/payments/:id', terminal, async (req, res, next) => {
     try {
-      const [[row]] = await pool.query('SELECT * FROM epos_tap_payments WHERE id = ? AND office = ?', [req.params.id, req.office]);
-      if (!row) throw new TapError(404, 'No such payment.');
+      const row = await asks.lookUp(req.office, req.params.id, async () => (
+        await pool.query('SELECT * FROM epos_tap_payments WHERE id = ? AND office = ?', [req.params.id, req.office]))[0][0]);
+      if (row === undefined) throw new TapError(503, 'That payment is still being started.');
+      if (!row) throw new TapError(404, 'No such payment.', { known: false });
       if (row.state !== 'waiting') return res.json(view(row));
+      // The machine account never said which payment it is: only its screen knows.
+      if (!row.intent_id) return res.json({ ...view(row), state: 'expired', prompt: null });
       let intent;
       let state;
       let prompt = null;
@@ -1237,6 +1291,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
       const [[row]] = await pool.query('SELECT * FROM epos_tap_payments WHERE id = ? AND office = ?', [req.params.id, req.office]);
       if (!row) throw new TapError(404, 'No such payment.');
       if (row.state !== 'waiting') return res.json(view(row));
+      if (!row.intent_id) return res.json({ ...view(row), cancel_refused: true });
       const mref = machineRef(row);
       if (mref) {
         // The machine's own cancel. Refused once the card is in (Dojo
@@ -1246,6 +1301,11 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
         if (!(await cancelMachine(m, mref))) {
           return res.json({ ...view(row), cancel_refused: true });
         }
+      } else if (row.via === 'machine') {
+        // The machine never answered when it was told: the intent is called
+        // off, or left to be followed.
+        const m = await machineFor(req.office);
+        if (!(await dojoClient.cancelIntent(m.key, row.intent_id, opts))) return res.json({ ...view(row), cancel_refused: true });
       } else {
         const { key } = await keyFor(req.office);
         // DELETE is Dojo's cancel (POST …/cancel is a 404: checked on the live
@@ -1349,13 +1409,16 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
           ref = String(session.id);
         }
       } catch (e) {
-        throw new TapError(502, 'The card machine did not start the refund: ' + e.message);
+        // Refused is certain; an answer that never came is not (`started`, as below).
+        const no = e.status >= 400 && e.status < 500 && e.status !== 408;
+        throw new TapError(502, 'The card machine did not start the refund: ' + e.message, no ? { started: false } : {});
       }
       if (linked) amount = left;
       const row = {
         id, office: req.office, terminal: who(req), payment_id: sale ? sale.id : null, machine_ref: ref, linked: linked ? 1 : 0,
         amount_minor: amount, state: 'waiting', approved_by: approvedBy, reason,
-        bill_ref: String(b.bill_ref || (sale && sale.bill_ref) || '').slice(0, 64) || null,
+        // Off a bill that is still open: no refund of the sale it will be.
+        bill_ref: b.off_bill === true ? null : String(b.bill_ref || (sale && sale.bill_ref) || '').slice(0, 64) || null,
         environment: m.connect ? 'live' : m.environment,
       };
       await pool.query(
@@ -1463,6 +1526,13 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
    * A refund of a paid payment, all or part. The phone asks only after a
    * manager's PIN (the app's void rule); who approved it is kept in the card
    * log. Refunds go back to the card that paid, never as cash.
+   *
+   * With `off_bill` the payment comes off a bill that is still open. The card
+   * log then names no bill for it: the bill is paid some other way later, and
+   * would read as part refunded (receipt_status.js).
+   *
+   * A refund Dojo or the machine said no to answers `started: false`. Without
+   * that, the money may have gone back.
    */
   router.post('/api/tap/payments/:id/refund', terminal, async (req, res, next) => {
     try {
@@ -1496,7 +1566,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
         if (outcome !== 'paid') {
           throw new TapError(502, outcome === 'waiting'
             ? 'The card machine has not answered the refund. Check it before trying again.'
-            : `The card machine did not refund it (${outcome}).`);
+            : `The card machine did not refund it (${outcome}).`, outcome === 'waiting' ? {} : { started: false });
         }
       } else if (row.via === 'machine') {
         const m = await machineFor(row.office);
@@ -1516,12 +1586,15 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
         `INSERT IGNORE INTO epos_card_transactions
            (id, office, terminal, at, kind, outcome, amount_minor, intent_id, dojo_status, message, order_id, software_house_id)
          VALUES (?, ?, ?, UTC_TIMESTAMP(), 'refund', 'approved', ?, ?, 'Refunded', ?, ?, ?)`,
-        [rid, row.office, who(req), amount, row.intent_id, `${reason} (approved by ${approvedBy})`.slice(0, 500), row.bill_ref,
+        [rid, row.office, who(req), amount, row.intent_id, `${reason} (approved by ${approvedBy})`.slice(0, 500), b.off_bill === true ? null : row.bill_ref,
           partnerIds('').softwareHouseId]
       ).catch((e) => console.warn('[tap] refund log:', e.message));
       res.json({ ...view(row), refunded_minor: refunded, state: refunded >= total ? 'refunded' : 'paid' });
     } catch (e) {
-      if (e && e.name === 'DojoError') return res.status(502).json({ error: 'Dojo refused the refund: ' + e.message });
+      const said = e && (e.dojo || (e.name === 'DojoError' && e.status));
+      const no = said >= 400 && said < 500 && ![408, 409, 429].includes(said) ? { started: false } : {};
+      if (e && e.name === 'DojoError') return res.status(502).json({ error: 'Dojo refused the refund: ' + e.message, ...no });
+      if (e instanceof TapError) Object.assign(e.extra, no);
       send(res, e, next);
     }
   });
@@ -1654,7 +1727,8 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice, broad
       const [rows] = await pool.query(
         'SELECT * FROM epos_go_devices WHERE office = ? ORDER BY last_seen_at DESC', [office])
         .catch((e) => (e.code === 'ER_NO_SUCH_TABLE' ? [[]] : Promise.reject(e)));
-      res.json({ devices: rows });
+      const names = require('./go_device_names').namesFrom(rows);
+      res.json({ devices: rows.map((d) => ({ ...d, name: names.of(d.name) })) });
     } catch (e) { send(res, e, next); }
   });
 

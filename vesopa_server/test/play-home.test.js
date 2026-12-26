@@ -144,7 +144,7 @@ function browser(base) {
     assert.match(guide.text, /15 minutes/);
     // Every button named in it is still one of the apps', the back office's or this site's own.
     const repo = path.join(__dirname, '..', '..');
-    const words = ['vesopa_epos/lib/ui/play_page.dart', 'vesopa_epos/lib/ui/functions_page.dart', ...['play_page', 'play_player', 'play_covers', 'play_controls', 'play_settings', 'play_speakers', 'play_screens', 'play_screens_panel', 'play_alexa', 'more', 'home'].map((f) => `vesopa_go/lib/ui/pages/${f}.dart`), 'vesopa_server/public/play.js', 'vesopa_server/src/play_home.js', 'vesopa_server/src/play_site.js']
+    const words = ['vesopa_epos/lib/ui/play_page.dart', 'vesopa_epos/lib/ui/functions_page.dart', ...['play_page', 'play_player', 'play_covers', 'play_controls', 'play_settings', 'play_speakers', 'play_screens', 'play_screens_panel', 'play_alexa'].map((f) => `vesopa_go/lib/ui/pages/${f}.dart`), 'vesopa_go/lib/counter/ui/settings_page.dart', 'vesopa_go/lib/counter/ui/shell.dart', 'vesopa_server/public/play.js', 'vesopa_server/src/play_home.js', 'vesopa_server/src/play_site.js']
       .map((f) => path.join(repo, f)).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
     if (fs.existsSync(path.join(repo, 'vesopa_go'))) for (const [, name] of guide.text.matchAll(/<b>([^<]+)<\/b>/g)) assert.ok(words.includes(name.replace(/ (?:Spotify|Apple Music)$/, '')), `no button "${name}"`);
     assert.ok(!(await go('/connect?code=0')).text.includes('data-web-components'));
@@ -276,6 +276,8 @@ function browser(base) {
       await see('/cy/connect?code=ZZZZZZZZ');
       await see('/cy/connect?code=1');
       await see('/cy/player?code=1');
+      const link = (await svc.createLink('v', 'test')).code;
+      assert.match((await see(`/cy/player?code=${link}`)).text, /Chwaraewr Vesopa Play/);
       await see('/cy/alexa');
       await see('/spotify/oauth/callback?error=access_denied');
       await see('/spotify/oauth/callback?state=x&code=1');
@@ -364,6 +366,16 @@ function browser(base) {
     for (const [, u] of r.text.matchAll(/<image:loc>([^<]+)</g)) assert.ok(fs.existsSync(file(u)), u);
     assert.match((await browser(base)('/robots.txt')).text, /Sitemap: https:\/\/play\.vesopa\.com\/sitemap\.xml/);
     assert.match((await browser(base)('/player?code=ABCD2345')).text, /name="robots" content="noindex"/);
+    // The player opens with a venue's code only, and says whose page it is.
+    assert.strictEqual((await browser(base)('/player')).to, '/');
+    const stranger = await browser(base)('/player?code=ABCD2345');
+    assert.strictEqual(stranger.status, 400);
+    assert.ok(!/musickit/i.test(stranger.text), "Apple's sign-in is not started for a stranger");
+    const player = await browser(base)(`/player?code=${(await svc.createLink('v', 'test')).code}`);
+    assert.strictEqual(player.status, 200);
+    assert.match(player.text, /<h1>Vesopa Play player<\/h1>/);
+    for (const at of ['/', '/guide', '/alexa']) { const t = (await browser(base)(at)).text; assert.match(t, /Vesopa Software Ltd, company number 17362206/, at); assert.ok(!/type="?password/.test(t), at); }
+    assert.match((await browser(base)('/')).text, /We never ask for those passwords/);
     assert.ok(!(await browser(base)('/player?code=ABCD2345')).text.includes('ld+json'), 'nothing said about a private page');
     ok('search and shared links: own words, picture and facts for each page and language; the files are there');
   } finally {

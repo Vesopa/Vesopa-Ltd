@@ -21,6 +21,7 @@ const { RECEIPT_ORDER_SELECT } = require('./till_guard');
 const { resolveRange, sqlDateTime, UNKNOWN_TERMINAL } = require('./reports');
 const { saveScreenButtons, buttonToJson, normaliseButton, functionKeysFor } = require('./screens');
 const { saveGoLayout, FORMS } = require('./go_options');
+const { goDeviceNames } = require('./go_device_names');
 
 const RECEIPT_ID = /^[0-9a-fA-F-]{8,64}$/;
 /** What the log shows. Cashback is a sale's own business and has its own figure. */
@@ -222,6 +223,7 @@ function tapCounterRoutes({ pool, secret, terminal, send, managerOf, reportReade
         .catch((e) => { if (notHere(e)) return [[]]; throw e; });
       const wasted = await wastageToday(office, from, to, scope, scopeParams);
       const shares = figures ? await cashShares(pool, office, events.filter((e) => e.kind === 'refund')) : new Map();
+      const names = await goDeviceNames(pool, office);
 
       const log = [
         ...events.filter((e) => LOGGED.has(e.kind)).map((e) => {
@@ -244,7 +246,7 @@ function tapCounterRoutes({ pool, secret, terminal, send, managerOf, reportReade
         }),
         ...wasted,
       ].sort((x, y) => new Date(y.at) - new Date(x.at)).slice(0, LOG_LENGTH)
-        .map((e) => ({ ...e, at: iso(e.at) }));
+        .map((e) => ({ ...e, ...(names.of(e.terminal) !== e.terminal ? { terminal_label: names.of(e.terminal) } : {}), at: iso(e.at) }));
 
       const out = { since: range.from.toISOString(), figures, events: log, can_float: true };
       res.set('Cache-Control', 'no-store');

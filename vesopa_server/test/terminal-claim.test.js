@@ -145,6 +145,41 @@ function fakePool() {
 
   tillSeats.releaseSeat = realRelease;
 
+  // Vesopa Go gives its id and no name: the list takes it from what the device
+  // reported, and an iPad stored as an iPhone reads iPad there and in Devices.
+  {
+    const listed = [
+      { id: 1, kind: 'go', terminal_no: 1, name: null, device_id: '0b63aa', device_name: null },
+      { id: 2, kind: 'go', terminal_no: 2, name: 'Terrace', device_id: '51b0aa', device_name: 'iPhone (Vesopa Go) 51B0' },
+      { id: 3, kind: 'go', terminal_no: 3, name: null, device_id: 'never-seen', device_name: null },
+      { id: 4, kind: 'till', terminal_no: 1, name: null, device_id: 'pc-a', device_name: 'DESKTOP-A' },
+    ];
+    const seats = [{ id: 's1', device_name: 'iPhone (Vesopa Go) 0B63', legacy: 0 }, { id: 's2', device_name: 'DESKTOP-A', legacy: 0 }];
+    const query = async (sql) => {
+      if (/FROM epos_go_devices/.test(sql)) {
+        return [[
+          { device_id: 'go-0b63aa', name: 'iPhone (Vesopa Go) 0B63', platform: 'ios', form: 'tablet' },
+          { device_id: 'go-51b0aa', name: 'iPhone (Vesopa Go) 51B0', platform: 'ios', form: 'phone' },
+        ]];
+      }
+      if (/SELECT \* FROM bo_terminals WHERE office = \?/.test(sql)) return [listed.map((r) => ({ ...r }))];
+      if (/FROM bo_till_seats/.test(sql)) return [seats];
+      return [[]];
+    };
+    const got = await terminalStore({ query, execute: query }).list('v@x');
+    assert.deepStrictEqual(got.map((r) => r.name || r.device_name), ['iPad (Vesopa Go) 0B63', 'Terrace', null, 'DESKTOP-A']);
+    checks += 1;
+
+    const app = require('express')();
+    app.use(require('../src/devices').deviceRoutes({ pool: { query, execute: query }, broadcast: () => {}, secret: 'x' }));
+    const server = app.listen(0);
+    const session = require('jsonwebtoken').sign({ email: 'v@x' }, 'x');
+    const r = await fetch(`http://127.0.0.1:${server.address().port}/api/devices/seats`, { headers: { Authorization: `Bearer ${session}` } });
+    assert.deepStrictEqual((await r.json()).seats.map((s) => s.device_name), ['iPad (Vesopa Go) 0B63', 'DESKTOP-A']);
+    server.close();
+    checks += 1;
+  }
+
   // Scan and connect: the phone sees the TV's own name before it says yes.
   const express = require('express');
   const jwt = require('jsonwebtoken');

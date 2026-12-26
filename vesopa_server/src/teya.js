@@ -24,6 +24,7 @@ const express = require('express');
 const teya = require('./teya_client');
 const { requireAuth, requireTerminal } = require('./auth');
 const { attachAccess, requirePermission } = require('./permissions');
+const { cardAsks, TOO_LATE } = require('./card_asks');
 const { seal, unseal } = require('./express_kiosk');
 
 const PROVIDERS = new Set(['dojo', 'teya']);
@@ -386,6 +387,7 @@ async function teyaOnPhones(db, office) {
 
 function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
   const router = express.Router();
+  const asks = cardAsks(pool);
   const auth = requireAuth(secret);
   const attach = attachAccess({ pool });
   const guard = (key) => [auth, attach, requirePermission(key)];
@@ -1220,6 +1222,7 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
   });
 
   router.post('/till/teya/payments', requireTerminal(secret), async (req, res, next) => {
+    let done = null;
     try {
       const { env, conn } = await tillContext(req);
       const b = req.body || {};
@@ -1232,11 +1235,48 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
       const kind = b.type === 'REFUND' ? 'REFUND' : 'SALE';
       const reference = String(b.reference || `vesopa-${Date.now().toString(36)}`).replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 64);
       const idem = String(b.idempotency_key || reference).slice(0, 64);
-      const p = await posLink(pool, req.office, env, (tok) => teya.createPayment(env, tok, {
-        storeId: conn.store_id, terminalId, amountMinor: amount, tipMinor: tip, reference, eposInstanceId: tillName(req), type: kind,
-      }, idem), conn);
+      // Written down before the machine is told, by the device's own key, so a
+      // device that lost the answer can ask what became of it. Teya answers a
+      // key it has seen with the same payment, and so does this.
+      const own = b.idempotency_key || b.reference;
+      const ask = own && asks.valid(idem) && String(own) === idem ? idem : '';
+      if (ask) {
+        done = await asks.begin(req.office, ask);
+        if (!done) return res.status(503).json({ error: 'That payment is still being started.' });
+        if (asks.isClosed(req.office, ask)) return res.status(409).json({ error: TOO_LATE, started: false });
+        const had = await asks.find(req.office, ask);
+        if (had && had.payment_id) return res.json({ id: had.payment_id, status: 'NEW', environment: env, message: messageFor('NEW') });
+        await asks.save(req.office, ask);
+      }
+      let p;
+      try {
+        p = await posLink(pool, req.office, env, (tok) => teya.createPayment(env, tok, {
+          storeId: conn.store_id, terminalId, amountMinor: amount, tipMinor: tip, reference, eposInstanceId: tillName(req), type: kind,
+        }, idem), conn);
+      } catch (e) {
+        // Teya said no: the machine has nothing of it. (409: the same payment
+        // may still be on its way there.)
+        if (ask && e instanceof teya.TeyaError && e.status >= 400 && e.status < 500 && e.status !== 409) await asks.refuse(req.office, ask);
+        throw e;
+      }
       await logPayment(req.office, env, tillName(req), { id: p.payment_request_id, terminalId, storeId: conn.store_id, amount, tip, reference, orderId: b.order_id, kind });
+      if (ask) await asks.save(req.office, ask, { paymentId: p.payment_request_id });
       res.status(201).json({ id: p.payment_request_id, status: p.status || 'NEW', environment: env, message: messageFor(p.status || 'NEW') });
+    } catch (e) { sendError(res, e, next); } finally { if (done) done(); }
+  });
+
+  /**
+   * What became of a payment the device only has its own key for: Teya's id,
+   * to follow it by. `known: false` is final, and one with no id is one Teya
+   * never answered for.
+   */
+  router.get('/till/teya/asked/:key', requireTerminal(secret), async (req, res, next) => {
+    try {
+      const key = String(req.params.key);
+      const had = asks.valid(key) ? await asks.lookUp(req.office, key, () => asks.find(req.office, key)) : null;
+      if (had === undefined) return res.status(503).json({ error: 'That payment is still being started.' });
+      if (!had || had.refused) return res.status(404).json({ error: 'No such payment.', known: false });
+      res.json({ id: had.payment_id || null });
     } catch (e) { sendError(res, e, next); }
   });
 
@@ -1281,7 +1321,8 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
       );
       if (orig && orig.status !== 'SUCCESSFUL') return res.status(409).json({ error: 'That card payment did not go through, so there is nothing to refund.' });
       if (orig && amount > orig.amount_minor + orig.tip_minor - orig.refunded_minor) {
-        return res.status(400).json({ error: `Only £${((orig.amount_minor + orig.tip_minor - orig.refunded_minor) / 100).toFixed(2)} of this payment is left to refund.` });
+        const left = orig.amount_minor + orig.tip_minor - orig.refunded_minor;
+        return res.status(400).json({ error: `Only £${(left / 100).toFixed(2)} of this payment is left to refund.`, left_minor: left });
       }
       const gatewayId = (orig && orig.gateway_payment_id) || gw;
       const env_ = orig ? orig.environment : env;
