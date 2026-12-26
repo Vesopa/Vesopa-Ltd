@@ -17,7 +17,7 @@ import 'package:vesopa_go/l10n/tr.dart';
 
 import '../../counter/ui/receipt_view.dart' show askManager;
 import '../../data/api.dart';
-import '../../data/models.dart' show TillPermission;
+import '../../data/models.dart' show TillPermission, VenueMode;
 import '../../data/recent_venues.dart';
 import '../../data/session.dart';
 import '../theme.dart';
@@ -44,6 +44,8 @@ Future<bool> askToSignOut(BuildContext context, WidgetRef ref, {required String 
     if (await askManager(context, ref, why: title) == null || !context.mounted) return false;
   }
   final waiting = ref.read(tapProvider.notifier).sendWaiting();
+  // Beside tills an open bill is on the venue's plan too. Elsewhere it is only here.
+  final bills = s.venue?.mode == VenueMode.connected ? 0 : s.bills.values.where((b) => b.heldBy == null && b.lines.isNotEmpty).length;
   final ok = await showDialog<bool>(
     context: context,
     builder: (c) => FutureBuilder<int>(
@@ -52,6 +54,10 @@ Future<bool> askToSignOut(BuildContext context, WidgetRef ref, {required String 
         title: Text(title),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(body),
+          if (bills > 0) ...[
+            const SizedBox(height: 12),
+            Text(tr('Unpaid bills on this device: {0}. They stay on it, and are back when it signs in to {1} again.', [bills, s.venue?.name ?? tr('this venue')])),
+          ],
           if (left.connectionState != ConnectionState.done) const Padding(padding: EdgeInsets.only(top: 16), child: LinearProgressIndicator()),
           if ((left.data ?? 0) > 0) ...[
             const SizedBox(height: 12),

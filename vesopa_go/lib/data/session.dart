@@ -1420,8 +1420,8 @@ class TapSession extends Notifier<TapState> {
     final paid = await Future.wait([
       for (final id in ids)
         ref.read(apiProvider).receipt(id).then((r) => r['order'] != null, onError: (Object e) {
-          // No answer: the plan is read again. No such receipt: it is open.
-          if (e is TapApiError && e.status == 0) throw e;
+          // No answer, or not now: the plan is read again. No such receipt: it is open.
+          if (e is TapApiError && e.status != 404 && e.status != 500) throw e;
           return false;
         }),
     ]);

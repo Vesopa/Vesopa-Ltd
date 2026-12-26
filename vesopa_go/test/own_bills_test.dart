@@ -29,6 +29,7 @@ class _Plan extends TapApi {
   final removed = <String>{};
   final calls = <String>[];
   final paid = <String>{}; // the sales it has
+  int? trouble; // what it answers when asked for a receipt
 
   void _up() {
     if (down) throw const TapApiError(0, 'No connection');
@@ -64,6 +65,7 @@ class _Plan extends TapApi {
   @override
   Future<Map<String, dynamic>> receipt(String id) async {
     _up();
+    if (trouble != null) throw TapApiError(trouble!, 'Not now');
     if (!paid.contains(id)) throw const TapApiError(404, 'No such receipt');
     return {'order': {'id': id}, 'lines': <Object>[]};
   }
@@ -210,10 +212,15 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await open();
     plan.calls.clear();
+    // The back office is starting again: nobody can say yet, so it waits.
+    plan.trouble = 503;
+    await session().pullBills();
+    expect(s().bills, isEmpty);
+    plan.trouble = null;
     await session().pullBills();
     await _rest();
     expect(s().bills, isEmpty);
-    expect(plan.calls, ['read', 'close $id settled']);
+    expect(plan.calls, ['read', 'read', 'close $id settled']);
   });
 
   test('paid here while the back office could not be told: not back, and it is told', () async {
