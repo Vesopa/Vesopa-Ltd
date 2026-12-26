@@ -1,7 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_go/counter/data/day_report.dart';
 import 'package:vesopa_go/counter/data/journal.dart';
+import 'package:vesopa_go/counter/ui/receipt_print.dart';
+import 'package:vesopa_go/counter/ui/reports/report_data.dart';
 import 'package:vesopa_go/data/models.dart';
+import 'package:vesopa_go/data/session.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 const _pint = Product(id: 'p', name: 'Fosters', priceMinor: 420, category: 'draught');
 const _half = Choice('Half', -230);
@@ -48,6 +53,33 @@ void main() {
     expect(r.byCategory.single.label, 'Draught');
     expect(r.byClerk.first.label, 'Sam');
     expect(r.byHour, {18: 1890, 19: 840});
+  });
+
+  test('gift cards, points and deposits are no card money: the Card line is what the card machine has', () {
+    const line = BillLine(id: 'a', product: _pint, quantity: 5);
+    final r = DayReport.of([
+      _sale(1, [line], [_t(1000, 'giftcard'), _t(1100, 'machine')]),
+      _sale(2, [line], [_t(300, 'points'), _t(800, 'deposit'), _t(1000, 'cash')]),
+      _sale(3, [line], [_t(200, 'giftcard'), _t(1900, 'tap')]),
+    ]);
+    expect([r.cardMinor, r.tapMinor, r.machineMinor, r.cashMinor], [3000, 1900, 1100, 1000]);
+    expect(r.creditMinor, {'giftcard': 1200, 'points': 300, 'deposit': 800});
+    expect(r.cashMinor + r.cardMinor + r.creditMinor.values.fold(0, (n, v) => n + v), r.netMinor);
+    expect({for (final p in Overview.fromDevice(r).payments) p.name: p.minor}, {'Card': 3000, 'Gift card': 1200, 'Cash': 1000, 'Deposit': 800, 'Points': 300});
+    final paper = {for (final l in reportLines(r, const TapState(phase: Phase.ready), title: 'X')) l.left: l.right};
+    expect([paper['Card'], paper['Gift card'], paper['Points'], paper['Deposit']], ['£30.00', '£12.00', '£3.00', '£8.00']);
+  });
+
+  test('a sale with no clerk has its tips and refunds beside its name in Welsh too', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    await Lang.load();
+    await Lang.setMine('cy');
+    addTearDown(() => Lang.setMine('en'));
+    final sale = _sale(1, [const BillLine(id: 'a', product: _pint)], [Tender(id: 'c', amountMinor: 420, tipMinor: 50, kind: 'cash', at: DateTime(2026))], clerk: '')
+        .withRefund(Refund(id: 'r', amountMinor: 100, kind: 'cash', reason: '', by: '', at: DateTime(2026)));
+    final r = DayReport.of([sale]);
+    expect([r.tipsByClerk[r.byClerk.single.label], r.refundsByClerk[r.byClerk.single.label]], [50, 100]);
   });
 
   test('a record survives the trip through storage', () {

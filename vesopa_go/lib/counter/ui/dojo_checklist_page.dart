@@ -422,7 +422,7 @@ class _CaseSalePageState extends ConsumerState<_CaseSalePage> {
         heading: '${widget.dojoCase.id} · ${machine ? 'Card machine' : 'Tap to Pay'}',
         step: r?.paid == true ? CardStep.done : mapped.step,
         detail: widget.dojoCase.hint ?? mapped.detail,
-        device: machine ? "The venue's card machine" : ref.read(tapProvider.notifier).terminalLabel,
+        device: machine ? tr("The venue's card machine") : ref.read(tapProvider.notifier).terminalLabel,
         machine: machine,
         result: r == null || r.paid ? null : r,
         actions: [

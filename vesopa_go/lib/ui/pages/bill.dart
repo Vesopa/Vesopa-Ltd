@@ -380,6 +380,9 @@ Future<void> _close(BuildContext context, WidgetRef ref, Bill bill, {bool page =
   leave();
 }
 
+/// The same, for the sale screen's Cancel key.
+Future<void> closeBill(BuildContext context, WidgetRef ref, Bill bill) => _close(context, ref, bill);
+
 /// What is seldom wanted: nothing at all when there is nothing to offer.
 class _MoreKey extends ConsumerWidget {
   const _MoreKey({required this.bill, this.page = true});

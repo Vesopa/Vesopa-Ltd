@@ -3020,5 +3020,16 @@
  "Card payments carry on when it is back.": "Bydd taliadau cerdyn yn parhau pan ddaw'r cysylltiad yn ôl.",
  "Not sent to the back office yet: {0}. Nothing is lost: it stays on this device and goes when the device signs in to {1} again.": "Heb eu hanfon i'r swyddfa gefn eto: {0}. Does dim yn cael ei golli: mae'n aros ar y ddyfais hon ac yn mynd pan fydd y ddyfais yn mewngofnodi i {1} eto.",
  "{0} was closed on another device. {1} had been paid on it here.": "Cafodd {0} ei gau ar ddyfais arall. Roedd {1} wedi'i dalu arno yma.",
- "From {0}": "O {0}"
+ "From {0}": "O {0}",
+ "Part of this sale is paid. Take the rest first.": "Mae rhan o'r gwerthiant hwn wedi'i thalu. Cymerwch y gweddill yn gyntaf.",
+ "The kitchen has this sale. Take the payment, or cancel it, first.": "Mae'r gwerthiant hwn gyda'r gegin. Cymerwch y taliad, neu ei ganslo, yn gyntaf.",
+ "Checking the payment": "Gwirio'r taliad",
+ "Card payment unavailable": "Taliad cerdyn ddim ar gael",
+ "One moment, please.": "Un eiliad, os gwelwch yn dda.",
+ "No money has been taken.": "Does dim arian wedi'i gymryd.",
+ "Starting the Vesopa Reader…": "Cychwyn y Vesopa Reader…",
+ "Approved on the reader. Stripe test mode…": "Cymeradwywyd ar y darllenydd. Modd prawf Stripe…",
+ "The Vesopa Reader did not approve it. Try again.": "Ni wnaeth y Vesopa Reader ei gymeradwyo. Rhowch gynnig arall arni.",
+ "The reader approved it, but Stripe test mode said: {0}. The bill is still open: try again.": "Cymeradwyodd y darllenydd y taliad, ond dywedodd modd prawf Stripe: {0}. Mae'r bil yn dal ar agor: rhowch gynnig arall arni.",
+ "QR Pay needs an online card key. Set one in the back office under Card Payments, Online checkout, and switch QR Pay on there.": "Mae angen allwedd cerdyn ar-lein ar QR Pay. Gosodwch un yn y swyddfa gefn o dan Taliadau Cerdyn, Talu ar-lein, a throwch QR Pay ymlaen yno."
 }

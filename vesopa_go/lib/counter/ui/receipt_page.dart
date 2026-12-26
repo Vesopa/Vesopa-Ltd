@@ -57,7 +57,8 @@ IconData paidIcon(SaleRecord s) => paidOnline(s)
   if (ref.watch(tapProvider.select((s) => s.config.bangladesh)) && paidOnline(sale)) {
     return (open: false, shut: tr('Paid online: only Vesopa can refund this'), note: tr('Ask for a refund in the back office, under Features & payouts.'));
   }
-  final where = refundElsewhere(sale, thisDevice: ref.read(tapProvider.notifier).terminalName);
+  final practice = ref.watch(tapProvider.select((s) => s.demo || (s.venue?.test ?? false)));
+  final where = refundElsewhere(sale, thisDevice: ref.read(tapProvider.notifier).terminalName, practice: practice);
   return (open: where == null, shut: null, note: where);
 }
 
