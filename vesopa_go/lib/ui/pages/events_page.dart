@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../counter/data/lite_state.dart';
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
 import '../sounds.dart';
@@ -167,6 +168,9 @@ class _EventsPageState extends ConsumerState<EventsPage> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_error != null) _load();
+    });
     final t = Theme.of(context).textTheme;
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(onPressed: _gate, icon: const Icon(Icons.qr_code_scanner_rounded), label: Text(tr('Scan a ticket'))),

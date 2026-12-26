@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/api.dart';
+import '../../data/connection.dart';
 import '../../data/session.dart';
 import '../../payments/payment_service.dart';
 import '../../payments/teya_machine.dart';
@@ -84,6 +85,9 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_error != null) _load();
+    });
     final t = Theme.of(context).textTheme;
     final config = ref.watch(tapProvider.select((s) => s.config));
     // A Teya venue's machines are Teya's (back office, Card Payments).
@@ -219,6 +223,9 @@ class _TeyaMachinesPageState extends ConsumerState<TeyaMachinesPage> {
 
   @override
   Widget build(BuildContext context) {
+    whenBack(ref, () {
+      if (_error != null) _load();
+    });
     final t = Theme.of(context).textTheme;
     final TeyaSettings teya = _teya ?? ref.watch(tapProvider.select<TeyaSettings>((s) => s.config.teya));
     final current = _mine ?? teya.machineId;
