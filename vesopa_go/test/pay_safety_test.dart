@@ -70,8 +70,12 @@ class _Api extends TapApi {
 
   /// What a cancelled code turns into; null for no signal.
   String? qrCancelled = 'cancelled';
+
+  /// Dojo would not close the code: the customer may be paying.
+  bool qrBusy = false;
   @override
   Future<Map<String, dynamic>> qrCancel(String id) async {
+    if (qrBusy) throw const TapApiError(409, 'The customer may be paying now. Wait a moment for the answer.');
     qr = qrCancelled ?? (throw const TapApiError(0, 'No connection'));
     return _qr(id);
   }
@@ -516,6 +520,21 @@ void main() {
     await wait(tester, 1);
     expect(find.text('Payment approved!'), findsOneWidget);
     expect(filed().single.payments.single.reference, 'qr:qri-1');
+    await finish(tester);
+  });
+
+  testWidgets('QR Pay: a code that cannot be called off is said so, and the clerk can still leave', (tester) async {
+    final api = _Api()..qrBusy = true;
+    await open(tester, api);
+    await showCode(tester);
+    await tester.binding.handlePopRoute();
+    await wait(tester, 1);
+    expect(find.byType(QrPayPage), findsOneWidget);
+    expect(find.textContaining('The customer may be paying now'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await wait(tester, 1);
+    expect(find.byType(QrPayPage), findsNothing);
+    expect(open_(), hasLength(1), reason: 'the bill asks what became of it');
     await finish(tester);
   });
 

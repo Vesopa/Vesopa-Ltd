@@ -240,6 +240,9 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
     });
   }
 
+  /// The code could not be called off: somebody may be paying it now.
+  bool _refused = false;
+
   Future<void> _cancel() async {
     // Paid: this page closes by itself and takes the payment to the bill.
     if (_closing) return;
@@ -256,9 +259,10 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
       Navigator.of(context).pop();
     } on TapApiError catch (e) {
       if (!mounted) return;
-      // No signal: the clerk is not kept here for it. The bill asks what became
-      // of it once there is one (takeQrPay).
-      if (unreached(e.status) && widget.onStatus != null) return Navigator.of(context).pop();
+      // No signal, or refused twice as the customer may be paying: the clerk is
+      // not kept here for it. The bill asks what became of it (takeQrPay).
+      if ((unreached(e.status) || _refused) && widget.onStatus != null) return Navigator.of(context).pop();
+      _refused = e.status == 409;
       setState(() => _problem = e.message);
     }
   }

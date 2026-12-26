@@ -315,6 +315,17 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
     return fresh;
   }
 
+  /**
+   * Closes a waiting payment where it is paid, so it cannot be paid after it
+   * is called off. False when that was refused or not heard: the customer may
+   * be paying at this moment, so it is asked again and never marked closed.
+   */
+  async function callOff(row) {
+    if (isStripe(row)) return closeAtStripe(row);
+    const key = isBB(row) || !row.intent_id ? null : await keyFor(row.office);
+    return key ? dojo.cancelIntent(key, row.intent_id, opts).catch(() => false) : true;
+  }
+
   /** Every waiting payment older than its time is called off; the rest are asked. */
   async function sweep() {
     try {
@@ -327,13 +338,8 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
         const { expires_minutes: minutes } = await settingsFor(row.office);
         const [[age]] = await pool.query('SELECT TIMESTAMPDIFF(MINUTE, created_at, NOW()) AS m FROM epos_qr_payments WHERE id = ?', [row.id]);
         if (Number(age.m) < minutes) continue;
-        if (isStripe(row)) {
-          // Closed at Stripe first, so it cannot be paid after it is called off.
-          if (!(await closeAtStripe(row))) continue;
-          if ((await settle(row).catch(() => row)).status !== 'waiting') continue;
-        }
-        const key = isBB(row) || isStripe(row) ? null : await keyFor(row.office);
-        if (key && row.intent_id) await dojo.cancelIntent(key, row.intent_id, opts).catch(() => false);
+        if (!(await callOff(row))) continue;
+        if (isStripe(row) && (await settle(row).catch(() => row)).status !== 'waiting') continue;
         const [r] = await pool.execute("UPDATE epos_qr_payments SET status = 'expired' WHERE id = ? AND status = 'waiting'", [row.id]);
         if (r.affectedRows) tell(await rowById(row.office, row.id));
       }
@@ -961,10 +967,10 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
       if (!row) throw new QrError(404, 'That QR payment is not known.');
       row = await settle(row);
       if (row.status === 'waiting') {
-        const key = isBB(row) ? null : await keyFor(req.office);
-        if (key && row.intent_id) await dojo.cancelIntent(key, row.intent_id, opts).catch(() => false);
+        const off = await callOff(row);
         // Read once more: a customer who paid as the clerk pressed Cancel has paid.
         row = await settle(row);
+        if (row.status === 'waiting' && !off) throw new QrError(409, 'The customer may be paying now. Wait a moment for the answer.');
         if (row.status === 'waiting') {
           await pool.execute("UPDATE epos_qr_payments SET status = 'cancelled' WHERE id = ? AND status = 'waiting'", [row.id]);
           row = await rowById(req.office, row.id);
@@ -1422,8 +1428,10 @@ h1{font-size:22px;margin:0 0 4px}.amount{font-size:46px;font-weight:800;margin:1
       if (!row) throw new QrError(404, 'That test is not known.');
       row = await settle(row);
       if (row.status === 'waiting') {
-        const key = await keyFor(office);
-        if (key && row.intent_id) await dojo.cancelIntent(key, row.intent_id, opts).catch(() => false);
+        if (!(await callOff(row))) {
+          row = await settle(row);
+          if (row.status === 'waiting') throw new QrError(409, 'The customer may be paying now. Wait a moment for the answer.');
+        }
         await pool.execute("UPDATE epos_qr_payments SET status = 'cancelled' WHERE id = ? AND status = 'waiting'", [row.id]);
         row = await rowById(office, row.id);
       }
@@ -1457,6 +1465,7 @@ h1{font-size:22px;margin:0 0 4px}.amount{font-size:46px;font-weight:800;margin:1
   };
 
   router.recheckHeld = recheckHeld;
+  router.sweep = sweep;
   return router;
 }
 
