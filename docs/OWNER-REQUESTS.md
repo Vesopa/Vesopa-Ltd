@@ -865,15 +865,15 @@ iPad, receipt printer or till yet.
 
 ## Vesopa Go: notifications by mode, Settings, Tap to Pay, iPad names, and the faults found, 2026-12-25
 
-The owner sent 8 screenshots and ticked what to change (PR #422). Going live,
+The owner sent 8 screenshots and ticked what to change (PRs #422 and #423; Vesopa Go 1.3.20). Going live,
 chosen by the owner: "Servers, websites and app": server and website changes
 once everything is built and every test passes, then new versions of Vesopa Go
 to TestFlight and Google Play (closed testing, as the standing rule says).
 
 | Ask | Status |
 | --- | --- |
-| "I want to get the notification of kitchen, then I should enable that notification option from the setting" and the device "should be on the kitchen mode, not on the EPOS mode"; "EPOS notification should come only to the EPOS" | app: built (Settings, Notifications; kitchen orders start switched off). Server: being built |
-| Customer display notifications: "Only if it stops working" | being built: the venue's EPOS devices are told when a customer display loses its connection; nothing is shown on the display itself |
+| "I want to get the notification of kitchen, then I should enable that notification option from the setting" and the device "should be on the kitchen mode, not on the EPOS mode"; "EPOS notification should come only to the EPOS" | built, app and server: Settings, Notifications; kitchen orders start switched off, and come only while the device is a Kitchen. One Lock Screen box per order, not three |
+| Customer display notifications: "Only if it stops working" | built: the venue's EPOS devices are told when a customer display loses its connection for 2 minutes while the venue is selling; not when somebody puts it away. For a display run by Vesopa Go; the Windows display app does not say so yet |
 | "the Vesopa Reader is connected, but in the settings it's showing connect to reader" | built: Settings shows which reader and whether it is connected now |
 | "I am connected with iPhone, but whereas I am connected with iPad" | built: an iPad is called an iPad everywhere it is read; the stored name stays so its sales are not split in two |
 | "the card section totally be sent to the settings" | built: the Cards page is gone, all of it is under Settings, Cards and payments |
@@ -881,11 +881,18 @@ to TestFlight and Google Play (closed testing, as the standing rule says).
 | "Choosing the EPOS, customer display, kitchen display and standalone reader should be improved": **C, four pictures** and one button | built; also opened from Settings, This device |
 | Names: **"Vesopa Reader and Card machine"**: Vesopa Reader is only the small one, the one that takes payments is the Card machine | built |
 | "the tap to pay in the iOS iPhone is not working anyhow" | **owner:** Apple has granted only the development permission, so a TestFlight copy cannot take a tap yet, and an iPad never can. The app now says so and offers what works. Steps and the reply to send Apple: `docs/tap-to-pay-iphone-go-live.md` |
-| "every time I come back there's showing WiFi connection button ... everything should be animated bottom slow connection, disconnected and revive internet" | being built: an animated bar at the bottom in place of the box with Try again |
-| Payments (ticked): Back loses a card payment; weak Wi-Fi can charge twice; test payments count as takings; voids missing from reports | being built |
-| Venue and staff (ticked): sales go to the wrong venue; the old venue stays on the device; own tables lost on restart; anyone can sign a device out (a manager's PIN now) | being built |
-| Alerts (ticked): "Till offline" is wrong; no sound on iPhone and iPad; off for good after an outage; old sales arriving in a burst; Welsh venues told in English; the delivery app told of till sales | being built |
+| "every time I come back there's showing WiFi connection button ... everything should be animated bottom slow connection, disconnected and revive internet" | built: a bar at the bottom says slow, disconnected and back, by itself; the box with Try again is gone |
+| Payments (ticked): Back loses a card payment; weak Wi-Fi can charge twice; test payments count as takings; voids missing from reports | built: each card payment is written down before it is asked for, made once on the server under its own id, and found again after a lost signal or a closed app; test payments are left out of the takings and say so; every void is in the void log with who and who approved |
+| Venue and staff (ticked): sales go to the wrong venue; the old venue stays on the device; own tables lost on restart; anyone can sign a device out (a manager's PIN now) | built. What a venue still has to send stays with that venue |
+| Alerts (ticked): "Till offline" is wrong; no sound on iPhone and iPad; off for good after an outage; old sales arriving in a burst; Welsh venues told in English; the delivery app told of till sales | built. The Windows till's Exit button now says it is closing (needs the next till version) |
 
+- **Found on the way, serious:** in Go a sale with a member earning points, or
+  with a voucher, could be overwritten on the device and never reach the back
+  office. Fixed. Past ones may be missing: count, read only, the
+  `epos_loyalty_txns` earn rows whose `order_id` has no `epos_orders` row.
+- **Not tried on a real device yet:** the notices, the Lock Screen boxes, the
+  customer display notice, a card payment that loses its signal (Dojo, Teya,
+  Vesopa Pay). The Welsh notices (`SAY.cy` in `bo_push.js`) want a speaker's eye.
 - **Bangladesh** (owner, 2026-12-25): "we don't want to focus for now." The
   notices that say pounds for a Bangladesh venue are left as they are.
 - **Owner, Google Search Console:** vesopa.com is flagged for phishing. The
