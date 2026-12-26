@@ -10,6 +10,8 @@ with no packages.
 | `POST /pay` | asks the bank for a consent and sends the customer there |
 | `/callback` | where the bank sends them back (Redirect URI) |
 | `POST /finish` | checks the bank's signed answer, then makes the payment |
+| `/p/<code>` | a payment a till asked for: the page a Vesopa Reader opens |
+| `/api/requests` | for the Vesopa back office only (`api_key` in config.json, `OPENBANKING_DEMO_KEY` there): ask for an amount, how it stands, cancel |
 
 `/`, `/logo.png` and `/callback` are permanent on the Software Statement: never
 move them. openbanking.vesopa.com is kept for live and is untouched.

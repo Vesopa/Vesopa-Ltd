@@ -38,6 +38,7 @@
 
 #include "certs.h"
 #include "emv.h"
+#include "link_tag.h"
 #include "pn532.h"
 #include "ws_link.h"
 #include "lan_crypto.h"
@@ -47,7 +48,7 @@
 #include "smart_tap.h"
 #include "tag.h"
 
-#define FW_VERSION "0.12.4"
+#define FW_VERSION "0.13.0"
 // Found in the built file by tool/release_firmware.py, so a release is never named the wrong version.
 static const char FW_MARK[] = "vesopa-reader-fw:" FW_VERSION;
 
@@ -57,6 +58,7 @@ static const int PIN_LED = 2;
 static const int PIN_BOOT = 0;  // hold 5 seconds: forget the Wi-Fi and the pairing
 static const uint16_t LOCAL_PORT = 8787;
 static const uint32_t JOB_MS = 60 * 1000;
+static const uint32_t LINK_MS = 10 * 60 * 1000;  // a link is offered as long as it can be paid (0.13.0)
 static const char *DEFAULT_SERVER = "https://go.vesopaepos.com";
 
 // Bluetooth set-up service. The UUIDs end in "VESOPA" (56 45 53 4F 50 41).
@@ -144,7 +146,7 @@ struct Job {
   volatile bool cancel = false;
   JobState state = IDLE;
   String prompt;
-  String url;            // write: what goes on the card; "" wipes it
+  String url;            // write: what goes on the card; "" wipes it. link: the page a phone opens
   bool replace = false;  // write: also over something that is not ours
   String result;  // JSON
 };
@@ -412,12 +414,13 @@ static bool startJob(const String &id, const String &kind, uint32_t amount, cons
   job.cancel = false;
   job.url = url;
   job.replace = replace;
-  job.prompt = kind == "write" ? "Hold the card still on the reader" : kind == "pay" ? "Tap a card or phone" : (kind == "identify" && prompt.length()) ? prompt.substring(0, 60) : "Tap a card";
+  job.prompt = kind == "write" ? "Hold the card still on the reader" : kind == "link" ? "Hold a phone on the reader" : kind == "pay" ? "Tap a card or phone" : (kind == "identify" && prompt.length()) ? prompt.substring(0, 60) : "Tap a card";
   job.result = "";
   job.state = WAITING;
   if (kind == "pay") rlog("test payment of %lu.%02lu %s started (%s): waiting for a tap", (unsigned long)(amount / 100), (unsigned long)(amount % 100), job.currency.c_str(), fromCloud ? "through Vesopa" : "on the Wi-Fi");
   else if (kind == "identify") rlog("identify (%s) started (%s): waiting for a tap", job.purpose.c_str(), fromCloud ? "through Vesopa" : "on the Wi-Fi");
   else if (kind == "write") rlog(url.length() ? "write a membership card: waiting for a card" : "wipe a card: waiting for a card");
+  else if (kind == "link") rlog("offering a payment link: waiting for a phone");
   else rlog("card read started (%s): waiting for a tap", fromCloud ? "through Vesopa" : "on the Wi-Fi");
   return true;
 }
@@ -731,8 +734,59 @@ static bool urlHex(const String &url, const char *const *names, uint8_t *out, si
   return false;
 }
 
+// A link job (0.13.0; pay by bank, vesopa_server/src/reader_bank.js): the reader is a tag with the link on it,
+// so a phone held on it opens the page. Offered until the server takes it back: a phone that let go too soon,
+// or somebody else's, can be followed by another.
+static void offerTick() {
+  static ltag::Tag tag;
+  static String offered;     // the job the tag was filled for
+  static bool waiting = false;
+  static uint8_t failed = 0;
+  auto end = [](const char *status, const char *message) {
+    if (waiting) pn532::tagEnd();
+    waiting = asking = false;
+    offered = "";
+    finish(status, message, nullptr, "");
+  };
+  if (job.cancel) { rlog("the link is no longer offered"); return end("cancelled", "Cancelled"); }
+  if (!pn532Ok) { waiting = false; return end("error", "The reader's NFC board is not answering. Unplug the reader for ten seconds."); }
+  if (millis() - job.started > LINK_MS) return end("timeout", "No phone took the link");
+  if (offered != job.id) {
+    if (!tag.set(job.url.c_str())) return end("error", "That link cannot be offered");
+    offered = job.id;
+    failed = 0;
+  }
+  if (!waiting) {
+    waiting = pn532::tagWait();
+    if (!waiting && ++failed > 20) return end("error", "The NFC board cannot offer a link");
+    return;
+  }
+  if (!pn532::tagHeld(20)) return;
+  // A phone is on the reader: answer it until it goes, two seconds at most.
+  tag.restart();
+  static uint8_t in[270], out[ltag::MAX_READ + 2];
+  size_t asked = 0;
+  for (const uint32_t from = millis(); millis() - from < 2000 && !job.cancel;) {
+    const int n = pn532::tagGet(in, sizeof(in), 400);
+    if (n < 0) break;
+    asked++;
+    if (!pn532::tagPut(out, tag.answer(in, n, out))) break;
+  }
+  pn532::tagEnd();
+  waiting = false;  // offered again on the next turn
+  failed = 0;
+  if (tag.taken()) {
+    rlog("a phone took the payment link");
+    beep("ok");
+    ledUntil = millis() + 800;
+  } else {
+    rlog("a phone was there but did not read the link (%u questions)", (unsigned)asked);
+  }
+}
+
 static void cardTick() {
   if (job.state != WAITING) return;
+  if (job.kind == "link") return offerTick();
   if (job.cancel) { rlog("cancelled"); finish("cancelled", "Cancelled", nullptr, ""); return; }
   // Said at once, where it used to say that no card was tapped (0.12.4).
   if (!pn532Ok) { finish("error", "The reader's NFC board is not answering. Unplug the reader for ten seconds.", nullptr, ""); return; }
@@ -1400,6 +1454,8 @@ static void onLinkText(const char *text, size_t len) {
       if (id == liveTapId) { liveTapId = 0; beep(outcome.c_str()); }
     }
     rlog("tap %s: %s", outcome.c_str(), (const char *)(m["message"] | ""));
+  } else if (t == "beep") {
+    beep(m["outcome"] | "unknown");  // a payment by bank ended (0.13.0)
   } else if (t == "error") {
     rlog("the Vesopa server refused a result: %s", (const char *)(m["error"] | "?"));
   }
