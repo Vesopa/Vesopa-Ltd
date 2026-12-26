@@ -2072,7 +2072,7 @@ class TapSession extends Notifier<TapState> {
       // the log takes the same id once.
       await _outbox.keep('/till/voids', voidPayload(billId,
           id: back.id, office: state.venue?.office, terminal: terminalName, by: state.clerk, approvedBy: back.by,
-          reason: tr('Payment given back: {0}', [back.reason]), items: '$how ${money(tender.totalMinor)}', scope: 'item', amountMinor: 0))
+          reason: tr('Payment given back: {0}', [back.reason]), items: '$how ${money(tender.totalMinor)}', scope: 'item', amountMinor: 0, givenBackMinor: tender.totalMinor))
           .timeout(const Duration(seconds: 2), onTimeout: () {});
       unawaited(_flushOutbox());
     }

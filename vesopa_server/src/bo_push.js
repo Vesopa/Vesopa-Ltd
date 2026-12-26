@@ -360,10 +360,13 @@ const SMALL_VOID = 100;
 const VOID_WINDOW_MS = 10 * 60 * 1000;
 const voidBuckets = new Map();
 function voidTaken(pool, v, opts = {}) {
-  const amount = Math.abs(Number(v.amount_minor) || 0);
-  if (amount >= SMALL_VOID) {
+  // A payment given back on an open bill (Vesopa Go) is in the void log with
+  // nothing taken off: to the owner it is a refund, of that much.
+  const back = Math.abs(Number(v.given_back_minor) || 0);
+  const amount = back || Math.abs(Number(v.amount_minor) || 0);
+  if (back || amount >= SMALL_VOID) {
     return notifyVenue(pool, v.office, 'refunds', (say) => ({
-      title: `${say.void} ${money(amount)}`,
+      title: `${back ? say.refund : say.void} ${money(amount)}`,
       body: join(tillName(v.terminal, say), v.reason),
       url: '/v2/bill-report',
       tag: `void-${v.id}`,

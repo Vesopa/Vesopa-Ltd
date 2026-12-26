@@ -129,6 +129,12 @@ async function main() {
   ok('a void of £1 or more is told at once; small ones roll up into one message');
 
   sent.length = 0;
+  await bo.voidTaken(pool, { id: 'v4', office: 'venue@x.test', amount_minor: 0, given_back_minor: 2000, terminal: '2', reason: 'Payment given back: Wrong amount' }, { send });
+  assert.deepStrictEqual(sent.map((m) => m.title), ['Refund £20.00']);
+  assert.match(sent[0].body, /Payment given back: Wrong amount/);
+  ok('a payment given back on an open bill is told as a refund, not a void of nothing');
+
+  sent.length = 0;
   // Started hours ago and at work: its licence check was a minute ago, or is just late.
   const seat = (quiet, id = 's1') => ({ id, office: 'venue@x.test', device_id: `d-${id}`, device_name: 'Bar till', quiet });
   const sweep = bo.startOfflineSweep({ pool, every: 1e9, settleMs: 0, opts: { send } });

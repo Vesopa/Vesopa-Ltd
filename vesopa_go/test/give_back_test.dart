@@ -182,6 +182,7 @@ void main() {
       await pumpEventQueue();
       expect(api.asked, isEmpty);
       expect(log(api)['items'], 'Cash £20.00 (approved by Sam)');
+      expect((log(api)['amount_minor'], log(api)['given_back_minor']), (0, 2000));
       expect(api.posts.where((p) => p.$1 == '/till/events'), isEmpty);
     });
 

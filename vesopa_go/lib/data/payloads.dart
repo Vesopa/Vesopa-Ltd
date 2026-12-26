@@ -153,7 +153,7 @@ Map<String, Object?>? kitchenTicket(Bill bill, List<BillLine> lines, {required S
 /// (their PIN, which the log finds the name by), who approved it, why, what and
 /// how much.
 Map<String, Object?> voidPayload(String orderId,
-        {required String id, required String? office, required String terminal, required String reason, required String items, required String scope, required int amountMinor, Clerk? by, String approvedBy = ''}) =>
+        {required String id, required String? office, required String terminal, required String reason, required String items, required String scope, required int amountMinor, int givenBackMinor = 0, Clerk? by, String approvedBy = ''}) =>
     {
       'id': id,
       'office': office,
@@ -164,6 +164,8 @@ Map<String, Object?> voidPayload(String orderId,
       'items': approvedBy.isEmpty ? _clip(items, 500) : tr('{0} (approved by {1})', [_clip(items, 500 - tr('{0} (approved by {1})', ['', approvedBy]).length), approvedBy]),
       'scope': scope,
       'amount_minor': amountMinor,
+      // A payment given back takes nothing off the bill: the money, for the notice.
+      if (givenBackMinor > 0) 'given_back_minor': givenBackMinor,
       'voided_at': DateTime.now().toUtc().toIso8601String(),
       'terminal': terminal,
     };
