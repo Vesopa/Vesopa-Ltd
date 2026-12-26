@@ -124,6 +124,7 @@ class FakeTap extends TapSession {
   @override
   String get deviceId => 'device-1';
   void go(Phase phase) => state = TapState(phase: phase, venue: state.venue);
+  void moveTo(String office) => state = TapState(phase: Phase.locked, venue: Venue(name: 'The other one', office: office, mode: VenueMode.connected));
 }
 
 class FakeMode extends DeviceModeController {

@@ -407,7 +407,8 @@ function orderPlaced(pool, office, { id, table, total, lines, kind = 'order' }, 
   }), opts);
 }
 
-function readerOffline(pool, reader, minutes, opts) {
+async function readerOffline(pool, reader, minutes, opts) {
+  if (!(await missed(pool, reader.office, minutes * 60))) return 0;
   return notifyVenue(pool, reader.office, 'offline', (say) => ({
     title: `${say.reader} · ${minutes} ${say.minutes}`,
     body: reader.name && reader.name !== 'Vesopa Reader' ? `${reader.name} (${reader.id})` : String(reader.id),
@@ -416,20 +417,33 @@ function readerOffline(pool, reader, minutes, opts) {
   }), opts);
 }
 
-/**
- * Something was sold, or an open bill changed, in the last half hour: the venue is
- * at work. By this server's clock (created_at): a till's own may name no time zone.
- */
-async function trading(pool, office) {
-  const any = async (sql) => {
-    try { return (await pool.query(sql, [office]))[0].length > 0; } catch (e) {
-      if (!isMissing(e)) console.warn('[bo_push] trading:', e.message);
-      return false;
-    }
-  };
-  return await any('SELECT 1 FROM epos_orders WHERE email = ? AND closed_at > NOW() - INTERVAL 1 DAY AND created_at > NOW() - INTERVAL 30 MINUTE LIMIT 1')
-    || any('SELECT 1 FROM epos_open_bills WHERE office = ? AND updated_at > NOW() - INTERVAL 30 MINUTE LIMIT 1');
+/** Whether there is any such row. What cannot be read is none. */
+async function any(pool, sql, args) {
+  try { return (await pool.query(sql, args))[0].length > 0; } catch (e) {
+    if (!isMissing(e)) console.warn('[bo_push] at work:', e.message);
+    return false;
+  }
 }
+
+/**
+ * Something was sold, or an open bill changed, in the last `seconds` (half an hour):
+ * the venue is at work. By this server's clock (created_at): a till's own may name
+ * no time zone.
+ */
+const trading = async (pool, office, seconds = 30 * 60) =>
+  await any(pool, 'SELECT 1 FROM epos_orders WHERE email = ? AND closed_at > NOW() - INTERVAL 1 DAY AND created_at > NOW() - INTERVAL ? SECOND LIMIT 1', [office, seconds])
+    || any(pool, 'SELECT 1 FROM epos_open_bills WHERE office = ? AND updated_at > NOW() - INTERVAL ? SECOND LIMIT 1', [office, seconds]);
+
+/**
+ * Is a till or a reader that went quiet `seconds` ago missed? At closing time
+ * everything is switched off, and a till says nothing of it: from here it looks like
+ * one that lost its power. The others have gone on since (not in its own last
+ * minute), or the venue was still selling a week ago in the hour that comes.
+ */
+const missed = async (pool, office, seconds) =>
+  await trading(pool, office, Math.max(60, seconds - 60))
+    || any(pool, `SELECT 1 FROM epos_orders WHERE email = ? AND closed_at BETWEEN NOW() - INTERVAL 8 DAY AND NOW() - INTERVAL 6 DAY
+        AND created_at BETWEEN NOW() - INTERVAL 7 DAY AND NOW() - INTERVAL 7 DAY + INTERVAL 1 HOUR LIMIT 1`, [office]);
 
 /**
  * A customer display stopped working beside its till (display_link.js; the owner,
@@ -446,7 +460,8 @@ async function displayLost(pool, office, { device, name }, { sendFcm = push.send
  * Tills in use that have gone quiet: not heard from for 5 to 30 minutes, told once
  * per quiet spell, and again only after the till has been back. A running till
  * checks its licence seat every two minutes (GET /till/seat); its row in bo_devices
- * is written only when it starts. Vesopa Go is not one: a phone sleeps.
+ * is written only when it starts. Vesopa Go is not one: a phone sleeps. Nor is one
+ * told of that was switched off at closing time (missed).
  *
  * `settleMs`: after a restart of this server the tills have not all called yet, and
  * one that was told of before it is not told of again.
@@ -470,7 +485,7 @@ function startOfflineSweep({ pool, every = 60 * 1000, settleMs = 3 * 60 * 1000, 
         if (quiet <= QUIET_AFTER) { told.delete(key); continue; }
         if (told.has(key)) continue;
         told.add(key);
-        if (Date.now() < settled || await closed(r)) continue;
+        if (Date.now() < settled || await closed(r) || !(await missed(pool, r.office, quiet))) continue;
         notifyVenue(pool, r.office, 'offline', (say) => ({
           title: `${r.device_name || say.aTill} ${say.offline} · ${Math.round(quiet / 60)} ${say.minutes}`,
           body: say.since,

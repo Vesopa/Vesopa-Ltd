@@ -105,6 +105,8 @@ function rules() {
   assert.strictEqual(notices.modeOf(d, modes([['i', null, 'epos']])), 'kitchen');
   assert.strictEqual(notices.modeOf({ device_id: 'i' }, modes([['i', null, 'terminal']])), 'terminal');
   assert.strictEqual(notices.modeOf(d, modes([], ['kitchen', 'display'])), 'epos', 'a plan without a kitchen screen');
+  // A kitchen's Go that says no mode is an older one: a new order still reaches it.
+  assert.deepStrictEqual(gets({ device_id: 'i' }, modes([['i', null, 'kitchen']])), ['orders', 'kitchen', 'tv']);
   // The delivery app's: new orders to its managers, whatever the mode, and never the till's money.
   assert.deepStrictEqual(gets({ app: 'scrumvx', mode: 'kitchen', prefs: '{"orders":true}' }), ['orders']);
   assert.deepStrictEqual(gets({ app: 'scrumvx', prefs: '{"orders":false}' }), []);
@@ -121,14 +123,14 @@ async function who() {
   add('delivery-manager', { app: 'scrumvx', prefs: '{"orders":true}' });
   db.modes.push({ office: OFFICE, device_id: 'k', mode: 'ask', running: 'kitchen' });
   assert.deepStrictEqual(await got('sales'), ['epos', 'old']);
-  assert.deepStrictEqual(await got('orders'), ['delivery-manager', 'epos', 'off', 'old']);
+  assert.deepStrictEqual(await got('orders'), ['delivery-manager', 'epos', 'off', 'old', 'old-kitchen']);
   for (const kind of ['daily', 'refunds', 'offline']) assert.deepStrictEqual(await got(kind), ['epos', 'off', 'old']);
   assert.strictEqual(await bo.notifyVenue(pool, OFFICE, 'kitchen', { title: 'x' }, opts), 0, 'the back office has its five kinds and no more');
-  // An online order is one notice to the EPOS. The kitchen's own comes from go_live.js, so nobody has two.
+  // An online order is one notice to the EPOS, and to a kitchen's older Go, which has no other. The kitchen's own comes from go_live.js.
   to.length = 0;
   await bo.orderPlaced(pool, OFFICE, { id: 1, table: '4', total: 100, lines: 1 }, opts);
   await bo.orderPlaced(pool, OFFICE, { id: 1, table: '4', total: 100, lines: 1 }, opts);
-  assert.deepStrictEqual(to.map(([name]) => name).sort(), ['delivery-manager', 'epos', 'off', 'old']);
+  assert.deepStrictEqual(to.map(([name]) => name).sort(), ['delivery-manager', 'epos', 'off', 'old', 'old-kitchen']);
   // Locked: it chooses again among what it may run, and until then it is a till.
   db.plan = 'tap';
   assert.ok((await got('sales')).includes('kitchen'));
@@ -190,7 +192,7 @@ async function signUp() {
   assert.deepStrictEqual(old, { status: 201, json: { ok: true, ready: true, prefs: ON, mode: 'epos', sends: [...FIVE, 'tv'] } });
   assert.deepStrictEqual([db.devices[0].device_id, db.devices[0].seat_id, db.devices[0].mode], ['ipad-1', 'seat-1', null], 'its seat says which device it is');
   db.modes.push({ office: OFFICE, device_id: 'ipad-1', mode: 'ask', running: 'kitchen' });
-  assert.deepStrictEqual((await post('/push/device', { token: TOKEN('a'), platform: 'ios', app: 'go' })).json.sends, ['kitchen', 'tv'], 'the kitchen\'s are on for a Go without the switch');
+  assert.deepStrictEqual((await post('/push/device', { token: TOKEN('a'), platform: 'ios', app: 'go' })).json.sends, ['orders', 'kitchen', 'tv'], 'the kitchen\'s are on for a Go without the switch, and new orders stay');
 
   // A new one: everything it is, and its seven switches.
   const prefs = { ...ON, kitchen: false, daily: false };

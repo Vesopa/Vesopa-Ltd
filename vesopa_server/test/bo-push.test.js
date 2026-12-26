@@ -4,7 +4,7 @@
  *   - only people whose role has the kind's key get it (admins and people with
  *     no role get all); a "gone" subscription is switched off;
  *   - refunds, small voids rolled up, orders once each, a till gone quiet told
- *     once per quiet spell, the day's total once a day;
+ *     once per quiet spell and not at closing time, the day's total once a day;
  *   - sales and refunds that waited on a till with no internet: one message;
  *   - an outage of ours or of the push service's switches nobody off, and those it
  *     switched off before are put back once;
@@ -25,7 +25,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A pool that keeps subscriptions, roles, devices, orders and the daily marks in memory. */
 function fakePool() {
-  const db = { subs: [], roles: { 7: ['dashboard.view'], 8: ['reports.voids', 'programming.devices', 'dashboard.view', 'reports.sales'] }, seats: [], closed: new Set(), language: 'en', go: [], failing: [], daily: new Set(), sales: { today: 3, gross: 128450, before: 114690 } };
+  const db = { subs: [], roles: { 7: ['dashboard.view'], 8: ['reports.voids', 'programming.devices', 'dashboard.view', 'reports.sales'] }, seats: [], closed: new Set(), goesOn: true, weekAgo: false, language: 'en', go: [], failing: [], daily: new Set(), sales: { today: 3, gross: 128450, before: 114690 } };
   let nextId = 1;
   const pool = {
     db,
@@ -47,6 +47,8 @@ function fakePool() {
       if (/FROM bo_venue_language/.test(sql)) return [[{ language: db.language }]];
       if (/UPDATE bo_push_subscriptions SET disabled_at = NULL/.test(sql)) { for (const x of db.subs) if (x.disabled_at && x.fail_count >= 9) Object.assign(x, { disabled_at: null, fail_count: 0 }); return [{}]; }
       if (/INSERT IGNORE INTO bo_push_daily/.test(sql)) { const k = args.join('|'); const had = db.daily.has(k); db.daily.add(k); return [{ affectedRows: had ? 0 : 1 }]; }
+      if (/SELECT 1 FROM epos_orders/.test(sql)) return [(/INTERVAL 7 DAY/.test(sql) ? db.weekAgo : db.goesOn) ? [{ 1: 1 }] : []];
+      if (/SELECT 1 FROM epos_open_bills/.test(sql)) return [[]];
       if (/closed_at >= CURDATE\(\)\`?$|closed_at >= CURDATE\(\)/.test(sql) && /COUNT/.test(sql)) return [[{ sales: db.sales.today, gross: db.sales.gross }]];
       if (/INTERVAL 7 DAY/.test(sql)) return [[{ gross: db.sales.before }]];
       throw new Error(`unexpected query: ${sql}`);
@@ -147,6 +149,18 @@ async function main() {
   pool.db.seats = [seat(400, 's2'), seat(3600, 's3')];
   await sweep.sweep(); await sleep(20);
   assert.strictEqual(sent.length, 2);
+  // Closing time: the tills go off one after the other, and nothing is sold after them.
+  pool.db.goesOn = false;
+  pool.db.seats = [seat(320, 's5')];
+  await sweep.sweep(); await sleep(20);
+  await bo.readerOffline(pool, { office: 'venue@x.test', id: 'VR-1', name: 'Vesopa Reader' }, 5, { send });
+  assert.strictEqual(sent.length, 2, 'switched off for the night');
+  // The only till stops at seven, and a week ago the venue was selling at half past.
+  pool.db.weekAgo = true;
+  pool.db.seats = [seat(320, 's6')];
+  await sweep.sweep(); await sleep(20);
+  assert.strictEqual(sent.length, 3);
+  pool.db.goesOn = true;
   sweep.stop();
   // This server has only just started: the tills have not all called yet.
   sent.length = 0;
@@ -160,7 +174,7 @@ async function main() {
   await fresh.sweep(); await sleep(20);
   assert.strictEqual(sent.length, 1);
   fresh.stop();
-  ok('a till gone quiet is told once per quiet spell, to people with Devices; one at work, closed or not heard yet is not');
+  ok('a till gone quiet is told once per quiet spell, to people with Devices; one at work, closed for the night or not heard yet is not');
 
   // The internet was down from twelve to three, and sixty sales arrive in a moment.
   sent.length = 0;
