@@ -865,10 +865,21 @@ iPad, receipt printer or till yet.
 
 ## Vesopa Go: notifications by mode, Settings, Tap to Pay, iPad names, and the faults found, 2026-12-25
 
-The owner sent 8 screenshots and ticked what to change (PRs #422 and #423; Vesopa Go 1.3.20). Going live,
+The owner sent 8 screenshots and ticked what to change (PRs #422, #423 and #427; Vesopa Go 1.3.20). Going live,
 chosen by the owner: "Servers, websites and app": server and website changes
 once everything is built and every test passes, then new versions of Vesopa Go
 to TestFlight and Google Play (closed testing, as the standing rule says).
+
+**Status 2026-12-26: all built and joined, every test passes, NOT live yet.**
+GitHub runs nothing since 00:13 UTC: "your account is locked due to a billing
+issue" (owner: github.com, Vesopa, Settings, Billing). Once it runs again, in
+this order: staging, the live back office, the website, auth, then the app and
+its pages (`go-site.yml`). The server goes before the app: the app's payment
+safety needs `src/card_asks.js`, and giving a payment back needs `src/tap.js`
+and `src/teya.js`. All server, website and auth files are in one commit made on
+the version that was live (3be3250), so `backoffice-patch.yml` knows every file;
+staging has older copies of `src/play_alexa.js` and `src/vesopa_reader.js`
+(name them under overwrite, for staging only). One run at a time.
 
 | Ask | Status |
 | --- | --- |
@@ -882,9 +893,9 @@ to TestFlight and Google Play (closed testing, as the standing rule says).
 | Names: **"Vesopa Reader and Card machine"**: Vesopa Reader is only the small one, the one that takes payments is the Card machine | built |
 | "the tap to pay in the iOS iPhone is not working anyhow" | **owner:** Apple has granted only the development permission, so a TestFlight copy cannot take a tap yet, and an iPad never can. The app now says so and offers what works. Steps and the reply to send Apple: `docs/tap-to-pay-iphone-go-live.md` |
 | "every time I come back there's showing WiFi connection button ... everything should be animated bottom slow connection, disconnected and revive internet" | built: a bar at the bottom says slow, disconnected and back, by itself; the box with Try again is gone |
-| Payments (ticked): Back loses a card payment; weak Wi-Fi can charge twice; test payments count as takings; voids missing from reports | built: each card payment is written down before it is asked for, made once on the server under its own id, and found again after a lost signal or a closed app; test payments are left out of the takings and say so; every void is in the void log with who and who approved |
-| Venue and staff (ticked): sales go to the wrong venue; the old venue stays on the device; own tables lost on restart; anyone can sign a device out (a manager's PIN now) | built. What a venue still has to send stays with that venue |
-| Alerts (ticked): "Till offline" is wrong; no sound on iPhone and iPad; off for good after an outage; old sales arriving in a burst; Welsh venues told in English; the delivery app told of till sales | built. The Windows till's Exit button now says it is closing (needs the next till version) |
+| Payments (ticked): Back loses a card payment; weak Wi-Fi can charge twice; test payments count as takings; voids missing from reports | built: each card payment is written down before it is asked for, made once on the server under its own id, and found again after a lost signal or a closed app; test payments are left out of the takings and say so; every void is in the void log with who and who approved. Also: a payment on a bill that is still open can be given back (a manager's PIN); QR Pay is seen through like a card, and its code is never said to be cancelled while the customer may be paying; Split bill asks each person for the right share after the first has paid |
+| Venue and staff (ticked): sales go to the wrong venue; the old venue stays on the device; own tables lost on restart; anyone can sign a device out (a manager's PIN now) | built. What a venue still has to send stays with that venue. A table part paid on Go says so to the till that takes it over, which used to ask for all of it again |
+| Alerts (ticked): "Till offline" is wrong; no sound on iPhone and iPad; off for good after an outage; old sales arriving in a burst; Welsh venues told in English; the delivery app told of till sales | built. A till or reader switched off for the night is not told of: only one that goes quiet while the venue goes on selling. The Windows till's Exit button now says it is closing (needs the next till version) |
 
 - **Found on the way, serious:** in Go a sale with a member earning points, or
   with a voucher, could be overwritten on the device and never reach the back
@@ -893,6 +904,15 @@ to TestFlight and Google Play (closed testing, as the standing rule says).
 - **Not tried on a real device yet:** the notices, the Lock Screen boxes, the
   customer display notice, a card payment that loses its signal (Dojo, Teya,
   Vesopa Pay). The Welsh notices (`SAY.cy` in `bo_push.js`) want a speaker's eye.
+- **Kitchen screens:** once a kitchen device has the new Go, its order notices
+  are off until somebody switches them on in Settings, as the owner asked. One
+  still on the older Go keeps them.
+- **Open, same kind of fault as the QR code:** an online table order that is
+  cancelled or runs out while the customer is paying at Dojo is said to be "not
+  charged" even when Dojo refused to close it (`src/dinein.js`, the three
+  `cancelIntent` calls). Rare; not changed.
+- **Owner to choose:** a part-paid table held by a Go phone that has died can be
+  taken over by a till, not by another Go, until that phone is back.
 - **Bangladesh** (owner, 2026-12-25): "we don't want to focus for now." The
   notices that say pounds for a Bangladesh venue are left as they are.
 - **Owner, Google Search Console:** vesopa.com is flagged for phishing. The
