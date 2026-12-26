@@ -1505,6 +1505,12 @@ class TapSession extends Notifier<TapState> {
     final here = bills[theirs.id];
     bills[theirs.id] = theirs;
     if (here == null || here.heldBy != null || here.tenders.isEmpty) return;
+    // The payments go with the bill, but not that one of them may have gone back.
+    final asked = here.tenders.where((t) => t.back != null).fold(0, (s, t) => s + t.totalMinor);
+    if (asked > 0) {
+      final said = tr('{0} is on {1} now. {2} of it was to go back, and we do not know yet if it did: check it before more is taken there.', [here.name, theirs.heldBy, money(asked)]);
+      state = state.copyWith(alerts: [said, ...state.alerts]);
+    }
     final there = {for (final x in (row['payload'] as Map)['payments'] as List? ?? const []) '${(x as Map)['id']}'};
     final missing = here.tenders.where((t) => !there.contains(t.id)).fold(0, (s, t) => s + t.amountMinor);
     if (missing > 0) _sayPaidHere(theirs, missing);

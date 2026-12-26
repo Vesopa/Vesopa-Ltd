@@ -3068,5 +3068,6 @@
  "The card terminal had no connection, so no card was asked for. Nothing was taken.": "Doedd gan y derfynell gardiau ddim cysylltiad, felly ni ofynnwyd am gerdyn. Ni chymerwyd dim.",
  "{0} is on {1} now. {2} paid on it here is not on its bill there.": "Mae {0} ar {1} nawr. Nid yw {2} a dalwyd arno yma ar ei fil yno.",
  "Unpaid bills on this device: {0}. They stay on it, and are back when it signs in to {1} again.": "Biliau heb eu talu ar y ddyfais hon: {0}. Maen nhw'n aros arni, a byddant yn ôl pan fydd yn mewngofnodi i {1} eto.",
- "{0} is on {1} now. {2} was given back here: check that it is not still paid there.": "Mae {0} ar {1} bellach. Rhoddwyd {2} yn ôl yma: gwiriwch nad yw'n dal wedi'i dalu yno."
+ "{0} is on {1} now. {2} was given back here: check that it is not still paid there.": "Mae {0} ar {1} bellach. Rhoddwyd {2} yn ôl yma: gwiriwch nad yw'n dal wedi'i dalu yno.",
+ "{0} is on {1} now. {2} of it was to go back, and we do not know yet if it did: check it before more is taken there.": "Mae {0} ar {1} bellach. Roedd {2} ohono i fynd yn ôl, ac nid ydym yn gwybod eto a aeth: gwiriwch ef cyn cymryd mwy yno."
 }

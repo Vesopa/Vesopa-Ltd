@@ -428,6 +428,18 @@ void main() {
     expect(plan.calls, ['read'], reason: 'never over the till\'s');
   });
 
+  test('taken over by a till while a payment on it may have gone back: it is said', () async {
+    final id = await serve();
+    session().addTender(id, cash(1000));
+    final paid = s().bills[id]!.tenders.single;
+    await session().givingBack(id, paid.id, GivingBack(id: 'r', reason: 'Wrong amount', by: 'Sam', at: DateTime.now()));
+    await _rest();
+    plan.bills[id] = {...plan.bills[id]!, 'terminal': 'Main till', 'rev': ++plan.rev};
+    await session().pullBills();
+    expect(s().bills[id]!.heldBy, 'Main till');
+    expect(s().alerts, ['Table 7 is on Main till now. £10.00 of it was to go back, and we do not know yet if it did: check it before more is taken there.']);
+  });
+
   test('taken over by a till while the customer paid a part by card here: it is said', () async {
     final id = await serve();
     plan.bills[id] = {...plan.bills[id]!, 'terminal': 'Main till', 'rev': ++plan.rev};
