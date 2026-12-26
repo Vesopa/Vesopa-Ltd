@@ -1047,6 +1047,9 @@ class TapSession extends Notifier<TapState> {
     final venue = Venue(name: '${user['officeName'] ?? tr('Your venue')}', office: office, mode: state.venue?.mode ?? VenueMode.connected);
     await _leaveVenue(api); // with the old token, while it is still set
     try {
+      // The old venue's name goes first: cut short between the two, this device
+      // must never start with one venue's sign-in under the other's name.
+      await _store.delete(key: _venueKey);
       await _store.write(key: _tokenKey, value: token);
       await _store.write(key: _venueKey, value: jsonEncode(venue.toJson()));
     } catch (_) {}
@@ -1091,6 +1094,7 @@ class TapSession extends Notifier<TapState> {
     _cursor = 0;
     _readyTickets.clear();
     _partPaid.clear();
+    _unheard.clear();
     ref.invalidate(qrBillPaymentsProvider);
     ref.invalidate(clerkSaleOfferProvider);
   }
@@ -1154,8 +1158,8 @@ class TapSession extends Notifier<TapState> {
       _readKeptAgain();
     }
     try {
+      await _store.delete(key: _venueKey); // first, as in [moved]
       await _store.delete(key: _tokenKey);
-      await _store.delete(key: _venueKey);
     } catch (_) {}
     api
       ..token = null
@@ -1373,14 +1377,14 @@ class TapSession extends Notifier<TapState> {
         }
         // After a restart the plan knows better than this device whose it is.
         if (!_unchecked.contains(row['id']) && _staleForUs(row)) continue;
-        final mirrored = _billFromFeed(row);
-        if (mirrored != null) bills[mirrored.id] = mirrored;
+        _mirror(row, bills);
       }
       for (final g in feed['removed'] as List? ?? const []) {
         final id = (g as Map)['id'] as String?;
         if (id != null && bills[id]?.heldBy != null) bills.remove(id);
       }
-      final again = whole ? _checkKept(feed, bills) : const <String>[];
+      final again = {if (whole) ..._checkKept(feed, bills), ..._unheard};
+      _unheard.clear();
       _cursor = (feed['rev'] as num?)?.toInt() ?? _cursor;
       state = state.copyWith(bills: bills, sharing: true);
       again.forEach(_shareAgain);
@@ -1467,9 +1471,30 @@ class TapSession extends Notifier<TapState> {
     return again;
   }
 
+  /// Bills of ours whose last change did not reach the back office. It goes
+  /// again once the plan has been read: until then a till taking one over would
+  /// get it without what was added here, and another may have it already.
+  final _unheard = <String>{};
+
   void _shareAgain(String id) {
     final bill = state.bills[id];
     if (bill != null) _put(bill);
+  }
+
+  /// A bill another terminal has, as it is there. One this device had goes to
+  /// it; money taken here that its copy does not have is said, or the customer
+  /// would be asked for it again.
+  void _mirror(Map<String, dynamic> row, Map<String, Bill> bills) {
+    final theirs = _billFromFeed(row);
+    if (theirs == null) return;
+    final here = bills[theirs.id];
+    bills[theirs.id] = theirs;
+    if (here == null || here.heldBy != null || here.tenders.isEmpty) return;
+    final there = {for (final x in (row['payload'] as Map)['payments'] as List? ?? const []) '${(x as Map)['id']}'};
+    final missing = here.tenders.where((t) => !there.contains(t.id)).fold(0, (s, t) => s + t.amountMinor);
+    if (missing <= 0) return;
+    final said = tr('{0} is on {1} now. {2} paid on it here is not on its bill there.', [here.name, theirs.heldBy, money(missing)]);
+    state = state.copyWith(alerts: [said, ...state.alerts]); // stays up until somebody presses OK
   }
 
   /// What this device holds, kept on it.
@@ -1485,7 +1510,10 @@ class TapSession extends Notifier<TapState> {
     final mark = _own.marks[bill.id];
     if (rev == null || mark == null) return;
     mark.rev = rev;
-    if (identical(state.bills[bill.id], bill)) mark.unsent = false;
+    if (identical(state.bills[bill.id], bill)) {
+      mark.unsent = false;
+      _unheard.remove(bill.id);
+    }
     _keepBills();
   }
 
@@ -1549,9 +1577,7 @@ class TapSession extends Notifier<TapState> {
       final row = {...Map<String, dynamic>.from(d), 'id': id};
       if (row['terminal'] == terminalName) return;
       if (_staleForUs(row)) return;
-      final mirrored = _billFromFeed(row);
-      if (mirrored == null) return;
-      bills[id] = mirrored;
+      _mirror(row, bills);
     }
     state = state.copyWith(bills: bills, sharing: true);
   }
@@ -1577,19 +1603,20 @@ class TapSession extends Notifier<TapState> {
   /// does not come across, so finished here they would be charged in full.
   final Set<String> _partPaid = {};
 
-  /// [ours]: one of this device's own, with the choices on its lines and what
-  /// was taken off it, as [openBillPayload] wrote them.
+  /// One a Go device wrote ([openBillPayload]) has the choices on its lines and
+  /// what was taken off it. [ours]: this device's own, with what was paid on it.
   Bill? _billFromFeed(Map<String, dynamic> row, {bool ours = false}) {
     final p = row['payload'];
     if (p is! Map) return null;
     final payload = Map<String, dynamic>.from(p);
+    final go = payload.containsKey('service_percent');
     final paid = [for (final x in payload['payments'] as List? ?? const []) ((x as Map)['amount_minor'] as num?) ?? 0].fold<num>(0, (a, b) => a + b);
     paid > 0 ? _partPaid.add('${row['id']}') : _partPaid.remove('${row['id']}');
     final number = (row['table_number'] as num?)?.toInt();
     final table = number == null ? null : state.tables.where((t) => t.number == number).firstOrNull;
     final lines = <BillLine>[];
     final choices = <String, List<Choice>>{};
-    if (ours) {
+    if (go) {
       for (final m in (payload['lines'] as List? ?? const []).whereType<Map<dynamic, dynamic>>()) {
         if (m['is_modifier'] == true) (choices['${m['parent_line_id']}'] ??= []).add(Choice('${m['name']}', (m['unit_price_minor'] as num?)?.toInt() ?? 0, (m['plu_id'] as num?)?.toInt()));
       }
@@ -1598,14 +1625,15 @@ class TapSession extends Notifier<TapState> {
       final m = Map<String, dynamic>.from(l as Map);
       if (m['is_modifier'] == true) continue;
       final plu = (m['plu_id'] as num?)?.toInt();
+      final price = (m['unit_price_minor'] as num?)?.toInt();
       final known = plu == null ? null : state.products.where((x) => x.plu == plu).firstOrNull;
       lines.add(BillLine(
         id: '${m['id']}',
-        product: known ??
-            Product(id: 'plu$plu', plu: plu, name: '${m['name']}', priceMinor: (m['unit_price_minor'] as num?)?.toInt() ?? 0, category: ''),
+        // At the price it was sold at there, whatever the menu here says.
+        product: known?.at(price ?? known.priceMinor) ?? Product(id: 'plu$plu', plu: plu, name: '${m['name']}', priceMinor: price ?? 0, category: ''),
         quantity: (m['quantity'] as num?)?.toInt() ?? 1,
         choices: choices['${m['id']}'] ?? const [],
-        seat: ours ? (m['seat'] as num?)?.toInt() ?? 0 : 0,
+        seat: go ? (m['seat'] as num?)?.toInt() ?? 0 : 0,
         note: '${m['notes'] ?? m['note'] ?? ''}',
         sent: m['kitchen_printed_at'] != null,
         addedBy: '${m['added_by'] ?? ''}',
@@ -1619,13 +1647,25 @@ class TapSession extends Notifier<TapState> {
       roomId: (row['room_id'] as num?)?.toInt(),
       covers: (row['covers'] as num?)?.toInt() ?? 0,
       lines: lines,
+      tenders: [
+        if (ours)
+          for (final t in (payload['payments'] as List? ?? const []).whereType<Map<dynamic, dynamic>>())
+            Tender(
+              id: '${t['id']}',
+              amountMinor: (t['amount_minor'] as num?)?.toInt() ?? 0,
+              tipMinor: (t['gratuity_minor'] as num?)?.toInt() ?? 0,
+              kind: '${t['kind'] ?? (t['method'] == 'card' ? 'machine' : t['method'])}',
+              at: DateTime.tryParse('${t['taken_at']}')?.toLocal() ?? DateTime.now(),
+              reference: t['reference'] as String?,
+            ),
+      ],
       heldBy: ours ? null : labelOf('${row['terminal'] ?? 'another till'}', label: row['terminal_label'] as String?),
       clerk: '${row['clerk_name'] ?? ''}',
       staffId: (row['staff_id'] as num?)?.toInt(),
-      serviceChargePercent: ours ? (payload['service_percent'] as num?)?.toDouble() ?? 0 : 0,
+      serviceChargePercent: go ? (payload['service_percent'] as num?)?.toDouble() ?? 0 : 0,
     );
     final total = (payload['total_minor'] as num?)?.toInt();
-    if (!ours || total == null) return bill;
+    if (!go || total == null) return bill;
     // A discount, a voucher or a member's price is on the plan only as a total.
     final off = bill.subtotalMinor - bill.discountMinor - (total / (1 + bill.serviceChargePercent / 100)).round();
     return off > 0 ? bill.copyWith(discountFixedMinor: off) : bill;
@@ -1644,10 +1684,13 @@ class TapSession extends Notifier<TapState> {
       return false;
     }
     try {
-      await ref.read(apiProvider).claimBill(billId, terminalName);
+      final visit = _visit;
+      final there = await ref.read(apiProvider).claimBill(billId, terminalName);
+      if (visit != _visit) return false;
       _claimedAt[billId] = DateTime.now().toUtc();
       _own.marks[billId] = BillMark(claimedAt: _claimedAt[billId]);
-      _put(bill.copyWith(clearHeldBy: true));
+      // As it stands there now: the copy here may be from before its last item.
+      _put((_billFromFeed({'id': billId, ...there}, ours: true) ?? bill).copyWith(clearHeldBy: true));
       return true;
     } on TapApiError catch (e) {
       state = state.copyWith(message: e.message);
@@ -2009,7 +2052,7 @@ class TapSession extends Notifier<TapState> {
           }, key: bill.id);
         } catch (_) {}
       }
-      unawaited(ref.read(apiProvider).saveBill(payload).then((r) => _taken(bill, r), onError: (Object _) {}));
+      unawaited(ref.read(apiProvider).saveBill(payload).then((r) => _taken(bill, r), onError: (Object _) => _unheard.add(bill.id)));
     }
   }
 }
