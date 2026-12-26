@@ -29,6 +29,7 @@ function readerResultText(job) {
       return 'Training payment' + amount + ' approved (no money taken): ' + (READER_SCHEMES[c.scheme] || c.label || 'card')
         + (c.last4 ? ' •••• ' + c.last4 : '') + (c.expiry ? ', expires ' + c.expiry : '') + (c.wallet ? ', Apple Pay / Google Pay' : '');
     case 'read':
+      if (job && job.kind === 'check') return readerCheckText(job);
       if (job && job.kind === 'identify') return readerIdentifyText(res);
       if (READER_OWN[(res.credential || {}).type]) return res.message || 'Membership card ' + READER_OWN[res.credential.type];
       return c.phone
@@ -39,6 +40,45 @@ function readerResultText(job) {
     case 'cancelled': return 'Cancelled';
     case 'timeout': return 'No card was tapped in time';
     default: return (res.message || 'Something went wrong') + '';
+  }
+}
+
+/** A card check (src/reader_card_check.js): what is on the card, and its test account at Open Banking's test bank. */
+function readerCheckText(job) {
+  const c = job.result.card || {};
+  const k = job.result.check || {};
+  const sum = '£' + ((job.amount_minor || 0) / 100).toFixed(2);
+  const money = (b) => (b.amount.startsWith('-') ? '-' : '') + (b.currency === 'GBP' ? '£' : b.currency + ' ') + b.amount.replace('-', '');
+  const card = (READER_SCHEMES[c.scheme] || c.label || 'Card') + (c.last4 ? ' •••• ' + c.last4 : '') + (c.wallet ? ' on a phone or watch' : '')
+    + (c.expiry ? ', expires ' + c.expiry + (k.in_date === true ? ' (in date)' : k.in_date === false ? ' (OUT OF DATE)' : '') : '') + '. ';
+  switch (k.state) {
+    case 'pending': return card + 'Asking the test bank…';
+    case 'linked': return card + 'Test balance ' + money(k.balance) + (k.account ? ' (test account ending ' + k.account + ')' : '') + '. Enough for ' + sum + ': '
+      + (k.enough === true ? 'yes' : k.enough === false ? 'NO' : 'the test bank did not say');
+    case 'not_linked': return card + 'Not linked to a test account yet, so there is no balance to show';
+    case 'ended': return card + 'Its test account needs linking again';
+    case 'unknown': return card + 'It did not say enough to be linked to a test account';
+    default: return card + (k.message || 'The test bank did not answer. Tap again.');
+  }
+}
+/** Link or Unlink, beside a checked card. */
+function readerCheckHtml(readerId, job) {
+  const k = job && job.kind === 'check' && job.result && job.result.check;
+  if (!k || !['linked', 'not_linked', 'ended'].includes(k.state)) return '';
+  return ' <button class="btn btn-small" data-reader-link="' + esc(readerId) + '" data-job="' + esc(job.id) + '"' + (k.state === 'linked' ? ' data-off="1">Unlink' : '>Link to a test account') + '</button>';
+}
+async function readerLink(readerId, jobId, off) {
+  const at = '/backoffice/readers/' + encodeURIComponent(readerId) + '/jobs/' + encodeURIComponent(jobId) + (off ? '/unlink-account' : '/link-account');
+  // Opened now, while the click still allows it, and sent on when the address is known.
+  const page = off ? null : window.open('about:blank', '_blank');
+  try {
+    const r = await api(at, { method: 'POST' });
+    if (off) { toast('Unlinked. Tap the card again to see.', 'success'); loadReaders().catch(() => {}); return; }
+    if (page) { page.opener = null; page.location.replace(r.link); } else window.location.assign(r.link);
+    $('readers-result').textContent = 'Finish linking on the page that opened, then check the card again.';
+  } catch (e) {
+    if (page) page.close();
+    toast(e.message, 'error');
   }
 }
 
@@ -142,6 +182,7 @@ function renderReaders() {
     + '</div>').join('');
   const r = readerPage.rows.find((x) => x.reader_id === readerPage.open);
   $('readers-actions').hidden = !r;
+  $('readers-check').hidden = !(r && r.card_check);
   $('readers-cancel').hidden = !(r && (r.waiting || []).length);
   $('readers-log-title').textContent = r ? 'Live log: ' + r.name + (r.online ? '' : ' (offline: the last lines it sent)') : '';
   // Role and buzzer (phase 4): an always-on reader listens for taps on its own.
@@ -165,8 +206,8 @@ function renderReaders() {
   const recent = (r && r.recent) || [];
   $('readers-recent').innerHTML = recent.length
     ? '<h4 style="margin:12px 0 6px">Recent results</h4><table class="table small"><tbody>' + recent.map((h) => '<tr><td class="muted">'
-      + esc(new Date(h.at).toLocaleTimeString('en-GB')) + '</td><td>' + esc(h.kind === 'pay' ? 'Training payment' : h.kind === 'identify' ? 'Identify' : h.kind === 'write' ? 'Write' : 'Read') + '</td><td>'
-      + esc(readerResultText(h)) + readerStripeHtml(r.reader_id, h) + '</td></tr>').join('') + '</tbody></table>' + tapsHtml
+      + esc(new Date(h.at).toLocaleTimeString('en-GB')) + '</td><td>' + esc(h.kind === 'pay' ? 'Training payment' : h.kind === 'check' ? 'Card check' : h.kind === 'identify' ? 'Identify' : h.kind === 'write' ? 'Write' : 'Read') + '</td><td>'
+      + esc(readerResultText(h)) + readerStripeHtml(r.reader_id, h) + readerCheckHtml(r.reader_id, h) + '</td></tr>').join('') + '</tbody></table>' + tapsHtml
     : tapsHtml;
   // A pairing code that has been used (a new reader appeared) or has run out is taken off the page.
   if (readerPage.code && (Date.now() > readerPage.code.until || readerPage.rows.length > readerPage.code.count)) {
@@ -218,8 +259,8 @@ async function readerRun(kind) {
   const id = readerPage.open;
   if (!id || readerPage.job) return;
   let amount = 0;
-  if (kind === 'pay') {
-    const v = Number(String(window.prompt('Training payment amount in £ (no money is taken)', '1.00') || '').replace(/[£\s]/g, ''));
+  if (kind === 'pay' || kind === 'check') {
+    const v = Number(String(window.prompt(kind === 'pay' ? 'Training payment amount in £ (no money is taken)' : 'Is there enough for how much, in £? (a test: no money is taken)', kind === 'pay' ? '1.00' : '10.00') || '').replace(/[£\s]/g, ''));
     if (!(v > 0 && v <= 10000)) return;
     amount = Math.round(v * 100);
   }
@@ -238,7 +279,9 @@ async function readerRun(kind) {
     return;
   }
   if (mine.cancelled) { readerPage.job = null; readerLetGo(id, job); return; }
-  out.textContent = kind === 'pay'
+  out.textContent = kind === 'check'
+    ? 'Card check: hold a card, or an unlocked Apple Pay or Google Pay, on the reader…'
+    : kind === 'pay'
     ? 'Training payment £' + (amount / 100).toFixed(2) + ': unlock Apple Pay or Google Pay (or take a card) and hold it on the reader…'
     : 'Tap a card, fob or tag on the reader…';
   try {
@@ -258,7 +301,9 @@ async function readerRun(kind) {
         // An approved payment goes on to Stripe's sandbox: wait a little for it.
         const st = j.result && j.result.stripe;
         if (st && st.state === 'pending' && Date.now() < until) continue;
-        out.innerHTML = esc(readerResultText(j)) + readerStripeHtml(id, j);
+        out.innerHTML = esc(readerResultText(j)) + readerStripeHtml(id, j) + readerCheckHtml(id, j);
+        const ck = j.result && j.result.check;
+        if (ck && ck.state === 'pending' && Date.now() < until) continue;
         return;
       }
     }
@@ -362,6 +407,11 @@ function bindReaders() {
     readerRefund(b.dataset.readerRefund, b.dataset.job);
   });
   $('readers-pay').addEventListener('click', () => readerRun('pay'));
+  $('readers-check').addEventListener('click', () => readerRun('check'));
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-reader-link]');
+    if (b) readerLink(b.dataset.readerLink, b.dataset.job, !!b.dataset.off);
+  });
   $('readers-refresh').addEventListener('click', () => loadReaders());
   $('readers-cancel').addEventListener('click', () => readerCancel());
   $('readers-rename').addEventListener('click', () => readerRename());

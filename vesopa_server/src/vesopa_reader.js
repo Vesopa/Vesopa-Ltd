@@ -62,7 +62,10 @@
  *     POST /api/backoffice/readers/code            a 6-digit pairing code
  *                                                  (15 minutes, once): typed
  *                                                  into the reader over USB
- *     POST /api/backoffice/readers/:id/jobs        a test read or payment
+ *     POST /api/backoffice/readers/:id/jobs        a test read or payment, or a card
+ *                                                  check (reader_card_check.js):
+ *                                                  .../jobs/:job/link-account and
+ *                                                  /unlink-account for its test account
  *     GET  /api/backoffice/readers/:id/jobs/:job
  *     POST /api/backoffice/readers/:id/update      update its firmware over the
  *                                                  Wi-Fi (Go: /api/go/readers/:id/update);
@@ -332,7 +335,7 @@ async function venueNameOf(pool, office) {
   return (o && o.name) || office;
 }
 
-function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }), testCards = pool ? testCardList.testCardsFrom(pool) : async () => ({ prefixes: {}, cards: [] }), isTestOffice = testCardList.isTestOffice, firmware, passes = applePasses({ pool, now }), taps = smartTaps({ pool, now }), devices = deviceStore(pool, { now }), venueOfCard = (identity) => venueOfCardNumber(pool, identity), venueName = (office) => venueNameOf(pool, office), numberOf = (office, id) => cardNumberOf(pool, office, id), findMembers, policy = readerPolicy({ pool, now }) }) {
+function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), cardCheck = require('./reader_card_check'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }), testCards = pool ? testCardList.testCardsFrom(pool) : async () => ({ prefixes: {}, cards: [] }), isTestOffice = testCardList.isTestOffice, firmware, passes = applePasses({ pool, now }), taps = smartTaps({ pool, now }), devices = deviceStore(pool, { now }), venueOfCard = (identity) => venueOfCardNumber(pool, identity), venueName = (office) => venueNameOf(pool, office), numberOf = (office, id) => cardNumberOf(pool, office, id), findMembers, policy = readerPolicy({ pool, now }) }) {
   const updates = readerUpdates({ store, firmware, now, policy, registered: (id) => !!(devices.get(id) || {}).registeredAt });
   const router = express.Router();
   router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers', '/api/go/credentials', '/api/backoffice/credentials', '/api/go/audit', '/api/backoffice/reader-audit', '/api/backoffice/reader-checkins', '/api/backoffice/reader-sun-keys'], readerRateLimit(limit));
@@ -374,7 +377,8 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   const nextJob = (reader) => [...reader.jobs.values()].find((j) => j.state === 'pending');
   const socketOpen = (reader) => !!(reader.socket && reader.socket.readyState === reader.socket.OPEN);
   const jobBody = (job) => {
-    const m = { id: job.id, kind: job.kind, amount_minor: job.amount_minor, currency: job.currency, test: true };
+    // To the reader a card check is a training payment: that is how it reads a bank card or a phone, on any firmware.
+    const m = { id: job.id, kind: job.kind === 'check' ? 'pay' : job.kind, amount_minor: job.amount_minor, currency: job.currency, test: true };
     if (job.kind === 'identify') { m.purpose = job.purpose; if (job.prompt) m.prompt = job.prompt; }
     if (job.kind === 'write') Object.assign(m, { url: job.write.erase ? '' : urlOf(job.write.token), replace: job.write.replace });
     return m;
@@ -483,7 +487,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     const cred = job.credential || {};
     const card = c.last4 ? `${c.scheme || 'card'} •••• ${c.last4}${c.wallet ? ' (phone)' : ''}` : cred.uid || (['uid', 'phone'].includes(cred.type) ? cred.value : null) || c.uid || null;
     logRead(reader, job.kind, {
-      kind: job.kind === 'pay' ? 'bank' : job.kind === 'write' ? 'write' : READ_KINDS[cred.type] || READ_KINDS[(r.credential || {}).type] || (c.phone ? 'phone' : c.uid ? 'card' : 'none'),
+      kind: ['pay', 'check'].includes(job.kind) ? 'bank' : job.kind === 'write' ? 'write' : READ_KINDS[cred.type] || READ_KINDS[(r.credential || {}).type] || (c.phone ? 'phone' : c.uid ? 'card' : 'none'),
       outcome: r.outcome || r.status, reason: r.reason, message: r.message, number: job.identity, card,
     });
   }
@@ -519,6 +523,51 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       .catch((e) => {
         result.stripe = { state: 'error', test: true, message: clamp(e && e.message, 140) || 'Stripe did not answer' };
       });
+  }
+
+  /**
+   * A card check (reader_card_check.js): in date is known at once; the test
+   * balance and "is there enough?" follow from Open Banking's sandbox, when the
+   * card is linked to a test account. result.check goes pending -> linked,
+   * not_linked, ended (link it again), unknown or error.
+   */
+  function startCardCheck(reader, job) {
+    const r = job.result;
+    if (r.status !== 'approved') return;
+    r.status = 'read';
+    r.message = null;
+    const code = cardCheck.codeOf(reader.office, r.card);
+    r.check = { state: code ? 'pending' : 'unknown', in_date: cardCheck.inDate((r.card || {}).expiry, new Date(now())) };
+    if (!code) return;
+    Promise.resolve()
+      .then(() => cardCheck.check(code, job.amount_minor))
+      .then((b) => {
+        Object.assign(r.check, b.linked
+          ? { state: 'linked', account: clamp(b.account, 4), balance: { amount: clamp((b.balance || {}).amount, 20), currency: clamp((b.balance || {}).currency, 3) }, enough: typeof b.enough === 'boolean' ? b.enough : null }
+          : { state: b.ended ? 'ended' : 'not_linked' });
+      })
+      .catch((e) => {
+        console.warn('[vesopa_reader] card check:', e.message);
+        Object.assign(r.check, { state: 'error', message: 'The test bank did not answer. Tap again.' });
+      });
+  }
+
+  /** Links or unlinks the card of a finished check: answers like a route. */
+  async function linkCard(office, id, jid, res, off) {
+    const reader = readersOf(office).get(id);
+    const job = reader && (reader.jobs.get(jid) || reader.history.find((h) => h.id === jid));
+    const card = job && job.kind === 'check' && job.result && job.result.card;
+    const code = card && isTestOffice(office) && cardCheck.enabled() ? cardCheck.codeOf(office, card) : null;
+    if (!code) return res.status(404).json({ error: 'Check the card on the reader first.' });
+    try {
+      if (!off) return res.json({ link: await cardCheck.link(code, cardCheck.labelOf(card)) });
+      await cardCheck.unlink(code);
+      job.result.check = { ...job.result.check, state: 'not_linked', account: undefined, balance: undefined, enough: undefined };
+      return res.json({ ok: true });
+    } catch (e) {
+      console.warn('[vesopa_reader] linking a card:', e.message);
+      return res.status(502).json({ error: 'The test bank site did not answer. Try again.' });
+    }
   }
 
   /** Refunds a job's sandbox payment: answers like a route. */
@@ -590,6 +639,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       reader.seen = now();
       return null;
     }
+    if (job.kind === 'check') startCardCheck(reader, job);
     job.state = 'done';
     remember(reader, job);
     reader.seen = now();
@@ -911,14 +961,16 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   });
 
   /** A job for a reader of this venue; answers like the route. go: from Vesopa Go itself. */
-  function addJob(office, id, b, res, { go = false } = {}) {
+  function addJob(office, id, b, res, { go = false, checks = false } = {}) {
     const kind = clamp(b.kind, 8);
     const jid = clamp(b.id, 40);
-    if (!ID.test(id) || !ID.test(jid) || !KINDS.has(kind)) return res.status(400).json({ error: 'Which job?' });
+    if (!ID.test(id) || !ID.test(jid) || !(KINDS.has(kind) || (checks && kind === 'check'))) return res.status(400).json({ error: 'Which job?' });
+    if (kind === 'check' && !isTestOffice(office)) return res.status(403).json({ error: 'Checking a card is only at a test venue (The Vesopa Kitchen).' });
+    if (kind === 'check' && !cardCheck.enabled()) return res.status(503).json({ error: 'Checking a card is not set up on this server.' });
     const amount = Number(b.amount_minor);
     const purpose = clamp(b.purpose, 8) || 'any';
     if (kind === 'identify' && !creds.PURPOSES.has(purpose)) return res.status(400).json({ error: 'What is the tap for?' });
-    if (kind === 'pay' && !(Number.isInteger(amount) && amount > 0 && amount <= 1000000)) {
+    if (['pay', 'check'].includes(kind) && !(Number.isInteger(amount) && amount > 0 && amount <= 1000000)) {
       return res.status(400).json({ error: 'How much?' });
     }
     const reader = readersOf(office).get(id);
@@ -929,7 +981,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     prune(reader);
     if (!reader.jobs.has(jid)) {
       reader.jobs.set(jid, {
-        id: jid, kind, amount_minor: kind === 'pay' ? amount : 0,
+        id: jid, kind, amount_minor: ['pay', 'check'].includes(kind) ? amount : 0,
         currency: /^[A-Z]{3}$/.test(clamp(b.currency, 3)) ? clamp(b.currency, 3) : 'GBP',
         state: 'pending', at: now(), go,
         ...(kind === 'identify' ? { purpose, prompt: clamp(b.prompt, 60).replace(/[^\x20-\x7E£]/g, '') || null } : {}),
@@ -1205,6 +1257,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
             wallet: passes.enabled && !!r.passes,
             google_wallet: taps.enabled && !!r.smartTap,
             writes: !!r.writes,
+            card_check: isTestOffice(req.office) && cardCheck.enabled(),
             taps: (r.taps || []).slice(0, 10),
             update: updates.view(row, r),
           };
@@ -1307,7 +1360,12 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     res.json({ code, expires_at: new Date(until).toISOString() });
   });
 
-  router.post('/api/backoffice/readers/:id/jobs', signedIn, backOffice, json, (req, res) => addJob(req.office, clamp(req.params.id, 40), req.body || {}, res));
+  router.post('/api/backoffice/readers/:id/jobs', signedIn, backOffice, json, (req, res) => addJob(req.office, clamp(req.params.id, 40), req.body || {}, res, { checks: true }));
+  for (const [end, off] of [['link-account', false], ['unlink-account', true]]) {
+    router.post(`/api/backoffice/readers/:id/jobs/:job/${end}`, signedIn, backOffice, (req, res, next) => {
+      linkCard(req.office, clamp(req.params.id, 40), clamp(req.params.job, 40), res, off).catch(next);
+    });
+  }
 
   router.get('/api/backoffice/readers/:id/jobs/:job', signedIn, backOffice, (req, res) => {
     const reader = readersOf(req.office).get(clamp(req.params.id, 40));
