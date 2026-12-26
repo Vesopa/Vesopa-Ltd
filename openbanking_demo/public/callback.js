@@ -11,6 +11,10 @@
     const ref = document.getElementById('reference');
     ref.hidden = !r.reference;
     if (r.reference) ref.textContent = `Bank reference ${r.reference}, status ${r.status}`;
+    // Linking a card takes a second approval at the bank.
+    const next = document.getElementById('next');
+    next.hidden = !r.next;
+    if (r.next) next.href = r.next;
   };
   show({ title: 'Checking with the test bank…', text: 'Please keep this page open.' });
   try {
