@@ -77,9 +77,14 @@ class Outbox {
 
   /// Queue [body] for [path] and try to send everything.
   Future<void> add(String path, Map<String, Object?> body) async {
-    final item = {'path': path, 'body': body, 'office': ?api.office, 'at': DateTime.now().toIso8601String()};
-    await _change((items) => [...items, item]);
+    await keep(path, body);
     await flush();
+  }
+
+  /// Queue it only: done once it is on the device.
+  Future<void> keep(String path, Map<String, Object?> body) {
+    final item = {'path': path, 'body': body, 'office': ?api.office, 'at': DateTime.now().toIso8601String()};
+    return _change((items) => [...items, item]);
   }
 
   /// A kitchen order this old is not worth cooking, as on the till: it is let go.

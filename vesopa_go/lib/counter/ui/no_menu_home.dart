@@ -28,6 +28,7 @@ import '../../config/constants.dart';
 import '../../data/api.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
+import '../../ui/pages/give_back_sheet.dart' show paymentsSettled;
 import '../../ui/theme.dart';
 import '../data/journal.dart';
 import '../data/lite_state.dart' show currentSaleProvider;
@@ -222,9 +223,9 @@ class _NoMenuHomeState extends ConsumerState<NoMenuHome> with SingleTickerProvid
         ),
       );
 
-  void _paySale() {
+  Future<void> _paySale() async {
     final id = ref.read(currentSaleProvider);
-    if (id == null) return;
+    if (id == null || !await paymentsSettled(context, ref, id) || !mounted) return;
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PayPage(billId: id)));
   }
 

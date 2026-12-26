@@ -1,12 +1,14 @@
 // The tables open on this device come back after Go is closed or updated
 // (2026-12-25): with what was paid on them, never one that was paid or closed
 // elsewhere, and never over a newer copy.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_go/counter/data/give_back.dart';
 import 'package:vesopa_go/counter/data/journal.dart';
 import 'package:vesopa_go/counter/data/lite_state.dart';
 import 'package:vesopa_go/data/api.dart';
@@ -59,6 +61,24 @@ class _Plan extends TapApi {
     _up();
     if (!paid.contains(id)) throw const TapApiError(404, 'No such receipt');
     return {'order': {'id': id}, 'lines': <Object>[]};
+  }
+
+  /// A refund asked for, and what the back office has of its payment.
+  bool refunded = false;
+  int asked = 0;
+  @override
+  Future<Map<String, dynamic>> payment(String id) async => {'state': refunded ? 'refunded' : 'paid', 'refunded_minor': refunded ? 1000 : 0};
+  @override
+  Future<Map<String, dynamic>> giveBack(String id, {required int amountMinor, required String approvedBy, required String reason}) {
+    asked++;
+    return Completer<Map<String, dynamic>>().future;
+  }
+
+  final posts = <String>[];
+  @override
+  Future<Map<String, dynamic>> post(String path, Map<String, Object?> body) {
+    posts.add(path);
+    return super.post(path, body);
   }
 
   @override
@@ -156,6 +176,28 @@ void main() {
     expect(back.member!.code, '999800042');
     expect(back.member!.earns, isTrue);
     expect(back.member!.multiplier, 1.5);
+  });
+
+  test('Go closed while a payment goes back: it is still paid after the restart, then off the bill once', () async {
+    final id = await serve();
+    const card = '3f2b8a10-1111-4222-8333-444455556666';
+    session().addTender(id, Tender(id: card, amountMinor: 1000, tipMinor: 0, kind: 'tap', at: DateTime.now(), reference: card), items: {s().bills[id]!.lines.first.id: 2});
+    await _rest();
+    GiveBack giving() => box!.read(giveBackProvider);
+    unawaited(giving().give(id, s().bills[id]!.tenders.single, way: BackWay.card, reason: 'Wrong amount', by: 'Jo', onMachine: (_) async => null));
+    await _rest();
+    expect(plan.asked, 1);
+    await open();
+    final paid = s().bills[id]!.tenders.single;
+    expect((s().bills[id]!.dueMinor, paid.back?.by, paid.back?.reason), (2250, 'Jo', 'Wrong amount'));
+    plan.refunded = true;
+    expect((await giving().check(id, paid, ask: false)).given, isTrue);
+    expect((s().bills[id]!.dueMinor, s().bills[id]!.lines.first.paidQuantity, plan.asked), (3250, 0, 1));
+    await _rest();
+    // And stays off it, with who did it in the void log.
+    await open();
+    expect((s().bills[id]!.dueMinor, s().bills[id]!.voids.single.approvedBy), (3250, 'Jo'));
+    expect(plan.posts, ['/till/voids']);
   });
 
   test('an open table is back after a restart, with what was paid on it, and is not sent again', () async {

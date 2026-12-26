@@ -20,6 +20,7 @@ import 'package:vesopa_go/ui/layout_editor.dart';
 import 'package:vesopa_go/ui/photo_menu.dart';
 import 'package:vesopa_go/ui/programmed_grid.dart';
 import 'package:vesopa_go/ui/pages/customers_page.dart';
+import 'package:vesopa_go/ui/pages/give_back_sheet.dart' show paymentsSettled;
 import 'package:vesopa_go/ui/pages/module_gates.dart';
 import 'package:vesopa_go/ui/pages/reasons.dart';
 import 'package:vesopa_go/ui/pages/tables.dart';
@@ -146,9 +147,9 @@ class _SellPageState extends ConsumerState<SellPage> {
     }
   }
 
-  void _pay() {
+  Future<void> _pay() async {
     final id = ref.read(currentSaleProvider);
-    if (id == null) return;
+    if (id == null || !await paymentsSettled(context, ref, id) || !mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PayPage(billId: id)));
   }
