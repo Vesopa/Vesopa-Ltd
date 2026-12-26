@@ -1507,8 +1507,11 @@ class TapSession extends Notifier<TapState> {
     if (here == null || here.heldBy != null || here.tenders.isEmpty) return;
     final there = {for (final x in (row['payload'] as Map)['payments'] as List? ?? const []) '${(x as Map)['id']}'};
     final missing = here.tenders.where((t) => !there.contains(t.id)).fold(0, (s, t) => s + t.amountMinor);
-    if (missing <= 0) return;
-    final said = tr('{0} is on {1} now. {2} paid on it here is not on its bill there.', [here.name, theirs.heldBy, money(missing)]);
+    if (missing > 0) _sayPaidHere(theirs, missing);
+  }
+
+  void _sayPaidHere(Bill bill, int minor) {
+    final said = tr('{0} is on {1} now. {2} paid on it here is not on its bill there.', [bill.name, bill.heldBy, money(minor)]);
     state = state.copyWith(alerts: [said, ...state.alerts]); // stays up until somebody presses OK
   }
 
@@ -2033,6 +2036,8 @@ class TapSession extends Notifier<TapState> {
       }
     } else {
       _put(next);
+      // Another terminal took it over while the customer paid here.
+      if (bill.heldBy != null) _sayPaidHere(bill, tender.amountMinor);
     }
   }
 

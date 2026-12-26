@@ -386,6 +386,17 @@ void main() {
     expect(plan.calls, ['read'], reason: 'never over the till\'s');
   });
 
+  test('taken over by a till while the customer paid a part by card here: it is said', () async {
+    final id = await serve();
+    plan.bills[id] = {...plan.bills[id]!, 'terminal': 'Main till', 'rev': ++plan.rev};
+    await session().pullBills();
+    expect(s().alerts, isEmpty);
+    session().addTender(id, Tender(id: 'pi_1', amountMinor: 1000, kind: 'machine', at: DateTime.now(), reference: 'pi_1'));
+    plan.bills[id] = {...plan.bills[id]!, 'rev': ++plan.rev};
+    await session().pullBills();
+    expect(s().alerts, ['Table 7 is on Main till now. £10.00 paid on it here is not on its bill there.']);
+  });
+
   test('taking a bill over takes it as it stands there now, with its extras, prices and discount', () async {
     final id = await serve();
     session().setDiscount(id, fixedMinor: 300, reason: 'Regular');
