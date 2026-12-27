@@ -1,0 +1,16 @@
+{{paid|employer=Onzep International Limited|client=Vesopa Software Ltd}}
+
+Hello, I am a software developer. I work on software for Vesopa Software Ltd, a company in Port Talbot, Wales.
+
+== Conflict of interest ==
+I am connected with, and paid for work by, the businesses below, so I have a [[Wikipedia:Conflict of interest|conflict of interest]] about them:
+* Onzep International Limited
+* Vesopa Software Ltd, Vesopa EPOS Ltd and the former Vesopa Ltd
+* Precision Vending Ltd, which has the same director as the Vesopa companies
+
+I will not edit articles about these subjects directly. I will use [[Wikipedia:Articles for creation|Articles for creation]] for new pages and {{tl|edit COI}} on talk pages for changes, so that independent editors can review them.
+
+== Interests ==
+* Point-of-sale and hospitality software
+* Software development
+* Pontardawe, Port Talbot and the Swansea Valley
