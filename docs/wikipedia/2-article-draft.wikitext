@@ -1,0 +1,230 @@
+{{Short description|Welsh point-of-sale software company}}
+{{Use dmy dates|date=December 2026}}
+{{Use British English|date=December 2026}}
+{{Infobox company
+| name             = Vesopa Software Ltd
+| trade_name       = Vesopa
+| type             = [[Private company limited by shares|Private limited company]]
+| industry         = [[Software]]
+| founded          = {{Start date and age|2026|07|27|df=y}} (Vesopa Software Ltd)
+| hq_location_city = [[Baglan, Neath Port Talbot|Baglan]], [[Port Talbot]]
+| hq_location_country = Wales
+| key_people       = Meirion Davies (director)
+| products         = {{Unbulleted list|Vesopa EPOS|Vesopa Kitchen|Vesopa Display|Vesopa Express|Vesopa Loyalty|Vesopa Go|Vesopa Play|Vesopa Menu|Vesopa Gift|Vesopa Cloud}}
+| website          = {{URL|https://vesopasoftware.com}}
+}}
+
+'''Vesopa Software Ltd''', trading as '''Vesopa''', is a Welsh software company based at [[Baglan, Neath Port Talbot|Baglan]], [[Port Talbot]]. It publishes '''Vesopa EPOS''', a [[point of sale]] system for hospitality and retail businesses, and related applications for kitchens, self-service ordering, customer loyalty and mobile payments.<ref name="vsl-home" /><ref name="ms-epos" /> The company was incorporated on 27 July 2026.<ref name="ch-software" /> The Vesopa name had been used by two earlier companies: Vesopa Ltd, registered in 2022, and Vesopa EPOS Ltd, registered in 2024.<ref name="ch-vesopa" /><ref name="ch-epos" />
+
+== History ==
+
+=== Precision Vending Ltd ===
+Precision Vending Ltd was incorporated on 24 January 2020, with Meirion Davies as its director. Its registered business activity is the wholesale of computers, computer peripheral equipment and software.<ref name="ch-pv" /><ref name="ch-pv-officers" /> Its registered office was in Ynysmeudwy, [[Pontardawe]], until July 2022, when it moved to Swansea Enterprise Park. The company applied to be struck off the register in November 2022; the action was suspended the following month.<ref name="ch-pv-filings" />
+
+Davies later became the director of each of the companies that have used the Vesopa name.<ref name="ch-davies" />
+
+=== Vesopa Ltd ===
+Vesopa Ltd was incorporated on 30 May 2022 as a business and domestic software development company. Its registered office was at the Cross Community Centre in Pontardawe.<ref name="ch-vesopa" /> It was dissolved by compulsory strike-off on 15 October 2024.<ref name="ch-vesopa-filings" />
+
+The Vesopa EPOS website dates the founding of the product to 2015, before any of the companies was registered.<ref name="epos-about" />
+
+=== Vesopa EPOS Ltd ===
+Vesopa EPOS Ltd was incorporated on 9 September 2024, with its registered office at the Baglan Bay Innovation Centre in Port Talbot.<ref name="ch-epos" /> Davies is recorded as holding at least 75 per cent of its shares.<ref name="ch-epos-psc" /> It is the named publisher of the Vesopa applications on the [[Microsoft Store]].<ref name="ms-epos" /> A first notice for its compulsory strike-off was published on 15 December 2026.<ref name="ch-epos-filings" />
+
+The company announced its first [[Microsoft Windows|Windows]] release build in July 2026.<ref name="blog-first" /> The Microsoft Store gives 23 July 2026 as the application's release date.<ref name="ms-epos" /> Version 1.3.0.0 followed on 30 July.<ref name="blog-130" />
+
+=== Vesopa Software Ltd ===
+Vesopa Software Ltd was incorporated on 27 July 2026, with Davies as its sole director.<ref name="ch-software" /><ref name="ch-software-officers" /> In August 2026 it was announced as the parent company of Vesopa Ltd and Vesopa EPOS Ltd, with responsibility for software development, payments and intellectual property, and with a stated focus on vending, software and payments.<ref name="blog-parent" />
+
+In December 2026 the company said that it had received a certificate of integration from the payments company Teya, covering sales, refunds and voids on card machines linked to the Windows till.<ref name="blog-teya" /> In the same month it announced the release of Vesopa Go on [[Google Play]], a [[Welsh language]] version of its software, and a web hosting service.<ref name="blog-go" /><ref name="blog-welsh" /><ref name="blog-hosting" />
+
+== Development ==
+Vesopa EPOS has been developed by '''Onzep International Limited''', which describes its work for Vesopa EPOS Ltd as developing EPOS systems remotely for the retail and hospitality industry.<ref name="onzep" /> Vesopa's August 2026 announcement of its parent company was published under Onzep's name,<ref name="blog-parent" /> and the July 2026 announcement of the first Windows build was credited to Md Muzahidul Islam,<ref name="blog-first" /> who is also listed on Onzep's website.<ref name="onzep" />
+
+Onzep International Limited was incorporated in England on 3 January 2024, with a registered office in [[Covent Garden]], London. Its registered activities included software publishing, software development and data hosting. The UK company was dissolved on 10 June 2025.<ref name="ch-onzep" />
+
+== Products ==
+
+=== Point of sale ===
+'''Vesopa EPOS''' is a touchscreen point-of-sale application for Windows, intended for restaurants, cafés, bars, takeaways and shops.<ref name="ms-epos" /> According to the company it handles cash and card payments, split bills and table service, and continues to take sales without an internet connection.<ref name="vsl-home" /> It is managed through a web-based back office.<ref name="vsl-home" />
+
+=== Applications ===
+{| class="wikitable sortable"
+|+ Vesopa applications and services
+! scope="col" | Name
+! scope="col" | Purpose
+! scope="col" | Platform
+! scope="col" | Released
+! scope="col" class="unsortable" | Ref.
+|-
+! scope="row" | Vesopa EPOS
+| Till and store management
+| Windows
+| {{dts|format=dmy|2026|07|23}}
+| <ref name="ms-epos" />
+|-
+! scope="row" | Vesopa Kitchen
+| Kitchen order display
+| Windows
+| {{dts|format=dmy|2026|08|23}}
+| <ref name="ms-kitchen" />
+|-
+! scope="row" | Vesopa Display
+| Customer-facing display of the bill and advertisements
+| Windows
+| {{dts|format=dmy|2026|09|01}}
+| <ref name="ms-display" />
+|-
+! scope="row" | Vesopa Express
+| Self-service ordering kiosk
+| Windows
+| {{dts|format=dmy|2026|09|11}}
+| <ref name="ms-express" />
+|-
+! scope="row" | The Vesopa Kitchen
+| Demonstration of Vesopa Loyalty, a loyalty application branded for each venue
+| Windows
+| {{dts|format=dmy|2026|09|14}}
+| <ref name="ms-loyalty" />
+|-
+! scope="row" | Vesopa Go
+| Mobile till, kitchen display and customer display
+| Android, Android TV
+| December 2026 (announced)
+| <ref name="blog-go" /><ref name="play-go" />
+|-
+! scope="row" | Vesopa Play
+| Kitchen and order displays on televisions and smart displays; music control
+| Part of Vesopa EPOS and Vesopa Go
+| December 2026 (announced)
+| <ref name="blog-play" />
+|-
+! scope="row" | Vesopa Menu
+| Ordering from a [[QR code]] at the table
+| Web
+|
+| <ref name="menu" />
+|-
+! scope="row" | Vesopa Gift
+| Sale of gift vouchers and event tickets
+| Web
+|
+| <ref name="gift" />
+|-
+! scope="row" | Vesopa Cloud
+| Web hosting, domain names and email
+| Web
+| December 2026 (announced)
+| <ref name="blog-hosting" /><ref name="cloud" />
+|-
+! scope="row" | Vesopa ID
+| Single sign-on for Vesopa services
+| Web
+|
+| <ref name="vsl-home" />
+|-
+! scope="row" | Vesopa Passport
+| Account opening and identity verification
+| Web
+|
+| <ref name="passport" />
+|}
+
+=== Payments ===
+Vesopa states that its software works with card services from Dojo, Teya and [[Barclaycard]], and that its online payments are processed by [[Stripe, Inc.|Stripe]].<ref name="epos-about" />
+
+=== Software for other organisations ===
+Vesopa Software publishes the members' application of [[Pontardawe RFC]], a rugby union club in Pontardawe. It carries a digital membership card and club news, and was released on Apple's [[App Store (Apple)|App Store]] in November 2026; an Android version is available on Google Play.<ref name="app-pontardawe" /><ref name="play-pontardawe" /> Davies has been a director of the club's company, Pontardawe Rugby Football Club Limited, since September 2021.<ref name="ch-davies" /> The company also publishes an Android application for [[Loughor RFC]].<ref name="play-loughor" /> It has developed Metric Membership, a service that uses [[automatic number-plate recognition]] to open car park barriers for registered members of Metric Group.<ref name="vsl-home" /><ref name="metric" />
+
+== Corporate structure ==
+{| class="wikitable"
+|+ Companies connected with Vesopa, as recorded on 27 December 2026
+! scope="col" | Company
+! scope="col" | Number
+! scope="col" | Incorporated
+! scope="col" | Status
+! scope="col" | Connection
+! scope="col" | Ref.
+|-
+! scope="row" | Precision Vending Ltd
+| 12423091
+| 24 January 2020
+| Active; proposal to strike off
+| Same director
+| <ref name="ch-pv" />
+|-
+! scope="row" | Vesopa Ltd
+| 14142306
+| 30 May 2022
+| Dissolved 15 October 2024
+| Earlier company
+| <ref name="ch-vesopa" />
+|-
+! scope="row" | Onzep International Limited
+| 15383254
+| 3 January 2024
+| Dissolved 10 June 2025
+| Developer
+| <ref name="ch-onzep" />
+|-
+! scope="row" | Vesopa EPOS Ltd
+| 15943418
+| 9 September 2024
+| Active; proposal to strike off
+| Microsoft Store publisher
+| <ref name="ch-epos" />
+|-
+! scope="row" | Vesopa Software Ltd
+| 17362206
+| 27 July 2026
+| Active
+| Announced as parent company
+| <ref name="ch-software" />
+|}
+
+== References ==
+{{Reflist|refs=
+<ref name="ch-pv">{{cite web |title=Precision Vending Ltd: overview |url=https://find-and-update.company-information.service.gov.uk/company/12423091 |website=Companies House |publisher=GOV.UK |access-date=27 December 2026}}</ref>
+<ref name="ch-pv-officers">{{cite web |title=Precision Vending Ltd: officers |url=https://find-and-update.company-information.service.gov.uk/company/12423091/officers |website=Companies House |publisher=GOV.UK |access-date=27 December 2026}}</ref>
+<ref name="ch-pv-filings">{{cite web |title=Precision Vending Ltd: filing history |url=https://find-and-update.company-information.service.gov.uk/company/12423091/filing-history |website=Companies House |publisher=GOV.UK |access-date=27 December 2026}}</ref>
+<ref name="ch-davies">{{cite web |title=Meirion Davies: personal appointments |url=https://find-and-update.company-information.service.gov.uk/officers/0prxnOy0NMFMbEctS5FG7bPNUwI/appointments |website=Companies House |publisher=GOV.UK |access-date=27 December 2026}}</ref>
+<ref name="ch-vesopa">{{cite web |title=Vesopa Ltd: overview |url=https://find-and-update.company-information.service.gov.uk/company/14142306 |website=Companies House |publisher=GOV.UK |access-date=27 December 2026}}</ref>
+<ref name="ch-vesopa-filings">{{cite web |title=Vesopa Ltd: filing history |url=https://find-and-update.company-information.service.gov.uk/company/14142306/filing-history |website=Companies House |publisher=GOV.UK |access-date=27 December 2026}}</ref>
+<ref name="ch-epos">{{cite web |title=Vesopa EPOS Ltd: overview |url=https://find-and-update.company-information.service.gov.uk/company/15943418 |website=Companies House |publisher=GOV.UK |access-date=27 December 2026}}</ref>
+<ref name="ch-epos-psc">{{cite web |title=Vesopa EPOS Ltd: persons with significant control |url=https://find-and-update.company-information.service.gov.uk/company/15943418/persons-with-significant-control |website=Companies House |publisher=GOV.UK |access-date=27 December 2026}}</ref>
+<ref name="ch-epos-filings">{{cite web |title=Vesopa EPOS Ltd: filing history |url=https://find-and-update.company-information.service.gov.uk/company/15943418/filing-history |website=Companies House |publisher=GOV.UK |access-date=27 December 2026}}</ref>
+<ref name="ch-software">{{cite web |title=Vesopa Software Ltd: overview |url=https://find-and-update.company-information.service.gov.uk/company/17362206 |website=Companies House |publisher=GOV.UK |access-date=27 December 2026}}</ref>
+<ref name="ch-software-officers">{{cite web |title=Vesopa Software Ltd: officers |url=https://find-and-update.company-information.service.gov.uk/company/17362206/officers |website=Companies House |publisher=GOV.UK |access-date=27 December 2026}}</ref>
+<ref name="ch-onzep">{{cite web |title=Onzep International Limited: overview |url=https://find-and-update.company-information.service.gov.uk/company/15383254 |website=Companies House |publisher=GOV.UK |access-date=27 December 2026}}</ref>
+<ref name="onzep">{{cite web |title=Onzep International Limited |url=https://onzep.uk/ |publisher=Onzep International Limited |access-date=27 December 2026}}</ref>
+<ref name="vsl-home">{{cite web |title=Vesopa Software |url=https://vesopasoftware.com/ |publisher=Vesopa Software Ltd |access-date=27 December 2026}}</ref>
+<ref name="epos-about">{{cite web |title=About us |url=https://vesopaepos.com/about |website=Vesopa EPOS |publisher=Vesopa Software Ltd |access-date=27 December 2026}}</ref>
+<ref name="blog-first">{{cite web |last=Islam |first=Md Muzahidul |title=Vesopa EPOS First Windows Release Build |url=https://vesopaepos.com/blog/vesopa-epos-first-windows-release-build |website=Vesopa EPOS |date=19 July 2026 |access-date=27 December 2026}}</ref>
+<ref name="blog-130">{{cite web |author=Onzep International Limited |title=Vesopa EPOS Version 1.3.0.0 Officially Live on Microsoft Store |url=https://vesopaepos.com/blog/vesopa-epos-version-1-3-0-0-officially-live-on-microsoft-store |website=Vesopa EPOS |date=30 July 2026 |access-date=27 December 2026}}</ref>
+<ref name="blog-parent">{{cite web |author=Onzep International Limited |title=Announcing Vesopa Software Ltd: A New Chapter in UK Software, Payments, and Vending |url=https://vesopaepos.com/blog/announcing-vesopa-software-ltd-parent-company |website=Vesopa EPOS |date=8 August 2026 |access-date=27 December 2026}}</ref>
+<ref name="blog-teya">{{cite web |title=Vesopa EPOS Is Now Certified by Teya |url=https://vesopaepos.com/blog/vesopa-epos-certified-by-teya |website=Vesopa EPOS |publisher=Vesopa Software Ltd |date=16 December 2026 |access-date=27 December 2026}}</ref>
+<ref name="blog-go">{{cite web |title=Vesopa Go Is Live on Google Play |url=https://vesopaepos.com/blog/vesopa-go-live-on-google-play |website=Vesopa EPOS |publisher=Vesopa Software Ltd |date=18 December 2026 |access-date=27 December 2026}}</ref>
+<ref name="blog-welsh">{{cite web |title=Vesopa Now Speaks Welsh |url=https://vesopaepos.com/blog/vesopa-in-welsh |website=Vesopa EPOS |publisher=Vesopa Software Ltd |date=22 December 2026 |access-date=27 December 2026}}</ref>
+<ref name="blog-hosting">{{cite web |title=Vesopa Hosting Is Live |url=https://vesopaepos.com/blog/vesopa-hosting-is-live |website=Vesopa EPOS |publisher=Vesopa Software Ltd |date=22 December 2026 |access-date=27 December 2026}}</ref>
+<ref name="blog-play">{{cite web |title=Vesopa Play: Put Your Orders on a TV or Echo Show |url=https://vesopaepos.com/blog/vesopa-play-kitchen-display-tv-echo-show |website=Vesopa EPOS |publisher=Vesopa Software Ltd |date=23 December 2026 |access-date=27 December 2026}}</ref>
+<ref name="ms-epos">{{cite web |title=Vesopa |url=https://apps.microsoft.com/detail/9PDMNJXNFZCW |website=Microsoft Store |publisher=Microsoft |access-date=27 December 2026}}</ref>
+<ref name="ms-kitchen">{{cite web |title=Vesopa Kitchen |url=https://apps.microsoft.com/detail/9P29NN3R5PGS |website=Microsoft Store |publisher=Microsoft |access-date=27 December 2026}}</ref>
+<ref name="ms-display">{{cite web |title=Vesopa Display |url=https://apps.microsoft.com/detail/9P8JCLQ5M3SQ |website=Microsoft Store |publisher=Microsoft |access-date=27 December 2026}}</ref>
+<ref name="ms-express">{{cite web |title=Vesopa Express |url=https://apps.microsoft.com/detail/9N5W5VLP2948 |website=Microsoft Store |publisher=Microsoft |access-date=27 December 2026}}</ref>
+<ref name="ms-loyalty">{{cite web |title=The Vesopa Kitchen |url=https://apps.microsoft.com/detail/9N6VWPJ25VPH |website=Microsoft Store |publisher=Microsoft |access-date=27 December 2026}}</ref>
+<ref name="play-go">{{cite web |title=Vesopa Go |url=https://play.google.com/store/apps/details?id=com.vesopa.go |website=Google Play |publisher=Google |access-date=27 December 2026}}</ref>
+<ref name="menu">{{cite web |title=Vesopa Menu |url=https://menu.vesopa.com/ |publisher=Vesopa Software Ltd |access-date=27 December 2026}}</ref>
+<ref name="gift">{{cite web |title=Vesopa Gift |url=https://gift.vesopa.com/ |publisher=Vesopa Software Ltd |access-date=27 December 2026}}</ref>
+<ref name="cloud">{{cite web |title=Vesopa Cloud |url=https://cloud.vesopa.com/ |publisher=Vesopa Software Ltd |access-date=27 December 2026}}</ref>
+<ref name="passport">{{cite web |title=Vesopa Passport |url=https://passport.vesopa.com/ |publisher=Vesopa Software Ltd |access-date=27 December 2026}}</ref>
+<ref name="app-pontardawe">{{cite web |title=Pontardawe RFC |url=https://apps.apple.com/gb/app/pontardawe-rfc/id6821217200 |website=App Store |publisher=Apple |access-date=27 December 2026}}</ref>
+<ref name="play-pontardawe">{{cite web |title=Pontardawe RFC |url=https://play.google.com/store/apps/details?id=com.vesopaepos.pontardawerfc |website=Google Play |publisher=Google |access-date=27 December 2026}}</ref>
+<ref name="play-loughor">{{cite web |title=Loughor RFC |url=https://play.google.com/store/apps/details?id=com.vesopaepos.loughorrfc |website=Google Play |publisher=Google |access-date=27 December 2026}}</ref>
+<ref name="metric">{{cite web |title=Metric Membership |url=https://metric.vesopa.com/ |publisher=Metric Group |access-date=27 December 2026}}</ref>
+}}
+
+== External links ==
+* {{Official website|https://vesopasoftware.com}}
+
+[[:Category:Software companies of Wales]]
+[[:Category:Point of sale companies]]
